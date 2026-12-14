@@ -1,36 +1,21 @@
 # Open Questions
 
 Each question has a **proposed default**. Work goes ahead on the default unless you answer
-otherwise. Answered questions move to `decisions.md`.
+otherwise. Answered questions move to `decisions.md`; your original words are kept in
+`requirements-log.md`.
 
-## Q1. Shop items: what exactly are they? (still open)
+## Q1. Shop items: answered (R7 → D31)
 
-- **cannon**: a tank weapon type you own and upgrade (features: damage, reload, bullet speed,
-  penetration, …)? Or a cosmetic barrel skin?
-- **avatar**: the tank body/model (the original client's "bodies": classic, legendary)? Or a
-  profile picture?
-- **cannon shape**: a visual barrel style?
-- **experience points box**: player-exp bonus (account progression), or an in-match boost
-  (start at a higher level / +X % exp for one life)?
+## Q2. Currency and real money: answered (R7 → D29, D30)
 
-Default: cannon = an owned, upgradeable weapon type that sets the starting tank class and gives small
-stat bonuses (see Q3); avatar = tank body (cosmetic); cannon shape = barrel cosmetic; exp box =
-+50 % match exp for one match.
+## Q3. How strong may persistent upgrades be in combat? (partly answered)
 
-## Q2. Currency and real money
-
-- One currency (gems, earned in matches) or two (soft gems + premium crystals)?
-- Selling currency for real money (Google Play / App Store) needs server-side receipt verification
-  and outbound internet from player-service.
-- Default: one currency (gems); real-money purchases designed but disabled.
-
-## Q3. How strong may persistent upgrades be in combat?
-
-Cannon feature upgrades (D19) make long-time or paying players stronger than new players in the
-same room.
-- Default: **cap all persistent bonuses at +10 % per stat**. Matchmaking prefers rooms with a
-  similar average "power rating". Sandbox ignores bonuses.
-- Alternative: persistent upgrades are cosmetic or prestige only (pure skill, like diep.io).
+R7 says persistent upgrades **do** affect combat: cannon features are upgraded with gems, and high
+spenders get "more stats increase" (D28, D36). What's still open is **how much**.
+- Default: feature levels give +2 % per level (max +20 %), VIP up to +5 %, and **all persistent
+  bonuses together are capped at +25 %** per stat (`progression.md` §4.2). Matchmaking prefers
+  rooms with a similar average level.
+- Tell me if you want a different cap, or no cap.
 
 ## Q4. Docker as a RHEL 9 test environment (your new proposal)
 
@@ -50,7 +35,8 @@ working). See `build-and-offline.md` §6. To proceed I need:
 
 ## Q6. Modes and seasons
 
-- Launch with all 7 modes, or FFA + 2 Teams first and the others later? Default: **FFA + 2 Teams first.**
+- Launch with all 6 modes (Sandbox was removed, D26), or FFA + 2 Teams first and the others later?
+  Default: **FFA + 2 Teams first.**
 - Server bots to fill rooms with few players? Default: off, but supported.
 - Season length for leaderboards? Default: 4 weeks.
 
@@ -77,3 +63,74 @@ Please send the output of `nginx -V` from the production server. It shows the ex
 paths, so the shared config in `deploy/nginx/` only uses directives your build supports (for
 example `ssl`, `http_v2`, `realip`, `limit_req`, gzip). Default: the standard module set, as used in
 the dev build.
+
+## Q11. Keep the temporary party as well as the guild?
+
+A party is a temporary group of 2–4 players (friends or guild members) formed in the lobby so they
+enter **the same room and team** together. It isn't stored and disappears on logout
+(`requirements-log.md`, answer to R7). The guild (D27) is the persisted team.
+- Default: **keep the party** as the way to queue together; a guild can't do this alone, because a
+  guild may have up to 50 members and a team in a room has 5–10 seats.
+
+## Q12. Tank classes: what does "choose a new tank class every 15 levels" unlock?
+
+The client evolves the tank **inside a match** at battle levels 15/30/45 (like diep.io); that's
+kept. For the **player** level, I propose (`progression.md` §4.3):
+- Simple plus the 4 tier-1 classes are open to everyone.
+- At player levels 15, 30, 45, 60, 75, 90 the player picks one class to **unlock for good**
+  (parent first). Classes can also be bought with gems.
+- In a match, you can evolve only into unlocked classes.
+- Alternative: no account-level unlocks; every class is open in every match (pure diep.io).
+
+## Q13. Progression and economy numbers
+
+All are seed data and easy to change; please confirm or correct the defaults:
+- Player level max **100**; exp to next level = 100 + 40 × (level − 1); grade = 1 + (level − 1) / 5 → grades 1–20.
+- Cannon features: **8** (the client's 8 stats); feature level 0–10; level n needs 1 feature point +
+  grade ≥ n + gems (100 … 2,850 blue, or 1/10 in red).
+- Conversion **1 red = 10 blue**, one way.
+- VIP: points = gems spent (red counts ×10); 5 VIP levels; lifetime, no decay.
+- Does a player ever lose levels or features (e.g. a paid respec)? Default: no.
+
+## Q14. What exactly are "cannon shape" and "avatar"?
+
+- **Cannon shape**: a visual style of the cannon/turret only (no stat change)? Or is it the tank
+  class itself (gameplay)? Default: **cosmetic only**; tank classes are separate (D28).
+- **Avatar**: a picture/icon shown in leaderboards, player lists and chat? Or the tank body skin in
+  the arena? Default: **picture/icon**.
+- The original client also has **15 classic bodies, 20 legendary bodies, 15 hats** (bought with gems,
+  100–400). Keep them as extra cosmetic categories? Default: **yes, keep**, priced in blue.
+
+## Q15. Our payment API
+
+To replace the stub I need: how the client gets the payment page or SDK, what we send (order id,
+amount, currency), how we verify (a verify endpoint? a signed server-to-server callback?), the
+currencies used, and how refunds or chargebacks are reported. Until then the stub always
+returns success (dev only; it's disabled in production config).
+
+## Q16. Guild rules
+
+Defaults in `guild.md`: creation costs level 10 + 500 blue; up to 2 vices; member cap 20 → 50 with
+guild level; 24 h cooldown after leaving; treasury in **blue gems only**; guild income per won
+team match = 20 blue per guild member on the winning team + 1 per kill; only the **leader**
+distributes, and only to members of ≥ 24 h. Should vices also distribute? Should red gems ever go
+into the treasury?
+
+## Q17. Equipment numbers
+
+Defaults in `economy-and-shop.md` §4.1: Level Up +3 battle levels once per life; Mine 60 dmg, 2
+active, 90 s; Camouflage 20 s, breaks when firing/hit; Detection Scope 25 s, 45 u radius; 4 loadout
+slots. Are mines visible to teammates? (Default: yes.) Is equipment usable in all modes? (Default: yes.)
+
+## Q18. Game day, birthday, daily login
+
+- Time zone of the daily reset (quests, daily login): default **UTC**. Is the audience mostly in
+  one country (e.g. KST, UTC+9)?
+- Birthday: we store only month and day, set once. OK?
+- Daily login: 7-day cycle; a missed day does **not** reset the cycle. OK?
+
+## Q19. Admin tool
+
+News, campaigns, quests, catalog, bans and wallet fixes need an admin interface. Default for v1:
+the admin REST API used through Swagger UI or curl (IP allow-list, audited). Do you want a small
+web admin page (served by nginx, plain HTML + JS) in a later phase?

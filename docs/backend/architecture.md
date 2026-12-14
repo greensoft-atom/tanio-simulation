@@ -1,12 +1,16 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v3**, after decisions D1–D23 (`decisions.md`). Items tagged **[Qn]** depend on
+Status: **DESIGN v3.1**, after decisions D1–D39 (`decisions.md`; owner's words in `requirements-log.md`). Items tagged **[Qn]** depend on
 `open-questions.md`.
 
 | Topic | Doc |
 |---|---|
 | Domains, services, communication, project layout | `services.md` |
 | Lobby: presence, friends, party, quick chat, matchmaking | `lobby.md` |
+| Guild: roles, treasury, leader commands | `guild.md` |
+| Player level, grade, cannon features, tank classes | `progression.md` |
+| Gems, wallet, payment, shop, equipment, VIP | `economy-and-shop.md` |
+| Quests, reward boxes, news | `liveops.md` |
 | Realtime protocol, rooms, simulation, anti-cheat | `realtime-and-rooms.md` |
 | Game modes | `game-modes.md` |
 | HTTP API | `http-api.md` |
@@ -38,8 +42,9 @@ Status: **DESIGN v3**, after decisions D1–D23 (`decisions.md`). Items tagged *
  identity-svc   player-svc     ranking-svc    lobby-svc  ── reserve ──▶ game-server ×N
  (auth, JWT)    (profile,      (results,      (presence,  ◀─ presence ── (rooms, modes,
                  progression,   stats,         friends,                   simulation)
-                 economy)       leaderboards)  party, chat,     results ──▶ ranking-svc
-                                               matchmaking)
+                 economy,       leaderboards)  party, guild,    results ──▶ ranking-svc
+                 payment,                      chat,
+                 liveops)                      matchmaking)
      │              │              │              │
      └──────────────┴──── MySQL 8.0.28: tanio_identity · tanio_player · tanio_ranking · tanio_social
                           (one schema per context; outbox events between services)
@@ -54,14 +59,16 @@ Status: **DESIGN v3**, after decisions D1–D23 (`decisions.md`). Items tagged *
    ticket}` → the client connects to the game-server → server-authoritative play.
 4. **Results**: when a life or match ends, the game-server posts the result to ranking-service
    (spooled locally if that fails). Ranking stores it and updates leaderboards, then publishes
-   `ResultRecorded` → player-service grants exp (level-up check), gems and stats.
-5. **Meta**: profile, shop, inventory, loadout, cannon feature upgrades and leaderboards over REST.
+   `ResultRecorded` → player-service grants player exp (level, grade, feature points), blue gems,
+   quest progress and equipment use; the guild module adds guild exp and treasury income.
+5. **Meta**: profile, cannon features, tank-class unlocks, wallet, payment, shop, loadout, quests,
+   reward boxes, news, guilds and leaderboards over REST.
 
 ## 4. Robustness principles
 
 - **The server is authoritative** for every rule that matters (D5). Clients send intents only.
 - **Idempotency everywhere**: results by lifeId/matchId, purchases by Idempotency-Key, events by
-  eventId, boosts by ticketId.
+  eventId, payments by paymentTxId, reward boxes by (account, source, ref), guild payouts by payoutId.
 - **No distributed transactions.** Each consistency boundary is one service and one schema.
   Cross-service effects go through outbox events (at-least-once delivery + deduplication).
 - **Isolation**: a room can fail without affecting others; game-servers keep running if MySQL or
@@ -106,13 +113,14 @@ Status: **DESIGN v3**, after decisions D1–D23 (`decisions.md`). Items tagged *
 
 0. **Foundations** (in progress): offline toolchain ✔, dev MySQL ✔, parent POM + platform
    libraries, schema files, game data extracted from client assets.
-1. **Identity + Player**: register/login/JWT, profile, wallet, catalog, shop, inventory,
-   progression rules.
+1. **Identity + Player**: register/login/JWT, profile, progression (level, grade, features, class
+   unlocks), wallet (blue/red), payment orders (stub gateway), catalog, shop, inventory, loadout.
 2. **Realtime core**: protocol, game-server, FFA mode, tickets, results → ranking → rewards; load test
    at 2,000 CCU.
-3. **Lobby**: presence, friends, party, quick chat/emotes, matchmaking for all modes.
-4. **Other modes + hardening**: Teams/Tag/Maze/Domination/Sandbox, admin, nginx/systemd/release
-   scripts, backup, runbooks.
+3. **Lobby + Guild**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,
+   commands), equipment in battle.
+4. **LiveOps + other modes + hardening**: quests, reward boxes, news, VIP; Teams/Tag/Maze/Domination;
+   admin API; nginx/systemd/release scripts, backup, runbooks.
 
 Client work (separate team, from Phase 1): new HTTP + WS layers, server-driven gameplay, lobby UI.
 The OpenAPI spec (springdoc) and the realtime protocol spec are the contracts.

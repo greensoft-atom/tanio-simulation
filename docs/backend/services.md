@@ -9,10 +9,12 @@ container platform: five Spring Boot / Netty processes, one MySQL server, and ng
 | Bounded context | What it owns | Service | DB schema |
 |---|---|---|---|
 | **Identity & Access** | credentials (username + password), JWT issuing, refresh sessions, login history, account status (active/banned/deleted) | `identity-service` | `tanio_identity` |
-| **Player Profile** | nickname, avatar, profile card | `player-service` | `tanio_player` |
-| **Progression** | player exp/level, level-up conditions, cannon feature levels and their upgrade conditions | `player-service` | `tanio_player` |
-| **Economy** | wallet (gems), item catalog, shop, inventory, loadout, boosts (exp box) | `player-service` | `tanio_player` |
-| **Social & Presence** | online/offline/in-room status, presence sessions, friends, blocks, parties/teams, quick chat + emoticons, notifications | `lobby-service` | `tanio_social` |
+| **Player Profile** | nickname, avatar, cannon shape, birthday (month/day), profile card | `player-service` | `tanio_player` |
+| **Progression** | player exp/level/grade, feature points, cannon feature levels, tank-class unlocks (`progression.md`) | `player-service` | `tanio_player` |
+| **Economy** | wallet (blue + red gems) and ledger, payment orders, item catalog, shop, inventory, loadout, VIP (`economy-and-shop.md`) | `player-service` | `tanio_player` |
+| **LiveOps** | quests (daily/overall), reward boxes (daily login, birthday, holiday, compensation), news (`liveops.md`) | `player-service` | `tanio_player` |
+| **Social & Presence** | online/offline/in-room status, presence sessions, friends, blocks, temporary parties, quick chat + emoticons, notifications | `lobby-service` | `tanio_social` |
+| **Guild** | guilds, roles, join requests/invites, guild level/stats, treasury and payouts, leader broadcasts (`guild.md`) | `lobby-service` | `tanio_social` |
 | **Matchmaking** | queues per game mode, party placement, room reservation, join tickets | `lobby-service` | (memory only) |
 | **Arena (gameplay)** | rooms, game modes, authoritative simulation | `game-server` (N instances) | none (memory only) |
 | **Competition** | match/life results, player stats, leaderboards (daily/weekly/season/all-time) | `ranking-service` | `tanio_ranking` |
@@ -21,7 +23,13 @@ Why Profile, Progression and Economy share one service: their main use cases cha
 **in one transaction**. For example, "upgrade cannon feature" checks the player's level, debits
 gems, and raises the feature level. Splitting them would need sagas and compensation logic for no
 real benefit. Inside `player-service` they remain separate modules with their own packages and
-tables, so one of them can be split out later if needed.
+tables, so one of them can be split out later if needed. LiveOps sits here for the same reason:
+claiming a quest or reward box credits the wallet, exp and inventory in one transaction.
+
+Why Guild lives in lobby-service: it's social (members, invites, broadcasts) and needs the lobby's
+live connections to push updates. Its treasury is separate from player wallets: payouts reach the
+wallets through an event (`guild.md` §3). The `guild` module has its own packages and tables, so it
+can become its own service later without changes to other services.
 
 Why Matchmaking lives in the lobby: matchmaking needs the lobby's live state (who's online, who's
 in which party, who's ready), and it pushes "match found" over the lobby WebSocket.
@@ -31,8 +39,10 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 ```
                       ┌──────────── nginx (public :80 / :443) ─────────────┐
  client ── HTTPS/HTTP ┤ /api/v1/auth/**            → identity-service       │
-                      │ /api/v1/me/**, /players/**, /shop/**, /progression/** → player-service
-                      │ /api/v1/social/**          → lobby-service (REST)    │
+                      │ /api/v1/me/**, /players/**, /shop/**, /progression/**,
+                      │ /payments/**, /news         → player-service
+                      │ /api/v1/social/** (incl. guild) → lobby-service (REST)
+                      │ /api/v1/admin/<service>/** → that service (nginx IP allow-list)
                       │ /api/v1/leaderboards/**, /matches/** → ranking-service
  client ── WS ────────┤ /ws/lobby                  → lobby-service (JSON)    │
  client ── WS ────────┤ /ws/game/{node}            → game-server {node} (binary)
@@ -49,8 +59,8 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 
 | Caller → callee | Call | Why it must be synchronous |
 |---|---|---|
-| lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: equipped cannon + feature levels, cosmetics, level |
-| lobby → player | `POST /internal/players/{id}/boosts/consume` (idempotent by ticketId) | consume an exp box when a match starts |
+| lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: level, grade, feature levels, unlocked classes, VIP bonus, avatar/cannon shape, equipment slots with counts |
+| lobby → player | `POST /internal/players/{id}/wallet/debit` (idempotent by key) | guild creation fee: must fail at once when funds are short |
 | lobby → game-server | `POST /internal/rooms/reserve` | reserve seats for a party in a room of a mode |
 | lobby → game-server | `GET /internal/status` (polled every 2 s) | capacity per node and mode |
 | game-server → ranking | `POST /internal/results` (idempotent by lifeId/matchId; local spool on failure) | hand over results |
@@ -60,11 +70,14 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 
 | Event | Publisher | Subscribers → reaction |
 |---|---|---|
-| `AccountRegistered` | identity | player: create profile, wallet, starter items · lobby: create social profile |
+| `AccountRegistered` | identity | player: create profile, wallets (blue, red), starter items, start classes · lobby: create social profile |
 | `AccountStatusChanged` (banned/deleted) | identity | lobby: disconnect + hide · player/ranking: hide from boards |
-| `ProfileChanged` (nickname, avatar, level) | player | lobby, ranking: update display caches |
-| `ResultRecorded` (per life/match) | ranking | player: grant exp (→ level-up check), gems, stats-based rewards |
-| `PlayerLeveledUp` | player | lobby: notify friends (optional) |
+| `ProfileChanged` (nickname, avatar, level, grade, VIP) | player | lobby, ranking: update display caches |
+| `ResultRecorded` (per life/match, with counters: kills, shapes, seconds, mode, won, gems, equipment used, guildId) | ranking | player: exp (→ level/grade), blue gems, quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
+| `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
+| `GuildChanged` (name, tag, level) | lobby | ranking: guild board names · player: profile card |
+| `GuildMembershipChanged` | lobby | player: profile card |
+| `GuildPayoutIssued` (payoutId, accountId, amount) | lobby | player: credit blue gems (`GUILD_PAYOUT`) |
 
 Events are JSON: `{eventId (UUID), type, version, occurredAt, aggregateId, payload}`. The relay
 retries with backoff and keeps the order per aggregate. A consumer handles an event and records
@@ -107,7 +120,9 @@ io.tanio.player
     domain/                      JPA entities (aggregates), value objects, domain events, repository interfaces
     infra/                       clients to other services, mappers, adapters
   progression/  (same four layers)
-  economy/      (same four layers)
+  economy/      (wallet, shop, inventory, loadout, vip)
+  payment/      (orders, PaymentGateway + stub)
+  liveops/      (quests, reward boxes, news)
   config/                        Spring config, security, properties classes
 ```
 
@@ -125,7 +140,7 @@ Rules:
 | identity | stateless | N instances behind an nginx upstream | 2 instances (for zero-downtime restarts) |
 | player | stateless | N instances | 2 |
 | ranking | stateless (leaderboard cache per instance, 30 s) | N instances | 2 |
-| lobby | **stateful** (connections, presence, parties, queues) | 1 instance handles 2,000 sockets easily. Later: shard by accountId plus a presence directory | 1 (restart → clients auto-reconnect, parties rebuilt by the client) |
+| lobby | **stateful** (connections, presence, parties, queues); guild REST is stateless | 1 instance handles 2,000 sockets easily. Later: shard by accountId plus a presence directory | 1 (restart → clients auto-reconnect, parties rebuilt by the client) |
 | game-server | **stateful** (rooms) | N instances, selected by lobby matchmaking | 2 × 64 rooms |
 | MySQL | | one server, one schema per context, so contexts can move to separate servers later without code changes | 1 (+ backups) |
 

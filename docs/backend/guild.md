@@ -1,0 +1,90 @@
+# Guild (persistent team)
+
+Status: **DESIGN v1**. Implements D27 (requirement R7). Service: `lobby-service`, module
+`guild`, schema `tanio_social`. Numbers marked **(default)** are proposals in config/seed data.
+Open points: **Q11, Q16**.
+
+R7 calls this "team (guild)". In these docs it's **guild**, because "team" already means the side in
+a team-mode room (Blue/Red/…).
+
+## 1. Roles and membership
+
+| Role | Count | Can |
+|---|---|---|
+| **Leader** (president) | 1 | everything below, plus: promote/demote vice, transfer leadership, distribute the treasury, edit settings, disband |
+| **Vice-leader** (vice-president) | up to 2 **(default)** | accept/reject join requests, invite, kick members (not vices), send battle commands and broadcasts |
+| **Member** | rest | play, chat (predefined), leave |
+
+| Action | Rule |
+|---|---|
+| Create | player level ≥ 10, cost 500 blue gems **(default)**, unique name (3–16 chars) and tag (2–4 chars, shown as `[TAG]`) |
+| Join policy | `OPEN` (join at once), `REQUEST` (needs approval, default), `CLOSED` (invite only) |
+| Join request | player → guild; leader or vice accepts or rejects; expires after 7 days; max 5 pending per player |
+| Invite | leader or vice → player; the player accepts or declines; expires after 7 days |
+| Leave / Kick | at any time. A player who leaves or is kicked can't join another guild for **24 h** (no treasury hopping) |
+| Transfer leadership | leader → a member or vice. If the leader is inactive for 14 days, the longest-serving vice can claim it |
+| Disband | leader only, once no other members are left; the treasury must be empty |
+| One guild per player | enforced by a unique key on `guild_member.account_id` |
+| Member cap | 20 + 2 × (guild level − 1), max 50 **(default)** |
+
+All changes are REST commands to lobby-service (`http-api.md`) and are pushed to online members
+over `/ws/lobby` (`guild.updated`).
+
+## 2. Level, stats, leaderboard
+
+- **Guild exp** comes from members' **team-mode** results (2 Teams, 4 Teams, Tag, Domination):
+  +10 per member win, +1 per member kill **(default)**. Guild level 1–20 (table
+  `guild_level_rule`).
+- **Stats** (`guild_stats`): matches, wins, kills, member play time, season points.
+- **Guild leaderboard** (ranking-service): board `guild` by season points and by weekly points.
+  The game-server copies `guildId` from the join ticket into each result, and guild names arrive
+  through the `GuildChanged` event.
+
+## 3. Rewards from team-based matches and distribution by the leader
+
+R7: "team leader would share the team's rewards gained in team based matches with every team
+members and he would assign specific amounts to each member."
+
+1. **Earning**: when a team-mode match ends and ≥ 2 members of the same guild played on the
+   **winning team**, the guild earns a guild reward **(default)**: 20 blue per such member + 1 per
+   kill they made, ×(1 + guild level × 2 %). This is extra, on top of the players' personal
+   rewards. It goes into the **guild treasury** (blue gems), not to the players directly.
+2. **Distribution**: the leader sends `POST /social/guild/treasury/distribute {allocations:
+   [{accountId, amount}], note}`. In one transaction:
+   - sum ≤ treasury, each amount > 0, each recipient has been a member for ≥ 24 h
+   - debit the treasury
+   - write a `guild_payout` row per allocation
+   - insert `GuildPayoutIssued` into the outbox
+3. **Credit**: player-service consumes `GuildPayoutIssued` (inbox dedupe by payout id) and credits
+   each member's blue wallet with `wallet_tx(GUILD_PAYOUT)`.
+4. **Transparency**: every member can see the treasury balance, income per match and the payout
+   history (`GET /social/guild/treasury`).
+
+## 4. Leader commands and broadcasts
+
+| Where | What | How |
+|---|---|---|
+| In a battle room | **battle commands**: Attack, Defend, Retreat, Follow me, Regroup, Capture dominator A–D, plus an optional map ping (x, z) | client → game-server `GuildCommand {commandId, x?, z?}`. The server checks role ≥ vice from the ticket, rate-limits (1 per 3 s), and relays to members of the **same guild on the same team in that room** |
+| Anywhere (lobby) | **broadcast** of a predefined phrase or emote to all online members | `/ws/lobby` `guild.broadcast {phraseId \| emoteId}`, leader/vice, 1 per 10 s |
+| Guild channel | every member: predefined quick chat and emotes (no free text, D22) | `chat.quick {to: "guild", phraseId}` |
+
+The join ticket carries `guildId` and `guildRole`, so the game-server needs no lookup. The `[TAG]` is
+shown next to the nickname in rooms and leaderboards.
+
+## 5. Matchmaking with guilds
+
+Guild members who queue **together as a party** are placed on the same team (Q11). Teams are
+balanced first by size, then by summed level, so a guild party never makes a team larger than
+the other.
+
+## 6. Data (`tanio_social`)
+
+`guild` (id, name, tag, level, exp, join_policy, min_level_to_join, leader_id, treasury_blue,
+member_count, created_at, version) · `guild_member` (account_id PK, guild_id, role, joined_at) ·
+`guild_join_request` · `guild_invite` · `guild_cooldown` (account_id, until) · `guild_stats` ·
+`guild_treasury_tx` (guild_id, delta, reason MATCH/PAYOUT/ADMIN, ref, created_at) · `guild_payout`
+(id, guild_id, account_id, amount, by_account, note, created_at) · `guild_level_rule` · outbox/inbox.
+
+Events published: `GuildChanged` (name, tag, level → ranking, player caches),
+`GuildMembershipChanged` (→ player, for the profile card), `GuildPayoutIssued` (→ player).
+Events consumed: `ResultRecorded` / `MatchRecorded` from ranking (→ guild exp, stats, treasury income).

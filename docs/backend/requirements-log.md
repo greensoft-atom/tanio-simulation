@@ -1,0 +1,147 @@
+# Requirements Log (owner's words)
+
+Every question, answer and opinion from the project owner, **verbatim** (typos kept), in the order
+given. This is the source record: `decisions.md` holds what was decided from it, and
+`open-questions.md` holds what still needs an answer. When a later entry changes an earlier
+one, the later entry wins; the "Result" lines point to the decisions it produced.
+
+---
+
+## R1 · 2026-12-14 08:22 UTC: project brief
+
+```text
+game backend developement with java, mysql and nginx.
+I want to make game backend project for mobile game multiple players online game ( com.rappidstudios.tankwar, War.io Tanks !, https://play.google.com/store/apps/details?id=com.rappidstudios.tankwar, https://apkpure.com/war-io-tanks/com.rappidstudios.tankwar ).
+This game is also similar to depio(diep.io, web browser based game)
+And mobile client app's assets was unzipped and decompiled unity project.
+
+My backend server specs:
+- redhat linux 9
+- java 1.8.0292
+- mysql 8.0.28
+- nginx 1.18.0
+
+I want to this project to be simple and clear and easy to operate, but correct and defailed features with high performance and capacity and availabilites and robustness, with strong and stable architecture and design and code implementaton patterns.
+
+Please think of it, and please give me your questions.
+If you have confirmed items and ideas, please try to write them in proper places.
+```
+
+Result: D7, the doc set in this folder.
+
+## R2 · 2026-12-14 09:12 UTC: answers to the first questions
+
+```text
+- I want to create own server with java
+- mobile client app could be edited and rebuilt and could be managed separately from the origin game app.
+- mysql should be database for the whole game world, but not for temprary socket session stream like data.
+- I'm assume about 2000 playser online.
+- you should suggest proper number for players, shapes, diamonds per room, and how many rooms, how to implement a room, etc.
+- backend server is full responsible for critical and cheat checking and playing rule checking things
+- current nginx 1.18 has no stream module, and I think it would not possible to add/modify it for nginx on current machine
+- we should be fixed on current java, mysql, nginx vesion
+- build tool: maven, compatible java1.8.0292, and I want to have all required maven repositories and packaged to be kept in local disk can be working in fully offline internet.
+- no git hosting and CI,
+- deployment: plain systemd + fat JARs, no docker and no podman
+- not need Micrometer + Prometheus
+
+And I think there also should be http api endpoints for client app, such as user character profile page, shopping( cannon, avatar, cannon shape, experience points box), leaderboard, etc for multiple online games.
+```
+
+Result: D1–D12, room sizing in `realtime-and-rooms.md` §3.
+
+## R3 · 2026-12-14 10:26 UTC: second answers
+
+```text
+- question 8. Build machine: -> yes, agree with you. I want it could be in full offline and project inside locally for dev.
+- also, we should have mysql installed on this our own dev server.
+- not need domain, client will communicate with server though public ip.
+- it's okay for ws:// ( for speed and not complexity) and (http:// and https://)
+- Unity could be upgraded to 2019
+- the original client's protocol: I'm not sure it sould be reserved kept or not. but I want to optimized traffic amount for my new game and backend.
+- login: guest login by username and password, no need google/social, etc. and we shuold use jwt token for authenticated user's access request for backend apis.
+- player would have experience stats, required condition for leveling up / increasing his cannon's features
+- Gameplay modes; free-for-all and other online modes, you can see them in docs/mobile-client/guides/diep_web.md.
+- db persistence layer: I'm not good ant Flyway and not easy to use such migration, let me edit schema and tables flexible, of course It would be updated on persistence codes ( dto, entity, repository, service ..etc java specific coding patterns)
+
+- And I think there should be a lobby, that can be used to track user's login activities and status online/offline, and status which rooms they are in currently, sending emoticon and choosen predifined chat message to users, firends, team members, etc.
+
+I want to this backend project to be not a sinlge huge mono repo style project, I want they could be distributed in domain driven design principle proper for game world implementation, but not too complex microservice architecture. but flexible and scaleable per each needs.
+```
+
+Result: D13–D23.
+
+## R4 · 2026-12-14 10:35 UTC: Docker as a test environment
+
+```text
+what about use docker for redhat 9 environment and install mysql and java and nginx inside that docker for our dev simulation and testing? but not for  deploy (I'm not using docker for deployment)
+```
+
+Result: proposal in `build-and-offline.md` §6. Waiting on approval to install Docker Engine (Q4).
+
+## R5 · 2026-12-14 10:53 UTC: nginx in tools/
+
+```text
+I think we should also have nginx inside tools/?
+```
+
+Result: D24.
+
+## R6 · 2026-12-14 11:02 UTC: working agreement
+
+```text
+you can commit and push by your self into main branch
+```
+
+Result: work is committed and pushed to `main` after each finished piece of work.
+
+## R7 · 2026-12-14 22:06 UTC: game features, economy, guild
+
+```text
+- REST: spring mvc or spring boot, which is proper and easy to use option?
+
+- My profile page: player can upgrade his cannon features level and stats, and can choose avatar and cannon shape, and can euip items.
+
+- Sandbox: we don't need this feature
+- Parties: what did you mean? this is temprary for game/room? I think we need team logic ( guild ) persisted. Of course there would be present/vice-present, join request, accept, invite, exit, kick. etc. And team( guild) would have level and stats and team leaderboard. team leader would share the team's rewards gained in team based matches with every team mebers and he would assing specific amounts to each member. team leader can send broadcast chat/emote messages to team members to control them in battle rooms, etc.
+- you may should know more detail about player's grade and level. every 5 times level up would raise the grade 1. and each level up would let the one of the cannon features stats upgradable.
+and with every fifteen levels, you get to choose a new tank class with special features.
+- regarding the upgrading and progression and tank class and the overall features and their tree, you should read mobile client guides, assetripper's scripts and property and assets files in detail, or you could do web search and scrapping for them.
+-  currency: blue gem and red gem
+both can be bought with real money, but red gem is more expensive one. blue gem can be earned in some rewards and can be transformed from red gem.
+some shop items can be bought by red gem only and some can be bought by blue gem only, and some can be bouth by both gem.
+and they can be used to upgrade cannon features grades and level
+- we use our own payment api, don't need google pay/ apple pay / other payment services, for now just implement player's wallet management logic after payment call reply ( assume there would be success response from the payment api), and then in game gem usage/rewarding logic.
+
+- shop:
+-- exp box: there are several kinds of exp box having variety of exp stats and price that can be applied to player when he buy it.
+For your info, player's level can be upgraded by gaining more exp points though matches or by buying them in shop.
+-- cannon shapes: there are several cannon shapes, which can be  bought red gem only and blue gem only. And each cannon shape has a restriced buy condition for any specific player level. So any user having lower level than the condition, can not buy that cannon shape.
+-- avatar: similar to cannon shapes, it's used for player appearance in game world ( in leaderboard, player list, chat, etc)
+-- equipments: items such as level up(can help player to raise his level rapidly in battle rooms ), mine( to damage the enimies when they collide), camouflage net( to hide himeself) and detection scope( to detect hidden enimies and mines)
+-- special goods: some kinds of discount seiling items in package box
+
+- quests: daily quest and overal guest
+-- quest example: to kill 10 enimies, to take part in FFA for 30 mins, etc. every quest done would give rewards to player.
+
+- rewards: daily login, birthday, holiday rewards. player can claim rewards by click reward box.
+
+- news: system and admins would post news and mobile client would fetch news list and show them in the recent order.
+
+- the high active users ( high consuming gems ) would get bonus, example more daily rewards and more stats increase, etc.
+```
+
+Result: D25–D38. New docs: `progression.md`, `economy-and-shop.md`, `guild.md`, `liveops.md`.
+New questions: Q11–Q19.
+
+Answers to the two questions in R7:
+- **"spring mvc or spring boot?"** Both, because they aren't alternatives. Spring Boot is the
+  application framework: it handles startup, configuration, the embedded Tomcat and the fat JAR.
+  Spring MVC is the web layer inside it: `@RestController`, request mapping and validation. Every
+  service uses Spring Boot 2.7.18 with `spring-boot-starter-web`, which is Spring MVC (D25). The
+  other web option, Spring WebFlux, is reactive. It's harder to write and debug, and it brings no
+  benefit at 2,000 CCU with JPA/JDBC, which are blocking anyway.
+- **"Parties: what did you mean?"** A party was a **temporary** group of 2–4 players formed in
+  the lobby so they enter the **same room and team** together. It's in memory only and disappears
+  when the members log out. It is not a guild. The persisted team you describe is now the
+  **guild** (D27, `guild.md`). Whether to also keep the temporary party is Q11.

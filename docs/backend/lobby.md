@@ -1,6 +1,6 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v3**. Service: `lobby-service` (`services.md`). Implements D22.
+Status: **DESIGN v3.1**. Service: `lobby-service` (`services.md`). Implements D22, D26, D27.
 
 ## 1. What the lobby does
 
@@ -9,10 +9,11 @@ Status: **DESIGN v3**. Service: `lobby-service` (`services.md`). Implements D22.
 | **Presence** | ONLINE (in lobby) · IN_QUEUE (mode) · IN_GAME (mode, roomId, node) · AWAY · OFFLINE, plus last seen. Pushed to friends and party members on change |
 | **Login activity** | identity-service records every login attempt (`login_history`); lobby records every online period (`presence_session`: connect/disconnect time, IP, client version, disconnect reason) |
 | **Friends** | request / accept / decline / remove / block; list shows live presence |
-| **Party (team)** | up to 4 members, with a leader; invite / join / leave / kick / transfer; queue together; same team in team modes; private Sandbox room |
-| **Quick chat** | **predefined phrases** only, by id: no free text, so no moderation needed. Channels: friend (direct), party, in-game room/team (sent via game-server) |
+| **Party** (temporary) | up to 4 members, with a leader; invite / join / leave / kick / transfer; queue together; same team in team modes. Memory only; gone on logout. Kept pending Q11 |
+| **Guild** (persisted) | `guild.md`: roles, join requests, invites, treasury, guild channel, leader broadcasts. REST + pushes over this socket |
+| **Quick chat** | **predefined phrases** only, by id: no free text, so no moderation needed. Channels: friend (direct), party, guild, in-game room/team (sent via game-server) |
 | **Emoticons** | by id; same channels as quick chat; shown above the tank in game |
-| **Notifications** | friend request, party invite, friend online, match found, reward granted, account warning |
+| **Notifications** | friend request, party invite, guild invite/request/accepted/kicked, guild payout, friend online, match found, reward box available, news posted, account warning |
 | **Matchmaking** | queues per mode, party-aware placement, room reservation, join tickets |
 
 Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled) are stored in MySQL
@@ -44,10 +45,11 @@ and sent to the client on connect (or cached with a version number).
 | `friend.request {nickname#tag}` / `friend.respond {requestId, accept}` / `friend.remove` / `friend.block` | `friend.requested`, `friend.added`, `friend.removed` |
 | `party.invite {accountId}` / `party.respond` / `party.leave` / `party.kick` / `party.promote` | `party.updated {members, leader, ready}` |
 | `party.ready {ready}` | |
-| `chat.quick {to: friend:<id>\|party, phraseId}` | `chat.quick {from, channel, phraseId}` |
+| `chat.quick {to: friend:<id>\|party\|guild, phraseId}` | `chat.quick {from, channel, phraseId}` |
+| `guild.broadcast {phraseId\|emoteId}` (leader/vice) | `guild.broadcast {from, phraseId\|emoteId}`, `guild.updated {…}` |
 | `emote.send {to, emoteId}` | `emote {from, channel, emoteId}` |
 | `queue.join {mode}` (leader only for parties) / `queue.leave` | `queue.status {mode, position?, estimatedWaitSec}` |
-| `sandbox.create {}` / `sandbox.invite {accountId}` | `match.found {mode, wsUrl, ticket, expiresAt}` |
+| | `match.found {mode, wsUrl, ticket, expiresAt}` |
 | `ping` | `pong`, `notify {kind, data}`, `error {code, rid}` |
 
 Rate limits per connection: 5 chat/emote messages per 5 s, 20 requests per second overall, 50
@@ -66,13 +68,15 @@ Matcher tick (every 500 ms):
 ```
 
 - **Join ticket** = a compact JWT (HS256, key shared by lobby and game-servers) with claims:
-  accountId, nickname, node, roomId, team, battle-profile (cannon id + feature levels,
-  cosmetics, level), boosts, ticketId, exp. The game-server checks the signature, node, expiry and
+  accountId, nickname, node, roomId, team, guildId + guildRole + guild tag, battle-profile
+  (player level, grade, feature levels, unlocked tank classes, VIP bonus, avatar, cannon shape,
+  equipment slots with counts), ticketId, exp. The game-server checks the signature, node, expiry and
   single use. It needs no DB access on join.
 - FFA-like modes don't need waiting: a player is placed within one matcher tick.
-- Team modes are balanced by team size first, then by the sum of player levels.
-- **Sandbox**: the party leader creates a private room; only invited friends or party members get
-  tickets; no rewards.
+- Team modes are balanced by team size first, then by the sum of player levels. A party (e.g.
+  guild members queueing together) always lands on one team.
+- One active game session per account: the lobby doesn't issue a new ticket while the
+  game-server reports the account IN_GAME (protects equipment counts and rewards).
 - After death the client chooses Respawn (same room, handled in game) or Leave (back to the lobby).
 
 ## 5. Presence while in a game
@@ -86,7 +90,7 @@ and party messages.
 
 `social_profile` (account_id, nickname, tag, avatar, level; cached from events) · `friendship`
 (account_a < account_b, since) · `friend_request` · `block` · `presence_session` · `chat_phrase` ·
-`emoticon` · `outbox` / `inbox`.
+`emoticon` · guild tables (`guild.md` §6) · `outbox` / `inbox`.
 
 Parties, queues and live presence are **memory only** (D3). After a lobby restart, clients
 reconnect; parties are recreated by the client from the last party state it received, or rebuilt

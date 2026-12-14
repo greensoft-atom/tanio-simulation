@@ -2,11 +2,13 @@
 
 Game backend for a diep.io-style multiplayer mobile tank game. The Unity client
 (decompiled, in `docs/mobile-client/`) is being reworked to use our own server-authoritative
-realtime protocol (WebSocket) and an HTTP API for profile, shop and leaderboards.
+realtime protocol (WebSocket) and an HTTP API for profile, progression, gems and shop, guilds,
+quests, rewards, news and leaderboards.
 
 Stack: Java 1.8.0_292 · MySQL 8.0.28 · nginx 1.18 (http only) · RHEL 9 · Maven (offline) · systemd.
 
 - Design docs: [docs/backend/](docs/backend/README.md)
+- Owner's requirements (verbatim): [docs/backend/requirements-log.md](docs/backend/requirements-log.md)
 - Decisions: [docs/backend/decisions.md](docs/backend/decisions.md)
 - Open questions: [docs/backend/open-questions.md](docs/backend/open-questions.md)
 

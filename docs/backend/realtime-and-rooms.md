@@ -1,6 +1,6 @@
 # Realtime Server, Rooms and World
 
-Status: **DESIGN v3**. The numbers below are starting values: every one of them is in config, and
+Status: **DESIGN v3.1** (adds equipment, visibility and guild commands). The numbers below are starting values: every one of them is in config, and
 they'll be tuned with the load test and playtests. Modes: `game-modes.md`. Tickets and placement:
 `lobby.md` §4.
 
@@ -58,6 +58,8 @@ HP is u8 (percent). Entity ids are u16, assigned by the server and unique within
 | C→S | `Respawn` | — |
 | C→S | `Ping` | clientTime |
 | C→S | `QuickChat` / `Emote` | channel (room/team), phraseId / emoteId (rate-limited) |
+| C→S | `UseItem` | loadout slot (0–3); the server checks count, cooldown and per-life limits (`economy-and-shop.md` §4.1) |
+| C→S | `GuildCommand` | commandId, optional ping x/z; only leader/vice (from the ticket), 1 per 3 s (`guild.md` §4) |
 | S→C | `Welcome` | yourEntityId, roomId, tick, map size, resumeToken, server time |
 | S→C | `Snapshot` (20 Hz) | tick, lastProcessedInputSeq, own full state, visible tanks [id, x, z, rot, hp%, flags], visible drones |
 | S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, body, hat, class, stars, …) for AOI enter / id |
@@ -66,11 +68,19 @@ HP is u8 (percent). Entity ids are u16, assigned by the server and unique within
 | S→C | `GemState` | id, x, z; on AOI enter and on change |
 | S→C | `Damage` | target, source, amount, knockback direction (for hit effects) |
 | S→C | `Death` | victim, killer, score; for the victim also a life summary (score, kills, gems, time) |
-| S→C | `ProgressUpdate` | exp, level, unspent stat points, available classes, buffs |
+| S→C | `ProgressUpdate` | exp, level, unspent stat points, available classes (children of the current class that are **unlocked on the account**), buffs |
 | S→C | `Leaderboard` (1 Hz) | top 10 in the room: name, score |
 | S→C | `QuickChat` / `Emote` | from entityId, channel, id |
 | S→C | `ModeState` | mode-specific: team scores, dominator owners, Tag team sizes, match timer |
+| S→C | `ItemState` | your slots: counts left, cooldowns, active effects (camouflage, scope) with time left |
+| S→C | `MineState` | id, owner, x, z, armed / exploded; sent **only** to the owner, teammates and players with an active scope in range |
+| S→C | `GuildCommand` | from entityId, commandId, ping x/z (only to same-guild players on the same team) |
 | S→C | `Pong` / `Kick` / `Error` | |
+
+**Visibility filter (D38)**: before AOI, each viewer gets only the entities it may see. A
+camouflaged enemy tank and enemy mines are skipped unless the viewer has an active Detection Scope
+within range. If something becomes hidden, an `EntityLeave` is sent. The data is never sent and
+then hidden by the client, so a modified client can't reveal it.
 
 Client model: predict your own tank's movement from inputs and reconcile using
 `lastProcessedInputSeq`. Interpolate other entities about 100 ms behind. Show bullets from
@@ -85,9 +95,9 @@ Client model: predict your own tank's movement from inputs and reconcile using
 | Matchmaking soft cap | 18 | leaves slots for reconnects |
 | **Shapes per room** | **200**: 120 cubes, 50 pyramids, 30 icospheres (60/25/15 %) | single-player density is 500 per 500² = 1 per 500 u². Multiplayer uses 1 per 800 u², about 10 shapes per player, so there's competition but no starvation |
 | Shape respawn | instantly, at a random free position ≥ 3 u from other entities and ≥ 15 u from any tank | no pop-ins on top of players |
-| **Gems (diamonds) per room** | **12** | gems are persistent currency (credited to the wallet), so keep them scarce; tune with the shop economy **[Q2]** |
+| **Gems (diamonds) per room** | **12** | room gems become **blue gems** in the wallet (D29), so keep them scarce; tune with the shop economy |
 | Gem respawn | 10–20 s after pickup, random free position | |
-| Per-account gem cap | configurable per day (0 = none) | protects the economy from farming |
+| Per-account gem cap | 300 blue per game day from pickups **(default)** | protects the economy from farming |
 | **Rooms at peak** | about **121 rooms** for the mode mix in `game-modes.md` §3; capacity **144 rooms** | 2 game-server processes × 72 rooms max |
 | Tick rate | 20 Hz (50 ms) | enough for this pace of game; snapshots are sent every tick |
 | AOI (view) radius | 60 u, plus 10 u hysteresis | tune to the client camera; only visible entities are sent |
@@ -128,6 +138,7 @@ RoomWorker threads (count = CPU cores, each pinned to a fixed set of rooms)
           Projectiles (advance, lifetime, penetration)
           Collision (spatial hash, 16 u cells): bullet↔tank/shape/bullet/drone, tank↔tank/shape/gem
           Damage & Death (HP, regen, protection, kill credit, score)
+          Items (Level Up, mines arm/trigger, camouflage/scope timers)
           Progression (exp → level → stat points / class unlocks / buffs)
           Spawner (shape & gem respawn)
       4 AOI + build per-session outbound frame
@@ -157,7 +168,9 @@ positions, damage, hits, exp or deaths. What remains to enforce:
 | Input flooding | at most 30 inputs/s and 5 commands/s per session; extra messages are dropped; sustained abuse leads to a kick |
 | Malformed or oversized frames | max frame 1 KB inbound; decode errors close the session |
 | Speed / fire-rate hacks | impossible: speed and reload come from server stats |
-| Illegal upgrades | class/stat/buff choices are checked against the level, unspent points and the class tree |
+| Illegal upgrades | class/stat/buff choices are checked against the level, unspent points, the class tree and the account's unlocked classes |
+| Item abuse | item counts come from the signed ticket; uses are limited per life/match with cooldowns; uses are reported in the result and debited by player-service |
+| Wallhack for hidden things | impossible: camouflaged tanks and mines aren't sent to players who can't see them |
 | Aim bots | can't be prevented by design (same as diep.io); can be detected statistically later |
 | Ticket replay | single-use nonce, 60 s expiry, bound to the node |
 | Reward fraud | rewards are computed only on the server from the life's actual events; idempotent by lifeId; per-day caps |
@@ -167,12 +180,14 @@ positions, damage, hits, exp or deaths. What remains to enforce:
 
 The server needs the exact rules that currently live in the client assets:
 
-- tank class tree (`BaseUpgrade` assets: cannons, cannon type normal/none/drone, requirements)
+- tank class tree: 31 classes in 4 tiers (`BaseUpgrade` assets; summary in `progression.md` §2.3,
+  including the Hexa Guard parent fix)
 - 8 upgrade stats × levels (`UpgradeType`, `UpgradeStats`)
 - buffs (`BuffInfo`: damage/health/speed/heal values)
 - exp curve (`GameController.GetTotalExpForLevel`), max level 70
 - shapes: HP 10/20/100, exp 10/25/150
-- bodies, hats and shop catalog
+- bodies, hats (cosmetic catalog, Q14)
+- equipment rules (Level Up, Mine, Camouflage Net, Detection Scope)
 
 Phase 0 extracts these into versioned JSON files in `tanio-gamedata`. The client build ships the
 same files, and `Welcome` carries a game-data version so a mismatch is detected.

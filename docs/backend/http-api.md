@@ -1,12 +1,12 @@
 # HTTP API
 
-Status: **DESIGN v3 (draft)**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
-service (`services.md` §2). The exact item types depend on **[Q1, Q2]**.
+Status: **DESIGN v3.1 (draft)**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
 
 - **Auth (D18)**: `Authorization: Bearer <access JWT>` on all endpoints except register, login,
-  refresh and config.
+  refresh, config and news.
   - Access JWT: RS256, signed by identity-service. Claims: `sub` (accountId), `sid` (login session
     id), `nick`, `roles`, `iat`, `exp` (30 min). Every service verifies it with the public key, so
     no call to identity is needed.
@@ -37,28 +37,39 @@ service (`services.md` §2). The exact item types depend on **[Q1, Q2]**.
 | `DELETE /auth/account` | account deletion (soft delete + anonymization job) |
 | `GET /config` | min client version, maintenance flag, game-data version, enabled modes (no auth) |
 
-## player-service: profile, progression, economy
+## player-service: profile, progression, economy, payment, liveops
 
 | Area | Method & path | Purpose |
 |---|---|---|
-| Profile | `GET /me` | nickname#tag, avatar, level, exp, exp to the next level, wallet, equipped loadout, stats summary |
-| | `PATCH /me` | nickname (validated, profanity filter, cooldown), avatar |
-| | `GET /players/{id}` | public profile card |
-| Progression | `GET /progression/levels` | level table: exp required + extra conditions per level |
-| | `GET /me/cannons` | owned cannons with feature levels (damage, reload, bullet speed, penetration, …) and next-upgrade requirements |
-| | `POST /me/cannons/{cannonId}/features/{feature}/upgrade` | checks conditions (player level ≥ X, cannon level, cost) → debit gems → feature level +1, in one transaction |
-| Economy | `GET /me/wallet` · `GET /me/wallet/history` | balance and ledger |
-| | `GET /shop/catalog` | items (cannon, avatar, cannon shape, hat, exp box, bundles), prices, requirements, offers; ETag |
-| | `POST /shop/purchase` | `{offerId, expectedPrice}` → debit + grant in one transaction |
-| | `GET /me/inventory` | owned items + quantities (exp boxes) |
-| | `PUT /me/loadout` | equip `{cannonId, avatarId, cannonShapeId, hatId}` (ownership checked) |
-| | `POST /me/boosts/{itemId}/arm` | arm an exp box for the next match (consumed by the lobby at match start) |
+| Profile | `GET /me` | nickname#tag, avatar, cannon shape, level, grade, exp / exp to next, feature points, class choices left, wallet (blue, red), VIP level, guild summary, loadout |
+| | `PATCH /me` | nickname (validated, profanity filter, cooldown), birthday `{month, day}` (once) |
+| | `GET /players/{id}` | public profile card: nickname#tag, avatar, level, grade, VIP badge, guild tag |
+| Progression | `GET /progression/rules` | player level table, grade rule, feature rules (required grade, prices), class tree with unlock rules (ETag) |
+| | `GET /me/features` | the 8 cannon features: level, bonus, next level's requirements and price |
+| | `POST /me/features/{feature}/upgrade` | `{currency: BLUE\|RED, expectedPrice}` → check feature point + grade + price → debit → level +1 (one transaction) |
+| | `GET /me/tank-classes` | unlocked classes, choices available, unlockable now |
+| | `POST /me/tank-classes/{classId}/unlock` | spend a class choice (parent must be unlocked) |
+| Wallet | `GET /me/wallet` · `GET /me/wallet/history?cursor=` | balances (blue, red) and ledger |
+| | `POST /me/wallet/convert` | `{redAmount}` → red −n, blue +n × rate (D29) |
+| Payment | `GET /payments/products` | gem packs: id, gems, color, real price |
+| | `POST /payments/orders` | `{productId}` → `{orderId, amount, currency}` |
+| | `POST /payments/orders/{orderId}/confirm` | `{paymentTxId}` → verify with the payment API (stub: success) → credit once |
+| Shop | `GET /shop/catalog` | categories EXP_BOX, CANNON_SHAPE, AVATAR, EQUIPMENT, PACKAGE, TANK_CLASS (+BODY_SKIN, HAT); price_blue / price_red, required level, discount, time window; ETag |
+| | `POST /shop/purchase` | `{offerId, currency, expectedPrice}` → checks (level gate, limit, price) → debit + grant in one transaction; EXP_BOX applied at once (D37) |
+| Inventory | `GET /me/inventory` | owned items, equipment quantities |
+| | `PUT /me/loadout` | `{avatarId, cannonShapeId, slots:[itemId×4], bodyId?, hatId?}` (ownership checked) |
+| Quests | `GET /me/quests` | today's daily quests (with progress) and open overall quests |
+| | `POST /me/quests/{questId}/claim` | claim a completed quest's reward |
+| Rewards | `GET /me/rewards` | claimable reward boxes (daily login, birthday, holiday, compensation) and the 7-day calendar state |
+| | `POST /me/rewards/{boxId}/claim` | claim one box |
+| News | `GET /news?cursor=&limit=&lang=` | published news, pinned first, then newest first (no auth needed) |
+| | `GET /news/{id}` | full text |
 
 ## ranking-service: results, stats, leaderboards
 
 | Method & path | Purpose |
 |---|---|
-| `GET /leaderboards/{board}?mode=&period=daily\|weekly\|season\|alltime&limit=` | top N + my rank. Boards: `score`, `kills`, `level`, `wins` (match modes) |
+| `GET /leaderboards/{board}?mode=&period=daily\|weekly\|season\|alltime&limit=` | top N + my rank. Boards: `score`, `kills`, `level`, `wins` (match modes), `guild` (guild points) |
 | `GET /me/matches?cursor=` | recent life/match results |
 | `GET /me/stats` · `GET /players/{id}/stats` | totals per mode (games, kills, deaths, best score, wins, play time) |
 
@@ -68,16 +79,32 @@ service (`services.md` §2). The exact item types depend on **[Q1, Q2]**.
 |---|---|
 | `GET /social/friends` | friends + current presence |
 | `GET /social/friend-requests` | pending incoming/outgoing |
-| `GET /social/catalog` | quick-chat phrases + emoticons (versioned) |
+| `GET /social/catalog` | quick-chat phrases + emoticons + guild battle commands (versioned) |
 | `GET /social/players/search?nickname=` | find players to add |
+| `GET /social/guilds?query=&cursor=` · `GET /social/guilds/{id}` | search guilds, guild card (level, stats, members, policy) |
+| `POST /social/guilds` | create `{name, tag, joinPolicy}` (level and gem cost checked; gems debited through player-service) |
+| `GET /social/guild` · `PATCH /social/guild` | my guild (members with presence, roles) · settings (leader) |
+| `POST /social/guilds/{id}/join-requests` · `POST /social/guild/join-requests/{rid}/accept\|reject` | request to join · leader/vice decide |
+| `POST /social/guild/invites {accountId}` · `POST /social/guild-invites/{iid}/accept\|decline` | invite · invitee decides |
+| `POST /social/guild/leave` · `POST /social/guild/members/{id}/kick` | leave · kick |
+| `POST /social/guild/members/{id}/role {role}` · `POST /social/guild/transfer {accountId}` · `DELETE /social/guild` | promote/demote · new leader · disband |
+| `GET /social/guild/treasury?cursor=` | balance, income and payout history |
+| `POST /social/guild/treasury/distribute` | leader: `{allocations:[{accountId, amount}], note}` (`guild.md` §3) |
 
 ## Internal endpoints (`/internal/**`, blocked by nginx, `X-Internal-Token`)
 
-Listed in `services.md` §2: battle profile, boost consume, room reserve, status, results,
-presence, and `/internal/events` for outbox delivery.
+Listed in `services.md` §2: battle profile, room reserve, status, results, presence, news posting
+by the system (`POST /internal/news`), payment callback, and `/internal/events` for outbox delivery.
 
-## Admin endpoints (`/admin/**`, admin role + nginx IP allow-list, audited)
+## Admin endpoints (`/api/v1/admin/<service>/**`, D39)
 
-identity: search accounts, ban/unban, revoke sessions · player: wallet adjust, grant item,
-catalog/offer/requirement editing · ranking: reset or recompute boards, remove a cheater's
-entries · lobby: kick, mode toggles, broadcast notice · game-server: drain, close room.
+Admin role in the JWT + nginx IP allow-list (`geo $tanio_admin_ip`), every action written to
+`admin_audit`.
+
+| Service | Examples |
+|---|---|
+| identity | search accounts, ban/unban, revoke sessions, grant ADMIN role |
+| player | wallet adjust (both currencies), grant items, catalog/offer editing, news CRUD + scheduling, quest definitions, reward campaigns, compensation reward boxes, VIP rules |
+| ranking | reset or recompute boards, remove a cheater's entries, close a season |
+| lobby | kick, mode toggles, broadcast notice, guild admin (rename, disband, treasury fix) |
+| game-server | drain, close room (via `/internal`, through the `tanio` ops script) |
