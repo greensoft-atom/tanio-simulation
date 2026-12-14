@@ -1,0 +1,178 @@
+# Realtime Server, Rooms and World
+
+Status: **DESIGN v3**. The numbers below are starting values: every one of them is in config, and
+they'll be tuned with the load test and playtests. Modes: `game-modes.md`. Tickets and placement:
+`lobby.md` §4.
+
+## 1. Transport
+
+- **WebSocket over nginx's http module** (D6). Binary frames only. One frame per server tick per
+  player carries the snapshot plus all events for that tick.
+- Client → server: inputs at 20 Hz plus occasional commands. Server → client: 20 Hz.
+- `ws://` (D15, D16). The realtime channel carries no secrets: the join ticket is short-lived,
+  single-use and bound to a node. `wss://` can be enabled later in config (the client will be on Unity
+  2019 / .NET 4.x, which supports TLS 1.2).
+- nginx: `proxy_http_version 1.1`, `Upgrade`/`Connection` headers, `proxy_read_timeout 60s`, and
+  `proxy_buffering off` for `/ws/`. The app pings every 10 s.
+
+## 2. Protocol (summary; the full spec is a Phase 1 deliverable)
+
+### Traffic optimization (D17)
+
+The original SFS2X protocol sent one message per event per recipient, with string keys inside every
+message. A position update was about **100 bytes** (`"CLIENT.UPDATE_PLAYER_POSITION"`, `"POSX"`,
+`"POSZ"`, `"ROTY"`, type tags, and so on), sent 10 times a second for each pair of players.
+
+Our protocol:
+
+| Technique | Effect |
+|---|---|
+| Binary, numeric message types, no field names | ~100 B → ~9 B per tank update |
+| **One frame per tick per player** (snapshot + all events batched) | one WebSocket/TCP frame instead of dozens |
+| **Delta snapshots** against the last snapshot sent to that player (TCP guarantees order, so no ack is needed): only changed entities and fields, with a per-entity bitmask | an idle or straight-moving world costs almost nothing |
+| Quantization: position int16 (~0.006 u), small deltas as int8, angle u8, HP u8 % | half the bytes or less |
+| AOI: only entities within view radius + hysteresis | sends 10–15 tanks instead of 20–24 |
+| Bullets as spawn/end events; the client simulates the flight | no per-tick bullet data |
+| Static things (shapes, gems, walls) sent only when they enter the view or change | |
+| Client inputs sent **only when changed** (plus a 5 Hz keepalive) | uplink ~0.3–1 KB/s |
+
+Estimate: **2–4 KB/s downlink per player** in a busy fight, so 2,000 CCU ≈ 4–8 MB/s egress. That's
+about 5–10× less than a naive per-event protocol. Full snapshots are sent on join and resume, and
+every 5 s as a safety resync.
+
+Encoding: a hand-written compact binary codec, little-endian (cheap for both Java and C#), with no
+codegen and no dependencies on either side.
+Frame = `u8 msgType` + body. A server frame bundles several messages: `u8 count` + messages.
+
+Positions are quantized to int16 over the map range (±200 → step ≈ 0.006). Angles are u8 or u16.
+HP is u8 (percent). Entity ids are u16, assigned by the server and unique within a room.
+
+| Direction | Message | Content |
+|---|---|---|
+| C→S | `Hello` | protocolVersion, ticket |
+| C→S | `Resume` | resumeToken, lastAckTick |
+| C→S | `Input` (20 Hz) | seq, moveX, moveZ (i8 each), aimAngle (u16), buttons (fire, autoFire) |
+| C→S | `ChooseUpgrade` | tank class id (validated against the class tree and level) |
+| C→S | `AddStatPoint` | stat type (0–7, `UpgradeType`) |
+| C→S | `ChooseBuff` | buff id |
+| C→S | `Respawn` | — |
+| C→S | `Ping` | clientTime |
+| C→S | `QuickChat` / `Emote` | channel (room/team), phraseId / emoteId (rate-limited) |
+| S→C | `Welcome` | yourEntityId, roomId, tick, map size, resumeToken, server time |
+| S→C | `Snapshot` (20 Hz) | tick, lastProcessedInputSeq, own full state, visible tanks [id, x, z, rot, hp%, flags], visible drones |
+| S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, body, hat, class, stars, …) for AOI enter / id |
+| S→C | `BulletSpawn` / `BulletEnd` | id, owner, x, z, angle, speed, scale / id. The client simulates the straight flight itself; the server is authoritative for hits |
+| S→C | `ShapeState` | id, type, x, z, hp%; sent on AOI enter and on change |
+| S→C | `GemState` | id, x, z; on AOI enter and on change |
+| S→C | `Damage` | target, source, amount, knockback direction (for hit effects) |
+| S→C | `Death` | victim, killer, score; for the victim also a life summary (score, kills, gems, time) |
+| S→C | `ProgressUpdate` | exp, level, unspent stat points, available classes, buffs |
+| S→C | `Leaderboard` (1 Hz) | top 10 in the room: name, score |
+| S→C | `QuickChat` / `Emote` | from entityId, channel, id |
+| S→C | `ModeState` | mode-specific: team scores, dominator owners, Tag team sizes, match timer |
+| S→C | `Pong` / `Kick` / `Error` | |
+
+Client model: predict your own tank's movement from inputs and reconcile using
+`lastProcessedInputSeq`. Interpolate other entities about 100 ms behind. Show bullets from
+`BulletSpawn` with local straight-line flight.
+
+## 3. Room sizing for 2,000 CCU (FFA reference; per-mode sizes in `game-modes.md`)
+
+| Parameter | Value | Reasoning |
+|---|---|---|
+| Map | 400 × 400 (±200) | the client's multiplayer arena (`floorSize 400`); walls and art already exist |
+| **Max players per room** | **20** | about 8,000 u² per player keeps fights frequent on a phone screen. O(n²) interaction cost stays small; the leaderboard stays meaningful |
+| Matchmaking soft cap | 18 | leaves slots for reconnects |
+| **Shapes per room** | **200**: 120 cubes, 50 pyramids, 30 icospheres (60/25/15 %) | single-player density is 500 per 500² = 1 per 500 u². Multiplayer uses 1 per 800 u², about 10 shapes per player, so there's competition but no starvation |
+| Shape respawn | instantly, at a random free position ≥ 3 u from other entities and ≥ 15 u from any tank | no pop-ins on top of players |
+| **Gems (diamonds) per room** | **12** | gems are persistent currency (credited to the wallet), so keep them scarce; tune with the shop economy **[Q2]** |
+| Gem respawn | 10–20 s after pickup, random free position | |
+| Per-account gem cap | configurable per day (0 = none) | protects the economy from farming |
+| **Rooms at peak** | about **121 rooms** for the mode mix in `game-modes.md` §3; capacity **144 rooms** | 2 game-server processes × 72 rooms max |
+| Tick rate | 20 Hz (50 ms) | enough for this pace of game; snapshots are sent every tick |
+| AOI (view) radius | 60 u, plus 10 u hysteresis | tune to the client camera; only visible entities are sent |
+
+Bandwidth: see the traffic optimization table in §2 (≈2–4 KB/s per player downlink).
+CPU: about 121 rooms × 20 ticks/s, each tick an estimated 0.1–0.3 ms with spatial hashing, which is
+under one core for simulation. Netty I/O and encoding take most of the rest. A host with 4–8 cores
+has a lot of headroom.
+
+## 4. Room lifecycle and placement
+
+```
+CREATED → OPEN (accepting) → FULL ⇄ OPEN → DRAINING (no joins) → CLOSED
+```
+
+- **Placement** is decided by the lobby matchmaker (`lobby.md` §4) through `POST /internal/rooms/reserve`.
+  The game-server only checks capacity and team rules, holds the seats for 30 s, and creates rooms on
+  request. Keep 1 pre-warmed empty room per enabled mode per process.
+- A room that has been empty for 60 s closes; the pre-warm rule then applies.
+- **Drain** (deploy or admin): the process stops accepting tickets. Rooms play on until empty or for
+  up to 15 min. Then remaining lives are ended and their rewards are written.
+- Room ids are unique per process (`nodeId-seq`). Room state lives only in its game-server.
+
+## 5. Room implementation
+
+```
+Netty event loops (I/O only)
+  WebSocket frame → decode → validate shape/size → session.rateLimiter → room.inbox.offer(cmd)
+
+RoomWorker threads (count = CPU cores, each pinned to a fixed set of rooms)
+  every 50 ms, for each room it owns:
+    room.tick():
+      1 drain inbox (bounded, max K commands per session per tick)
+      2 apply inputs → tank intents
+      3 systems in fixed order:
+          Movement (accel, friction, wall clamp, knockback)
+          Weapons (reload timers, spawn bullets/drones from class definitions)
+          Projectiles (advance, lifetime, penetration)
+          Collision (spatial hash, 16 u cells): bullet↔tank/shape/bullet/drone, tank↔tank/shape/gem
+          Damage & Death (HP, regen, protection, kill credit, score)
+          Progression (exp → level → stat points / class unlocks / buffs)
+          Spawner (shape & gem respawn)
+      4 AOI + build per-session outbound frame
+      5 channel.write(frame) (skip the snapshot if the channel isn't writable; events stay queued up
+        to a limit, after which the session is disconnected)
+      6 emit LifeResults → RewardWriter queue
+```
+
+Classes: `RoomManager`, `Room`, `RoomWorker`, `World` (entity stores with arrays/maps per type),
+`SpatialHash`, one class per system (`MovementSystem`, …), `Session`, `AoiTracker`,
+`OutboundFrameBuilder`, `RewardWriter`, `RewardSpool`.
+
+Rules:
+- All room state is touched only by its RoomWorker thread, so there are no locks in game code.
+- Game data (stats, classes, exp curve) is immutable and shared read-only by all rooms.
+- A `Random` per room with a logged seed, so bugs can be replayed.
+- Each tick runs inside try/catch. 3 consecutive failures shut the room down.
+- Tick time is measured. If p99 > 40 ms, log it and stop placing new players in that worker's rooms.
+
+## 6. Server authority and anti-cheat (D5)
+
+With the server simulating everything, most cheats aren't possible: the client can't send
+positions, damage, hits, exp or deaths. What remains to enforce:
+
+| Concern | Measure |
+|---|---|
+| Input flooding | at most 30 inputs/s and 5 commands/s per session; extra messages are dropped; sustained abuse leads to a kick |
+| Malformed or oversized frames | max frame 1 KB inbound; decode errors close the session |
+| Speed / fire-rate hacks | impossible: speed and reload come from server stats |
+| Illegal upgrades | class/stat/buff choices are checked against the level, unspent points and the class tree |
+| Aim bots | can't be prevented by design (same as diep.io); can be detected statistically later |
+| Ticket replay | single-use nonce, 60 s expiry, bound to the node |
+| Reward fraud | rewards are computed only on the server from the life's actual events; idempotent by lifeId; per-day caps |
+| Multi-account farming | rate limits on guest account creation per IP/device; admin ban |
+
+## 7. Game data (shared by server and client)
+
+The server needs the exact rules that currently live in the client assets:
+
+- tank class tree (`BaseUpgrade` assets: cannons, cannon type normal/none/drone, requirements)
+- 8 upgrade stats × levels (`UpgradeType`, `UpgradeStats`)
+- buffs (`BuffInfo`: damage/health/speed/heal values)
+- exp curve (`GameController.GetTotalExpForLevel`), max level 70
+- shapes: HP 10/20/100, exp 10/25/150
+- bodies, hats and shop catalog
+
+Phase 0 extracts these into versioned JSON files in `tanio-gamedata`. The client build ships the
+same files, and `Welcome` carries a game-data version so a mismatch is detected.

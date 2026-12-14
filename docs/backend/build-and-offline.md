@@ -1,0 +1,132 @@
+# Dev Environment, Offline Build and Release
+
+Status: **IMPLEMENTED** for the toolchain, dev MySQL and offline repository (2026-12-14). Release
+scripts are still to do.
+
+## 1. Workspace layout
+
+```
+tanio-simulation/
+  backend/                 Maven projects (services.md §3); currently: tanio-parent
+  docs/                    design docs + decompiled client
+  env/
+    env.sh                 source it: JAVA_HOME, MAVEN_HOME, PATH, MAVEN_ARGS (offline)
+    mysql-dev.sh           init | start | stop | status | root | cli   (dev MySQL)
+    nginx-dev.sh           start | stop | reload | test | status        (dev nginx)
+    nginx/                 dev nginx template + dev upstreams
+    db.sh                  init | reset <svc> | apply <svc> <file> | sql <svc>
+    build-all.sh           offline build of all backend projects in order
+    m2-fill.sh             ONLINE: refill .m2repo, then verify the offline build
+    maven/settings.xml           offline settings (used by every build)
+    maven/settings-online.xml    used only by m2-fill.sh
+    maven/warmup/pom.xml         inventory of every third-party library/plugin
+  deploy/nginx/            routing + common nginx config shared by dev and production, prod upstreams
+  tools/       (not in git)  jdk8u292/  apache-maven-3.9.9/  mysql-8.0.28/  nginx-1.18.0/  _downloads/ (verified originals)
+  .m2repo/     (not in git)  offline Maven repository (~245 MB)
+  var/         (not in git)  mysql data, nginx logs/temp/self-signed cert, passwords
+```
+
+`tools/`, `.m2repo/` and `var/` are excluded from git but are part of the project directory. Copy the
+whole directory to move the dev environment, and include it in backups.
+
+## 2. Toolchain (installed, verified)
+
+| Tool | Version | Source | Verification |
+|---|---|---|---|
+| JDK | 1.8.0_292-b10 (AdoptOpenJDK HotSpot, **aarch64** for this dev server) | github.com/AdoptOpenJDK/openjdk8-binaries | SHA-256 from the publisher ✔ |
+| Maven | 3.9.9 | archive.apache.org | SHA-512 from Apache ✔ |
+| MySQL | 8.0.28 (Ubuntu 22.04 arm64 build `8.0.28-0ubuntu4`) + 3 libraries from 22.04 (icu70, libevent-pthreads, protobuf-lite23) | ports.ubuntu.com (jammy) | SHA-256 against the Ubuntu package index ✔ |
+
+| nginx | 1.18.0 (Ubuntu 20.04 arm64 build `1.18.0-0ubuntu1.7`, the latest security update) + libssl1.1 / libpcre3 from 20.04, in `tools/nginx-1.18.0/lib` | ports.ubuntu.com (focal-updates) | SHA-256 against the Ubuntu package index ✔. The upstream nginx-1.18.0 source tarball is also kept (GPG signature by the nginx maintainer ✔), and supplies `mime.types` |
+
+nginx: building 1.18 from source needs a C compiler, which isn't installed on this server (a system-wide
+install of `build-essential` wasn't allowed). So the Ubuntu build of the same version is used, like
+MySQL. Ubuntu builds `stream` as a separate optional module package, which is **not** installed, so
+this nginx has no `stream` support, the same as production.
+
+Oracle doesn't publish a generic arm64 tarball of 8.0.28, so the Ubuntu build of the same version is
+used on this dev server. Production (RHEL 9) keeps its own MySQL 8.0.28. Server behaviour and SQL are
+the same.
+
+Daily use:
+
+```bash
+. env/env.sh                 # java 1.8.0_292, mvn 3.9.9, offline by default
+env/mysql-dev.sh start       # 127.0.0.1:3306, utf8mb4, UTC
+env/nginx-dev.sh start       # :8080 http, :8443 https (self-signed)
+env/build-all.sh             # offline build of everything
+cd backend/<project> && mvn install    # or build one project
+```
+
+## 3. Dev MySQL
+
+- User-local mysqld (no root/system install), data in `var/mysql/data`, bound to `127.0.0.1:3306`.
+- Settings close to production: `utf8mb4_0900_ai_ci`, `time_zone=+00:00`, `max_connections=300`,
+  slow log at 200 ms, binlog off (dev).
+- `env/db.sh init` has created the schemas `tanio_identity`, `tanio_player`, `tanio_ranking` and
+  `tanio_social`, with one user per schema (privileges on its own schema only). Passwords are in
+  `var/mysql/<service>.password`. The root password is in `var/mysql/root.password`.
+- The server isn't started at boot. Run `env/mysql-dev.sh start` after a reboot.
+
+## 3b. Dev nginx
+
+- `env/nginx-dev.sh start|stop|reload|test|status`. The config is generated from
+  `env/nginx/nginx-dev.conf.tmpl` into `var/nginx/nginx.conf`; edit the template, not the output.
+- Shared with production: `deploy/nginx/tanio-common.conf` (rate limits, proxy headers, JSON access
+  log) and `deploy/nginx/tanio-routes.conf` (path → service routing, WebSocket upgrade, blocking
+  `/internal` and `/actuator`). Only the upstream lists and the listen/TLS/paths differ:
+  `env/nginx/upstreams-dev.conf` vs `deploy/nginx/upstreams-prod.conf`.
+- Ports: 8080 / 8443 on dev (non-root); 80 / 443 in production.
+- Verified: `/internal/**` and `/actuator/**` → 404; each `/api/v1/**` route reaches the right
+  service port; `/ws/lobby` and `/ws/game/{n}` are upgraded; `stream {}` is rejected.
+- Not started at boot: run `env/nginx-dev.sh start` after a reboot. Production's `nginx -V` should
+  be compared with ours to match the modules **[Q10]**.
+
+## 4. Offline Maven (D8)
+
+- Every build runs with `-o`, `env/maven/settings.xml` and `-Dmaven.repo.local=.m2repo` (set through
+  `MAVEN_ARGS` in `env.sh`). Nothing is downloaded during a normal build.
+- **Proven**: the warm-up project (all planned libraries; compile + tests + Spring Boot fat jar) builds
+  inside a network namespace with **no network**.
+- Adding a library: add it to `env/maven/warmup/pom.xml` (and its version to `tanio-parent` if Spring
+  Boot doesn't manage it), run `env/m2-fill.sh` once with internet, then use it offline.
+- Moving the build to another offline machine: copy `tools/apache-maven-3.9.9`, `.m2repo` and
+  `env/`. That machine needs a JDK 1.8.0_292 for its own CPU architecture. Production RHEL 9 already
+  has one.
+
+Pinned lines (Java 8): Spring Boot **2.7.18** (Spring 5.3, Security 5.8, Hibernate 5.6, Tomcat 9,
+HikariCP 4.0.3, Jackson 2.13, Logback 1.2), Netty **4.1.115.Final**, Connector/J **8.0.33**, Nimbus
+JOSE+JWT **9.37.3**, springdoc **1.8.0**, Caffeine **2.9.3**, Lombok (Boot managed), JUnit 5 +
+Mockito 4. No Flyway (D21), no Testcontainers (no Docker in builds).
+
+The enforcer rules in `tanio-parent` fail any build that uses Java ≠ 1.8, Maven < 3.9, unpinned
+plugins, or non-converging dependency versions.
+
+## 5. Release without CI (D9, D10), to be implemented
+
+1. `env/release.sh <version>`: offline build of all services → `dist/tanio-<version>/` with fat jars,
+   `config/*.yml.example`, `systemd/*.service`, `nginx/tanio.conf`, `db/<service>/{schema.sql,changes/}`,
+   `bin/tanio`, `SHA256SUMS`.
+2. Copy to the server → `/opt/tanio/releases/<version>/`.
+3. Apply the release's `db/*/changes/*.sql` by hand (listed in the release notes).
+4. `tanio deploy <version>`: switch the `current` symlink → restart stateless services one instance at
+   a time → drain + restart game-servers one at a time → restart lobby (clients reconnect).
+5. Rollback: point the symlink back and restart. Schema changes must work with both versions
+   (add first, remove one release later).
+
+## 6. RHEL 9 test environment in Docker (proposal, not decided; see open question Q4)
+
+Purpose: rehearse the **real deployment** (RHEL 9 userland, systemd units, nginx 1.18 without
+`stream`, JDK 8u292, MySQL 8.0.28, release and deploy scripts, multi-instance topology, failure
+drills) on the dev server. Docker is **not** used for production deployment (D10).
+
+```
+docker compose (dev server only)
+  rhel9-app   : UBI 9 init image (or Rocky Linux 9) with systemd; JDK 8u292; nginx 1.18 built from source
+                without the stream module (same as production); tanio services as systemd units from a dist/ release
+  mysql       : MySQL 8.0.28 (official mysql:8.0.28-oracle image), or 8.0.28 inside the RHEL 9 container
+```
+
+Limits: SELinux and firewalld behaviour can't be tested in containers. On this arm64 host the
+containers are arm64 (production is probably x86_64; x86 emulation works but is slow). Images are
+saved with `docker save` under `tools/` for offline use.

@@ -1,0 +1,118 @@
+# Backend Architecture (overview)
+
+Status: **DESIGN v3**, after decisions D1–D23 (`decisions.md`). Items tagged **[Qn]** depend on
+`open-questions.md`.
+
+| Topic | Doc |
+|---|---|
+| Domains, services, communication, project layout | `services.md` |
+| Lobby: presence, friends, party, quick chat, matchmaking | `lobby.md` |
+| Realtime protocol, rooms, simulation, anti-cheat | `realtime-and-rooms.md` |
+| Game modes | `game-modes.md` |
+| HTTP API | `http-api.md` |
+| MySQL schemas and the hand-edited schema workflow | `database.md` |
+| Toolchain, offline build, release | `build-and-offline.md` |
+| Original client protocol (reference for rules only) | `client-protocol.md` |
+
+## 1. Fixed environment
+
+| Item | Production | Dev server (this machine) |
+|---|---|---|
+| OS | RHEL 9 | Ubuntu 24.04, **arm64** |
+| Java | 1.8.0_292 | 1.8.0_292 (`tools/jdk8u292`, arm64 build) |
+| MySQL | 8.0.28 | 8.0.28 (`tools/mysql-8.0.28`, user-local, 127.0.0.1:3306) |
+| nginx | 1.18.0, `http` module only | 1.18.0, no `stream` (`tools/nginx-1.18.0`, :8080/:8443, user-local) |
+| Build | Maven 3.9.9, fully offline | same (`tools/apache-maven-3.9.9`, `.m2repo`) |
+| Client | Unity 2019 (upgrade), .NET 4.x | |
+| Network | public IP, no domain; `ws://`, `http://`/`https://` (self-signed) | |
+
+## 2. Big picture
+
+```
+ Unity client
+   │ HTTP(S) REST (JWT)          │ WS /ws/lobby (JWT, JSON)        │ WS /ws/game/{n} (ticket, binary)
+   ▼                             ▼                                 ▼
+ ┌──────────────────────────────── nginx 1.18 (public :80/:443) ────────────────────────────────┐
+ └───┬──────────────┬──────────────┬──────────────┬───────────────────────┬────────────────────┘
+     ▼              ▼              ▼              ▼                       ▼
+ identity-svc   player-svc     ranking-svc    lobby-svc  ── reserve ──▶ game-server ×N
+ (auth, JWT)    (profile,      (results,      (presence,  ◀─ presence ── (rooms, modes,
+                 progression,   stats,         friends,                   simulation)
+                 economy)       leaderboards)  party, chat,     results ──▶ ranking-svc
+                                               matchmaking)
+     │              │              │              │
+     └──────────────┴──── MySQL 8.0.28: tanio_identity · tanio_player · tanio_ranking · tanio_social
+                          (one schema per context; outbox events between services)
+```
+
+## 3. Main flows
+
+1. **Register / login**: `POST /api/v1/auth/register|login` (username + password) → access JWT
+   (RS256, 30 min) + refresh token (rotating, 30 days, stored hashed) (D18).
+2. **Lobby**: the client opens `/ws/lobby` with the JWT → presence ONLINE, friends, party, notifications.
+3. **Play**: `queue.join(mode)` → the lobby reserves seats on a game-server → `match.found{wsUrl,
+   ticket}` → the client connects to the game-server → server-authoritative play.
+4. **Results**: when a life or match ends, the game-server posts the result to ranking-service
+   (spooled locally if that fails). Ranking stores it and updates leaderboards, then publishes
+   `ResultRecorded` → player-service grants exp (level-up check), gems and stats.
+5. **Meta**: profile, shop, inventory, loadout, cannon feature upgrades and leaderboards over REST.
+
+## 4. Robustness principles
+
+- **The server is authoritative** for every rule that matters (D5). Clients send intents only.
+- **Idempotency everywhere**: results by lifeId/matchId, purchases by Idempotency-Key, events by
+  eventId, boosts by ticketId.
+- **No distributed transactions.** Each consistency boundary is one service and one schema.
+  Cross-service effects go through outbox events (at-least-once delivery + deduplication).
+- **Isolation**: a room can fail without affecting others; game-servers keep running if MySQL or
+  other services are down (results are spooled); stateless services run 2 instances each.
+- **Bounded resources**: queues, buffers and rate limits on every input path.
+
+## 5. Deployment (systemd + fat JARs, D10)
+
+```
+/opt/tanio/releases/<version>/<service>.jar   /opt/tanio/current → releases/<version>
+/etc/tanio/<service>[-<n>].yml                (secrets 0600, user tanio)
+/var/lib/tanio/spool/game-server-<n>/          result spool
+/var/log/tanio/<service>[-<n>].log             JSON logs, rotated by logback
+```
+
+| Unit | Port (127.0.0.1) | Instances at 2,000 CCU |
+|---|---|---|
+| `tanio-identity@.service` | 8110, 8111 | 2 |
+| `tanio-player@.service` | 8120, 8121 | 2 |
+| `tanio-ranking@.service` | 8130, 8131 | 2 |
+| `tanio-lobby.service` | 8140 | 1 |
+| `tanio-game@.service` | 9101, 9102 (WS + /internal) | 2 |
+
+- JVM (Java 8): G1GC, `-XX:MaxGCPauseMillis=50`, `-Xms` equal to `-Xmx` (stateless services 512 MB–1 GB,
+  lobby 1 GB, game-server 2 GB), GC logs, heap dump on OOM.
+- nginx routes paths to upstreams, blocks `/internal/**` and `/actuator/**` publicly, and doesn't
+  log query strings on WS locations. RHEL: firewalld opens only 80/443; SELinux
+  `httpd_can_network_connect=1`.
+- Suggested hosts **[Q5]**: 1 app host (8 cores, 16 GB) running everything + 1 MySQL host.
+
+## 6. Operations without a metrics stack (D11)
+
+- `/actuator/health` per process (localhost). `GET /internal/status` on game-servers and lobby
+  (CCU, rooms, tick p99, queue sizes, spool backlog).
+- An admin API on each service under `/admin/**` (admin role in the JWT, nginx IP allow-list):
+  bans, kicks, wallet adjustments, catalog, mode toggles, drain. Every action is audited.
+- `ccu_history` (one row per node per minute) for capacity trends. JSON logs with requestId,
+  accountId and roomId.
+- Scripts: `tanio status`, `tanio drain <node>`, `tanio deploy <version>`, `tanio backup`.
+
+## 7. Delivery phases
+
+0. **Foundations** (in progress): offline toolchain ✔, dev MySQL ✔, parent POM + platform
+   libraries, schema files, game data extracted from client assets.
+1. **Identity + Player**: register/login/JWT, profile, wallet, catalog, shop, inventory,
+   progression rules.
+2. **Realtime core**: protocol, game-server, FFA mode, tickets, results → ranking → rewards; load test
+   at 2,000 CCU.
+3. **Lobby**: presence, friends, party, quick chat/emotes, matchmaking for all modes.
+4. **Other modes + hardening**: Teams/Tag/Maze/Domination/Sandbox, admin, nginx/systemd/release
+   scripts, backup, runbooks.
+
+Client work (separate team, from Phase 1): new HTTP + WS layers, server-driven gameplay, lobby UI.
+The OpenAPI spec (springdoc) and the realtime protocol spec are the contracts.

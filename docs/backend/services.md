@@ -1,0 +1,145 @@
+# Services and Domains (DDD)
+
+Status: **DESIGN v3**. Implements D23: domain-driven, separately buildable and deployable projects,
+**without** a complex microservice setup. There's no message broker, no service mesh and no
+container platform: five Spring Boot / Netty processes, one MySQL server, and nginx.
+
+## 1. Bounded contexts → deployable services
+
+| Bounded context | What it owns | Service | DB schema |
+|---|---|---|---|
+| **Identity & Access** | credentials (username + password), JWT issuing, refresh sessions, login history, account status (active/banned/deleted) | `identity-service` | `tanio_identity` |
+| **Player Profile** | nickname, avatar, profile card | `player-service` | `tanio_player` |
+| **Progression** | player exp/level, level-up conditions, cannon feature levels and their upgrade conditions | `player-service` | `tanio_player` |
+| **Economy** | wallet (gems), item catalog, shop, inventory, loadout, boosts (exp box) | `player-service` | `tanio_player` |
+| **Social & Presence** | online/offline/in-room status, presence sessions, friends, blocks, parties/teams, quick chat + emoticons, notifications | `lobby-service` | `tanio_social` |
+| **Matchmaking** | queues per game mode, party placement, room reservation, join tickets | `lobby-service` | (memory only) |
+| **Arena (gameplay)** | rooms, game modes, authoritative simulation | `game-server` (N instances) | none (memory only) |
+| **Competition** | match/life results, player stats, leaderboards (daily/weekly/season/all-time) | `ranking-service` | `tanio_ranking` |
+
+Why Profile, Progression and Economy share one service: their main use cases change all three
+**in one transaction**. For example, "upgrade cannon feature" checks the player's level, debits
+gems, and raises the feature level. Splitting them would need sagas and compensation logic for no
+real benefit. Inside `player-service` they remain separate modules with their own packages and
+tables, so one of them can be split out later if needed.
+
+Why Matchmaking lives in the lobby: matchmaking needs the lobby's live state (who's online, who's
+in which party, who's ready), and it pushes "match found" over the lobby WebSocket.
+
+## 2. Communication
+
+```
+                      ┌──────────── nginx (public :80 / :443) ─────────────┐
+ client ── HTTPS/HTTP ┤ /api/v1/auth/**            → identity-service       │
+                      │ /api/v1/me/**, /players/**, /shop/**, /progression/** → player-service
+                      │ /api/v1/social/**          → lobby-service (REST)    │
+                      │ /api/v1/leaderboards/**, /matches/** → ranking-service
+ client ── WS ────────┤ /ws/lobby                  → lobby-service (JSON)    │
+ client ── WS ────────┤ /ws/game/{node}            → game-server {node} (binary)
+                      └─ /internal/** and /actuator/** are blocked publicly ─┘
+
+ service ↔ service (private, localhost or LAN):
+   sync  : internal REST  /internal/**  with the X-Internal-Token header (shared secret per environment)
+   async : domain events through a transactional OUTBOX in the publisher's DB
+           → an outbox relay POSTs them to subscribers' /internal/events
+           → subscribers deduplicate by eventId (INBOX table) → at-least-once, idempotent
+```
+
+### Synchronous calls (few, all with timeouts and retries where idempotent)
+
+| Caller → callee | Call | Why it must be synchronous |
+|---|---|---|
+| lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: equipped cannon + feature levels, cosmetics, level |
+| lobby → player | `POST /internal/players/{id}/boosts/consume` (idempotent by ticketId) | consume an exp box when a match starts |
+| lobby → game-server | `POST /internal/rooms/reserve` | reserve seats for a party in a room of a mode |
+| lobby → game-server | `GET /internal/status` (polled every 2 s) | capacity per node and mode |
+| game-server → ranking | `POST /internal/results` (idempotent by lifeId/matchId; local spool on failure) | hand over results |
+| game-server → lobby | `POST /internal/presence` (batched, best effort) | "player X entered/left room R" |
+
+### Asynchronous domain events (outbox)
+
+| Event | Publisher | Subscribers → reaction |
+|---|---|---|
+| `AccountRegistered` | identity | player: create profile, wallet, starter items · lobby: create social profile |
+| `AccountStatusChanged` (banned/deleted) | identity | lobby: disconnect + hide · player/ranking: hide from boards |
+| `ProfileChanged` (nickname, avatar, level) | player | lobby, ranking: update display caches |
+| `ResultRecorded` (per life/match) | ranking | player: grant exp (→ level-up check), gems, stats-based rewards |
+| `PlayerLeveledUp` | player | lobby: notify friends (optional) |
+
+Events are JSON: `{eventId (UUID), type, version, occurredAt, aggregateId, payload}`. The relay
+retries with backoff and keeps the order per aggregate. A consumer handles an event and records
+its eventId in the **same** transaction.
+
+## 3. Project layout (separate Maven projects, no monolith)
+
+```
+backend/
+  tanio-parent/          parent POM: pinned versions (BOM), plugins, Java 8 rules
+  tanio-platform/        shared libraries (small, stable, no business rules)
+    platform-core/       error model, ids, clock, JSON, validation helpers
+    platform-web/        REST error handler, request-id/log filters, JWT verification, internal-token auth
+    platform-data/       JPA base entity/auditing, OUTBOX + relay, INBOX dedupe
+  tanio-protocol/        realtime binary protocol: messages + codec (game-server and loadtest; C# port in the client)
+  tanio-gamedata/        game rules as JSON (tank classes, stats, exp curves, modes, shapes) + loader
+  identity-service/      Spring Boot app
+  player-service/        Spring Boot app
+  lobby-service/         Spring Boot app (REST + WebSocket)
+  ranking-service/       Spring Boot app
+  game-server/           Spring Boot container + Netty + room engine
+  loadtest/              bot client (not deployed)
+```
+
+- Each directory is an **independent Maven project**: its own version, built and released on its
+  own (`cd backend/player-service && mvn package`).
+- Shared libraries are installed into the project-local offline repository (`.m2repo`), and services
+  depend on them by version. `env/build-all.sh` builds everything in order for convenience.
+- Services never share database tables. A service reads another context's data only through its
+  API or events.
+
+### Package structure inside a service (the same in every service)
+
+```
+io.tanio.player
+  PlayerServiceApplication
+  profile/                       ← one bounded-context module
+    api/                         REST controllers + request/response DTOs (+ validation)
+    application/                 use-case services (@Transactional), commands, event handlers
+    domain/                      JPA entities (aggregates), value objects, domain events, repository interfaces
+    infra/                       clients to other services, mappers, adapters
+  progression/  (same four layers)
+  economy/      (same four layers)
+  config/                        Spring config, security, properties classes
+```
+
+Rules:
+- `api` → `application` → `domain`. `infra` implements interfaces that `application` defines.
+- A module calls another module only through that module's `application` service, never through
+  its repositories or entities.
+- Entities never leave the service: controllers return DTOs.
+- Business rules live in domain objects and application services, not in controllers or SQL.
+
+## 4. Scaling and availability per service
+
+| Service | State | Scaling | At 2,000 CCU |
+|---|---|---|---|
+| identity | stateless | N instances behind an nginx upstream | 2 instances (for zero-downtime restarts) |
+| player | stateless | N instances | 2 |
+| ranking | stateless (leaderboard cache per instance, 30 s) | N instances | 2 |
+| lobby | **stateful** (connections, presence, parties, queues) | 1 instance handles 2,000 sockets easily. Later: shard by accountId plus a presence directory | 1 (restart → clients auto-reconnect, parties rebuilt by the client) |
+| game-server | **stateful** (rooms) | N instances, selected by lobby matchmaking | 2 × 64 rooms |
+| MySQL | | one server, one schema per context, so contexts can move to separate servers later without code changes | 1 (+ backups) |
+
+## 5. Technology per project (Java 8)
+
+| Concern | Choice |
+|---|---|
+| App framework | Spring Boot 2.7.18 (the last Java 8 line) |
+| REST | Spring MVC, Bean Validation, springdoc-openapi 1.x (Swagger UI for the client team) |
+| Persistence | Spring Data JPA (Hibernate 5.6) + `JdbcTemplate` for bulk or leaderboard queries; HikariCP; MySQL Connector/J 8.0.33 |
+| Schema | plain SQL files per service, edited by hand (`database.md`); Hibernate `ddl-auto=validate` |
+| Security | Spring Security 5.8: JWT resource server (RS256 public key) in every service; identity signs with the private key (Nimbus JOSE); BCrypt for passwords |
+| Lobby WebSocket | Spring WebSocket (raw, JSON frames) |
+| Game realtime | Netty 4.1 WebSocket (binary) |
+| Boilerplate | Lombok |
+| Cache | Caffeine 2.9 (Java 8 line) |
+| Tests | JUnit 5, Mockito, AssertJ; integration tests against the dev MySQL (no Docker) |

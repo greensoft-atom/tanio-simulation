@@ -1,0 +1,58 @@
+# Game Modes
+
+Status: **DESIGN v3**. Implements D20. Mode rules are data (`tanio-gamedata/modes/*.json`) plus one
+`GameMode` strategy class per mode in game-server. Numbers are starting values, tuned by playtests.
+
+## 1. Mode list
+
+| Mode | Teams | Players / room | Map | Win / end | Respawn | Rewards |
+|---|---|---|---|---|---|---|
+| **FFA** | none | 20 | 400 × 400 open | endless; your life ends on death | yes (new life, keep ½ level like the original client) | yes |
+| **2 Teams** | 2 (Blue, Red) | 20 (10 + 10) | 400 × 400, bases in 2 corners | endless; per-life score | yes, in the team base | yes |
+| **4 Teams** | 4 (Blue, Red, Green, Purple) | 24 (4 × 6) | 480 × 480, base in each corner | endless | yes, in the team base | yes |
+| **Tag** | 2 | 20 | 400 × 400 | a match: ends when one team holds all players, or after 10 min (larger team wins) | a killed player respawns **in the killer's team** | yes, plus a win bonus |
+| **Maze** | none | 16 | 320 × 320, wall grid from a layout file | endless | yes | yes |
+| **Domination** | 2 | 20 | 480 × 480, 4 dominators | a match: a team controlling all 4 dominators for 60 s, or holding the most at 15 min | yes, in the team base | yes, plus a win bonus |
+| **Sandbox** | none | 1–8, private (party/friends) | 400 × 400 | until empty | yes | **none** (testing builds; level/class switches allowed) |
+
+Team bases (2/4 Teams, Domination): a safe zone. Enemies inside take heavy damage per second (base
+defense), and players regenerate quickly. No friendly fire in any team mode.
+
+Dominator: a stationary high-HP turret. When destroyed, it switches to the team that dealt the most
+damage in the last 10 s and respawns at full HP for that team, shooting at enemies.
+
+## 2. Mode engine in game-server
+
+```java
+interface GameMode {
+    ModeConfig config();                         // sizes, map, team count, rewards on/off
+    TeamId assignTeam(Room room, JoinRequest j); // balance; parties stay together
+    Vec2 spawnPoint(Room room, Tank tank);       // base / random free point
+    boolean canDamage(Tank a, Entity b);         // friendly-fire rules
+    void onKill(Room room, Tank killer, Tank victim);   // Tag: switch victim's team
+    void onTick(Room room, long tick);           // dominators, base defense, timers
+    Optional<MatchEnd> checkEnd(Room room);      // Tag/Domination: winner; others: never
+}
+```
+
+- Endless modes (FFA, Teams, Maze) report a **life result** per life.
+- Match modes (Tag, Domination) also report a **match result** (team, win/loss, duration) when the
+  match ends. The room then resets and starts a new match after a 15 s intermission.
+- Maze walls are static colliders in the spatial hash. Bullets stop at walls. The layout files are
+  shared with the client.
+
+## 3. Capacity mix at 2,000 CCU (planning assumption)
+
+| Mode | Share | Players | Rooms |
+|---|---|---|---|
+| FFA | 50 % | 1,000 | ~56 |
+| 2 Teams | 15 % | 300 | ~17 |
+| 4 Teams | 10 % | 200 | ~10 |
+| Tag | 8 % | 160 | ~9 |
+| Maze | 7 % | 140 | ~10 |
+| Domination | 8 % | 160 | ~9 |
+| Sandbox | 2 % | 40 | ~10 |
+| **Total** | | **2,000** | **~121** → capacity 2 nodes × 72 rooms |
+
+Modes can be switched on and off in config. Players are spread over fewer modes when the
+population is low. A mode is hidden when its queue can't fill a room in reasonable time **[Q6]**.

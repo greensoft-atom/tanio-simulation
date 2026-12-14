@@ -1,0 +1,31 @@
+# Dev nginx (generated into var/nginx/nginx.conf by env/nginx-dev.sh; edit the template, not the output).
+# Non-root, so ports 8080 (http) / 8443 (https, self-signed) instead of production 80 / 443.
+worker_processes 2;
+pid @VAR@/nginx.pid;
+error_log @VAR@/logs/error.log warn;
+events { worker_connections 4096; }
+
+http {
+    include @NGINX@/conf/mime.types;
+    default_type application/octet-stream;
+    client_body_temp_path @VAR@/temp/body;
+    proxy_temp_path       @VAR@/temp/proxy;
+    fastcgi_temp_path     @VAR@/temp/fastcgi;
+    uwsgi_temp_path       @VAR@/temp/uwsgi;
+    scgi_temp_path        @VAR@/temp/scgi;
+    sendfile on;
+    keepalive_timeout 65;
+
+    include @ROOT@/deploy/nginx/tanio-common.conf;
+    access_log @VAR@/logs/access.log tanio;
+    include @ROOT@/env/nginx/upstreams-dev.conf;
+
+    server {
+        listen 8080;
+        listen 8443 ssl;
+        ssl_certificate     @VAR@/tls/dev.crt;
+        ssl_certificate_key @VAR@/tls/dev.key;
+        ssl_protocols TLSv1.2;
+        include @ROOT@/deploy/nginx/tanio-routes.conf;
+    }
+}
