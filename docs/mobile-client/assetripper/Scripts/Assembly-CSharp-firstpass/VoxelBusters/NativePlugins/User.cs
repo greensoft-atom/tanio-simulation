@@ -1,0 +1,106 @@
+using System;
+using System.Collections;
+using System.Diagnostics;
+using System.Threading;
+using UnityEngine;
+using VoxelBusters.NativePlugins.Internal;
+using VoxelBusters.Utility;
+
+namespace VoxelBusters.NativePlugins;
+
+public abstract class User : NPObject
+{
+	public delegate void LoadUsersCompletion(User[] _users, string _error);
+
+	private Texture2D m_image;
+
+	[DebuggerBrowsable(DebuggerBrowsableState.Never)]
+	private DownloadTexture.Completion DownloadImageFinishedEvent__BackingField;
+
+	public abstract string Identifier { get; protected set; }
+
+	public abstract string Name { get; protected set; }
+
+	public abstract string Alias { get; protected set; }
+
+	protected event DownloadTexture.Completion DownloadImageFinishedEvent
+	{
+		add
+		{
+			DownloadTexture.Completion completion = DownloadImageFinishedEvent__BackingField;
+			DownloadTexture.Completion completion2;
+			do
+			{
+				completion2 = completion;
+				completion = Interlocked.CompareExchange(ref DownloadImageFinishedEvent__BackingField, (DownloadTexture.Completion)Delegate.Combine(completion2, value), completion);
+			}
+			while ((object)completion != completion2);
+		}
+		remove
+		{
+			DownloadTexture.Completion completion = DownloadImageFinishedEvent__BackingField;
+			DownloadTexture.Completion completion2;
+			do
+			{
+				completion2 = completion;
+				completion = Interlocked.CompareExchange(ref DownloadImageFinishedEvent__BackingField, (DownloadTexture.Completion)Delegate.Remove(completion2, value), completion);
+			}
+			while ((object)completion != completion2);
+		}
+	}
+
+	protected User()
+		: base(NPObjectManager.eCollectionType.GAME_SERVICES)
+	{
+	}
+
+	public virtual void GetImageAsync(DownloadTexture.Completion _onCompletion)
+	{
+		DownloadImageFinishedEvent__BackingField = _onCompletion;
+		if (m_image != null)
+		{
+			DownloadImageFinishedEvent__BackingField(m_image, null);
+		}
+		else
+		{
+			RequestForImage();
+		}
+	}
+
+	protected virtual void RequestForImage()
+	{
+	}
+
+	public override string ToString()
+	{
+		return $"[User: Name={Name}]";
+	}
+
+	protected virtual void RequestForImageFinished(IDictionary _dataDict)
+	{
+	}
+
+	protected void RequestForImageFinished(URL _imagePathURL, string _error)
+	{
+		if (_error != null)
+		{
+			DownloadImageFinished(null, _error);
+			return;
+		}
+		DownloadTexture downloadTexture = new DownloadTexture(_imagePathURL, _isAsynchronous: true, _autoFixOrientation: true);
+		downloadTexture.OnCompletion = (Texture2D _image, string _downloadError) =>
+		{
+			DownloadImageFinished(_image, _downloadError);
+		};
+		downloadTexture.StartRequest();
+	}
+
+	protected void DownloadImageFinished(Texture2D _image, string _error)
+	{
+		m_image = _image;
+		if (DownloadImageFinishedEvent__BackingField != null)
+		{
+			DownloadImageFinishedEvent__BackingField(_image, _error);
+		}
+	}
+}

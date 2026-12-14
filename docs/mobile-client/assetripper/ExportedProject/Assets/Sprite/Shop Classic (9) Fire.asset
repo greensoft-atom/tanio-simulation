@@ -1,0 +1,114 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!213 &21300000
+Sprite:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_Name: Shop Classic (9) Fire
+  m_Rect:
+    serializedVersion: 2
+    x: 258.0761
+    y: 1687.0267
+    width: 243.84775
+    height: 234.89713
+  m_Offset: {x: 1.4534458E-05, y: -0.47531158}
+  m_Border: {x: 0, y: 0, z: 0, w: 0}
+  m_PixelsToUnits: 100
+  m_Pivot: {x: 0.50000006, y: 0.4979765}
+  m_Extrude: 1
+  m_IsPolygon: 0
+  m_AtlasName:
+  m_PackingTag:
+  m_RenderDataKey:
+    00000000000000000000000000000000: 0
+  m_AtlasTags: []
+  m_SpriteAtlas: {fileID: 0}
+  m_RD:
+    serializedVersion: 2
+    texture: {fileID: 2800000, guid: 727a1ea36c333134e958b9f8b24ec87c, type: 3}
+    alphaTexture: {fileID: 0}
+    m_SubMeshes:
+    - serializedVersion: 2
+      firstByte: 0
+      indexCount: 99
+      topology: 0
+      firstVertex: 0
+      vertexCount: 26
+      localAABB:
+        m_Center: {x: 0, y: 0, z: 0}
+        m_Extent: {x: 0, y: 0, z: 0}
+    m_IndexBuffer: 190018000d000f000d0018000e000c0017000b0017000c00160017000b000a0016000b00150016000a00090015000a000d000e000800170008000e001600080017001500080016000900080015000800060013001400130006001200110010000100100011000f001000010002000f00010000000f0002000b000f00000005000b0000000c000f000b000d000f000c000e000d000c000a000b00050009000a000500080009000500060008000500070006000500040003000100000001000300020001000000
+    m_VertexData:
+      m_CurrentChannels: 9
+      m_VertexCount: 26
+      m_Channels:
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 3
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 12
+        format: 0
+        dimension: 2
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      m_DataSize: 520
+      _typelessdata: 8fc275bf3d0a973f0000000000000000000000009a9999bfcdcc4c3d000000000000000000000000333393bfcdcc4c3d000000000000000000000000f6289cbf6666863f000000000000000000000000f6289cbf295c8f3d000000000000000000000000f6289c3f3d0a973f000000000000000000000000cdcc4c3f7b142ebf000000000000000000000000f6289c3f52b81ebf000000000000000000000000295c0f3f8fc295bf000000000000000000000000e17a943ea4703d3f000000000000000000000000713d8a3e5c8f423f0000000000000000000000000000803e5c8f423f0000000000000000000000001f856b3ea4703d3f00000000000000000000000048e1fabe8fc295bf0000000000000000000000001f856b3eec51383f000000000000000000000000666666bfae47e1bd00000000000000000000000048e19abf0ad723bd000000000000000000000000f6289cbf0ad7233d000000000000000000000000f6289cbf0ad723bc00000000000000000000000048e17a3fc3f568bf00000000000000000000000052b85e3f5c8f42bf000000000000000000000000e17a943eec51383f000000000000000000000000713d8a3e3333333f0000000000000000000000000000803e3333333f000000000000000000000000a4707dbf1f856bbe000000000000000000000000713d8abfa470bdbe000000000000000000000000
+    textureRect:
+      serializedVersion: 2
+      x: 258.0761
+      y: 1687.0267
+      width: 243.84775
+      height: 234.89713
+    textureRectOffset: {x: 0, y: 0}
+    atlasRectOffset: {x: 252, y: 1676}
+    settingsRaw: 67
+    uvTransform: {x: 100, y: 380, z: 100, w: 1804}
+    downscaleMultiplier: 1
+  m_AtlasRD:
+    serializedVersion: 2
+    texture: {fileID: 0}
+    alphaTexture: {fileID: 0}
+    m_SubMeshes: []
+    m_IndexBuffer:
+    m_VertexData:
+      m_CurrentChannels: 0
+      m_VertexCount: 0
+      m_Channels: []
+      m_DataSize: 0
+      _typelessdata:
+    textureRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 0
+      height: 0
+    textureRectOffset: {x: 0, y: 0}
+    atlasRectOffset: {x: 0, y: 0}
+    settingsRaw: 0
+    uvTransform: {x: 0, y: 0, z: 0, w: 0}
+    downscaleMultiplier: 0
+  m_PhysicsShape: []

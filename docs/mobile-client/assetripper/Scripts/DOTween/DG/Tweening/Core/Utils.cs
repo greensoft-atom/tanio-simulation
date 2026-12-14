@@ -1,0 +1,34 @@
+using System;
+using UnityEngine;
+
+namespace DG.Tweening.Core;
+
+internal static class Utils
+{
+	internal static Vector3 Vector3FromAngle(float degrees, float magnitude)
+	{
+		float f = degrees * ((float)Math.PI / 180f);
+		return new Vector3(magnitude * Mathf.Cos(f), magnitude * Mathf.Sin(f), 0f);
+	}
+
+	internal static float Angle2D(Vector3 from, Vector3 to)
+	{
+		Vector2 right = Vector2.right;
+		to -= from;
+		float num = Vector2.Angle(right, to);
+		if (Vector3.Cross(right, to).z > 0f)
+		{
+			num = 360f - num;
+		}
+		return num * -1f;
+	}
+
+	internal static bool Vector3AreApproximatelyEqual(Vector3 a, Vector3 b)
+	{
+		if (Mathf.Approximately(a.x, b.x) && Mathf.Approximately(a.y, b.y))
+		{
+			return Mathf.Approximately(a.z, b.z);
+		}
+		return false;
+	}
+}

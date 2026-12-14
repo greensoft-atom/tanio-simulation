@@ -1,0 +1,108 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 6
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_Name: Diamond
+  m_Shader: {fileID: 4800000, guid: 732c3e3653d6a324a900daf8914e591a, type: 3}
+  m_ShaderKeywords: BACK_GRADIENT_ON COLR_1_2 FRONT_GRADIENT_ON LEFT_GRADIENT_ON RIGHT_GRADIENT_ON TCP2_RIM
+  m_LightmapFlags: 5
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 2000
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+      _BumpMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+      _MainTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+      _Ramp:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Floats:
+      _AmbientPower: 0
+      _BRDFBrightness: 0
+      _BumpDepth: 4
+      _BumpScale: 1
+      _Coat: 1
+      _CoatSmooth: 12
+      _CubeFresnel: 0.87
+      _CubeIntensity: 1
+      _CubeOpacity: 1
+      _Cutoff: 0.5
+      _DetailNormalMapScale: 1
+      _DstBlend: 0
+      _EmissionBakeIntensity: 2
+      _EmissionIntensity: 1
+      _EmissionScaleUI: 0
+      _Glossiness: 0
+      _GradientHeight: 5.5
+      _GradientYStartPos: 0
+      _LightmapPower: 0
+      _MainTexOpacity: 1
+      _Metallic: 0.31
+      _Metallicity: 1
+      _Mode: 0
+      _OcclusionStrength: 1
+      _Offset1: 0
+      _Offset2: 0
+      _Outline: 4
+      _OutlineIntensity: 1
+      _OutlineX: 0.003
+      _OutlineY: 0.001
+      _Parallax: 0.02
+      _RampSmooth: 0.01
+      _RampThreshold: 0
+      _RimFresnel: 1.19
+      _RimIntensity: 1
+      _RimMax: 1
+      _RimMin: 0
+      _ShadowPower: 0
+      _Shininess: 0.01
+      _Smoothness: 12
+      _SpecSmooth: 1
+      _SrcBlend: 1
+      _TexLod: 5
+      _Transparency: 1
+      _TransparencyFresnel: 0
+      _UVSec: 0
+      _Wrap: 0.25
+      _ZSmooth: -0.29
+      _ZWrite: 1
+    m_Colors:
+      _AmbientColor: {r: 0.8308824, g: 0.81255406, b: 0.81255406, a: 0}
+      _BackBottomColor: {r: 1, g: 0, b: 0.85098046, a: 0}
+      _BackTopColor: {r: 1, g: 0.81568635, b: 0.97647065, a: 0}
+      _BottomColor: {r: 0, g: 0, b: 0, a: 0}
+      _Color: {r: 0.6544118, g: 0.21172146, b: 0.56892663, a: 1}
+      _DecalColor: {r: 0, g: 0, b: 0, a: 1}
+      _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
+      _EmissionColorUI: {r: 1, g: 1, b: 1, a: 1}
+      _FrontBottomColor: {r: 0.8745099, g: 0, b: 0.74509805, a: 0}
+      _FrontTopColor: {r: 1, g: 0.81568635, b: 0.97647065, a: 0}
+      _HColor: {r: 1, g: 0.6544118, b: 0.9332656, a: 1}
+      _LeftBottomColor: {r: 1, g: 0, b: 0.85098046, a: 0}
+      _LeftTopColor: {r: 0.9852941, g: 0.25356835, b: 0.8762529, a: 0}
+      _LightTint: {r: 1, g: 1, b: 1, a: 0}
+      _LightmapColor: {r: 1, g: 1, b: 1, a: 0}
+      _MainColor: {r: 0, g: 0.27450982, b: 1, a: 1}
+      _OutlineColor: {r: 0, g: 0, b: 0, a: 1}
+      _ReflectColor: {r: 1, g: 1, b: 1, a: 1}
+      _RightBottomColor: {r: 0.17647058, g: 0.055795845, b: 0.15848772, a: 0}
+      _RightTopColor: {r: 0.9705882, g: 0.22837368, b: 0.8592563, a: 0}
+      _RimColor: {r: 0.78676474, g: 0.78676474, b: 0.78676474, a: 1}
+      _RimDir: {r: 3.48, g: 0, b: 21.86, a: 0}
+      _SColor: {r: 1, g: 1, b: 1, a: 1}
+      _SpecColor: {r: 1, g: 1, b: 1, a: 1}
+      _TopColor: {r: 1, g: 0.8161765, b: 0.9750297, a: 0}

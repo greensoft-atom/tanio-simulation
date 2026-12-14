@@ -1,0 +1,14 @@
+{
+	"m_CollabEditorSettings": {
+		"m_InProgressEnabled": true
+	},
+	"m_DefaultBehaviorMode": 0,
+	"m_ExternalVersionControlSupport": "Visible Meta Files",
+	"m_HideFlags": 0,
+	"m_ProjectGenerationIncludedExtensions": "txt;xml;fnt;cd;asmdef;rsp;asmref",
+	"m_ProjectGenerationRootNamespace": "",
+	"m_SerializationMode": 2,
+	"m_SpritePackerMode": 0,
+	"m_SpritePackerPaddingPower": 1,
+	"m_UserGeneratedProjectSuffix": ""
+}

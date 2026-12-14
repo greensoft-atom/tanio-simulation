@@ -1,0 +1,6 @@
+public enum CannonType
+{
+	NORMAL_CANNONS = 0,
+	NO_CANNONS = 1,
+	MOB_GENERATING_CANNONS = 2
+}

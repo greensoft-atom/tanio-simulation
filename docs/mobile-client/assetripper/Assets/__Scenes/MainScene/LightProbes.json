@@ -1,0 +1,17 @@
+{
+	"m_BakedCoefficients": [],
+	"m_BakedLightOcclusion": [],
+	"m_CorrespondingSourceObject": { "m_Collection": "level1", "m_PathID": 0 },
+	"m_Data": {
+		"m_NonTetrahedralizedProbeSetIndexMap": [],
+		"m_Positions": [],
+		"m_ProbeSets": [],
+		"m_Tetrahedralization": {
+			"m_HullRays": [],
+			"m_Tetrahedra": []
+		}
+	},
+	"m_HideFlags": 0,
+	"m_Name": "",
+	"m_PrefabInternal": { "m_Collection": "level1", "m_PathID": 0 }
+}

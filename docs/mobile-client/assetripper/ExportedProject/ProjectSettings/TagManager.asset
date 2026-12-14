@@ -1,0 +1,76 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!78 &1
+TagManager:
+  serializedVersion: 2
+  tags:
+  - JoystickMovement
+  - JoystickShoot
+  - Joystick
+  - JoystickParent
+  - Joystick_Parent
+  - DeadEnd
+  - AIEnemies_Manager
+  - Shape
+  - Enemy
+  - BulletPoolManager
+  - Bullet
+  - Audio_Manager
+  - Ui_Manager
+  - Diamond
+  - MobTrianglePoolManager
+  - MobTriangle
+  - MobSquare
+  - MobSquarePoolManager
+  - MultiplayerController
+  - GameValues_Manager
+  - Names_Manager
+  - Particles_Manager
+  - GameUi_Manager
+  - Shapes_Manager
+  - Diamonds_Manager
+  - MultiplayerEnemie
+  - MultiplayerBullet
+  - Players_Manager
+  - MultiplayerMob
+  - ChartBoost_Manager
+  - Admob_Manager
+  - UnityAds_Manager
+  - ALManager
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
+  - 
+  - Water
+  - UI
+  - 
+  - 
+  - 
+  - Shapes
+  - Player
+  - Enemy
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  - 
+  m_SortingLayers:
+  - name: Default
+    uniqueID: 0
+    locked: 0

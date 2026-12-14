@@ -1,0 +1,142 @@
+{
+	"m_AssetToPrefab": [
+		{
+			"Key": {
+				"m_Data_0_": 38510517,
+				"m_Data_1_": 2538040433,
+				"m_Data_2_": 894652041,
+				"m_Data_3_": 2232424795
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 123 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 206530397,
+				"m_Data_1_": 1163174193,
+				"m_Data_2_": 3440440767,
+				"m_Data_3_": 3339922982
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 570 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 346864274,
+				"m_Data_1_": 1141812154,
+				"m_Data_2_": 99152807,
+				"m_Data_3_": 812194348
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 50 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 377471072,
+				"m_Data_1_": 1334480876,
+				"m_Data_2_": 4118989982,
+				"m_Data_3_": 1961664377
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 505 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 1961542412,
+				"m_Data_1_": 1105104287,
+				"m_Data_2_": 703898298,
+				"m_Data_3_": 2185443347
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 496 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 2052971234,
+				"m_Data_1_": 1234450470,
+				"m_Data_2_": 2193217929,
+				"m_Data_3_": 2705513024
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 503 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 2533983968,
+				"m_Data_1_": 1335214965,
+				"m_Data_2_": 2609693076,
+				"m_Data_3_": 585456550
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 62 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 3051001679,
+				"m_Data_1_": 1285685173,
+				"m_Data_2_": 1894756229,
+				"m_Data_3_": 2794986217
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 614 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 3516286238,
+				"m_Data_1_": 1127835519,
+				"m_Data_2_": 3884441513,
+				"m_Data_3_": 99257904
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 521 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 3966244807,
+				"m_Data_1_": 1143796470,
+				"m_Data_2_": 3095510692,
+				"m_Data_3_": 3858623403
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 579 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 3975168854,
+				"m_Data_1_": 1232246476,
+				"m_Data_2_": 264590220,
+				"m_Data_3_": 3279236932
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 575 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 4083017523,
+				"m_Data_1_": 1268456164,
+				"m_Data_2_": 1090823087,
+				"m_Data_3_": 2079184079
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 506 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 4114777468,
+				"m_Data_1_": 1131106357,
+				"m_Data_2_": 3840675467,
+				"m_Data_3_": 2411771241
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 510 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 4147477023,
+				"m_Data_1_": 1326644401,
+				"m_Data_2_": 1844737427,
+				"m_Data_3_": 1018737272
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 621 }
+		},
+		{
+			"Key": {
+				"m_Data_0_": 4148346102,
+				"m_Data_1_": 1340025555,
+				"m_Data_2_": 2732640436,
+				"m_Data_3_": 2203095883
+			},
+			"Value": { "m_Collection": "globalgamemanagers", "m_PathID": 509 }
+		}
+	],
+	"m_DebugLevel": 0,
+	"m_HideFlags": 0,
+	"m_Sendrate": 15
+}

@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9dd358ccaa58ed8f2b699f0951fdf826, type: 3}
+  m_Name: Berserker
+  m_EditorClassIdentifier:
+  parent: Soultaker
+  title: Berserker
+  sprite: {fileID: 21300000, guid: 77fed032c118d2c4bb88be1368e9ac8e, type: 2}
+  maxHealth: 100
+  healthRegen: 3
+  bodyDamange: 5
+  bulletSpeed: 8
+  bulletDamage: 5
+  reload: 0.4
+  movementSpeed: 18
+  penetration: 5
+  upgradeMaxHealth: 20
+  upgradeHealthRegen: 0.5
+  upgradeBodyDamange: 3
+  upgradeBulletSpeed: 0.6
+  upgradeBulletDamage: 0.5
+  upgradeReload: 0.3
+  upgradeMovementSpeed: 1
+  upgradePenetration: 0.25
+  shootForce: 0
+  FOV: 60
+  cannonType: 2
+  mobType: 1

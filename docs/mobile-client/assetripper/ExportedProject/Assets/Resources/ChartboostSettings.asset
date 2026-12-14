@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40e7660675f6be5b1c6ba671cce64e9e, type: 3}
+  m_Name: ChartboostSettings
+  m_EditorClassIdentifier:
+  iOSAppId: 574e4bebf6cd451e50b3291e
+  iOSAppSecret: 574376189d2379d7d30a5e9ffa14aeb863bfda25
+  androidAppId: 574e4bd343150f745cc64fbd
+  androidAppSecret: bc7ef98e3334fd1a6163857c2826c5663967f663
+  amazonAppId: 574e4b6af6cd452ea3d03fa4
+  amazonAppSecret: 64da3dcbd111676b5467bf393e7c9d9c5614f1c0
+  isLoggingEnabled: 0
+  androidPlatformLabels:
+  - Google Play
+  - Amazon
+  selectedAndroidPlatformIndex: 0

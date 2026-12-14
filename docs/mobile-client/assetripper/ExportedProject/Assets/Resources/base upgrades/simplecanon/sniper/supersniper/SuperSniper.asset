@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9dd358ccaa58ed8f2b699f0951fdf826, type: 3}
+  m_Name: SuperSniper
+  m_EditorClassIdentifier:
+  parent: Sniper
+  title: Hard Scope
+  sprite: {fileID: 21300000, guid: 32cf53f5f9856b746a755fa5bea0d8b5, type: 2}
+  maxHealth: 60
+  healthRegen: 3
+  bodyDamange: 5
+  bulletSpeed: 12
+  bulletDamage: 14
+  reload: 0.75
+  movementSpeed: 19
+  penetration: 3
+  upgradeMaxHealth: 20
+  upgradeHealthRegen: 0.5
+  upgradeBodyDamange: 3
+  upgradeBulletSpeed: 1
+  upgradeBulletDamage: 3
+  upgradeReload: 0.2
+  upgradeMovementSpeed: 1
+  upgradePenetration: 0.5
+  shootForce: 1.5
+  FOV: 65
+  cannonType: 0
+  mobType: 0
