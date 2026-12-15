@@ -199,6 +199,7 @@ and a bullet radius of 0.3. Exact barrel positions are in the JSON.
 | a shape | 1.5 |
 | an enemy bullet or drone | that bullet's or drone's own penetration |
 
+  Against bullets and drones, both sides count penetration without the persistent bonus of features and VIP (D76).
   With penetration 1 a bullet ends at its first hit. With 6 it passes through one tank and ends in the second.
 - A bullet damages the same target once, on entering it. Every bullet hit also pushes the target (force 3). All
   contact rules: `movement-and-physics.md` §4.

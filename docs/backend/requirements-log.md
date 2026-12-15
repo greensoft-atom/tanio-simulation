@@ -246,3 +246,16 @@ let me read and confirm or fix or discuss.
 ```
 
 Result: explained in the chat; open points Q25–Q29 in `open-questions.md`. Nothing is changed until the owner has answered.
+
+## R15 · 2026-12-15 05:53 UTC: answers about grade, level and stats
+
+The numbers belong to the five questions in the chat: 1 = Q25, 2 = Q26, 3 = Q27, 4 = Q28, 5 = Q29.
+
+```text
+1 both, 2 agree you idea, but not grade add real power,  3. not sure what meant, 4. yes, 5. okay for now but can be configured through db table or configs.
+
+Anyway I want you think more carefully and practically concrete and economic and mathematically and progressionaly reasonable, recommend me usable and adaptable and understandable ideas, and you can show me that in full of diagrams and flows
+```
+
+Result: D74–D77. Q27 is explained again in `progression-plan.md`, together with a new plan for levels, prices and gems
+(Q27, Q30–Q33 wait for the owner). The plan was also shown as a page with diagrams and a calculator.

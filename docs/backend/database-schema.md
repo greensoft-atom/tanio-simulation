@@ -108,7 +108,7 @@ Keys: PK `(name)`
 | Schema | Settings |
 |---|---|
 | identity | `client.min-version`, `maintenance`, `gamedata.version` |
-| player | `convert.red-to-blue` (10), `pickup.daily-cap-blue` (300) |
+| player | `convert.red-to-blue` (10), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit) |
 | social | `modes.enabled`, `bots.enabled`, `guild-war.open-hours` |
 
 #### `job_lock`
@@ -263,6 +263,7 @@ Counters of one player and one game day. Kept: 60 days.
 | account_id | BIGINT | |
 | game_day | DATE | the day on which the life **ended**, not the day the result arrived |
 | pickup_blue | INT DEFAULT 0 | for the limit of 300 blue per day |
+| exp_boxes | INT DEFAULT 0 | exp boxes bought on this day, for `exp-box.daily-limit` (D77) |
 
 Keys: PK `(account_id, game_day)` · INDEX `(game_day)`
 
@@ -1217,4 +1218,4 @@ Keys: PK `(contest_id, guild_id)` · FK `contest_id → contest(id)`
 | `daily_login_rule` | 7 | `liveops.md` §3 |
 | `guild_level_rule` | 20 | `guild.md` §1–3 |
 | `chat_phrase`, `emoticon`, `guild_command` | about 20, 12, 8 | to be written in Phase 3 |
-| `setting` | 8 | §2 |
+| `setting` | 11 | §2 |

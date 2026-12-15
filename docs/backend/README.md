@@ -5,12 +5,13 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 
 | Doc | Status | Content |
 |---|---|---|
-| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R14) |
-| [decisions.md](decisions.md) | final | Decisions D1–D73 |
-| [open-questions.md](open-questions.md) | Q25–Q29 open | Short answers to all questions, open points in discussion, facts only the owner can give |
+| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R15) |
+| [decisions.md](decisions.md) | final | Decisions D1–D77 |
+| [open-questions.md](open-questions.md) | Q27, Q30–Q33 open | Short answers to all questions, open points in discussion, facts only the owner can give |
 | [architecture.md](architecture.md) | design v3.4 | Overview, flows, robustness, deployment, ops, phases |
 | [services.md](services.md) | design v3.1 | Domains → services, communication (REST + outbox events), project layout, scaling |
 | [progression.md](progression.md) | design v1 | Battle levels/stats/31-class tree/buffs (from the client); player level, grade, cannon features, class unlocks |
+| [progression-plan.md](progression-plan.md) | proposed | New balance for levels, grades, feature prices and gems, with flows; calculated with `economy-model.js` |
 | [tank-classes.md](tank-classes.md) | extracted | All 31 tank classes from the client: tree, stats, barrels, bullets, drones, client bugs, server rules |
 | [movement-and-physics.md](movement-and-physics.md) | extracted | Movement of tanks, bullets, drones, shapes; contacts; camera view; AI; formulas for the server |
 | [client-code-flows.md](client-code-flows.md) | extracted | How the original client works: start, online connection, one life, exp, stat formula, hits, hidden AI rules, bugs |

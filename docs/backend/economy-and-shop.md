@@ -104,7 +104,7 @@ cannon, and the avatars are the 50 skin pictures of the old shop.
 | Level Up / Mine / Camouflage Net / Detection Scope | 4 | 100 / 20 / 40 / 30 blue, or 10 / 2 / 4 / 3 red | 1 |
 
 Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in one transaction:
-1. Offer enabled and in its time window, `required_level` ≤ player level, per-account limit not
+1. Offer enabled and in its time window, for exp boxes the daily limit (`exp-box.daily-limit`, 0 = no limit, D77), `required_level` ≤ player level, per-account limit not
    reached, `expectedPrice` equals the current price. A mismatch returns `SHOP_PRICE_CHANGED`, so
    the client never pays a price it didn't show.
 2. Debit the wallet (§2) in the chosen currency (it must be one the offer allows).
@@ -151,7 +151,8 @@ Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in o
 | Quests, level rewards, guild payouts | varies | tank classes | 1,500–3,000 each |
 | | | exp boxes, packages | 150–1,300 and more |
 
-A free player maxes the features in about a year. A paying player gets there much faster, limited
+A free player with 1 hour per day maxes the features in about a year, if all gems go there. The arena gives far less than
+the limit of 300: about 60 per hour. A better balance is proposed in `progression-plan.md`. A paying player gets there much faster, limited
 by grade (player level), not only by money. Tuned later from real data.
 
 ## 7. VIP (high gem spenders get bonuses, R7)

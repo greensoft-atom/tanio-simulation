@@ -1,6 +1,7 @@
 # Progression: Levels, Grades, Cannon Features, Tank Classes
 
-Status: **DESIGN v1.1**. Implements D19, D28, D44, D53 and D54 (requirements R3, R7, R12). Sources: the client scripts
+Status: **DESIGN v1.2**. Implements D19, D28, D44, D53, D54 and D74–D77 (requirements R3, R7, R12, R15).
+**New numbers for levels, prices and gems are proposed in `progression-plan.md`** and wait for the owner. Sources: the client scripts
 `UpgradeManager.cs`, `StatsManager.cs`, `UpgradeStats.cs`, `GameController.cs`, `BaseUpgrade.cs`,
 the tank-class assets `Resources/base upgrades/**`, the buffs in `MainScene.unity`, and
 `docs/mobile-client/guides/diep_web.md`. Full class analysis with all stats and barrels: `tank-classes.md`.
@@ -158,13 +159,14 @@ The battle profile carries `featureLevels[8]`. The game-server computes:
 stat = (classBase + skillPoints × perPoint [+ 10 × (level − 1) for max health]) × (1 + featureBonus% + vipBonus%) × (1 + buff%)
 ```
 
-`featureBonus% + vipBonus%` is capped by `maxPersistentBonusPct` (default 25 %, D44). That limits how far
-paying players can outclass new players in the same room. Three things to know about this number:
+`featureBonus% + vipBonus%` is capped by the setting `bonus.cap-pct` (default 25 %, D44, D77). That limits how far
+paying players can outclass new players in the same room. Four things to know about this number:
 
 - **The bonuses multiply.** With +25 % damage, reload and health, a tank is 1.25³ ≈ **1.95 times** as strong in a duel as
   an equal tank without bonuses. At 15 % it would be 1.52 times. So don't raise the cap. If new players leave
   because of it, lower it first.
 - The matchmaker puts players of a similar level together when there are enough rooms (`lobby.md` §4).
+- When a bullet meets a bullet or a drone, penetration counts **without** these bonuses (D76).
 - With `stat_policy = EQUAL` the bonuses are off. That's the default for guild tournaments (`guild-battles.md` §2).
 
 ### 4.3 Tank class unlocks (every 15 player levels)
@@ -182,6 +184,12 @@ Rules (D53):
   requirement; prices in `economy-and-shop.md` §4). The parent rule is the same.
 - In battle, at battle levels 15/30/45, the server offers only children that are unlocked on the
   account.
+
+### 4.4 Cannon level and stars (D75)
+
+- **Cannon level** = sum of the 8 feature levels, 0–80. It's calculated, not stored.
+- **Cannon grade** = stars: `floor(cannon level / 16)`, 0–5. The 16 is the setting `cannon.levels-per-star`.
+- Both are only for show: stars over the tank (`stars` in `EntityEnter`), and level and stars on the profile. They add no power.
 
 ## 5. Equipment that touches progression
 
