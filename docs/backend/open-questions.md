@@ -1,6 +1,6 @@
 # Open Questions
 
-**All questions Q1–Q24 are answered.** Q1 and Q2 were answered by the owner (R7). Q3–Q24 were answered by the assistant on
+**Q1–Q24 are answered. Q25–Q29 (grade, level, stats) wait for the owner, see §3.** Q1 and Q2 were answered by the owner (R7). Q3–Q24 were answered by the assistant on
 the owner's request (R12), with reasonable defaults. To change an answer, just say which one: it gets a new entry in
 `decisions.md`, and the docs are updated. **Bold** = different from the earlier proposal.
 
@@ -44,3 +44,15 @@ These are facts, not design choices. None of them stops the work now; the last c
 | 3 | Documentation of the real payment API | our contract (D56) with the dev stub | selling gems. In production nobody can buy gems until this is connected |
 | 4 | Country of most players, and the currencies to sell in | UTC, USD | launch |
 | 5 | Who makes new art: more cannon shapes, team bases, bot and VIP icons | recolours of the existing models | Phase 3 (bases), later for the rest |
+
+## 3. In discussion: grade, level and stats (R14)
+
+Found while comparing the owner's words in R7 with the guide `diep_web.md` and the client. The proposals aren't decided.
+
+| Q | Question | Why it's open | Proposal |
+|---|---|---|---|
+| Q25 | "Every fifteen levels, you get to choose a new tank class": the level in the battle, the player level, or both? | R7 uses almost the same sentence as the guide, and the guide means the battle level. The class locks on the account (D53) were added by the assistant | keep both: it's a long-term goal, and the first brief lists "cannon" as a shop item |
+| Q26 | Do the cannon features have a **grade** as well as a level? | R7: gems "can be used to upgrade cannon features grades and level". The design has only feature levels 0–10. The stars over the tank (original client) are in our protocol, but have no rule | feature level 0–10 as now; cannon level = sum of the 8 feature levels (0–80); cannon grade = one star per 16 levels (0–5 stars), only for show |
+| Q27 | What are grades 11–20 good for? | Features need only grades 1–10. All 80 feature points are there at player level 81, so the last 19 points have no use. Level rewards are mentioned in the design, but have no amounts | each new grade gives 50 × grade blue gems (10,450 in total); from level 82 on, a level-up gives 100 blue instead of a point |
+| Q28 | Should the Penetration feature count when bullets hit bullets? | There the stronger bullet wins and the equal one is destroyed. So one feature level (+2 %, 100 blue) already beats every equal opponent's bullet | no: between bullets, use penetration without the persistent bonus |
+| Q29 | Is it fine that level and features can be bought completely? | Level 100 with exp boxes costs about 44,000 blue (44 USD), all features 95,400 blue (95 USD) | yes, because of the +25 % cap (D44), but watch it in the first public test |

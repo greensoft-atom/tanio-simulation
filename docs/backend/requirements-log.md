@@ -230,3 +230,19 @@ restore loading is so long? why long? what do you think?
 ```
 
 Result: `database-review.md` (findings and tests), `database-schema.md` (all tables), `database.md` rewritten, D66–D73. No code was written.
+
+## R14 · 2026-12-15 05:37 UTC: grade, level and stats
+
+```text
+okay, but for now,
+
+regarding to grade/level/stats:
+
+player and cannon, features has grade or level or stats values.
+
+Please tell me about them what you know and what you think of them as much as you can, in detail and concretely.
+
+let me read and confirm or fix or discuss.
+```
+
+Result: explained in the chat; open points Q25–Q29 in `open-questions.md`. Nothing is changed until the owner has answered.
