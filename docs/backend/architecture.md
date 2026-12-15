@@ -1,6 +1,6 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v3.4**, after decisions D1–D73 (`decisions.md`; owner's words in `requirements-log.md`). All design questions are
+Status: **DESIGN v3.4**, after decisions D1–D82 (`decisions.md`; owner's words in `requirements-log.md`). All design questions are
 answered; `open-questions.md` lists the few facts that are still missing.
 
 | Topic | Doc |
@@ -10,6 +10,7 @@ answered; `open-questions.md` lists the few facts that are still missing.
 | Guild: roles, treasury, leader commands | `guild.md` |
 | Guild wars, challenges, contests | `guild-battles.md` |
 | Player level, grade, cannon features, tank classes | `progression.md` |
+| The same as diagrams, and the reasons for the numbers | `progression-diagrams.md`, `progression-plan.md` |
 | All 31 tank classes: stats, barrels, rules (from the client) | `tank-classes.md` |
 | Movement, bullets, collisions, camera view, AI (from the client) | `movement-and-physics.md` |
 | Gems, wallet, payment, shop, equipment, VIP | `economy-and-shop.md` |
@@ -64,7 +65,7 @@ answered; `open-questions.md` lists the few facts that are still missing.
    ticket}` → the client connects to the game-server → server-authoritative play.
 4. **Results**: when a life or match ends, the game-server posts the result to ranking-service
    (spooled locally if that fails). Ranking stores it and updates leaderboards, then publishes
-   `ResultRecorded` → player-service grants player exp (level, grade, feature points), blue gems,
+   `ResultRecorded` → player-service grants player exp (level, grade, gem gift), blue gems,
    quest progress and equipment use; the guild module adds guild exp and treasury income.
 5. **Meta**: profile, cannon features, tank-class unlocks, wallet, payment, shop, loadout, quests,
    reward boxes, news, guilds and leaderboards over REST.

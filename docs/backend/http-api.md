@@ -42,10 +42,10 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 | Area | Method & path | Purpose |
 |---|---|---|
-| Profile | `GET /me` | nickname#tag, avatar, cannon shape, level, grade, exp / exp to next, feature points, class choices left, wallet (blue, red), VIP level, guild summary, loadout |
+| Profile | `GET /me` | nickname#tag, avatar, cannon shape, level, grade, exp / exp to next, free feature points, class choices left, cannon level and stars, wallet (blue, red), VIP level, guild summary, loadout |
 | | `PATCH /me` | nickname (2–16 characters, profanity filter, first change free, then once per 30 days **(default)**), birthday `{month, day}` (once) |
-| | `GET /players/{id}` | public profile card: nickname#tag, avatar, level, grade, VIP badge, guild tag |
-| Progression | `GET /progression/rules` | player level table, grade rule, feature rules (required grade, prices), class tree with unlock rules (ETag) |
+| | `GET /players/{id}` | public profile card: nickname#tag, avatar, level, grade, cannon level and stars, VIP badge, guild tag |
+| Progression | `GET /progression/rules` | player level table (exp, grade, points, class choices, gem gift), feature rules (required grade, prices, bonus), class tree with unlock rules, value and daily limit of an arena gem (ETag) |
 | | `GET /me/features` | the 8 cannon features: level, bonus, next level's requirements and price |
 | | `POST /me/features/{feature}/upgrade` | `{currency: BLUE\|RED, expectedPrice}` → check feature point + grade + price → debit → level +1 (one transaction) |
 | | `GET /me/tank-classes` | unlocked classes, choices available, unlockable now |
@@ -112,7 +112,7 @@ Admin role in the JWT + nginx IP allow-list (`geo $tanio_admin_ip`), every actio
 | Service | Examples |
 |---|---|
 | identity | search accounts, ban/unban, revoke sessions, grant ADMIN role |
-| player | wallet adjust (both currencies), grant items, catalog/offer editing, news CRUD + scheduling, quest definitions, reward campaigns, compensation reward boxes, VIP rules |
+| player | wallet adjust (both currencies), grant items, catalog/offer editing, news CRUD + scheduling, quest definitions, reward campaigns, compensation reward boxes, rules for levels, features and VIP, settings |
 | ranking | reset or recompute boards, remove a cheater's entries, close a season |
 | lobby | kick, mode toggles, broadcast notice, guild admin (rename, disband, treasury fix), contests (create, publish, cancel, decide or replay a match) |
 | game-server | drain, close room (via `/internal`, through the `tanio` ops script) |

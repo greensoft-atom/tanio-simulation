@@ -73,7 +73,7 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | `AccountRegistered` | identity | player: create the player (if the first request hasn't done it yet) · lobby: create the `player_card` |
 | `AccountStatusChanged` (banned/deleted) | identity | lobby: disconnect + hide · player: block changes · ranking: hide from boards. Deleted: the leader role moves on, friends and nickname are removed |
 | `ProfileChanged` (nickname, avatar, level, grade, VIP) | player | lobby, ranking: update display caches |
-| `ResultRecorded` (per life/match, with counters: kills, bot kills, shapes, seconds, mode, won, gems, equipment used, guildId) | ranking | player: exp (→ level/grade), blue gems, quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
+| `ResultRecorded` (per life/match, with counters: kills, bot kills, shapes, seconds, mode, won, number of gems, equipment used, guildId) | ranking | player: exp (→ level, grade, gem gift), blue gems for the arena gems, quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
 | `MatchRecorded` (per match: mode, sides, winner, participants, guildMatchId) | ranking | lobby/guild: treasury income, guild rating, contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
 | `GuildChanged` (name, tag, level) | lobby | ranking: guild board names · player: profile card |

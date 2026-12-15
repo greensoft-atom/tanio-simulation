@@ -259,3 +259,13 @@ Anyway I want you think more carefully and practically concrete and economic and
 
 Result: D74–D77. Q27 is explained again in `progression-plan.md`, together with a new plan for levels, prices and gems
 (Q27, Q30–Q33 wait for the owner). The plan was also shown as a page with diagrams and a calculator.
+
+## R16 · 2026-12-15 09:33 UTC: the progression plan is confirmed
+
+The answer to the five changes in `progression-plan.md` (Q27, Q30–Q33).
+
+```text
+all yes, and please update the related docs with new plan, and please write the diagram in .md fiile.
+```
+
+Result: D78–D82. All docs use the new numbers. The diagrams are in `progression-diagrams.md`.

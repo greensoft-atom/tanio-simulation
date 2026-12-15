@@ -1,6 +1,6 @@
 # LiveOps: Quests, Rewards, News
 
-Status: **DESIGN v1.1**. Implements D33–D35, D59 and D60 (requirements R7, R12). Service: `player-service`, module
+Status: **DESIGN v1.2**. Implements D33–D35, D59, D60, D81 and D82 (requirements R7, R12, R16). Service: `player-service`, module
 `liveops`, schema `tanio_player`. Quest progress and reward claims change the wallet, exp and
 inventory in **the same transaction**, which is why they live next to the economy (`services.md`).
 Numbers marked **(default)** are starting values.
@@ -22,11 +22,16 @@ change makes one game day shorter or longer.
 | `objective` | `KILL_PLAYERS`, `DESTROY_SHAPES`, `PLAY_MINUTES`, `PLAY_MATCHES`, `WIN_MATCHES`, `REACH_BATTLE_LEVEL`, `EARN_SCORE`, `COLLECT_GEMS`, `USE_EQUIPMENT`, `REACH_PLAYER_LEVEL`, `LOGIN_DAYS`, `GUILD_WINS`, `PLAY_GUILD_MATCHES` |
 | `mode_filter` | null = any mode, or one mode (e.g. `FFA`) |
 | `target` | e.g. 10 (kills), 30 (minutes) |
-| `reward` | JSON: `{"blue":50,"exp":200,"items":[{"code":"MINE","qty":1}]}` |
+| `reward` | JSON: `{"blue":30,"exp":100,"items":[{"code":"MINE","qty":1}]}`. Every part is optional |
 | `min_player_level`, `weight`, `enabled`, `sort` | |
 
 R7 examples: "kill 10 enemies" = `DAILY, KILL_PLAYERS, target 10`. "Take part in FFA for 30 min" =
 `DAILY, PLAY_MINUTES, mode_filter FFA, target 30`.
+
+**Reward of every daily quest (default)**: **30 blue + 100 exp**, so 150 blue and 500 exp for all five (D81, D82). The exp is
+important for players with little time: with 20 minutes per day, a third of their exp comes from quests.
+
+`COLLECT_GEMS` counts gems in the arena (pieces), not their value in blue.
 
 ### 2.2 Assignment and progress
 
@@ -58,12 +63,12 @@ to claim.
 
 | Source | Rule **(default)** |
 |---|---|
-| **Daily login** | a 7-day cycle calendar (`daily_login_rule(day 1..7, reward)`). One claim per game day. Day 7 is the big one, then the cycle restarts. Missing a day doesn't reset the cycle; the player just continues. VIP multiplier on gem amounts |
+| **Daily login** | a 7-day cycle calendar (`daily_login_rule(day 1..7, reward)`). One claim per game day. Blue gems per day: **100, 50, 50, 100, 50, 100, 200** = 650 per cycle. The 100 on day 1 pay the first cannon upgrade. After day 7 the cycle restarts. Missing a day doesn't reset the cycle; the player just continues. VIP multiplier on gem amounts |
 | **Birthday** | needs the player's birth **month and day** (set once on the profile, then locked; the year isn't stored). Claimable from the birthday through 6 days after, once per year. 29 February counts as 28 February in normal years |
 | **Holiday** | admin-created campaigns `reward_campaign(name, starts_at, ends_at, reward, min_level, enabled)`, e.g. New Year. Claimable once per account while the campaign is active |
 | **Contest** | guild contests can give a box to every player who took part (`guild-battles.md` §6). Created from the `ContestRewardIssued` event |
 | **Admin grant / compensation** | one account: the admin creates a box, with an optional expiry. All accounts (e.g. after downtime): a campaign of the kind `COMPENSATION`, optionally only for accounts registered before a date |
-| **Level rewards, guild payouts** | credited directly (no box). They show up in the wallet history |
+| **Gem gifts for new grades, guild payouts** | credited directly (no box). They show up in the wallet history |
 
 - `reward_box(id, account_id, source, source_ref, reward JSON, available_from, expires_at,
   claimed_at)`, unique `(account_id, source, source_ref)`. For example, source_ref is `2026-12-14` for

@@ -152,7 +152,7 @@ transaction up to 3 times. No HTTP call is made inside a transaction.
 | Life or match result | ranking | insert `life_result` (exists → done) · stats · boards · outbox to player, and to lobby if the player has a guild |
 | Reward for a result | player | **lock player** · inbox · exp and level · pickup limit (`player_daily`) · wallet + ledger · quests · used equipment · outbox |
 | Purchase | player | **lock player** · same key already answered? · offer, level, limit, price · wallet + ledger · item · `purchase` · VIP points · store the answer |
-| Convert, feature upgrade, class choice | player | **lock player** · key · check · wallet + ledger · change · store the answer |
+| Convert, feature upgrade, class choice | player | **lock player** · key · check · wallet + ledger · change · VIP points (feature upgrade) · store the answer |
 | Claim a quest or box | player | **lock player** · not claimed yet? · reward · `claimed_at` |
 | Payment credited | player | **lock player** · order still `CREATED` or `EXPIRED`? · order `PAID` · wallet + ledger · `payment_event` |
 | Join, leave, kick | social | **lock guild** · member limit · member row · cooldown · outbox |

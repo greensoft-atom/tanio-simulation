@@ -1,8 +1,9 @@
 # Open Questions
 
-**Q1–Q26, Q28 and Q29 are answered. Q27 and Q30–Q33 (the progression plan) wait for the owner, see §3.** Q1 and Q2 were answered by the owner (R7). Q3–Q24 were answered by the assistant on
-the owner's request (R12), with reasonable defaults. To change an answer, just say which one: it gets a new entry in
-`decisions.md`, and the docs are updated. **Bold** = different from the earlier proposal.
+**All questions Q1–Q33 are answered.** Q1 and Q2 were answered by the owner (R7). Q3–Q24 were answered by the assistant on
+the owner's request (R12), with reasonable defaults. Q25–Q33 were answered or confirmed by the owner (R15, R16). To change an
+answer, just say which one: it gets a new entry in `decisions.md`, and the docs are updated. **Bold** = different from the
+earlier proposal.
 
 ## 1. Answers
 
@@ -32,6 +33,15 @@ the owner's request (R12), with reasonable defaults. To change an answer, just s
 | Q22 | Shapes in the arena? | 400 per room, standing still | D63 |
 | Q23 | Revive and ads? | Neither in v1 | D64 |
 | Q24 | Team colours? | Ring under the tank; team colour for name, health bar, bullets and drones | D65 |
+| Q25 | "Every fifteen levels, you get to choose a new tank class": battle level, player level, or both? | Both | D74 |
+| Q26 | Do the cannon features have a grade as well as a level? | Cannon level 0–80 and 0–5 stars, only for show, no real power | D75 |
+| Q27 | What does a player level-up give? | Four level-ups give a point, the fifth gives a new grade and a gem gift (50 × grade blue) | D78 |
+| Q28 | Does the Penetration feature count when bullets hit bullets? | No | D76 |
+| Q29 | Is it fine that level and features can be bought completely? | Yes for now, but changeable in tables or config | D77 |
+| Q30 | When does a feature level open? | Level n at grade 2n − 1: one more every 10 player levels | D79 |
+| Q31 | What does a feature level cost? | Level n costs n × 100 blue or n × 10 red, 44,000 blue for all | D80 |
+| Q32 | How fast do players level up? | +80 exp per level: level 100 after about 143 days with 1 hour per day. Daily quests also give 100 exp each | D81 |
+| Q33 | What is a gem in the arena worth? | 5 blue, about 300 per hour; the limit of 300 per day stays | D82 |
 
 ## 2. Facts only the owner can give
 
@@ -44,24 +54,3 @@ These are facts, not design choices. None of them stops the work now; the last c
 | 3 | Documentation of the real payment API | our contract (D56) with the dev stub | selling gems. In production nobody can buy gems until this is connected |
 | 4 | Country of most players, and the currencies to sell in | UTC, USD | launch |
 | 5 | Who makes new art: more cannon shapes, team bases, bot and VIP icons | recolours of the existing models | Phase 3 (bases), later for the rest |
-
-## 3. In discussion: grade, level and stats (R14, R15)
-
-Answered by the owner in R15:
-
-| Q | Question | Answer | Decision |
-|---|---|---|---|
-| Q25 | "Every fifteen levels, you get to choose a new tank class": battle level, player level, or both? | Both | D74 |
-| Q26 | Do the cannon features have a grade as well as a level? | Cannon level 0–80 and 0–5 stars, only for show, no real power | D75 |
-| Q28 | Does the Penetration feature count when bullets hit bullets? | No | D76 |
-| Q29 | Is it fine that level and features can be bought completely? | Yes for now, but changeable in tables or config | D77 |
-
-Waiting for the owner. Reasons, numbers and diagrams: `progression-plan.md`. Q30–Q33 belong together.
-
-| Q | Question | Today | Proposal |
-|---|---|---|---|
-| Q27 | What does a player level-up give? | 1 point each time; 19 of 99 points and the grades 11–20 have no use | four level-ups give a point, the fifth gives a new grade and a gem gift (50 × grade blue) instead |
-| Q30 | When does a feature level open? | level n at grade n, all open at player level 46 | level n at grade 2n − 1: one more every 10 player levels |
-| Q31 | What does a feature level cost? | 100 to 2,850 blue, 95,400 for all | level n costs n × 100 blue or n × 10 red, 44,000 for all |
-| Q32 | How fast do players level up? | +40 exp per level: level 100 after about 85 days with 1 hour per day | +80 exp per level: about 143 days. Daily quests also give 100 exp each |
-| Q33 | What is a gem in the arena worth? | 1 blue, about 60 per hour | 5 blue, about 300 per hour; the limit of 300 per day stays |

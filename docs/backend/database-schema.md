@@ -1,8 +1,8 @@
 # Database Tables (column reference)
 
 Status: **DESIGN v1**. The detailed version of `database.md`: every table, column, key and index of the four schemas. All
-tables in this file were created on MySQL 8.0.28 as written here (`database-review.md` §4). There's no SQL file in the
-project yet. In Phase 1 this becomes `backend/<service>/db/schema.sql`, and from then on **`schema.sql` is the truth**.
+tables in this file were created on MySQL 8.0.28 as written here (`database-review.md` §4), again after D78. There's no SQL
+file in the project yet. In Phase 1 this becomes `backend/<service>/db/schema.sql`, and from then on **`schema.sql` is the truth**.
 
 ## 1. How to read this file
 
@@ -108,7 +108,7 @@ Keys: PK `(name)`
 | Schema | Settings |
 |---|---|
 | identity | `client.min-version`, `maintenance`, `gamedata.version` |
-| player | `convert.red-to-blue` (10), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit) |
+| player | `convert.red-to-blue` (10), `pickup.blue-per-gem` (5), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit) |
 | social | `modes.enabled`, `bots.enabled`, `guild-war.open-hours` |
 
 #### `job_lock`
@@ -240,8 +240,6 @@ The main row of a player. **Every transaction that changes something of a player
 | level | INT DEFAULT 1 | 1–100 |
 | exp | BIGINT DEFAULT 0 | exp **inside the current level**. So a later change of the level table never takes a level away |
 | total_exp | BIGINT DEFAULT 0 | all exp ever earned, for the level board |
-| feature_points | INT DEFAULT 0 | not spent yet |
-| class_choices | INT DEFAULT 1 | not used yet; 1 = the start gift (D53) |
 | vip_points | BIGINT DEFAULT 0 | |
 | vip_level | INT DEFAULT 0 | stored, so a later change of `vip_rule` never takes a VIP level away |
 | birth_month | INT NULL | set once |
@@ -253,7 +251,17 @@ The main row of a player. **Every transaction that changes something of a player
 
 Keys: PK `(account_id)` · UNIQUE `(nickname, tag)`
 
-The **grade** isn't stored. It's `1 + (level − 1) / 5`, always calculated.
+Not stored, because it's always calculated (D78). So a change of a rule table is right for old and new players at once:
+
+| Value | Calculated as |
+|---|---|
+| grade | `player_level_rule.grade` of the current level |
+| free feature points | sum of `player_level_rule.feature_points` for levels 1 to now − sum of `player_feature.level`. Below 0 counts as 0 |
+| free class choices | sum of `player_level_rule.class_choices` for levels 1 to now − rows in `player_tank_class` with the source `CHOICE`. Below 0 counts as 0 |
+| cannon level | sum of `player_feature.level` (0–80) |
+
+The rule tables are in the cache of the service, so this reads only the few rows of this player. Upgrade and class choice check
+it after the player row is locked.
 
 #### `player_daily`
 Counters of one player and one game day. Kept: 60 days.
@@ -262,20 +270,23 @@ Counters of one player and one game day. Kept: 60 days.
 |---|---|---|
 | account_id | BIGINT | |
 | game_day | DATE | the day on which the life **ended**, not the day the result arrived |
-| pickup_blue | INT DEFAULT 0 | for the limit of 300 blue per day |
+| pickup_blue | INT DEFAULT 0 | blue gems from the arena, for the limit of 300 per day |
 | exp_boxes | INT DEFAULT 0 | exp boxes bought on this day, for `exp-box.daily-limit` (D77) |
 
 Keys: PK `(account_id, game_day)` · INDEX `(game_day)`
 
 #### `player_level_rule`
-100 rows.
+100 rows, one per player level. The last row is the highest level. Numbers: `progression.md` §3.
 
 | Column | Type | Meaning |
 |---|---|---|
 | level | INT | |
-| exp_to_next | BIGINT | |
+| grade | INT | 1–20, `1 + (level − 1) / 5` |
+| exp_to_next | BIGINT | `100 + 80 × (level − 1)`. Not used in the last row |
+| feature_points | INT DEFAULT 0 | given when the level is reached: 1, but 0 at level 1 and at a new grade. Sum 80 |
+| class_choices | INT DEFAULT 0 | 1 at the levels 1 (start gift), 15, 30, 45, 60, 75 and 90. Sum 7 |
 | extra_condition | JSON NULL | for example `{"matchesPlayed": 20}` |
-| reward | JSON NULL | given when the level is reached |
+| reward | JSON NULL | given once when the level is reached. At a new grade `{"blue": 50 × grade}` |
 
 Keys: PK `(level)`
 
@@ -286,10 +297,10 @@ Keys: PK `(level)`
 |---|---|---|
 | feature | INT | 0–7, the stat |
 | level | INT | 1–10 |
-| required_grade | INT | |
-| price_blue | BIGINT | |
-| price_red | BIGINT | |
-| bonus_pct | INT | total bonus at this level (2, 4, … 20) |
+| required_grade | INT | `2 × level − 1`: 1, 3, 5, … 19 |
+| price_blue | BIGINT | `100 × level` |
+| price_red | BIGINT | `10 × level` |
+| bonus_pct | INT | total bonus at this level: `2 × level` |
 
 Keys: PK `(feature, level)`
 
@@ -659,7 +670,7 @@ One life of one player. The biggest table. Kept: **35 days** (one season + one w
 | kills | INT | |
 | bot_kills | INT | |
 | shapes | INT | |
-| gems | INT | |
+| gems | INT | number of gems collected, not their value in blue |
 | items_used | JSON NULL | `{"MINE": 2}` |
 | end_reason | CODE(16) | `KILLED`, `LEFT`, `DISCONNECTED`, `MATCH_END`, `DRAIN` |
 | killer_account_id | BIGINT NULL | empty for bots and shapes |
@@ -1209,8 +1220,8 @@ Keys: PK `(contest_id, guild_id)` · FK `contest_id → contest(id)`
 
 | Table | Rows | Source |
 |---|---|---|
-| `player_level_rule` | 100 | `progression.md` §3 |
-| `feature_rule` | 80 | `progression.md` §4.1 |
+| `player_level_rule` | 100 | `progression.md` §3.1, §3.2 |
+| `feature_rule` | 80 | `progression.md` §3.3, §4.1 |
 | `vip_rule` | 6 | `economy-and-shop.md` §7 |
 | `item_def` + `shop_offer` | 143 + 140 | start catalog, `economy-and-shop.md` §4. The free cannon shape, avatar and skin have no offer |
 | `payment_product` | 6 | `economy-and-shop.md` §3 |
@@ -1218,4 +1229,4 @@ Keys: PK `(contest_id, guild_id)` · FK `contest_id → contest(id)`
 | `daily_login_rule` | 7 | `liveops.md` §3 |
 | `guild_level_rule` | 20 | `guild.md` §1–3 |
 | `chat_phrase`, `emoticon`, `guild_command` | about 20, 12, 8 | to be written in Phase 3 |
-| `setting` | 11 | §2 |
+| `setting` | 12 | §2 |

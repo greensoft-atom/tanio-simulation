@@ -95,9 +95,9 @@ Client model: predict your own tank's movement from inputs and reconcile using
 | Matchmaking soft cap | 18 | leaves slots for reconnects |
 | **Shapes per room** | **400**: 240 cubes, 100 pyramids, 60 icospheres (60/25/15 %) | the original single-player has 1 per 250 u² (1,000 on 500 × 500). 400 is 1 per 400 u²: about 11 on the screen instead of 18, so there's competition but no starvation. They stand still and cost almost no traffic (D63) |
 | Shape respawn | instantly, at a random free position ≥ 3 u from other entities and ≥ 15 u from any tank | no pop-ins on top of players |
-| **Gems (diamonds) per room** | **12** | room gems become **blue gems** in the wallet (D29), so keep them scarce; tune with the shop economy |
+| **Gems (diamonds) per room** | **12** | each one is worth **5 blue gems** in the wallet (D29, D82). With up to 18 players that's about 1 gem per minute and player (estimate), so about 300 blue per hour |
 | Gem respawn | 10–20 s after pickup, random free position | |
-| Per-account gem cap | 300 blue per game day from pickups **(default)** | protects the economy from farming |
+| Per-account gem cap | 300 blue (60 gems) per game day from pickups **(default)** | protects the economy from farming. player-service applies it, the room doesn't know it |
 | **Rooms at peak** | about **118 rooms** for the mode mix in `game-modes.md` §3; capacity **144 rooms** | 2 game-server processes × 72 rooms max |
 | Tick rate | 20 Hz (50 ms) | enough for this pace of game; snapshots are sent every tick |
 | AOI (view area) | a box around the tank: left/right ±66 u, ahead 34 u, behind 25 u; removed 6 u farther out | matches the client camera on a 19.5:9 phone; about half the area of a circle with the same corners. Sniper classes ×1.08 / 1.17 / 1.37 (`movement-and-physics.md` §8, §10) |

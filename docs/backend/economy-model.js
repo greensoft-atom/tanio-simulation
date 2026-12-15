@@ -1,9 +1,9 @@
 // Economy model for progression-plan.md. Change the numbers in NEW, then run from the project root:
 //   tools/jdk8u292/bin/jjs docs/backend/economy-model.js
-// OLD = numbers in progression.md and economy-and-shop.md today. NEW = the proposed plan.
-var OLD = {name:'today', expBase:100, expStep:40, price:[100,225,400,600,850,1150,1500,1900,2350,2850],
+// NEW = the valid numbers (D78-D82, progression.md and economy-and-shop.md). OLD = the numbers before them.
+var OLD = {name:'before', expBase:100, expStep:40, price:[100,225,400,600,850,1150,1500,1900,2350,2850],
   gateEvery:5, pointOnGrade:true, gift:0, bluePerGem:1, cap:300, login:93, questBlue:30, questExp:0};
-var NEW = {name:'plan', expBase:100, expStep:80, price:[100,200,300,400,500,600,700,800,900,1000],
+var NEW = {name:'now', expBase:100, expStep:80, price:[100,200,300,400,500,600,700,800,900,1000],
   gateEvery:10, pointOnGrade:false, gift:50, bluePerGem:5, cap:300, login:93, questBlue:30, questExp:100};
 var TYPES = [
   {id:'casual',  min:20,  expMin:30, quests:3, gemsMin:1},

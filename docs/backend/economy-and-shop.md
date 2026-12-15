@@ -1,15 +1,15 @@
 # Economy: Gems, Wallet, Payment, Shop, Equipment, VIP
 
-Status: **DESIGN v1.1**. Implements D29–D32, D36, D38 and D54–D56, D58 (requirements R7, R12). Service:
-`player-service`, modules `economy` and `payment`, schema `tanio_player`. Numbers marked
-**(default)** are starting values in seed data; they can be changed without code changes.
+Status: **DESIGN v1.2**. Implements D29–D32, D36, D38, D54–D56, D58, D77 and D80–D82 (requirements R7, R12, R15, R16).
+Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `economy` and `payment`, schema
+`tanio_player`. Numbers marked **(default)** are starting values in seed data; they can be changed without code changes.
 
 ## 1. Currencies
 
 | | **Blue gem** | **Red gem** |
 |---|---|---|
 | Bought with real money | yes (cheaper packs) | yes (more expensive) |
-| Earned in game | yes: gem pickups in rooms, quests, rewards, level rewards, guild payouts | no (only admin grants or special events) |
+| Earned in game | yes: gem pickups in rooms, quests, rewards, gem gifts for new grades, guild payouts | no (only admin grants or special events) |
 | Converted | ← from red | → into blue, one way, at a fixed rate (default **1 red = 10 blue**, D54) |
 | Spent on | items priced in blue, feature upgrades | items priced in red, feature upgrades, conversion |
 
@@ -28,8 +28,9 @@ Status: **DESIGN v1.1**. Implements D29–D32, D36, D38 and D54–D56, D58 (requ
   `SHOP_INSUFFICIENT_FUNDS`. No lost updates, and no negative balance except after a refund (§3).
 - A repeated request (same `Idempotency-Key`) returns the first answer (`idempotent_request`). In addition, the unique key
   `(account_id, reason, ref_id, currency)` makes it impossible to book the same thing twice (`database-schema.md` §4.2).
-- In-room gem pickups are credited in blue from the life result, with a per-day cap (default 300
-  blue per day from pickups).
+- In-room gem pickups are credited in blue from the life result: **1 gem in the arena = 5 blue** (setting `pickup.blue-per-gem`,
+  D82), at most 300 blue per game day (setting `pickup.daily-cap-blue`), so 60 gems. The result carries the number of gems;
+  player-service calculates the blue amount.
 
 ## 3. Payment (our own payment API, R7)
 
@@ -145,15 +146,18 @@ Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in o
 
 | Source (blue / day, active player) | | Sink | |
 |---|---|---|---|
-| Gem pickups (cap) | ≤ 300 | feature levels 1–10 (all 8 stats) | 8 × 11,925 ≈ 95,000 blue |
-| Daily quests | ~150 | cannon shapes / avatars / skins | 100–1,000 each, some only for red gems |
-| Daily login | 50–200 | equipment | 20–100 each |
-| Quests, level rewards, guild payouts | varies | tank classes | 1,500–3,000 each |
-| | | exp boxes, packages | 150–1,300 and more |
+| Gem pickups: 5 blue each, about 60 gems per hour | ≤ 300 | feature levels 1–10 (all 8 stats) | 8 × 5,500 = 44,000 blue |
+| Daily quests: 30 each, 5 per day | ≤ 150 | cannon shapes / avatars / skins | 100–1,000 each, some only for red gems |
+| Daily login: 650 per 7 days | 50–200 | equipment | 20–100 each |
+| Gem gifts for new grades, 100–1,000 each | 10,450 in total | tank classes | 1,500–3,000 each |
+| Overall quests, events, guild payouts | varies | exp boxes, packages | 150–1,300 and more |
 
-A free player with 1 hour per day maxes the features in about a year, if all gems go there. The arena gives far less than
-the limit of 300: about 60 per hour. A better balance is proposed in `progression-plan.md`. A paying player gets there much faster, limited
-by grade (player level), not only by money. Tuned later from real data.
+A free player with 1 hour per day gets about **513 blue per day** plus the grade gifts (73 per day on average). The cannon features
+need 53 % of that until level 100, so levels and gems arrive together, and almost half is free for classes, looks and equipment.
+Only someone who plays about 3 hours per day runs out of gems. A paying player is faster, but the player level still opens the feature
+levels. All results and assumptions: `progression-plan.md`. Tuned later from real data.
+
+After about 200 days this free player owns everything that costs blue gems. So **every 4-week season needs 2 or 3 new looks**.
 
 ## 7. VIP (high gem spenders get bonuses, R7)
 
