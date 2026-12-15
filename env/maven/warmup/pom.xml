@@ -11,9 +11,9 @@
   <modelVersion>4.0.0</modelVersion>
   <parent>
     <groupId>io.tanio</groupId>
-    <artifactId>tanio-parent</artifactId>
+    <artifactId>tanio-backend</artifactId>
     <version>1.0.0-SNAPSHOT</version>
-    <relativePath>../../../backend/tanio-parent/pom.xml</relativePath>
+    <relativePath>../../../backend/pom.xml</relativePath>
   </parent>
   <artifactId>tanio-offline-warmup</artifactId>
   <packaging>jar</packaging>
@@ -50,7 +50,10 @@
 
   <build>
     <plugins>
-      <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration><outputDirectory>${project.build.directory}</outputDirectory></configuration>
+      </plugin>
       <plugin>
         <artifactId>maven-source-plugin</artifactId>
         <executions><execution><id>attach-sources</id><goals><goal>jar-no-fork</goal></goals></execution></executions>

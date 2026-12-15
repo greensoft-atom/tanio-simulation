@@ -1,8 +1,7 @@
 # Database Tables (column reference)
 
-Status: **DESIGN v1**. The detailed version of `database.md`: every table, column, key and index of the four schemas. All
-tables in this file were created on MySQL 8.0.28 as written here (`database-review.md` §4), again after D78. There's no SQL
-file in the project yet. In Phase 1 this becomes `backend/<service>/db/schema.sql`, and from then on **`schema.sql` is the truth**.
+Status: **the SQL files exist**. `backend/<service>/db/schema.sql` was made from this file on 2026-12-15 and is now **the
+original**. If the two differ, the SQL file is right. This file explains the tables, their keys and the reasons in more detail.
 
 ## 1. How to read this file
 
@@ -28,7 +27,7 @@ file in the project yet. In Phase 1 this becomes `backend/<service>/db/schema.sq
 
 ## 2. Common tables
 
-The same table in several schemas. The library `platform-data` works with them, so the columns must be identical everywhere.
+The same table in several schemas. The library `tanio-common` works with them, so the columns must be identical everywhere.
 
 #### `outbox`
 In: identity, player, ranking, social. One event for one receiver. An event with two receivers = two rows. Kept: 3 days after sending.
@@ -316,7 +315,7 @@ Keys: PK `(account_id, feature)`
 
 #### `player_tank_class`
 Only classes the player chose or bought. Simple and the 4 tier-1 classes are free for everybody, so they aren't
-stored. The class tree (parents, tiers) comes from `tanio-gamedata/classes.json`, not from a table.
+stored. The class tree (parents, tiers) comes from `gamedata/classes.json`, not from a table.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -1225,8 +1224,8 @@ Keys: PK `(contest_id, guild_id)` · FK `contest_id → contest(id)`
 | `vip_rule` | 6 | `economy-and-shop.md` §7 |
 | `item_def` + `shop_offer` | 143 + 140 | start catalog, `economy-and-shop.md` §4. The free cannon shape, avatar and skin have no offer |
 | `payment_product` | 6 | `economy-and-shop.md` §3 |
-| `quest_def` | about 30 | to be written in Phase 4 |
+| `quest_def` | about 30 | not yet, to be written in Phase 4 |
 | `daily_login_rule` | 7 | `liveops.md` §3 |
-| `guild_level_rule` | 20 | `guild.md` §1–3 |
-| `chat_phrase`, `emoticon`, `guild_command` | about 20, 12, 8 | to be written in Phase 3 |
+| `guild_level_rule` | 20 | `guild.md` §1–3. Exp to the next level: 1,000 × level |
+| `chat_phrase`, `emoticon`, `guild_command` | about 20, 12, 8 | not yet, to be written in Phase 3 |
 | `setting` | 12 | §2 |

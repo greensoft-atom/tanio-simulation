@@ -1,6 +1,6 @@
 # Game Modes
 
-Status: **DESIGN v3.2**. Implements D20, D26 (no Sandbox), D40 (guild modes) and D47 (order, bots). Mode rules are data (`tanio-gamedata/modes/*.json`) plus one
+Status: **DESIGN v3.2**. Implements D20, D26 (no Sandbox), D40 (guild modes) and D47 (order, bots). Mode rules are data (`gamedata/modes/*.json`) plus one
 `GameMode` strategy class per mode in game-server. Numbers are starting values, tuned by playtests.
 
 ## 1. Mode list

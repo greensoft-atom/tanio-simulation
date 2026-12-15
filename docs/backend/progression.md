@@ -9,7 +9,7 @@ Status: **DESIGN v2**. Implements D19, D28, D44, D53, D54 and D74–D82 (require
   `docs/mobile-client/guides/diep_web.md`.
 
 Numbers marked **(default)** are starting values. Every number lives in data: the battle rules in
-`tanio-gamedata` JSON, the persistent rules in `tanio_player` seed tables. They can be tuned
+`gamedata` JSON (in `tanio-common`), the persistent rules in `tanio_player` seed tables. They can be tuned
 without code changes.
 
 ## 1. Two layers
@@ -98,7 +98,7 @@ tier 1 (lvl 15): 4 · tier 2 (lvl 30): 10 · tier 3 (lvl 45): 16
 folder places it under Double Guard, and the gamedata file fixes it to that parent.
 
 Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.md` (data:
-`docs/mobile-client/extracted/tank-classes.json`, the source for `tanio-gamedata/classes.json`). Examples:
+`docs/mobile-client/extracted/tank-classes.json`, the source for `gamedata/classes.json`). Examples:
 
 | Class | HP | Bullet dmg | Reload | Speed | Pen. | Special |
 |---|---|---|---|---|---|---|
@@ -245,9 +245,9 @@ per life, not above battle level 42 **(default)**. Details of all equipment are 
 
 | Where | What |
 |---|---|
-| `tanio-gamedata/battle.json` | exp bands, skill-point rule, per-stat max, size growth |
-| `tanio-gamedata/classes.json` | 31 classes: id, parent, tier, base stats, per-point stats, shootForce, FOV, cannon type, barrels |
-| `tanio-gamedata/buffs.json` | 4 buffs |
+| `gamedata/battle.json` | exp bands, skill-point rule, per-stat max, size growth |
+| `gamedata/classes.json` | 31 classes: id, parent, tier, base stats, per-point stats, shootForce, FOV, cannon type, barrels |
+| `gamedata/buffs.json` | 4 buffs |
 | `tanio_player.player_level_rule` | per player level: grade, exp to the next level, feature points, class choices, gem gift, extra conditions |
 | `tanio_player.feature_rule` | per feature and feature level: required grade, price blue, price red, bonus % |
 | `tanio_player.player_feature` | account × feature → level |

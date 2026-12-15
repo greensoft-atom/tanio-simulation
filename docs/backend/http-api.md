@@ -1,6 +1,6 @@
 # HTTP API
 
-Status: **DESIGN v3.2 (draft)**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **DESIGN v3.3 (draft), first endpoints exist**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -24,11 +24,30 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 - Rate limits: nginx `limit_req` per IP (stricter on `/auth/**`) and per account in services.
 - An OpenAPI/Swagger UI per service on dev (springdoc) is the contract for the client team.
 
+## Implemented so far
+
+`POST /auth/register`, `POST /auth/login`, `GET /me` (without the guild summary, which comes with the guild). Everything else in this
+file is the plan. The exact fields are on the Swagger page of each service: `http://localhost:8110/swagger-ui.html` (identity),
+`:8120` (player).
+
+| Error code | HTTP | Meaning |
+|---|---|---|
+| `VALIDATION_FAILED` | 400 | a field is missing or wrong; the message names it |
+| `BAD_REQUEST` | 400 | the body isn't valid JSON |
+| `AUTH_REQUIRED` | 401 | no access token, or it's wrong or expired |
+| `AUTH_WRONG_LOGIN` | 401 | wrong username or password. The same answer for both, so nobody can find out which names exist |
+| `FORBIDDEN` | 403 | logged in, but not allowed |
+| `AUTH_BANNED` | 403 | right password, but the account is banned |
+| `AUTH_USERNAME_TAKEN` | 409 | |
+| `AUTH_LOCKED` | 423 | 10 wrong passwords within 15 min; locked for 15 min |
+| `AUTH_TOO_MANY_ATTEMPTS` | 429 | 50 wrong logins from one IP within 15 min |
+| `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
+
 ## identity-service: `/api/v1/auth`
 
 | Method & path | Purpose |
 |---|---|
-| `POST /auth/register` | `{username, password}`. Username: 4–20 characters `[a-z0-9_]`, unique. Password: 8–64 characters and at most 72 bytes in UTF-8 (BCrypt ignores the rest; a Korean character has 3 bytes). Stored as BCrypt (cost 10). The nickname is chosen later with `PATCH /me` |
+| `POST /auth/register` | `{username, password}`. Username: 4–20 characters `[a-z0-9_]`, unique. Password: 8–64 characters and at most 72 bytes in UTF-8 (BCrypt ignores the rest; a Korean character has 3 bytes). Stored as BCrypt (cost 10). Answer 201 `{accountId}`; then log in. The nickname is chosen later with `PATCH /me` |
 | `POST /auth/login` | `{username, password, clientVersion, deviceInfo}` → `{accessToken, refreshToken, expiresIn, accountId}`; records `login_history`; locks the account for 15 min after 10 failures within 15 min. An IP is blocked after 50 failures, because many phones can share one IP |
 | `POST /auth/refresh` | `{refreshToken}` → new pair |
 | `POST /auth/logout` | revoke the current session |

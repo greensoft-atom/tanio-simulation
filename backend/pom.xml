@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  tanio-parent: the single place where versions, plugins and Java 8 build rules are pinned.
-  Every tanio project (platform libraries and services) uses this as its parent.
-  Built and installed into the project-local offline repository (.m2repo) by env/build-all.sh.
+  The main project of the backend. It does two things:
+  1. it lists all projects (modules), so one import or one build covers everything;
+  2. it is the parent of all projects: versions, plugins and Java 8 rules are set only here.
+  Build: env/build-all.sh on the dev server, or "release build" in Eclipse. The fat JARs land in dist/.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -17,10 +18,16 @@
   </parent>
 
   <groupId>io.tanio</groupId>
-  <artifactId>tanio-parent</artifactId>
+  <artifactId>tanio-backend</artifactId>
   <version>1.0.0-SNAPSHOT</version>
   <packaging>pom</packaging>
-  <name>tanio-parent</name>
+
+  <modules>
+    <module>tanio-common</module>
+    <module>identity-service</module>
+    <module>player-service</module>
+    <!-- later: ranking-service, lobby-service, game-server, loadtest -->
+  </modules>
 
   <properties>
     <!-- Fixed runtime: Java 1.8.0_292 (D7) -->
@@ -29,11 +36,6 @@
     <maven.compiler.target>1.8</maven.compiler.target>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-
-    <!-- tanio shared libraries -->
-    <tanio.platform.version>1.0.0-SNAPSHOT</tanio.platform.version>
-    <tanio.protocol.version>1.0.0-SNAPSHOT</tanio.protocol.version>
-    <tanio.gamedata.version>1.0.0-SNAPSHOT</tanio.gamedata.version>
 
     <!-- Overrides / additions to the Spring Boot 2.7.18 BOM (all Java 8 compatible) -->
     <netty.version>4.1.115.Final</netty.version>
@@ -46,28 +48,8 @@
     <dependencies>
       <dependency>
         <groupId>io.tanio</groupId>
-        <artifactId>platform-core</artifactId>
-        <version>${tanio.platform.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>io.tanio</groupId>
-        <artifactId>platform-web</artifactId>
-        <version>${tanio.platform.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>io.tanio</groupId>
-        <artifactId>platform-data</artifactId>
-        <version>${tanio.platform.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>io.tanio</groupId>
-        <artifactId>tanio-protocol</artifactId>
-        <version>${tanio.protocol.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>io.tanio</groupId>
-        <artifactId>tanio-gamedata</artifactId>
-        <version>${tanio.gamedata.version}</version>
+        <artifactId>tanio-common</artifactId>
+        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>com.nimbusds</groupId>
@@ -83,6 +65,7 @@
   </dependencyManagement>
 
   <build>
+    <finalName>${project.artifactId}</finalName>
     <pluginManagement>
       <plugins>
         <!-- Every plugin used anywhere is pinned here, so offline builds never look anything up. -->
@@ -102,6 +85,8 @@
           <artifactId>spring-boot-maven-plugin</artifactId>
           <version>2.7.18</version>
           <configuration>
+            <!-- all fat JARs together in backend/dist -->
+            <outputDirectory>${project.basedir}/../dist</outputDirectory>
             <excludes>
               <exclude><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId></exclude>
             </excludes>
@@ -112,6 +97,14 @@
 
     <plugins>
       <plugin>
+        <!-- "clean" of the main project also empties dist/ -->
+        <artifactId>maven-clean-plugin</artifactId>
+        <inherited>false</inherited>
+        <configuration>
+          <filesets><fileset><directory>${project.basedir}/dist</directory></fileset></filesets>
+        </configuration>
+      </plugin>
+      <plugin>
         <artifactId>maven-enforcer-plugin</artifactId>
         <executions>
           <execution>
@@ -120,7 +113,8 @@
             <configuration>
               <rules>
                 <requireJavaVersion><version>[1.8,1.9)</version></requireJavaVersion>
-                <requireMavenVersion><version>[3.9,)</version></requireMavenVersion>
+                <!-- 3.6.3 is the Maven inside Eclipse 2020-06 -->
+                <requireMavenVersion><version>[3.6.3,)</version></requireMavenVersion>
                 <requirePluginVersions/>
                 <dependencyConvergence/>
               </rules>

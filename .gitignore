@@ -31,3 +31,14 @@ target/
 
 # Python cache
 __pycache__/
+
+# Settings and keys of one computer, and the release folder
+/backend/local/
+/backend/dist/
+
+# Eclipse (created again by every import)
+.project
+.classpath
+.factorypath
+.settings/
+.metadata/

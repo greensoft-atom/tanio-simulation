@@ -8,7 +8,7 @@ Status: **EXTRACTED** (client facts) plus rules for our server (§8). Source: th
 | `docs/mobile-client/extracted/tank-classes.json` | all 31 classes: parent, base stats, per-point stats, recoil, FOV, icon, and every barrel (position, angle, bullet size) |
 | `docs/mobile-client/extracted/extract_tank_classes.py` | the script that creates the JSON from the client files; `--check` verifies that the JSON still matches |
 
-The JSON is an exact copy of the client values, data bugs included. `tanio-gamedata/classes.json` will be
+The JSON is an exact copy of the client values, data bugs included. `gamedata/classes.json` will be
 made from it, with the fixes of §7.
 
 ## 1. Where the data lives in the client

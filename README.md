@@ -12,13 +12,19 @@ Stack: Java 1.8.0_292 · MySQL 8.0.28 · nginx 1.18 (http only) · RHEL 9 · Mav
 - Decisions: [docs/backend/decisions.md](docs/backend/decisions.md)
 - Open questions: [docs/backend/open-questions.md](docs/backend/open-questions.md)
 
-## Dev quick start (fully offline)
+- Develop on Windows with Eclipse: [docs/backend/windows-eclipse.md](docs/backend/windows-eclipse.md)
+
+Code so far: `backend/` with register, login and the own profile. Next steps: `docs/backend/architecture.md` §7.
+
+## Dev quick start on the dev server (fully offline)
 
 ```bash
 . env/env.sh              # JDK 1.8.0_292 + Maven 3.9.9 from tools/, offline .m2repo
 env/mysql-dev.sh start    # MySQL 8.0.28 on 127.0.0.1:3306 (data in var/mysql)
 env/nginx-dev.sh start    # nginx 1.18.0 on :8080 (http) / :8443 (https, self-signed)
-env/build-all.sh          # offline build of all backend projects
+env/db.sh setup           # only once: settings and keys in backend/local
+env/db.sh reset all       # create the four dev databases (deletes their data)
+env/build-all.sh          # offline build of all backend projects -> backend/dist
 ```
 
 Details: [docs/backend/build-and-offline.md](docs/backend/build-and-offline.md)

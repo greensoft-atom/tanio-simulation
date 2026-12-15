@@ -1,28 +1,29 @@
 # Dev Environment, Offline Build and Release
 
-Status: **IMPLEMENTED** for the toolchain, dev MySQL and offline repository (2026-12-14). Release
-scripts are still to do.
+Status: **IMPLEMENTED** for the toolchain, dev MySQL, offline repository and the build (2026-12-15). Deployment
+scripts are still to do. This file describes the **dev server**. Working on Windows with Eclipse: `windows-eclipse.md`.
 
 ## 1. Workspace layout
 
 ```
 tanio-simulation/
-  backend/                 Maven projects (services.md §3); currently: tanio-parent
+  backend/                 Maven projects (services.md §3). local/ and dist/ in it are not in git
   docs/                    design docs + decompiled client
   env/
     env.sh                 source it: JAVA_HOME, MAVEN_HOME, PATH, MAVEN_ARGS (offline)
     mysql-dev.sh           init | start | stop | status | root | cli   (dev MySQL)
     nginx-dev.sh           start | stop | reload | test | status        (dev nginx)
     nginx/                 dev nginx template + dev upstreams
-    db.sh                  init | reset <svc> | apply <svc> <file> | sql <svc>
-    build-all.sh           offline build of all backend projects in order
-    m2-fill.sh             ONLINE: refill .m2repo, then verify the offline build
+    db.sh                  setup | reset <svc|all> | apply <svc> <file> | sql <svc>   (dev databases)
+    build-all.sh           offline build of all backend projects → backend/dist
+    m2-fill.sh             ONLINE: refill .m2repo, then verify the offline build with both Maven versions
+    windows-pack.sh        package for a Windows PC without internet → var/windows
     maven/settings.xml           offline settings (used by every build)
     maven/settings-online.xml    used only by m2-fill.sh
     maven/warmup/pom.xml         inventory of every third-party library/plugin
   deploy/nginx/            routing + common nginx config shared by dev and production, prod upstreams
-  tools/       (not in git)  jdk8u292/  apache-maven-3.9.9/  mysql-8.0.28/  nginx-1.18.0/  _downloads/ (verified originals)
-  .m2repo/     (not in git)  offline Maven repository (~245 MB)
+  tools/       (not in git)  jdk8u292/  apache-maven-3.9.9/  apache-maven-3.6.3/  mysql-8.0.28/  nginx-1.18.0/  _downloads/ (verified originals)
+  .m2repo/     (not in git)  offline Maven repository (~190 MB)
   var/         (not in git)  mysql data, nginx logs/temp/self-signed cert, passwords
 ```
 
@@ -34,7 +35,7 @@ whole directory to move the dev environment, and include it in backups.
 | Tool | Version | Source | Verification |
 |---|---|---|---|
 | JDK | 1.8.0_292-b10 (AdoptOpenJDK HotSpot, **aarch64** for this dev server) | github.com/AdoptOpenJDK/openjdk8-binaries | SHA-256 from the publisher ✔ |
-| Maven | 3.9.9 | archive.apache.org | SHA-512 from Apache ✔ |
+| Maven | 3.9.9, and 3.6.3 (the version inside Eclipse 2020-06, only used by `m2-fill.sh` to check) | archive.apache.org | SHA-512 from Apache ✔ |
 | MySQL | 8.0.28 (Ubuntu 22.04 arm64 build `8.0.28-0ubuntu4`) + 3 libraries from 22.04 (icu70, libevent-pthreads, protobuf-lite23) | ports.ubuntu.com (jammy) | SHA-256 against the Ubuntu package index ✔ |
 
 | nginx | 1.18.0 (Ubuntu 20.04 arm64 build `1.18.0-0ubuntu1.7`, the latest security update) + libssl1.1 / libpcre3 from 20.04, in `tools/nginx-1.18.0/lib` | ports.ubuntu.com (focal-updates) | SHA-256 against the Ubuntu package index ✔. The upstream nginx-1.18.0 source tarball is also kept (GPG signature by the nginx maintainer ✔), and supplies `mime.types` |
@@ -54,18 +55,23 @@ Daily use:
 . env/env.sh                 # java 1.8.0_292, mvn 3.9.9, offline by default
 env/mysql-dev.sh start       # 127.0.0.1:3306, utf8mb4, UTC
 env/nginx-dev.sh start       # :8080 http, :8443 https (self-signed)
-env/build-all.sh             # offline build of everything
-cd backend/<project> && mvn install    # or build one project
+env/db.sh setup              # only once: dev database user, backend/local, login keys
+env/db.sh reset all          # create the four databases again from the SQL files
+env/build-all.sh             # offline build of everything → backend/dist/*.jar
+(cd backend/player-service && java -Xmx256m -Duser.timezone=UTC -jar ../dist/player-service.jar)
 ```
+
+Every service reads the settings of this computer from the folder `TANIO_CONFIG_DIR`. The default is `../local`, so it's started
+in its own project folder, as Eclipse does.
 
 ## 3. Dev MySQL
 
 - User-local mysqld (no root/system install), data in `var/mysql/data`, bound to `127.0.0.1:3306`.
 - Settings close to production: `utf8mb4_0900_ai_ci`, `time_zone=+00:00`, `max_connections=300`,
   slow log at 200 ms, binlog off (dev).
-- `env/db.sh init` has created the schemas `tanio_identity`, `tanio_player`, `tanio_ranking` and
-  `tanio_social`, with one user per schema (privileges on its own schema only). Passwords are in
-  `var/mysql/<service>.password`. The root password is in `var/mysql/root.password`.
+- The four schemas `tanio_identity`, `tanio_player`, `tanio_ranking` and `tanio_social` are created by `env/db.sh reset all`.
+  All services use one dev user, `tanio_dev`; its password is in `backend/local/tanio.properties`. In production each service
+  has its own user (`database.md` §4). The root password is in `var/mysql/root.password`.
 - The server isn't started at boot. Run `env/mysql-dev.sh start` after a reboot.
 
 ## 3b. Dev nginx
@@ -89,26 +95,26 @@ cd backend/<project> && mvn install    # or build one project
   `MAVEN_ARGS` in `env.sh`). Nothing is downloaded during a normal build.
 - **Proven**: the warm-up project (all planned libraries; compile + tests + Spring Boot fat jar) builds
   inside a network namespace with **no network**.
-- Adding a library: add it to `env/maven/warmup/pom.xml` (and its version to `tanio-parent` if Spring
-  Boot doesn't manage it), run `env/m2-fill.sh` once with internet, then use it offline.
-- Moving the build to another offline machine: copy `tools/apache-maven-3.9.9`, `.m2repo` and
-  `env/`. That machine needs a JDK 1.8.0_292 for its own CPU architecture. Production RHEL 9 already
-  has one.
+- Adding a library: add it to `env/maven/warmup/pom.xml` (and its version to `backend/pom.xml` if Spring
+  Boot doesn't manage it), run `env/m2-fill.sh` once with internet, then use it offline. Then make the Windows package again.
+- `m2-fill.sh` runs both Maven versions, because each one downloads a few files that the other doesn't need. Without them,
+  Eclipse stops offline with "Cannot access central".
+- Another offline machine: `env/windows-pack.sh` (Windows), or copy `tools/apache-maven-3.9.9`, `.m2repo` and `env/` (Linux).
+  The machine needs a JDK 1.8.0_292 for its own CPU architecture.
 
-Pinned lines (Java 8): Spring Boot **2.7.18** (Spring 5.3, Security 5.8, Hibernate 5.6, Tomcat 9,
+Pinned lines (Java 8): Spring Boot **2.7.18** (Spring 5.3, Security 5.7, Hibernate 5.6, Tomcat 9,
 HikariCP 4.0.3, Jackson 2.13, Logback 1.2), Netty **4.1.115.Final**, Connector/J **8.0.33**, Nimbus
 JOSE+JWT **9.37.3**, springdoc **1.8.0**, Caffeine **2.9.3**, Lombok (Boot managed), JUnit 5 +
 Mockito 4. No Flyway (D21), no Testcontainers (no Docker in builds).
 
-The enforcer rules in `tanio-parent` fail any build that uses Java ≠ 1.8, Maven < 3.9, unpinned
+The enforcer rules in `backend/pom.xml` fail any build that uses Java ≠ 1.8, Maven < 3.6.3, unpinned
 plugins, or non-converging dependency versions.
 
 ## 5. Release without CI (D9, D10), to be implemented
 
-1. `env/release.sh <version>`: offline build of all services → `dist/tanio-<version>/` with fat jars,
-   `config/*.yml.example`, `systemd/*.service`, `nginx/tanio.conf`, `db/<service>/{schema.sql,changes/}`,
-   `bin/tanio`, `SHA256SUMS`.
-2. Copy to the server → `/opt/tanio/releases/<version>/`.
+1. Build: run `release build` in Eclipse, or `env/build-all.sh` ✔. The fat JARs are in `backend/dist/`. Still to do: the same folder
+   also gets `systemd/*.service`, the nginx config, `db/<service>/`, `bin/tanio` and `SHA256SUMS`.
+2. Copy it to the server, for example with WinSCP → `/opt/tanio/releases/<version>/`.
 3. Apply the release's `db/*/changes/*.sql` by hand (listed in the release notes).
 4. `tanio deploy <version>`: switch the `current` symlink → restart stateless services one instance at
    a time → drain + restart game-servers one at a time → restart lobby (clients reconnect).

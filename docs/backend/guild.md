@@ -34,7 +34,7 @@ over `/ws/lobby` (`guild.updated`).
 
 - **Guild exp** comes from members' **team-mode** results (2 Teams, 4 Teams, Tag, Domination):
   +10 per member win, +1 per member kill **(default)**. Guild level 1–20 (table
-  `guild_level_rule`).
+  `guild_level_rule`), 1,000 × level exp to the next one **(default)**, 190,000 in total.
 - **Stats** (`guild_stats`): matches, wins, kills, member play time, season points.
 - **Guild leaderboard** (ranking-service): board `guild` by season points and by weekly points, and board
   `guild_rating` by guild war rating.

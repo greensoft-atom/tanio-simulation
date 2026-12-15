@@ -1,0 +1,37 @@
+# Settings that are the same in every service. Imported by the application.yml of each service.
+# Values of one computer (database, passwords, keys) are not here. They are in the folder TANIO_CONFIG_DIR:
+#   dev:        backend/local   (default; the service runs in its own project folder, so ../local)
+#   production: /etc/tanio
+spring:
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate          # stops the start if a table or column doesn't fit the Java entity
+    properties.hibernate.jdbc.time_zone: UTC
+  datasource.hikari:
+    maximum-pool-size: 10
+    connection-timeout: 3000
+    transaction-isolation: TRANSACTION_READ_COMMITTED
+  security.oauth2.resourceserver.jwt:
+    public-key-location: file:${TANIO_CONFIG_DIR:../local}/jwt-public.pem
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: native        # the real client IP comes from nginx (X-Forwarded-For)
+
+management:
+  endpoints.web.exposure.include: health
+
+springdoc:
+  api-docs.enabled: ${tanio.swagger:false}
+  swagger-ui:
+    enabled: ${tanio.swagger:false}
+    disable-swagger-default-url: true
+
+logging:
+  pattern.level: "%5p [%X{rid:-}]"        # rid = request id, the same as in the nginx log
+  level:
+    # It writes every refused insert as ERROR, also the normal ones (name already taken). Real errors are logged anyway.
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "off"
+
+tanio.db.params: "sslMode=${tanio.db.ssl-mode:PREFERRED}&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true\
+  &rewriteBatchedStatements=true&sessionVariables=max_execution_time=5000"

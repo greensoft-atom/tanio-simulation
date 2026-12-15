@@ -58,7 +58,7 @@ solved in the documents. Some parts became simpler.
 ### 2.4 Simpler than before
 
 - No partitions, and no job that creates them.
-- The class tree is only in `tanio-gamedata`, no longer also in a table. The exchange rate is a setting instead of a
+- The class tree is only in the `gamedata` files, no longer also in a table. The exchange rate is a setting instead of a
   table with one row.
 - The grade is calculated, not stored. The required player level of an item is stored in one place instead of three.
 - Friendships have two rows, so there's one simple query instead of two.

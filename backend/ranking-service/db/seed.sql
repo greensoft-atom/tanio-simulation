@@ -1,0 +1,1 @@
+-- tanio_ranking needs no start data: everything comes from results and events.

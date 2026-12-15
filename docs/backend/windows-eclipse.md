@@ -1,0 +1,101 @@
+# Develop on Windows with Eclipse 2020-06
+
+Status: **v1** (D83–D86). For the developer who works on a Windows PC **without internet** and deploys to Red Hat 9.
+The same code is built on the dev server with `env/build-all.sh`. Both use the same `pom.xml` files.
+
+## 1. What you need
+
+| What | Version | Comes from |
+|---|---|---|
+| Eclipse IDE for Java (or Enterprise Java) | 2020-06 (4.16) | you. Maven 3.6.3 and Git are already inside |
+| JDK, 64-bit | 1.8.0_292 | you. It must be a JDK, not a JRE |
+| MySQL Server for Windows | 8.0.28 | you |
+| `tanio-windows-pack.zip` | | made on the dev server by `env/windows-pack.sh`, in `var/windows/` |
+
+The ZIP contains all Maven libraries, Lombok and the code.
+
+## 2. Once
+
+1. **Unpack the ZIP** and copy its folder `.m2` into your user folder. Afterwards `C:\Users\<you>\.m2\repository` and
+   `C:\Users\<you>\.m2\settings.xml` exist. The settings switch Maven to offline, so it never looks for internet.
+2. **Lombok**: close Eclipse, double-click `lombok.jar`, choose your Eclipse folder, *Install / Update*. Without this step
+   Eclipse shows errors such as "The method getId() is undefined".
+3. **Code**: `git clone -b main tanio-code.bundle C:\work\tanio-simulation` (with Git for Windows). Use a short folder, because
+   some file names in `docs/mobile-client` are long.
+4. **Eclipse → Window → Preferences**:
+   - *Java → Installed JREs*: add the JDK 1.8.0_292 and tick it.
+   - *General → Workspace → Text file encoding*: **UTF-8**. The start data contains Korean text.
+5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Four
+   projects appear: `tanio-backend`, `tanio-common`, `identity-service`, `player-service`. Finish.
+6. **Run → Run Configurations → Java Application → `1 setup`**. It creates `backend\local\tanio.properties` and the login keys,
+   and then says that MySQL doesn't accept the login. That's normal the first time: open the file, enter your MySQL password,
+   save it and run `1 setup` again.
+7. Run **`2 db reset all`**. It creates the four databases.
+
+## 3. Every day
+
+| You want to | Do this |
+|---|---|
+| start everything | *Debug* → `all services`. After about 15 seconds both services run |
+| start one service | *Debug* → `identity-service` (port 8110) or `player-service` (port 8120). Breakpoints work |
+| try a request | open `http://localhost:8110/swagger-ui.html`: register, then login. Copy the `accessToken` |
+| use the token | open `http://localhost:8120/swagger-ui.html`, click *Authorize*, paste the token, call `GET /api/v1/me` |
+| run the tests | right-click a project → *Run As → JUnit Test* |
+| get new code | pull. If a `pom.xml` changed: select all projects, **Alt+F5** (*Maven → Update Project*) |
+
+nginx isn't needed on Windows. A change in `tanio-common` is visible in all services at once, without a build.
+
+**New code without internet**: run `env/windows-pack.sh code` on the dev server, copy the new `tanio-code.bundle` over the old
+one, then `git pull`. If your PC can reach the dev server over SSH, you can also use it directly as a Git remote.
+
+## 4. Change a table
+
+1. Edit `backend/<service>/db/schema.sql` (and `seed.sql` for start data).
+2. Run `db reset player` or `db reset identity`. This **deletes the data** of that dev database. For ranking and lobby use
+   `2 db reset all`.
+3. Change the Java entity, start the service. If something doesn't fit, it stops and says what:
+   `Schema-validation: missing column [vip_level] in table [player]`.
+
+An error in the SQL file is shown with its line: `player-service/db/schema.sql, line 28: You have an error …`.
+
+## 5. Release and deployment to Red Hat 9
+
+1. Run **`release build`**. It builds and tests everything. The fat JARs land in `backend\dist\`.
+   Stop your running services first, because the build deletes the classes that they use.
+2. Copy the JARs to the server, for example with WinSCP.
+
+The script for the real deployment (`tanio deploy <version>`, systemd, start at boot, rollback) comes in Phase 3. Until then, a
+first try on Red Hat 9 looks like this:
+
+```bash
+sudo mkdir -p /etc/tanio                       # this server's settings, the same files as in backend/local
+#   tanio.properties  (database user and password, tanio.swagger=false, tanio.db.ssl-mode=REQUIRED)
+#   jwt-private.pem   (only identity-service needs it)      jwt-public.pem
+mysql -u root -p -e "CREATE DATABASE tanio_player CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+mysql -u root -p --default-character-set=utf8mb4 tanio_player < schema.sql     # then seed.sql; the same for tanio_identity
+TANIO_CONFIG_DIR=/etc/tanio java -Xmx512m -Duser.timezone=UTC -jar identity-service.jar
+TANIO_CONFIG_DIR=/etc/tanio java -Xmx512m -Duser.timezone=UTC -jar player-service.jar
+```
+
+The same JAR runs on Windows and Linux. Never copy the keys of your PC to production: create new ones there.
+
+## 6. If something goes wrong
+
+| Message | Reason and solution |
+|---|---|
+| `The method getX() is undefined` | Lombok isn't installed in this Eclipse (§2, step 2) |
+| `No compiler is provided in this environment` | Eclipse uses a JRE. Add the JDK in *Installed JREs* |
+| `Cannot access central … in offline mode` | a library is missing. Is `.m2\repository` in the right folder? Was a new library added? Then make the ZIP again |
+| `Config data resource … tanio.properties … does not exist` | run `1 setup` |
+| `Access denied for user` | wrong password in `backend\local\tanio.properties`. Write a backslash in the password twice: `\\` |
+| `Unknown database` or `Schema-validation: missing table` | run `2 db reset all` |
+| `Port 8110 was already in use` | the service is still running. Stop it in the *Console* or *Debug* view |
+| `… isn't saved as UTF-8` | in Eclipse: right-click the file → *Properties → Text file encoding* → UTF-8 |
+
+## 7. What is tested
+
+| Tested on the dev server | Not tested yet |
+|---|---|
+| offline build with only the content of the ZIP and Maven 3.6.3, the version inside Eclipse 2020-06 | Eclipse itself on Windows: import, Lombok, run configurations |
+| `1 setup`, `db reset`, both services, register → login → profile | MySQL 8.0.28 for Windows |
+| the fat JARs on Linux | Red Hat 9 itself (Phase 3, D45) |

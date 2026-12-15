@@ -85,7 +85,7 @@ answered; `open-questions.md` lists the few facts that are still missing.
 
 ```
 /opt/tanio/releases/<version>/<service>.jar   /opt/tanio/current → releases/<version>
-/etc/tanio/<service>[-<n>].yml                (secrets 0600, user tanio)
+/etc/tanio/                                   settings and keys of the server (0600, user tanio), TANIO_CONFIG_DIR points here
 /var/lib/tanio/spool/game-server-<n>/          result spool
 /var/log/tanio/<service>[-<n>].log             JSON logs, rotated by logback
 ```
@@ -126,9 +126,9 @@ answered; `open-questions.md` lists the few facts that are still missing.
 
 ## 7. Delivery phases
 
-0. **Foundations** (in progress): offline toolchain ✔, dev MySQL ✔, parent POM + platform
-   libraries, schema files, game data extracted from client assets.
-1. **Identity + Player**: register/login/JWT, profile, progression (level, grade, features, class
+0. **Foundations**: offline toolchain ✔, dev MySQL ✔, main POM + shared library ✔, schema and start data of all databases ✔,
+   Eclipse on Windows ✔ (`windows-eclipse.md`), game data extracted from client assets.
+1. **Identity + Player** (in progress): register ✔, login ✔, own profile ✔; refresh/logout, progression (level, grade, features, class
    unlocks), wallet (blue/red), payment orders (stub gateway), catalog, shop, inventory, loadout.
 2. **Realtime core**: protocol, game-server, FFA mode, bots, tickets, results → ranking → rewards; load test
    at 2,000 CCU.

@@ -199,5 +199,5 @@ The values are already extracted: `tank-classes.json` and `game-data.json` in `d
 - 50 skins (cosmetic catalog, D55)
 - equipment rules (Level Up, Mine, Camouflage Net, Detection Scope)
 
-Phase 0 extracts these into versioned JSON files in `tanio-gamedata`. The client build ships the
+Phase 0 extracts these into versioned JSON files in `tanio-common` (`resources/gamedata`). The client build ships the
 same files, and `Welcome` carries a game-data version so a mismatch is detected.

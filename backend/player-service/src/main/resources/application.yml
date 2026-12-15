@@ -1,0 +1,11 @@
+spring:
+  application.name: player-service
+  config.import:
+    - classpath:tanio-common.yml
+    - file:${TANIO_CONFIG_DIR:../local}/tanio.properties   # missing? Run "1 setup" in Eclipse or env/db.sh setup
+  datasource:
+    url: jdbc:mysql://${tanio.db.host}/tanio_player?${tanio.db.params}
+    username: ${tanio.db.user}
+    password: ${tanio.db.password}
+
+server.port: 8120

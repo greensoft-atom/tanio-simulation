@@ -269,3 +269,37 @@ all yes, and please update the related docs with new plan, and please write the 
 ```
 
 Result: D78–D82. All docs use the new numbers. The diagrams are in `progression-diagrams.md`.
+
+## R17 · 2026-12-15 09:47 UTC: project structure and IDE
+
+```text
+okay, ready for coding and db schema works? if so I want to discuss how to compose project and how to use them in IDE. please let's discuss
+```
+
+Result: proposal in the chat: one main `pom.xml`, separate services, VS Code on the dev server.
+
+## R18 · 2026-12-15 12:58 UTC: Eclipse on Windows
+
+```text
+I want to use eclipse 2020-06 (4.16), I want to develop and build and deploy workflows to be simple as possible as we can. maven based ( offline )  or  referrence dependecy jars in classpath, or any ways.
+
+I want to develop in windows os, and export release fat JARs and deploy them on to redhat 9 OS and run them.
+
+Of course you can work codings and your down run tests, debuggind, building, runnings on this machine, vs code and this claude session. 
+
+But I want to pull this code on my windows and include/import them in eclipse and run.
+
+What do you think?
+```
+
+Result: proposal in the chat: Maven instead of JARs in the classpath, 8 projects instead of 13, start with four of them. Replaces
+the VS Code proposal. Two questions: does the Windows PC have internet, and is MySQL on that PC OK?
+
+## R19 · 2026-12-15 13:14 UTC: go ahead, no internet on Windows
+
+```text
+yes, windows has no internet access
+```
+
+Result: D83–D86. First code: `tanio-common`, `identity-service` (register, login) and `player-service` (own profile), SQL files of all
+four databases, Eclipse run configurations, the ZIP for Windows and the guide `windows-eclipse.md`.

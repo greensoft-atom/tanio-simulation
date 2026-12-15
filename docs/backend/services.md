@@ -1,6 +1,6 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v3**. Implements D23: domain-driven, separately buildable and deployable projects,
+Status: **DESIGN v3.2**. Implements D23: domain-driven, separately buildable and deployable projects,
 **without** a complex microservice setup. There's no message broker, no service mesh and no
 container platform: five Spring Boot / Netty processes, one MySQL server, and nginx.
 
@@ -86,31 +86,33 @@ Events are JSON: `{eventId (UUID), type, version, occurredAt, aggregateId, paylo
 retries with backoff and keeps the order per aggregate. A consumer handles an event and records
 its eventId in the **same** transaction. Details (one row per receiver, lists, refused events): `database.md` §6.
 
-## 3. Project layout (separate Maven projects, no monolith)
+## 3. Project layout (one main project, separate services, D83)
 
 ```
 backend/
-  tanio-parent/          parent POM: pinned versions (BOM), plugins, Java 8 rules
-  tanio-platform/        shared libraries (small, stable, no business rules)
-    platform-core/       error model, ids, clock, JSON, validation helpers
-    platform-web/        REST error handler, request-id/log filters, JWT verification, internal-token auth
-    platform-data/       JPA base entity/auditing, OUTBOX + relay, INBOX dedupe
-  tanio-protocol/        realtime binary protocol: messages + codec (game-server and loadtest; C# port in the client)
-  tanio-gamedata/        game rules as JSON (tank classes, stats, exp curves, modes, shapes) + loader
-  identity-service/      Spring Boot app
-  player-service/        Spring Boot app
-  lobby-service/         Spring Boot app (REST + WebSocket)
-  ranking-service/       Spring Boot app
-  game-server/           Spring Boot container + Netty + room engine
-  loadtest/              bot client (not deployed)
+  pom.xml             main project: list of all projects, versions, Java 8 rules. Import this one in Eclipse
+  tanio-common/       shared code, no business rules: errors, login check, settings, database helpers.
+                      Later also: outbox/inbox, realtime protocol (io.tanio.common.protocol), game data (resources/gamedata)
+  identity-service/   Spring Boot app, port 8110      db/schema.sql, db/seed.sql  → tanio_identity
+  player-service/     Spring Boot app, port 8120      db/…                        → tanio_player
+  ranking-service/    only db/ so far, port 8130      db/…                        → tanio_ranking
+  lobby-service/      only db/ so far, port 8140      db/…                        → tanio_social
+  game-server/        later: Spring Boot container + Netty + room engine, ports 9101, 9102
+  loadtest/           later: test players (not deployed)
+  eclipse/            run configurations for Eclipse (`windows-eclipse.md`)
+  local/   (not in git)  settings and keys of this computer
+  dist/    (not in git)  the fat JARs of the last build
 ```
 
-- Each directory is an **independent Maven project**: its own version, built and released on its
-  own (`cd backend/player-service && mvn package`).
-- Shared libraries are installed into the project-local offline repository (`.m2repo`), and services
-  depend on them by version. `env/build-all.sh` builds everything in order for convenience.
+- **One build, separate services.** All projects have the same version and are built together in a few seconds. Each service
+  still has its own JAR, its own database and its own start and stop, so services can be deployed and scaled one by one. One
+  service alone: `env/build-all.sh -pl player-service -am`.
+- Why not completely independent Maven projects (the first plan): a service alone didn't build until its libraries were
+  installed, and Eclipse needed an extra step after every change of a library.
+- `tanio-common` has no database dependency of its own. A service with a database adds `spring-boot-starter-data-jpa`.
 - Services never share database tables. A service reads another context's data only through its
   API or events.
+- Code that only developers need (`DevTool`: setup, database reset) lies in `tanio-common/src/test`, so it's never in a release.
 
 ### Package structure inside a service (the same in every service)
 
@@ -129,12 +131,17 @@ io.tanio.player
   config/                        Spring config, security, properties classes
 ```
 
+A layer or module is created when it has its first class, so there are no empty packages. `identity-service` has one module,
+`account`.
+
 Rules:
 - `api` → `application` → `domain`. `infra` implements interfaces that `application` defines.
 - A module calls another module only through that module's `application` service, never through
   its repositories or entities.
 - Entities never leave the service: controllers return DTOs.
 - Business rules live in domain objects and application services, not in controllers or SQL.
+- Parameter names are always written out: `@PathVariable("id")`, `@Param("id")`. Eclipse can compile without parameter names, and
+  then the short form fails only there.
 
 ## 4. Scaling and availability per service
 
@@ -155,7 +162,7 @@ Rules:
 | REST | Spring MVC, Bean Validation, springdoc-openapi 1.x (Swagger UI for the client team) |
 | Persistence | Spring Data JPA (Hibernate 5.6) + `JdbcTemplate` for bulk or leaderboard queries; HikariCP; MySQL Connector/J 8.0.33 |
 | Schema | plain SQL files per service, edited by hand (`database.md`); Hibernate `ddl-auto=validate` |
-| Security | Spring Security 5.8: JWT resource server (RS256 public key) in every service; identity signs with the private key (Nimbus JOSE); BCrypt for passwords |
+| Security | Spring Security 5.7: JWT resource server (RS256 public key) in every service; identity signs with the private key (Nimbus JOSE); BCrypt for passwords |
 | Lobby WebSocket | Spring WebSocket (raw, JSON frames) |
 | Game realtime | Netty 4.1 WebSocket (binary) |
 | Boilerplate | Lombok |

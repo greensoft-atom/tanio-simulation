@@ -1,6 +1,6 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v4**. Implements D3, D21 and D66–D73. Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
+Status: **DESIGN v4.1**. Implements D3, D21 and D66–D73. Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
 
 | Doc | Content |
 |---|---|
@@ -44,7 +44,7 @@ Rules:
 | Gems | player | none. The guild treasury is separate and belongs to lobby |
 | Results, boards | ranking | none |
 | Guild, members, rating | lobby | `guild_card` and `guild_id` in player and ranking |
-| Tank classes, battle rules | `tanio-gamedata` (JSON files) | none. No table for the class tree |
+| Tank classes, battle rules | `gamedata` (JSON files in `tanio-common`) | none. No table for the class tree |
 
 ## 2. Names and types
 
@@ -72,7 +72,15 @@ backend/<service>/db/
 ```
 
 **Steps**: edit `schema.sql` → write the change file if a database with data must be kept → change the Java side
-(entity → repository → DTO → service) → `env/db.sh reset <service>` on dev and start the service.
+(entity → repository → DTO → service) → reset the dev database and start the service.
+
+| | Dev server | Eclipse on Windows |
+|---|---|---|
+| Delete and create again | `env/db.sh reset <service\|all>` | run configuration `db reset player`, `2 db reset all` |
+| Run a change file, keep the data | `env/db.sh apply <service> <file>` | `DevTool` with `db-apply <service> <file>` |
+
+Both use the same program, `DevTool` in `tanio-common/src/test`. It shows an SQL error with the line in the file, refuses a file
+that isn't UTF-8, and resets only a MySQL on the same computer, so it can't be pointed at the production server.
 
 ### 3.1 What the start check finds, and what it doesn't
 
@@ -128,7 +136,8 @@ itself, and you can still change everything by hand.
 | `tanio_backup` | read, `RELOAD`, `PROCESS`, `REPLICATION CLIENT`, `REPLICATION SLAVE` | backup (§10) |
 
 In production a service user **can't** change tables. So a programming error or an SQL injection can't drop one. On
-dev the service users keep the extra rights. Each user may log in only from the app host, and the connection uses TLS.
+dev there's only one user for all four schemas (`tanio_dev` on the dev server, `root` on your PC), written in
+`backend/local/tanio.properties`. In production each user may log in only from the app host, and the connection uses TLS.
 
 ## 5. Transactions and locks (D68)
 
@@ -142,7 +151,7 @@ dev the service users keep the extra rights. Each user may log in only from the 
 3. **Always the same order**, so that two transactions can't block each other: contest → guilds by ascending id →
    everything else. Never lock two players in one transaction.
 
-If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), `platform-data` repeats the whole
+If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), `tanio-common` repeats the whole
 transaction up to 3 times. No HTTP call is made inside a transaction.
 
 **Main transactions**
@@ -348,9 +357,9 @@ repairs anything by itself.
 
 | # | Task |
 |---|---|
-| 1 | Write `schema.sql` and `seed.sql` per service from `database-schema.md` |
-| 2 | `platform-data`: outbox relay, inbox, `idempotent_request`, `job_lock`, purge job, retry after a deadlock, UUID v7 |
-| 3 | `env/db.sh`: new commands `diff` and `pending`; `apply` writes `schema_change`; SQL errors must be shown (today they're hidden) |
+| 1 | ✔ done 2026-12-15: `schema.sql` and `seed.sql` per service |
+| 2 | `tanio-common`: outbox relay, inbox, `idempotent_request`, `job_lock`, purge job, retry after a deadlock, UUID v7 |
+| 3 | `DevTool`: new commands `diff` and `pending`. ✔ Done: `apply` writes `schema_change`, SQL errors are shown with their line |
 | 4 | `env/mysql-dev.sh`: same isolation level, lock timeout and binlog as production |
 | 5 | nginx: `/api/v1/players/{id}/stats` must go to ranking-service. Today it goes to player-service |
 | 6 | Production (Phase 3, with the release scripts): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 |
