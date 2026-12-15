@@ -5,10 +5,10 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 
 | Doc | Status | Content |
 |---|---|---|
-| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R12) |
-| [decisions.md](decisions.md) | final | Decisions D1–D65 |
+| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R13) |
+| [decisions.md](decisions.md) | final | Decisions D1–D73 |
 | [open-questions.md](open-questions.md) | answered | Questions Q1–Q24 with short answers; facts only the owner can give |
-| [architecture.md](architecture.md) | design v3.3 | Overview, flows, robustness, deployment, ops, phases |
+| [architecture.md](architecture.md) | design v3.4 | Overview, flows, robustness, deployment, ops, phases |
 | [services.md](services.md) | design v3.1 | Domains → services, communication (REST + outbox events), project layout, scaling |
 | [progression.md](progression.md) | design v1 | Battle levels/stats/31-class tree/buffs (from the client); player level, grade, cannon features, class unlocks |
 | [tank-classes.md](tank-classes.md) | extracted | All 31 tank classes from the client: tree, stats, barrels, bullets, drones, client bugs, server rules |
@@ -23,6 +23,8 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | [realtime-and-rooms.md](realtime-and-rooms.md) | design v3.2 | Traffic-optimized WS protocol, visibility filter, room sizing and engine, anti-cheat |
 | [game-modes.md](game-modes.md) | design v3.2 | FFA, 2/4 Teams, Tag, Maze, Domination, Guild War, Guild Clash; capacity mix |
 | [http-api.md](http-api.md) | draft v3.2 | REST API per service, JWT auth, admin API |
-| [database.md](database.md) | draft v3.2 | Schemas per context, hand-edited schema workflow |
+| [database.md](database.md) | design v4 | Database rules: schemas, changing tables by hand, transactions, events, sizes, settings, backup |
+| [database-schema.md](database-schema.md) | design v1, tested | All 71 tables with columns, types, keys and indexes |
+| [database-review.md](database-review.md) | done | What was wrong in the earlier database design, and the test results |
 | [build-and-offline.md](build-and-offline.md) | implemented (toolchain) | Dev environment, offline Maven, release, RHEL 9 rehearsal plan |
 | [client-protocol.md](client-protocol.md) | legacy reference | Original client's SFS2X protocol and game constants |

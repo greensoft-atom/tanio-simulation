@@ -31,9 +31,9 @@ R7 examples: "kill 10 enemies" = `DAILY, KILL_PLAYERS, target 10`. "Take part in
 ### 2.2 Assignment and progress
 
 - Each game day, the player gets **5 daily quests (default) + VIP extra**. They're picked by
-  weighted random from the enabled pool, seeded with `(accountId, gameDay)`, so the same player
-  always gets the same list that day with no stored assignment needed. A row in `player_quest` is
-  created when the first progress arrives or when the list is viewed.
+  weighted random from the enabled pool. All rows of the day are written into `player_quest` together, when the list is viewed or the
+  first progress arrives. So the list stays the same for the whole day, even if an admin changes the pool.
+- The game day of a result is the day on which the life **ended**, also if the result arrives later.
 - Overall quests: all enabled ones whose `prev_quest_id` is done.
 - **Progress comes only from the server**: the game-server's life/match results carry counters
   (`kills`, `botKills`, `shapes`, `secondsAlive`, `mode`, `maxBattleLevel`, `score`, `gems`, `equipmentUsed`,
@@ -62,7 +62,7 @@ to claim.
 | **Birthday** | needs the player's birth **month and day** (set once on the profile, then locked; the year isn't stored). Claimable from the birthday through 6 days after, once per year. 29 February counts as 28 February in normal years |
 | **Holiday** | admin-created campaigns `reward_campaign(name, starts_at, ends_at, reward, min_level, enabled)`, e.g. New Year. Claimable once per account while the campaign is active |
 | **Contest** | guild contests can give a box to every player who took part (`guild-battles.md` §6). Created from the `ContestRewardIssued` event |
-| **Admin grant / compensation** | an admin creates a box for one account or for all (e.g. after downtime), with an optional expiry |
+| **Admin grant / compensation** | one account: the admin creates a box, with an optional expiry. All accounts (e.g. after downtime): a campaign of the kind `COMPENSATION`, optionally only for accounts registered before a date |
 | **Level rewards, guild payouts** | credited directly (no box). They show up in the wallet history |
 
 - `reward_box(id, account_id, source, source_ref, reward JSON, available_from, expires_at,

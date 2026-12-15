@@ -215,3 +215,18 @@ I want you answer default answers for open questions so far, as it to be reasona
 Result: D44–D65 answer Q3–Q24. They were chosen by the assistant, not by the owner. Changed compared with the earlier
 proposals: bots are on in rooms with few players (D47), one class choice as a start gift (D53), daily limit for guild
 income (D57), mine damage in percent (D58), tournaments with equal stats (D61), bullet range depends on the class (D62).
+
+## R13 · 2026-12-15 04:50 UTC: check the database design
+
+```text
+yes, please check db related info and structure and archtiecture in detail. 
+just check and review and documentation, not coding yet.
+```
+
+05:25 UTC (about the restore test):
+
+```text
+restore loading is so long? why long? what do you think?
+```
+
+Result: `database-review.md` (findings and tests), `database-schema.md` (all tables), `database.md` rewritten, D66–D73. No code was written.

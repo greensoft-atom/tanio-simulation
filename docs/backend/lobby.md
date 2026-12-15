@@ -28,7 +28,7 @@ and sent to the client on connect (or cached with a version number).
 3. The lobby verifies the JWT (RS256 public key) and the account status. If the same account
    already has a connection, the **old connection is closed** (one session per account).
 4. The lobby sends a `hello` message with the profile summary, friends + presence, the party (if
-   it still exists), and catalog versions.
+   it still exists), the enabled modes, and catalog versions.
 5. Heartbeat: the client pings every 15 s. 45 s without traffic → disconnect → presence OFFLINE
    (unless the player is IN_GAME, in which case the game-server's presence wins).
 
@@ -97,9 +97,10 @@ and party messages.
 
 ## 6. Data (`tanio_social`)
 
-`social_profile` (account_id, nickname, tag, avatar, level; cached from events) · `friendship`
-(account_a < account_b, since) · `friend_request` · `block` · `presence_session` · `chat_phrase` ·
-`emoticon` · guild tables (`guild.md` §6) · guild match and contest tables (`guild-battles.md` §9) · `outbox` / `inbox`.
+`player_card` (copy of nickname, avatar, level; filled by events) · `friendship` (two rows per friendship, at most 200 friends) ·
+`friend_request` · `block` · `presence_session` · `ccu_history` · `chat_phrase` · `emoticon` · `guild_command` · guild tables
+(`guild.md` §6) · guild match and contest tables (`guild-battles.md` §9) · `setting` (enabled modes, bots, opening hours) · `outbox` /
+`processed_event`. All columns: `database-schema.md` §6.
 
 Parties, guild squads, queues and live presence are **memory only** (D3). After a lobby restart, clients
 reconnect; parties are recreated by the client from the last party state it received, or rebuilt

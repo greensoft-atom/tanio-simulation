@@ -70,21 +70,21 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 
 | Event | Publisher | Subscribers → reaction |
 |---|---|---|
-| `AccountRegistered` | identity | player: create profile, wallets (blue, red), starter items, start classes · lobby: create social profile |
-| `AccountStatusChanged` (banned/deleted) | identity | lobby: disconnect + hide · player/ranking: hide from boards |
+| `AccountRegistered` | identity | player: create the player (if the first request hasn't done it yet) · lobby: create the `player_card` |
+| `AccountStatusChanged` (banned/deleted) | identity | lobby: disconnect + hide · player: block changes · ranking: hide from boards. Deleted: the leader role moves on, friends and nickname are removed |
 | `ProfileChanged` (nickname, avatar, level, grade, VIP) | player | lobby, ranking: update display caches |
 | `ResultRecorded` (per life/match, with counters: kills, bot kills, shapes, seconds, mode, won, gems, equipment used, guildId) | ranking | player: exp (→ level/grade), blue gems, quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
 | `MatchRecorded` (per match: mode, sides, winner, participants, guildMatchId) | ranking | lobby/guild: treasury income, guild rating, contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
 | `GuildChanged` (name, tag, level) | lobby | ranking: guild board names · player: profile card |
-| `GuildMembershipChanged` | lobby | player: profile card |
+| `GuildMembershipChanged` | lobby | player: profile card · ranking: guild tag on boards |
 | `GuildPayoutIssued` (payoutId, accountId, amount) | lobby | player: credit blue gems (`GUILD_PAYOUT`) |
 | `GuildRatingChanged` (guildId, rating, tier, points) | lobby | ranking: guild boards |
 | `ContestRewardIssued` (contestId, accountId, reward) | lobby | player: create a reward box (source `CONTEST`) |
 
 Events are JSON: `{eventId (UUID), type, version, occurredAt, aggregateId, payload}`. The relay
 retries with backoff and keeps the order per aggregate. A consumer handles an event and records
-its eventId in the **same** transaction.
+its eventId in the **same** transaction. Details (one row per receiver, lists, refused events): `database.md` §6.
 
 ## 3. Project layout (separate Maven projects, no monolith)
 

@@ -8,12 +8,13 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 - **Auth (D18)**: `Authorization: Bearer <access JWT>` on all endpoints except register, login,
   refresh, config, news and the payment callback (which is signed).
   - Access JWT: RS256, signed by identity-service. Claims: `sub` (accountId), `sid` (login session
-    id), `nick`, `roles`, `iat`, `exp` (30 min). Every service verifies it with the public key, so
+    id), `roles`, `iat`, `exp` (30 min). Every service verifies it with the public key, so
     no call to identity is needed.
-  - Refresh token: an opaque random value, stored hashed, rotated on every use, 30 days. Reusing a
-    rotated token revokes the whole session (theft detection).
+  - Refresh token: `<session id>.<random>`, stored hashed, rotated on every use, 30 days. The token before the current one is still accepted
+    for 60 s, because a phone can lose the answer. After that, using it again revokes the session (theft detection).
   - Logout or ban revokes the session. Access tokens are short-lived, and the lobby disconnects
-    banned or revoked sessions immediately through the `AccountStatusChanged` event.
+    banned or revoked sessions immediately through the `AccountStatusChanged` event. player-service
+    also stores the status, so a banned player can't change anything with a token that is still valid.
 - **Errors**: HTTP status + `{ "error": { "code": "SHOP_INSUFFICIENT_FUNDS", "message": "...", "requestId": "..." } }`.
   The client switches on `code`.
 - **Idempotency-Key** header (client UUID) is required on every request that changes state.
@@ -27,22 +28,22 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 | Method & path | Purpose |
 |---|---|
-| `POST /auth/register` | `{username, password, nickname?}`. Username: 4–20 characters `[a-z0-9_]`, unique. Password: 8–64 characters. Stored as BCrypt (cost 10) |
-| `POST /auth/login` | `{username, password, clientVersion, deviceInfo}` → `{accessToken, refreshToken, expiresIn, accountId}`; records `login_history`; locks for 15 min after 10 failures within 15 min (per account and per IP) |
+| `POST /auth/register` | `{username, password}`. Username: 4–20 characters `[a-z0-9_]`, unique. Password: 8–64 characters and at most 72 bytes in UTF-8 (BCrypt ignores the rest; a Korean character has 3 bytes). Stored as BCrypt (cost 10). The nickname is chosen later with `PATCH /me` |
+| `POST /auth/login` | `{username, password, clientVersion, deviceInfo}` → `{accessToken, refreshToken, expiresIn, accountId}`; records `login_history`; locks the account for 15 min after 10 failures within 15 min. An IP is blocked after 50 failures, because many phones can share one IP |
 | `POST /auth/refresh` | `{refreshToken}` → new pair |
 | `POST /auth/logout` | revoke the current session |
 | `POST /auth/password` | change password (needs the old one); revokes the other sessions |
 | `GET /auth/sessions` / `DELETE /auth/sessions/{sid}` | list and revoke login sessions |
 | `GET /auth/login-history` | the player's own recent logins (time, IP, result) |
 | `DELETE /auth/account` | account deletion (soft delete + anonymization job) |
-| `GET /config` | min client version, maintenance flag, game-data version, enabled modes (no auth) |
+| `GET /config` | min client version, maintenance flag, game-data version (no auth). The enabled modes come from lobby in `hello` |
 
 ## player-service: profile, progression, economy, payment, liveops
 
 | Area | Method & path | Purpose |
 |---|---|---|
 | Profile | `GET /me` | nickname#tag, avatar, cannon shape, level, grade, exp / exp to next, feature points, class choices left, wallet (blue, red), VIP level, guild summary, loadout |
-| | `PATCH /me` | nickname (validated, profanity filter, cooldown), birthday `{month, day}` (once) |
+| | `PATCH /me` | nickname (2–16 characters, profanity filter, first change free, then once per 30 days **(default)**), birthday `{month, day}` (once) |
 | | `GET /players/{id}` | public profile card: nickname#tag, avatar, level, grade, VIP badge, guild tag |
 | Progression | `GET /progression/rules` | player level table, grade rule, feature rules (required grade, prices), class tree with unlock rules (ETag) |
 | | `GET /me/features` | the 8 cannon features: level, bonus, next level's requirements and price |
@@ -72,7 +73,7 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 |---|---|
 | `GET /leaderboards/{board}?mode=&period=daily\|weekly\|season\|alltime&limit=` | top N + my rank. Boards: `score`, `kills`, `level`, `wins` (match modes), `guild` (guild points), `guild_rating` (guild wars) |
 | `GET /me/matches?cursor=` | recent life/match results |
-| `GET /me/stats` · `GET /players/{id}/stats` | totals per mode (games, kills, deaths, best score, wins, play time) |
+| `GET /me/stats` · `GET /players/{id}/stats` (needs its own nginx rule, `database.md` §12) | totals per mode (games, kills, deaths, best score, wins, play time) |
 
 ## lobby-service: REST part (live features are on `/ws/lobby`, see `lobby.md`)
 
@@ -90,7 +91,7 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 | `POST /social/guild/leave` · `POST /social/guild/members/{id}/kick` | leave · kick |
 | `POST /social/guild/members/{id}/role {role}` · `POST /social/guild/transfer {accountId}` · `DELETE /social/guild` | promote/demote · new leader · disband |
 | `GET /social/guild/treasury?cursor=` | balance, income and payout history |
-| `POST /social/guild/treasury/distribute` | leader: `{allocations:[{accountId, amount}], note}` (`guild.md` §3) |
+| `POST /social/guild/treasury/distribute` | leader: `{allocations:[{accountId, amount}], phraseId?}` (`guild.md` §3) |
 | `GET /social/guild/matches?cursor=` · `GET /social/guild-matches/{id}` | my guild's match history · one match with sides, players, result |
 | `GET /social/guild/challenges` · `POST /social/guild/challenges` | open challenges · leader/vice: `{guildId, format, rules, startsAt?}` |
 | `POST /social/guild/challenges/{cid}/accept\|decline\|cancel` | leader/vice of the challenged guild · cancel: the challenger |

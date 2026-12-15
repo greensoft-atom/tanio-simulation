@@ -17,7 +17,7 @@ a team-mode room (Blue/Red/…).
 
 | Action | Rule |
 |---|---|
-| Create | player level ≥ 10, cost 500 blue gems **(default)**, unique name (3–16 chars) and tag (2–4 chars, shown as `[TAG]`) |
+| Create | player level ≥ 10, cost 500 blue gems **(default)**, unique name (3–16 chars) and tag (2–4 chars, shown as `[TAG]`), both with the profanity filter. Steps that never lose gems: `database.md` §5 |
 | Join policy | `OPEN` (join at once), `REQUEST` (needs approval, default), `CLOSED` (invite only) |
 | Join request | player → guild; leader or vice accepts or rejects; expires after 7 days; max 5 pending per player |
 | Invite | leader or vice → player; the player accepts or declines; expires after 7 days |
@@ -55,7 +55,7 @@ members and he would assign specific amounts to each member."
    - 2 Teams and 4 Teams are endless and have no winner. They give guild exp for kills, but no treasury
      income. So the treasury starts to grow when Domination opens (`game-modes.md` §4).
 2. **Distribution** (only the leader, not the vices): the leader sends `POST /social/guild/treasury/distribute {allocations:
-   [{accountId, amount}], note}`. In one transaction:
+   [{accountId, amount}], phraseId?}` (a predefined phrase, because free text between players isn't allowed, D22). In one transaction:
    - sum ≤ treasury, each amount > 0, each recipient has been a member for ≥ 24 h
    - debit the treasury
    - write a `guild_payout` row per allocation
@@ -86,12 +86,11 @@ For guild vs guild matches the guild forms a **squad** of 5 or 10 instead (`guil
 
 ## 6. Data (`tanio_social`)
 
-`guild` (id, name, tag, level, exp, join_policy, min_level_to_join, leader_id, treasury_blue,
-member_count, created_at, version) · `guild_member` (account_id PK, guild_id, role, joined_at) ·
-`guild_join_request` · `guild_invite` · `guild_cooldown` (account_id, until) · `guild_stats` ·
-`guild_treasury_tx` (guild_id, delta, reason MATCH/CONTEST/PAYOUT/ADMIN, ref, created_at) · `guild_payout`
-(id, guild_id, account_id, amount, by_account, note, created_at) · `guild_level_rule` · outbox/inbox. Guild match and contest tables: `guild-battles.md` §9.
+`guild`, `guild_member`, `guild_join_request`, `guild_invite`, `guild_cooldown`, `guild_level_rule`, `guild_stats`, `guild_points`
+(per week and season), `guild_daily` (daily limits), `guild_treasury_tx`, `guild_payout`. All columns: `database-schema.md` §6.2.
+Every change locks the `guild` row first (`database.md` §5). If a leader deletes the account, the longest-serving vice becomes leader,
+or the longest-serving member if there's no vice.
 
 Events published: `GuildChanged` (name, tag, level → ranking, player caches),
-`GuildMembershipChanged` (→ player, for the profile card), `GuildPayoutIssued` (→ player).
+`GuildMembershipChanged` (→ player and ranking, for profile card and boards), `GuildPayoutIssued` (→ player).
 Events consumed: `ResultRecorded` / `MatchRecorded` from ranking (→ guild exp, stats, treasury income).

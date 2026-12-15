@@ -65,7 +65,7 @@ one match. Only the leader and vices can open a squad, queue, challenge or regis
 
 **Ranked queue**: squads are matched by guild rating. The allowed difference starts at ±100 and grows by
 50 every 15 s. After 2 min any opponent is accepted. There's one ranked format (5 v 5), because
-splitting a small population over several queues would make waits long. `open_hours` in config can
+splitting a small population over several queues would make waits long. The setting `guild-war.open-hours` can
 limit the queue to certain hours, which concentrates players if needed.
 
 **Guild Clash queue**: 4 squads, oldest first. It starts with 3 guilds after 60 s of waiting.
@@ -97,7 +97,8 @@ restart the scheduler continues where it stopped, and no step runs twice.
 
 Runs for the leaderboard season (4 weeks, D47). Final order = guild rating. A guild needs ≥ 10 ranked
 wars in the season to be placed. At the end, prizes are paid by tier and for the top 10, then ratings
-move halfway back to 1000 for the next season.
+move halfway back to 1000 for the next season. Each guild row stores the season of its rating, so this step can be repeated
+after a crash without moving a rating twice.
 
 ### 5.2 Points event
 
@@ -190,19 +191,16 @@ needs 16 more rooms in round 1. Together that's about 134 rooms, within the capa
 
 ## 9. Data (`tanio_social`)
 
-| Table | Key columns |
+All columns: `database-schema.md` §6.2 and §6.3.
+
+| Table | Content |
 |---|---|
-| `guild_stats` (extended) | + rating, season_wars, season_points, weekly_points |
-| `guild_match` | id, kind (RANKED/CHALLENGE/CLASH/CONTEST), format, rules, contest_id, bracket_round, bracket_slot, status, node, room_id, scheduled_at, started_at, ended_at, deadline_at, end_reason |
-| `guild_match_side` | guild_match_id, guild_id, team, score, place, rating_before, rating_after, treasury_reward |
-| `guild_match_player` | guild_match_id, account_id, guild_id, played, kills, score |
-| `guild_challenge` | id, from_guild, to_guild, format, rules, starts_at, status, expires_at, guild_match_id |
-| `contest` | id, type (SEASON/POINTS/TOURNAMENT), name JSON, rules JSON, prizes JSON, stat_policy, min_guild_level, max_guilds, registration_opens_at, registration_closes_at, starts_at, ends_at, status |
-| `contest_entry` | contest_id, guild_id, status (REGISTERED/WAITING/CHECKED_IN/ACTIVE/OUT), seed, points, final_place |
-| `contest_roster` | contest_id, account_id (PK both), guild_id, substitute |
-| `contest_bracket` | contest_id, round, slot, guild_a, guild_b, winner_guild_id, starts_at |
-| `contest_member_score` | contest_id, account_id (PK both), guild_id, points. A player scores for one guild per contest |
-| `contest_prize` | contest_id, guild_id (unique together), place, treasury_blue, paid_at |
+| `guild_stats`, `guild_points`, `guild_daily` | rating; points per week and season; daily limits (2,000 blue, 10 paid matches) |
+| `guild_match`, `guild_match_side`, `guild_match_player` | one guild match, its 2–4 sides, its players. `rated` and `paid` are decided at the start |
+| `guild_challenge` | challenges between two guilds |
+| `contest`, `contest_entry`, `contest_roster` | contest, registered guilds, locked rosters |
+| `contest_bracket` | tournament tree, with the won games per side for the best-of-3 final |
+| `contest_member_score`, `contest_prize` | points event per player; prizes, paid once |
 
 Events published: `GuildRatingChanged` (→ ranking: guild boards), `ContestRewardIssued` (→ player: reward
 box). Events consumed: `MatchRecorded`, `ResultRecorded`. Contest announcements and results are posted

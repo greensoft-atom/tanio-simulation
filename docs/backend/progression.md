@@ -199,5 +199,5 @@ per life, not above battle level 42 **(default)**. Details of all equipment are 
 | `tanio_player.player_level_rule` | player level table, extra conditions, level rewards |
 | `tanio_player.feature_rule` | feature level → required grade, price blue, price red, bonus % |
 | `tanio_player.player_feature` | account × feature → level |
-| `tanio_player.player_tank_class` | account × class → unlocked_at, source (CHOICE/PURCHASE/START) |
-| `tanio_player.player` | level, exp, feature_points, class_choices_available |
+| `tanio_player.player_tank_class` | account × class → unlocked_at, source (CHOICE/PURCHASE/ADMIN). The 5 free classes aren't stored |
+| `tanio_player.player` | level, exp **inside the level**, total_exp, feature_points, class_choices. The grade is calculated, not stored |

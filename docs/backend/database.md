@@ -1,125 +1,356 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v3.2 (draft)**. Implements D3 and D21; tables for D27–D65.
+Status: **DESIGN v4**. Implements D3, D21 and D66–D73. Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
 
-## 1. Principles
+| Doc | Content |
+|---|---|
+| this file | rules: schemas, changing tables, transactions, events, sizes, settings, backup |
+| `database-schema.md` | all tables with columns, keys and indexes |
+| `database-review.md` | what was wrong in the earlier design, and the test results |
 
-- One MySQL server, **one schema per bounded context**: `tanio_identity`, `tanio_player`,
-  `tanio_ranking`, `tanio_social`. One DB user per service, with privileges **only on its own
-  schema**. No cross-schema joins.
-- InnoDB, `utf8mb4` / `utf8mb4_0900_ai_ci`, UTC, `BIGINT` ids, `DATETIME(3)` times.
-- MySQL holds persistent game-world data only. Never sockets, positions, room state or presence.
-- Currency is `BIGINT`. Every balance change writes a ledger row (`wallet_tx`).
-- Idempotency is enforced by unique keys: `idempotency_key`, `life_id`, `match_id`, `event_id`, `ticket_id`.
+## 1. Overview
 
-## 2. Schema workflow without a migration tool (D21)
+One MySQL server with four schemas. Each schema belongs to one service, and only this service reads and writes it.
+
+```
+ identity-service ×2     player-service ×2        ranking-service ×2      lobby-service ×1       game-server ×2
+        │                      │                        │                      │                 (no database)
+        ▼                      ▼                        ▼                      ▼
+ ┌─────────────────┐  ┌───────────────────┐   ┌──────────────────┐   ┌────────────────────┐
+ │ tanio_identity  │  │ tanio_player      │   │ tanio_ranking    │   │ tanio_social       │
+ │ login, sessions │  │ profile, gems,    │   │ results, stats,  │   │ friends, guilds,   │
+ │ bans            │  │ shop, quests, news│   │ leaderboards     │   │ guild wars,contests│
+ │ 9 tables        │  │ 32 tables         │   │ 12 tables        │   │ 37 tables          │
+ └─────────────────┘  └───────────────────┘   └──────────────────┘   └────────────────────┘
+
+ events (outbox → HTTP → inbox):
+   identity ──▶ player, ranking, lobby      account created, banned, deleted
+   player   ──▶ ranking, lobby              nickname, avatar, level, VIP changed
+   ranking  ──▶ player, lobby               result of a life, result of a match
+   lobby    ──▶ player, ranking             guild changed, payout, rating, contest prize
+```
+
+Rules:
+
+1. **No table is shared** and no SQL joins two schemas. A service that needs another service's data keeps a small
+   copy, filled by events (`player_card`, `guild_card`).
+2. **Only lasting data.** Positions, rooms, queues, parties and live presence stay in memory (D3).
+3. **Each kind of data has one owner:**
+
+| Data | Owner | Copies |
+|---|---|---|
+| Login name, password, ban | identity | `status` in player, `hidden` in ranking and social |
+| Nickname, avatar, level, VIP | player | `player_card` in ranking and social |
+| Gems | player | none. The guild treasury is separate and belongs to lobby |
+| Results, boards | ranking | none |
+| Guild, members, rating | lobby | `guild_card` and `guild_id` in player and ranking |
+| Tank classes, battle rules | `tanio-gamedata` (JSON files) | none. No table for the class tree |
+
+## 2. Names and types
+
+- Names: lower case with underscore, singular (`guild_member`). Never use a MySQL reserved word such as `key`, `rank`
+  or `groups`.
+- Types: only the eight of `database-schema.md` §1. Text `utf8mb4_0900_ai_ci`; codes, keys and hashes `ascii_bin`.
+- **Ids made by MySQL**: `BIGINT AUTO_INCREMENT` (accounts, guilds, orders, boxes).
+- **Ids made outside MySQL**: `BINARY(16)` UUID that starts with the time (version 7), for events, lives and matches.
+  New rows then land at the end of the table, not at random places. No server number has to be configured. Read it in
+  SQL with `BIN_TO_UUID(life_id)`.
+- Time is always UTC, written by Java. All JVMs run with `-Duser.timezone=UTC`. Both hosts use `chronyd`.
+- Real money is stored in the smallest unit (199 = 1.99 USD). Gems are `BIGINT`.
+- **Foreign keys** only where a wrong delete would hurt: to definitions (`item_def`, `payment_product`) and inside one
+  group (`guild` → members, `contest` → entries). Big and fast tables have none. No foreign key to `player`: the code
+  guarantees it.
+
+## 3. Changing the schema by hand (D21)
 
 ```
 backend/<service>/db/
-  schema.sql          ← the full current schema (CREATE TABLE …); the single source of truth; edit freely
-  seed.sql            ← reference data (level table, catalog, phrases, emoticons, dev accounts)
+  schema.sql          ← the full current schema; the single source of truth; edit freely
+  seed.sql            ← reference data (level table, catalog, phrases, dev accounts)
   changes/
     2026-12-20_add_hat_to_loadout.sql   ← ALTER statements for databases that already have data
 ```
 
-- **Dev**: `env/db.sh reset <service>` drops and recreates the schema from `schema.sql` + `seed.sql`.
-  `env/db.sh apply <service> <change.sql>` applies one change script.
-- **Changing a table**: edit `schema.sql`, write the matching `changes/<date>_<name>.sql` if
-  production data must be kept, and update the Java side (entity → repository → DTO → service).
-- **Safety net**: every service starts with Hibernate `ddl-auto=validate`. A missing table, a missing
-  column or a wrong type fails startup with a clear message, so code and schema can't drift apart
-  silently. `changes/` files are listed in each release note and applied by hand before deploy.
+**Steps**: edit `schema.sql` → write the change file if a database with data must be kept → change the Java side
+(entity → repository → DTO → service) → `env/db.sh reset <service>` on dev and start the service.
 
-## 3. Tables per schema (outline)
+### 3.1 What the start check finds, and what it doesn't
 
-### `tanio_identity`
+Every service starts with Hibernate `ddl-auto=validate`. Tested result:
 
-| Table | Key columns |
+| Found at start | **Not** found |
 |---|---|
-| `account` | id, username (unique), password_hash, status (ACTIVE/LOCKED/BANNED/DELETED), roles, created_at, last_login_at |
-| `auth_session` | id (sid), account_id, refresh_hash, family_id, expires_at, revoked_at, client_version, ip |
-| `login_history` | id, account_id (nullable for an unknown username), username_tried, ip, result (OK/BAD_PASSWORD/LOCKED/BANNED), client_version, created_at; partitioned by month |
-| `ban` | id, account_id, reason, expires_at, created_by |
-| `outbox` | event_id, aggregate_id, type, payload JSON, created_at, published_at, attempts |
+| missing table | text too short in the database (`VARCHAR(10)`, Java allows 200) |
+| missing column | `NULL` / `NOT NULL` different |
+| wrong type | missing unique key or index |
+| | a new `NOT NULL` column without a default that Java doesn't know. The start is fine, but **every insert fails** |
 
-### `tanio_player`
+Therefore:
+- A new column is `NULL` or has a `DEFAULT`.
+- `env/db.sh diff <service>` (Phase 1) compares a database with `schema.sql` and prints every difference, including
+  indexes. Run it on production before and after each release.
 
-| Area | Table | Key columns |
+### 3.2 Which changes are already applied?
+
+Each database has a small table `schema_change`. `env/db.sh apply` writes the file name into it, and `env/db.sh
+pending <service>` lists the files that are missing. This is only a notebook, not a migration tool: nothing runs by
+itself, and you can still change everything by hand.
+
+### 3.3 Changing a big table while the game runs (8.0.28)
+
+| Change | Effect |
+|---|---|
+| add a column **at the end** | instant (`ALGORITHM=INSTANT`) |
+| rename a column | instant. But the old Java version no longer finds it, so not in a running system |
+| add an index | online, the game goes on (`ALGORITHM=INPLACE, LOCK=NONE`) |
+| add a column in the middle, drop a column | rebuilds the table (instant only from 8.0.29) |
+| change a type; `VARCHAR` from 63 or fewer to 64 or more characters | copies the table, **writing is blocked** |
+
+- Write the `ALGORITHM=…` you expect into the `ALTER`. MySQL then refuses to start instead of blocking the game.
+- One change per file. An `ALTER` can't be rolled back, so a file with five changes can stop in the middle.
+- During a release the old and the new version run at the same time. First add, remove one release later.
+
+### 3.4 Changing data by hand
+
+| Data | By SQL? |
+|---|---|
+| rules, prices, texts (`*_rule`, `shop_offer`, `quest_def`, `setting`, …) | yes. The services see it after at most 60 s (cache) |
+| gems, guild treasury | **no**, use the admin API. Otherwise the balance and the ledger don't match |
+| nickname, level, ban | no, use the admin API. Otherwise the copies in the other schemas stay old |
+| delete an item or a product | no, set `enabled = 0`. A player may own it |
+
+## 4. Database users
+
+| User | Rights | Used by |
 |---|---|---|
-| Profile | `player` | account_id (PK), nickname, tag (unique together), level, exp, grade, feature_points, class_choices, vip_level, vip_points, birth_month, birth_day, created_at, version |
-| Progression | `player_level_rule` | level (PK), exp_to_next, extra_condition JSON, reward JSON |
-| | `feature_rule` | feature (0–7), level (1–10), required_grade, price_blue, price_red, bonus_pct |
-| | `player_feature` | account_id, feature, level (PK account_id + feature) |
-| | `tank_class_rule` | class_code (PK), parent_code, tier, unlock_mode (START/CHOICE), required_player_level |
-| | `player_tank_class` | account_id, class_code, source (START/CHOICE/PURCHASE), unlocked_at |
-| Economy | `wallet` | account_id, currency (BLUE/RED), balance, version (PK account_id + currency) |
-| | `wallet_tx` | id, account_id, currency, delta, balance_after, reason, ref_type, ref_id, idempotency_key (unique per account), created_at; partitioned by month |
-| | `item_def` | id, category (EXP_BOX, CANNON_SHAPE, AVATAR, EQUIPMENT, PACKAGE, TANK_CLASS, SKIN), code, name JSON, attributes JSON (exp amount, effect params, contents), stackable, required_level, enabled |
-| | `shop_offer` | id, item_def_id, quantity, price_blue, price_red (nullable, ≥ 1 set), discount_pct, starts_at, ends_at, limit_per_account, required_level, sort, enabled |
-| | `purchase` | id, account_id, offer_id, currency, price, idempotency_key, created_at |
-| | `inventory` | account_id, item_def_id, quantity, acquired_at (PK account_id + item_def_id) |
-| | `loadout` | account_id (PK), avatar_item_id, cannon_shape_item_id, slot1..slot4_item_id, skin_item_id |
-| | `vip_rule` | vip_level, min_points, daily_reward_pct, stat_bonus_pct, extra_daily_quests |
-| | `conversion_rule` | from RED to BLUE, rate, enabled |
-| Payment | `payment_product` | id, gems, currency (BLUE/RED), real_amount, real_currency, enabled |
-| | `payment_order` | id, account_id, product_id, amount, real_currency, status (CREATED/PAID/FAILED/EXPIRED/REVERSED), payment_tx_id (unique), created_at, paid_at |
-| LiveOps | `quest_def` | id, kind (DAILY/OVERALL), objective, mode_filter, target, reward JSON, prev_quest_id, min_player_level, weight, enabled, sort |
-| | `player_quest` | account_id, quest_id, period_key, progress, completed_at, claimed_at (PK account_id + quest_id + period_key) |
-| | `daily_login_rule` | day (1–7), reward JSON |
-| | `player_login_calendar` | account_id, cycle_day, last_claim_day |
-| | `reward_campaign` | id, name JSON, starts_at, ends_at, reward JSON, min_level, enabled |
-| | `reward_box` | id, account_id, source (DAILY_LOGIN/BIRTHDAY/HOLIDAY/CONTEST/ADMIN), source_ref, reward JSON, available_from, expires_at, claimed_at; unique (account_id, source, source_ref) |
-| | `news` | id, category, title JSON, body JSON, image_url, pinned, status, publish_at, expire_at, author_type, created_by, created_at |
-| Common | `admin_audit`, `processed_event` (inbox), `outbox` | |
+| one per service (`tanio_player`, …) | `SELECT, INSERT, UPDATE, DELETE` on its own schema | the running service |
+| `tanio_admin` | everything on the four schemas | you, for change files |
+| `tanio_backup` | read, `RELOAD`, `PROCESS`, `REPLICATION CLIENT`, `REPLICATION SLAVE` | backup (§10) |
 
-### `tanio_ranking`
+In production a service user **can't** change tables. So a programming error or an SQL injection can't drop one. On
+dev the service users keep the extra rights. Each user may log in only from the app host, and the connection uses TLS.
 
-| Table | Key columns |
+## 5. Transactions and locks (D68)
+
+**Three rules:**
+
+1. **Isolation level `READ COMMITTED`** (the MySQL default is `REPEATABLE READ`). With the default, a transaction that
+   waited for a lock can still see old data. In the test, an offer with "limit 1 per account" was sold twice that way.
+2. **Lock the owner first.** Every writing transaction starts with `SELECT … FOR UPDATE` on the main row: `player` in
+   player-service, `guild` in lobby. Then two requests of the same player run one after the other, and the code after
+   the lock is simple: read, check, write. Different players never wait for each other.
+3. **Always the same order**, so that two transactions can't block each other: contest → guilds by ascending id →
+   everything else. Never lock two players in one transaction.
+
+If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), `platform-data` repeats the whole
+transaction up to 3 times. No HTTP call is made inside a transaction.
+
+**Main transactions**
+
+| Use case | Schema | Steps in one transaction |
+|---|---|---|
+| Life or match result | ranking | insert `life_result` (exists → done) · stats · boards · outbox to player, and to lobby if the player has a guild |
+| Reward for a result | player | **lock player** · inbox · exp and level · pickup limit (`player_daily`) · wallet + ledger · quests · used equipment · outbox |
+| Purchase | player | **lock player** · same key already answered? · offer, level, limit, price · wallet + ledger · item · `purchase` · VIP points · store the answer |
+| Convert, feature upgrade, class choice | player | **lock player** · key · check · wallet + ledger · change · store the answer |
+| Claim a quest or box | player | **lock player** · not claimed yet? · reward · `claimed_at` |
+| Payment credited | player | **lock player** · order still `CREATED` or `EXPIRED`? · order `PAID` · wallet + ledger · `payment_event` |
+| Join, leave, kick | social | **lock guild** · member limit · member row · cooldown · outbox |
+| Treasury distribution | social | **lock guild** · sum ≤ treasury · per member: payout + ledger + outbox |
+| Guild match finished | social | (contest) · **lock guilds by id** · inbox · match, sides, players · rating · points · daily limit · treasury + ledger · bracket · outbox |
+| Refresh token | identity | lock the session row · compare the hash · write the new one |
+
+**Balance**: the account row is locked, so the service reads the balance, checks it, and writes the new balance and
+the ledger row with `balance_after`.
+
+**Guild creation** needs two services (fee in player, guild in lobby). To never lose gems:
+
+1. lobby: insert the guild with status `CREATING`. Name and tag are now reserved.
+2. lobby → player: debit 500 blue. The ledger reference is the guild id, so a repeat can't pay twice.
+3. lobby: status `ACTIVE`, the leader becomes a member. If there weren't enough gems, the row is deleted instead.
+
+A job repeats step 2 for guilds that are still `CREATING` after 2 min, for example after a crash.
+
+## 6. Doing things exactly once
+
+| Danger | Protection |
 |---|---|
-| `life_result` | life_id (PK), account_id, guild_id, mode, node, room_id, started_at, ended_at, score, level, kills, bot_kills, shapes, gems, items_used JSON, death_cause, killer_account_id; partitioned by month |
-| `match_result` | match_id (PK), mode, guild_match_id (nullable), room_id, started_at, ended_at, winner_team, data JSON |
-| `match_participant` | match_id, account_id, team, guild_id, won, score, kills |
-| `player_stats` | account_id, mode, games, kills, deaths, best_score, wins, play_seconds |
-| `leaderboard_entry` | board, mode, period_key (`2026-12-14`, `2026-W50`, `S1`, `all`), subject_id (account or guild), value, updated_at; index (board, mode, period_key, value DESC) |
-| `display_name` | account_id, nickname, tag, avatar, guild_tag (cache filled by events) |
-| `guild_name` | guild_id, name, tag, level (cache filled by `GuildChanged`) |
-| `processed_event`, `outbox`, `ccu_history` | |
+| The player taps twice, or the phone repeats a request | `idempotent_request`: the same key returns the stored answer |
+| An event arrives twice | `processed_event`, written in the same transaction as the effect |
+| A result is sent again from the spool | primary key `life_id` / `match_id` |
+| A mistake in the code books something twice | unique business key in the ledgers (`reason` + `ref_id`) |
+| Payment callback, confirm and job at the same time | player lock + order status + unique `payment_tx_id` |
+| A box is claimed twice | unique `(account_id, source, source_ref)` + `claimed_at` |
+| Two instances run the same job | `job_lock` |
+| The rating is reset twice at the end of a season | `rating_season` |
 
-### `tanio_social`
-
-| Table | Key columns |
-|---|---|
-| `social_profile` | account_id, nickname, tag, avatar, level, last_seen_at |
-| `friendship` | account_low, account_high, created_at (PK both) |
-| `friend_request` | id, from_account, to_account, status, created_at |
-| `block` | account_id, blocked_account_id |
-| `presence_session` | id, account_id, connected_at, disconnected_at, ip, client_version, disconnect_reason |
-| `chat_phrase` | id, key, text JSON (per language), enabled, sort |
-| `emoticon` | id, key, sprite, enabled, sort |
-| `guild_command` | id, key, text JSON, needs_ping, enabled |
-| `guild`, `guild_member`, `guild_join_request`, `guild_invite`, `guild_cooldown`, `guild_stats`, `guild_treasury_tx`, `guild_payout`, `guild_level_rule` | see `guild.md` §6 |
-| `guild_match`, `guild_match_side`, `guild_match_player`, `guild_challenge`, `contest`, `contest_entry`, `contest_roster`, `contest_bracket`, `contest_member_score`, `contest_prize` | see `guild-battles.md` §9 |
-| `outbox` | |
-| `processed_event` | |
-
-## 4. Result write path (ranking-service, one transaction per result)
+**Events (outbox)**
 
 ```
-INSERT life_result (life_id …)                  -- duplicate ⇒ already applied ⇒ return 200
-UPSERT player_stats; UPSERT leaderboard_entry for daily/weekly/season/alltime (only if better)
-INSERT outbox ResultRecorded{accountId, lifeId, exp, gems, …}
+business transaction ── writes ──▶ outbox: one row per event AND receiver
+relay (one instance, holds job_lock "outbox:<receiver>") every 0.5 s:
+   read up to 200 PENDING rows by id → POST as one list to the receiver's /internal/events
+   receiver: one transaction per event (inbox + effect) → answers with the ids that failed
+   ok → SENT     refused → try later, next events of the same aggregate wait     receiver down → everything waits
 ```
 
-player-service consumes `ResultRecorded`: it inserts into `processed_event` (duplicate ⇒ skip),
-credits blue gems + `wallet_tx` (daily pickup cap), adds player exp and checks `player_level_rule`
-for level-ups (feature points, grade, class choices), advances quests, and debits used equipment,
-all in one transaction. lobby-service (guild) consumes the same event for guild exp, stats and
-treasury income.
+- **One row per receiver**: if lobby is down, player still gets its events.
+- "Receiver down" isn't counted as a failed attempt. An event that is **refused** 20 times becomes `DEAD`: error in
+  the log, number in `/internal/status`, and an admin can set it back to `PENDING`.
+- The order is guaranteed only for the same aggregate and the same sender. Events from different senders can arrive in
+  any order. So copies (`player_card`, `guild_card`) are written with "insert or update, only if the version is
+  newer", and a missing row is never an error.
+- The inbox is kept for 14 days. Nobody may resend an event that is older than that.
 
-## 5. Operations
+**New account**: the event `AccountRegistered` can arrive later than the first request of the new player. So
+player-service creates the player (row, two wallets, loadout, login calendar) **at the first request or at the event,
+whichever comes first**. lobby does the same with `player_card`.
 
-- Backups: nightly `mysqldump --single-transaction --routines` per schema + binlog for point-in-time
-  recovery (production), kept 14 days. Dump and binlog are copied to the app host, the binlog every 5 min, so
-  a lost MySQL host costs at most 5 min of data. Restore test every month (D46).
-- HikariCP pools: 10 per stateless service instance, 5 for lobby. `max_connections=300`.
-- Slow query log at 200 ms (already enabled on the dev MySQL).
+## 7. How long data is kept, and how big it gets
+
+Planning numbers: 2,000 players at peak, 900 on average, 4 min per life → **about 300,000 lives per day**. About
+20,000 active players per day and 500,000 accounts after the first year. Bytes per row are measured with indexes;
+numbers marked ~ are estimates.
+
+| Table | Rows per day | Kept | Rows | Bytes per row | Size |
+|---|---|---|---|---|---|
+| `wallet_tx` | 350,000 | pickups 35 days, others 13 months, payments forever | 48 million | 314 | **15 GB** |
+| `life_result` | 300,000 | 35 days | 10.5 million | 227 | **2.4 GB** |
+| `leaderboard_entry` | 100,000 | daily 35 days, weekly 13 weeks, seasons and all-time forever | ~10 million | 140 | 1.4 GB |
+| `presence_session` | 60,000 | 90 days | 5.4 million | 176 | 1.0 GB |
+| `outbox` (all) | 470,000 | 3 days | 1.4 million | 494 | 0.7 GB |
+| `processed_event` (all) | 550,000 | 14 days | 7.7 million | 92 | 0.7 GB |
+| `player_quest` | 100,000 | daily 14 days | ~6 million | 95 | 0.6 GB |
+| `login_history` | 24,000 | 90 days | 2.2 million | ~200 | 0.4 GB |
+| `reward_box` | 20,000 | 90 days | 1.8 million | 235 | 0.4 GB |
+| all tables per account | | forever | 500,000 accounts | ~1,200 | 0.6 GB |
+| **Total** | | | | | **about 25 GB** |
+
+- **No partitions** (D66). MySQL wants the partition column in every unique key, which would break our protection
+  against duplicates. They aren't needed either: a nightly job deletes one day of results (300,000 rows) in 27 s.
+- **Purge job**: every night at 04:00 UTC, one per schema, in steps of 1,000 rows with a commit after each step. Each
+  kept-for-a-while table has an index on its time column. Which table, which column and how many days: config.
+- Why 35 days for results: a season has 28 days, so a season board can be recalculated completely.
+- **Binlog**: about 2 GB per day (4.3 KB per result measured, plus the rest), 28 GB for 14 days. **Full backup**:
+  about 4 GB, 60 GB for 14 days. Together with the copied binlog that's about 90 GB on the app host, so it needs 200
+  GB instead of 100 GB.
+- IP addresses are personal data. They're deleted after 90 days together with the login and presence rows.
+
+## 8. Reading fast
+
+- **Leaderboard in two steps**: first the top 150 from `leaderboard_entry`, then the names with `WHERE account_id IN
+  (…)`, then drop hidden players and show 100. The same in one `JOIN` took 3.3 s in the test, in two steps 2 ms. MySQL
+  chose the wrong table first.
+- **My rank**: count the better entries, but stop at 10,000 (8 ms). Below that the client shows "10,000+".
+- Boards are cached for 30 s, rules and catalog for 60 s per instance. Because of the price check (`expectedPrice`),
+  an old cache can never charge a wrong price.
+- **No long reads during play**: every service query is stopped after 5 s (`max_execution_time` in the connection, not
+  in the server, so the backup isn't affected).
+- `open-in-view=false`. Lists are read as DTOs. Big inserts use `JdbcTemplate` batches.
+- Entities with a given id (`player`, `life_result`) implement `Persistable`. Otherwise Spring Data runs an extra
+  `SELECT` before every insert.
+
+## 9. Server and connection settings
+
+Production `my.cnf` (16 GB RAM). Everything here was started on 8.0.28, with a smaller buffer pool:
+
+```ini
+[mysqld]
+character-set-server       = utf8mb4
+collation-server           = utf8mb4_0900_ai_ci
+default-time-zone          = '+00:00'
+transaction-isolation      = READ-COMMITTED
+max_connections            = 200
+innodb_buffer_pool_size    = 10G
+innodb_log_file_size       = 1G          # 2 files. innodb_redo_log_capacity exists only from 8.0.30
+innodb_flush_method        = O_DIRECT
+innodb_flush_log_at_trx_commit = 1       # a committed purchase survives a power failure
+sync_binlog                = 1
+innodb_lock_wait_timeout   = 5           # default 50 s is too long for a player
+innodb_rollback_on_timeout = ON
+innodb_print_all_deadlocks = ON
+local_infile               = OFF
+mysqlx                     = OFF
+server-id                  = 1
+log-bin                    = binlog
+binlog_expire_logs_seconds = 1209600     # 14 days
+slow_query_log             = ON
+long_query_time            = 0.2
+```
+
+JDBC URL of every service:
+
+```
+jdbc:mysql://<db-host>:3306/tanio_player?sslMode=REQUIRED&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+  &rewriteBatchedStatements=true&sessionVariables=max_execution_time=5000
+hibernate.jdbc.time_zone=UTC   hikari.transaction-isolation=TRANSACTION_READ_COMMITTED   hikari.connection-timeout=3000
+```
+
+| Service | Instances | Pool | Connections |
+|---|---|---|---|
+| identity | 2 | 10 | 20 |
+| player | 2 | 10 | 20 |
+| ranking | 2 | 10 | 20 |
+| lobby | 1 | 10 (was 5: guild, contest and event work share it) | 10 |
+| **Total** | | | **70** of 200 |
+
+In lobby and game-server, no database or HTTP call runs on a network thread.
+
+MySQL must never be reachable from the internet: the MySQL 8.0 line gets no security updates any more (since April
+2026), and the version is fixed (D7).
+
+## 10. Backup and restore (D71)
+
+| What | How | Where |
+|---|---|---|
+| Full backup, every night at 03:00 UTC | **one** `mysqldump --single-transaction --source-data=2 --databases` with **all four schemas** | app host, 14 days |
+| Every change since then | `mysqlbinlog --read-from-remote-server --raw --stop-never`, running all the time as a systemd unit on the app host | app host, 14 days |
+
+- **All schemas in one dump**, because they belong together. With one dump per schema, a restore could contain a guild
+  payout that the player never got, or the other way round.
+- The binlog is copied continuously instead of every 5 min, so a lost MySQL host costs seconds of data, not minutes.
+- **Never restore a single schema** into a running system. To repair one table, restore everything on another machine
+  and copy the rows by hand.
+- Restore test every month with the steps of `database-review.md` §5. Write the needed time into the runbook.
+
+**After an accident** (for example a dropped table at 14:05):
+
+1. Stop the services. The game-servers may run on, results wait in their spool.
+2. Find the position just before the accident in the copied binlog (`mysqlbinlog -v --base64-output=DECODE-ROWS`).
+3. Load the last full backup into an empty MySQL, the fast way (below).
+4. Replay the binlog from the position written in the backup up to the position before the accident.
+5. Switch the normal settings on again, make a new full backup, start the services. Waiting results and events are
+   delivered, and duplicates are skipped.
+
+**Fast restore** (3 times as fast in the test; with a full year of data about 20 min instead of 1 hour):
+
+- `tanio restore` (Phase 3) splits the backup file into tables, data and indexes. It creates the tables without
+  indexes, loads the data with 4 connections at the same time, and builds the indexes at the end.
+- During the restore only: `skip-log-bin`, `innodb_doublewrite=OFF`, `innodb_flush_log_at_trx_commit=2`. If something
+  fails, the restore simply starts again from an empty MySQL.
+- The less data, the faster the restore. That's another reason to keep results for 35 days only.
+
+## 11. Nightly checks
+
+After the purge, a job compares numbers that must match, and writes an error into the log if they don't. It never
+repairs anything by itself.
+
+| Check | Must be |
+|---|---|
+| `wallet.balance` | = `balance_after` of the newest ledger row |
+| `guild.treasury_blue` | = `balance_after` of the newest treasury row |
+| `guild.member_count` | = number of `guild_member` rows |
+| `player.guild_id` | = `guild_member` (compared through the internal API) |
+| outbox | no `DEAD` rows, no `PENDING` rows older than 10 min |
+| payments | no `REVIEW` orders, no `CREATED` orders older than 1 h |
+
+## 12. To do in Phase 1
+
+| # | Task |
+|---|---|
+| 1 | Write `schema.sql` and `seed.sql` per service from `database-schema.md` |
+| 2 | `platform-data`: outbox relay, inbox, `idempotent_request`, `job_lock`, purge job, retry after a deadlock, UUID v7 |
+| 3 | `env/db.sh`: new commands `diff` and `pending`; `apply` writes `schema_change`; SQL errors must be shown (today they're hidden) |
+| 4 | `env/mysql-dev.sh`: same isolation level, lock timeout and binlog as production |
+| 5 | nginx: `/api/v1/players/{id}/stats` must go to ranking-service. Today it goes to player-service |
+| 6 | Production (Phase 3, with the release scripts): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 |

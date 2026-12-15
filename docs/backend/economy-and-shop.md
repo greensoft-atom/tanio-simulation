@@ -20,15 +20,14 @@ Status: **DESIGN v1.1**. Implements D29–D32, D36, D38 and D54–D56, D58 (requ
 
 ## 2. Wallet and ledger
 
-- `wallet(account_id, currency BLUE|RED, balance, version)`: one row per currency.
-- Every change writes `wallet_tx(account_id, currency, delta, balance_after, reason, ref_type,
-  ref_id, idempotency_key)`. Reasons: `PAYMENT`, `PURCHASE`, `CONVERT`, `FEATURE_UPGRADE`,
+- `wallet(account_id, currency BLUE|RED, balance)`: one row per currency.
+- Every change writes `wallet_tx(account_id, currency, delta, balance_after, reason, ref_id)`. Reasons:
+  `PAYMENT`, `PURCHASE`, `CONVERT`, `FEATURE_UPGRADE`,
   `MATCH_PICKUP`, `QUEST`, `REWARD`, `LEVEL_REWARD`, `GUILD_PAYOUT`, `GUILD_CREATE`, `PAYMENT_REVERSAL`, `ADMIN`.
-- A debit uses `UPDATE wallet SET balance = balance − ? WHERE account_id = ? AND currency = ? AND balance >= ?`.
-  If no row is updated, the result is `SHOP_INSUFFICIENT_FUNDS`. No lost updates, and no negative balance except
-  after a refund (§3).
-- Idempotency: unique `(account_id, idempotency_key)` on `wallet_tx`. A repeated request returns
-  the first result.
+- Every transaction locks the player row first (`database.md` §5), then reads the balance, checks it and writes it. Too few gems →
+  `SHOP_INSUFFICIENT_FUNDS`. No lost updates, and no negative balance except after a refund (§3).
+- A repeated request (same `Idempotency-Key`) returns the first answer (`idempotent_request`). In addition, the unique key
+  `(account_id, reason, ref_id, currency)` makes it impossible to book the same thing twice (`database-schema.md` §4.2).
 - In-room gem pickups are credited in blue from the life result, with a per-day cap (default 300
   blue per day from pickups).
 
@@ -60,9 +59,10 @@ answers SUCCESS. The contract below is ours (D56). If the real API looks differe
   Callback, confirm and job use the same transaction, so a payment is credited once, whoever comes first. A payment that
   arrives after the expiry is still credited.
 - **Amounts** come from `payment_product` on the server, never from the client. If the paid amount or currency is
-  different, nothing is credited and the order is flagged for an admin.
+  different, nothing is credited and the order gets the status `REVIEW` for an admin. Gems and price are copied into the order when
+  it is created, so a later change of the pack doesn't matter.
 - **Refund or chargeback** (`REFUNDED`) → order REVERSED + `wallet_tx(PAYMENT_REVERSAL)`. The balance may become negative.
-  Then the account is flagged and can't buy anything until the balance is 0 or more.
+  Then the player can't buy anything until the balance is 0 or more.
 - `PaymentGateway` has two implementations: `StubPaymentGateway` (dev, always SUCCESS) and later `HttpPaymentGateway`.
   With the production profile the service **doesn't start** if the stub is configured.
 - Gem packs **(default, USD)**. Buying blue directly is always cheaper than buying red and converting it:
@@ -73,9 +73,8 @@ answers SUCCESS. The contract below is ours (D56). If the real API looks differe
 
 ## 4. Shop catalog
 
-`item_def(id, category, code, name JSON, attributes JSON, required_level, enabled)` and
-`shop_offer(id, item_def_id | bundle, quantity, price_blue, price_red, discount_pct, starts_at,
-ends_at, limit_per_account, required_level, sort, enabled)`.
+Tables `item_def` and `shop_offer`: all columns in `database-schema.md` §4.2. Two rules: the required player level is stored only in
+`item_def`, and `price_blue` / `price_red` are the prices that are really paid. `discount_pct` is only the label.
 
 | Category | What it is | Price rule | Use |
 |---|---|---|---|
@@ -110,7 +109,8 @@ Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in o
    the client never pays a price it didn't show.
 2. Debit the wallet (§2) in the chosen currency (it must be one the offer allows).
 3. Grant: inventory row (or quantity +n), exp (EXP_BOX), contents (PACKAGE), unlock (TANK_CLASS).
-4. Write `purchase` and `wallet_tx`. Add to the VIP points (§7).
+4. Write `purchase` and `wallet_tx`. Add to the VIP points (§7). Something that is owned forever can't be bought twice
+   (`SHOP_ALREADY_OWNED`).
 
 ### 4.1 Equipment in battle (server rules, **default** values, D58)
 

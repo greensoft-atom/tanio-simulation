@@ -1,6 +1,6 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v3.3**, after decisions D1–D65 (`decisions.md`; owner's words in `requirements-log.md`). All design questions are
+Status: **DESIGN v3.4**, after decisions D1–D73 (`decisions.md`; owner's words in `requirements-log.md`). All design questions are
 answered; `open-questions.md` lists the few facts that are still missing.
 
 | Topic | Doc |
@@ -17,7 +17,9 @@ answered; `open-questions.md` lists the few facts that are still missing.
 | Realtime protocol, rooms, simulation, anti-cheat | `realtime-and-rooms.md` |
 | Game modes | `game-modes.md` |
 | HTTP API | `http-api.md` |
-| MySQL schemas and the hand-edited schema workflow | `database.md` |
+| MySQL: rules, transactions, sizes, settings, backup | `database.md` |
+| MySQL: all tables and columns | `database-schema.md` |
+| MySQL: review findings and test results | `database-review.md` |
 | Toolchain, offline build, release | `build-and-offline.md` |
 | Original client protocol (reference for rules only) | `client-protocol.md` |
 
@@ -104,7 +106,7 @@ answered; `open-questions.md` lists the few facts that are still missing.
 
 | Host | Size | Runs |
 |---|---|---|
-| App | 8 cores, 16 GB, 100 GB SSD, public IP, ≥ 100 Mbit/s | nginx and all services |
+| App | 8 cores, 16 GB, 200 GB SSD (backups need about 90 GB), public IP, ≥ 100 Mbit/s | nginx and all services |
 | MySQL | 4 cores, 16 GB, 200 GB SSD, private network only | MySQL 8.0.28 (`innodb_buffer_pool_size` 10 GB) |
 
   Game traffic at 2,000 players is about 32–64 Mbit/s (2–4 KB/s each). Backups of the MySQL host are copied to the app host.
@@ -117,9 +119,9 @@ answered; `open-questions.md` lists the few facts that are still missing.
   (CCU, rooms, tick p99, queue sizes, spool backlog).
 - An admin API on each service under `/admin/**` (admin role in the JWT, nginx IP allow-list):
   bans, kicks, wallet adjustments, catalog, mode toggles, drain. Every action is audited.
-- `ccu_history` (one row per node per minute) for capacity trends. JSON logs with requestId,
+- `ccu_history` (one row per node per minute, written by lobby) for capacity trends. JSON logs with requestId,
   accountId and roomId.
-- Scripts: `tanio status`, `tanio drain <node>`, `tanio deploy <version>`, `tanio backup`.
+- Scripts: `tanio status`, `tanio drain <node>`, `tanio deploy <version>`, `tanio backup`, `tanio restore`.
 
 ## 7. Delivery phases
 
