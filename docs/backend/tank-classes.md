@@ -103,7 +103,7 @@ position in the tree; we use it as the 1-byte class id in our protocol.
 
 | Stat | Meaning in the code |
 |---|---|
-| HP | max health = base + 10 × level + points. Simple has 70 at level 1 |
+| HP | max health = base + points + 10 per level-up. Simple has 60 at level 1 (the code adds 10 × level after a class choice and 10 × (level − 1) before it) |
 | Regen | **percent of max health per second**, starting 5 s after the last damage |
 | Body dmg | damage to an enemy on contact |
 | Bullet speed | final speed in units/s. A bullet starts 10 faster and slows to this value within 0.83 s |
@@ -239,7 +239,8 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
 
 1. **ChooseUpgrade** is accepted only if the class is a child of the current class, the level is
    ≥ 15 / 30 / 45 for its tier, and it's unlocked on the account (Q12). Points are re-applied as in §2.
-2. **Stat formula**: `((base + points × perPoint + 10 × level for max health) × (1 + persistent bonus)) × (1 + buff)`.
+2. **Stat formula**: `((base + points × perPoint + 10 × (level − 1) for max health) × (1 + persistent bonus)) × (1 + buff)`.
+   One health rule for all classes; the original gave 10 more after a class choice (`client-code-flows.md` §6).
 3. **Fire timing** needs a time accumulator. At 20 ticks/s a reload of 3.5 means a volley every 5.7 ticks.
    Counting whole ticks would change the fire rate of many classes.
 4. **One `Volley` message instead of one message per bullet.** The client has the same barrel data, so owner,

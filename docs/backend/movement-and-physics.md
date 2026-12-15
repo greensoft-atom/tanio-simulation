@@ -121,7 +121,8 @@ Positions are relative to the tank, so the whole group moves with it. Numbers, d
 Rotation is only visual: shapes 10–50° and gems 40–80° per second.
 
 **Free place for spawning** (a new random place is tried until this area is empty): shapes and gems 6 × 6 u,
-player and AI tanks 10 × 10 u. AI tanks also spawn at least 45 u from the player.
+player and AI tanks 10 × 10 u. AI tanks also spawn at least 45 u from the player. The check only notices tanks, and shapes
+that are **on the screen** at that moment: shapes and gems outside the screen are switched off (`client-code-flows.md` §8).
 
 ## 7. How other players move on the screen
 
@@ -180,6 +181,7 @@ HUNT direction, measured from the direct line to the enemy. A new angle is chose
 
 **Not to copy**: AI tanks far from the player don't play. They get random exp and have a 5 % chance to "die"
 every second. Their stats are also changed secretly (75 % weaker at low level, 25 % stronger later, and ×1.25 in general).
+Their start level has a bug, too. Details: `client-code-flows.md` §9.
 
 ## 10. Rules for our server and the new client
 

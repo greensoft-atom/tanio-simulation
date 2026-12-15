@@ -36,12 +36,15 @@ a band:
 |---|---|---|---|---|---|---|---|
 | Total exp | 250 | 1,500 | 5,000 | 10,000 | 20,000 | 35,000 | 60,000 |
 
-Examples: level 2 needs 6 exp in total, level 5 needs 56, level 15 needs 591, level 45 needs 12,727.
+Examples: level 2 needs 6 exp in total, level 5 needs 56, level 15 needs 591, level 45 needs 12,727. The first level-up
+of each band is cheap again (level 9 → 10 costs 50 exp, 10 → 11 only 23). The full table for levels 1–70 is in
+`docs/mobile-client/extracted/game-data.json`; how it feels in play: `client-code-flows.md` §5.
 Exp sources (server rules): Cube 10, Pyramid 25, IcoSphere 150. A tank kill gives a share of the
 victim's exp (the rule is in `client-protocol.md`). The `Level Up` equipment adds levels directly
 (§5, `economy-and-shop.md` §4).
 
-On death the player respawns at a reduced level (the client keeps half the level, `game-modes.md`).
+After a death the new life starts at level `max(1, floor((level − 1) / 2))`, for example 10 → 4, 30 → 14, 31 → 15, 70 → 34.
+The player gets the exp and the skill points of that level and starts as Simple (`client-code-flows.md` §4).
 
 ### 2.2 Skill points and the 8 stats (`UpgradeType`)
 
@@ -62,7 +65,7 @@ Reload is in volleys per second (higher is faster). Health Regen is percent of m
 | 6 | Movement Speed | 25 | +1 |
 | 7 | Penetration | 1 | +0.5 |
 
-Each level-up also adds +10 max health. The tank scale grows from 0.5 at level 1 to 1.0 at level 47
+Each level-up also adds +10 max health: Simple has 60 at level 1 and 60 + 10 × (level − 1) later. The tank scale grows from 0.5 at level 1 to 1.0 at level 47
 (+0.011 per level), so the tank doubles in size.
 
 ### 2.3 Tank class tree (31 classes, `BaseUpgrade` assets)
@@ -151,7 +154,7 @@ wallet, raise the level, write the ledger row.
 The battle profile carries `featureLevels[8]`. The game-server computes:
 
 ```
-stat = (classBase + skillPoints × perPoint [+ 10 × level for max health]) × (1 + featureBonus% + vipBonus%) × (1 + buff%)
+stat = (classBase + skillPoints × perPoint [+ 10 × (level − 1) for max health]) × (1 + featureBonus% + vipBonus%) × (1 + buff%)
 ```
 
 `featureBonus% + vipBonus%` is capped by `maxPersistentBonusPct` (default 25 %). That limits how far

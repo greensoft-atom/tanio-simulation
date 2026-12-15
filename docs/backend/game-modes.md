@@ -7,7 +7,7 @@ Status: **DESIGN v3.2**. Implements D20, D26 (no Sandbox) and D40 (guild modes).
 
 | Mode | Teams | Players / room | Map | Win / end | Respawn | Rewards |
 |---|---|---|---|---|---|---|
-| **FFA** | none | 20 | 400 × 400 open | endless; your life ends on death | yes (new life, keep ½ level like the original client) | yes |
+| **FFA** | none | 20 | 400 × 400 open | endless; your life ends on death | yes (new life, about half the level like the original client, `progression.md` §2.1) | yes |
 | **2 Teams** | 2 (Blue, Red) | 20 (10 + 10) | 400 × 400, bases in 2 corners | endless; per-life score | yes, in the team base | yes |
 | **4 Teams** | 4 (Blue, Red, Green, Purple) | 24 (4 × 6) | 480 × 480, base in each corner | endless | yes, in the team base | yes |
 | **Tag** | 2 | 20 | 400 × 400 | a match: ends when one team holds all players, or after 10 min (larger team wins) | a killed player respawns **in the killer's team** | yes, plus a win bonus |

@@ -62,7 +62,7 @@ HP is u8 (percent). Entity ids are u16, assigned by the server and unique within
 | C→S | `GuildCommand` | commandId, optional ping x/z; only leader/vice (from the ticket), 1 per 3 s (`guild.md` §4) |
 | S→C | `Welcome` | yourEntityId, roomId, tick, map size, resumeToken, server time |
 | S→C | `Snapshot` (20 Hz) | tick, lastProcessedInputSeq, own full state, visible tanks [id, x, z, rot, hp%, flags], visible drones |
-| S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, body, hat, class, stars, …) for AOI enter / id |
+| S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, skin, class, stars, …) for AOI enter / id |
 | S→C | `Volley` / `BulletEnd` | owner, first bullet id, x, z, aim angle, bullet speed / id. One message for all barrels of a shot: the client derives each bullet from the class's barrel data (`tank-classes.md` §8). The client simulates the straight flight itself; the server is authoritative for hits |
 | S→C | `ShapeState` | id, type, x, z, hp%; sent on AOI enter and on change |
 | S→C | `GemState` | id, x, z; on AOI enter and on change |
@@ -120,6 +120,9 @@ CREATED → OPEN (accepting) → FULL ⇄ OPEN → DRAINING (no joins) → CLOSE
 - **Closed rooms** (guild matches): the reserve call carries the guildMatchId, rule set, both squads, start
   level and stat policy. Only listed accounts may join, their seats are held until the match ends, and
   the room closes after one match (`guild-battles.md` §7).
+- **Connection lost (default)**: the tank stays in the room for 30 s, stands still, doesn't fire and can be hit. `Resume`
+  within that time continues the life. After it, or when the player leaves by choice, the life ends with reason `LEFT`, and
+  its exp and gems are saved like after a death. The original lost them (`client-code-flows.md` §4).
 - **Drain** (deploy or admin): the process stops accepting tickets. Rooms play on until empty or for
   up to 15 min. Then remaining lives are ended and their rewards are written.
 - Room ids are unique per process (`nodeId-seq`). Room state lives only in its game-server.
@@ -185,13 +188,15 @@ positions, damage, hits, exp or deaths. What remains to enforce:
 
 The server needs the exact rules that currently live in the client assets:
 
+The values are already extracted: `tank-classes.json` and `game-data.json` in `docs/mobile-client/extracted/`.
+
 - tank class tree: 31 classes in 4 tiers with stats and barrels (`tank-classes.md`, extracted to
   `docs/mobile-client/extracted/tank-classes.json`; with the Hexa Guard parent fix)
 - 8 upgrade stats × levels (`UpgradeType`, `UpgradeStats`)
 - buffs (`BuffInfo`: damage/health/speed/heal values)
 - exp curve (`GameController.GetTotalExpForLevel`), max level 70
 - shapes: HP 10/20/100, exp 10/25/150
-- bodies, hats (cosmetic catalog, Q14)
+- 50 skins (cosmetic catalog, Q14)
 - equipment rules (Level Up, Mine, Camouflage Net, Detection Scope)
 
 Phase 0 extracts these into versioned JSON files in `tanio-gamedata`. The client build ships the

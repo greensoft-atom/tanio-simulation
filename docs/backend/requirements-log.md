@@ -190,3 +190,18 @@ docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/Sh
 
 Result: `movement-and-physics.md`; corrections in `tank-classes.md`, `realtime-and-rooms.md` and `client-protocol.md`.
 New question: Q22.
+
+## R11 · 2026-12-15 04:01 UTC: study the whole client
+
+```text
+And please read and seek and study the client code scripts and assets resources for more detailed and concrete infomation and values and logics and code algorithem flows, under docs/mobile-client
+```
+
+04:03 UTC:
+
+```text
+I've upgraded opus model effort to extra-high, please work in effortly
+```
+
+Result: `client-code-flows.md`, `client-assets.md`, data in `docs/mobile-client/extracted/game-data.json`. Corrections:
+health at level 1, skins are one slot, results are saved when a player leaves. New questions: Q23, Q24.

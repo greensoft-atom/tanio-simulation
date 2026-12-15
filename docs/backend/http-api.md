@@ -54,10 +54,10 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 | Payment | `GET /payments/products` | gem packs: id, gems, color, real price |
 | | `POST /payments/orders` | `{productId}` → `{orderId, amount, currency}` |
 | | `POST /payments/orders/{orderId}/confirm` | `{paymentTxId}` → verify with the payment API (stub: success) → credit once |
-| Shop | `GET /shop/catalog` | categories EXP_BOX, CANNON_SHAPE, AVATAR, EQUIPMENT, PACKAGE, TANK_CLASS (+BODY_SKIN, HAT); price_blue / price_red, required level, discount, time window; ETag |
+| Shop | `GET /shop/catalog` | categories EXP_BOX, CANNON_SHAPE, AVATAR, EQUIPMENT, PACKAGE, TANK_CLASS (+SKIN); price_blue / price_red, required level, discount, time window; ETag |
 | | `POST /shop/purchase` | `{offerId, currency, expectedPrice}` → checks (level gate, limit, price) → debit + grant in one transaction; EXP_BOX applied at once (D37) |
 | Inventory | `GET /me/inventory` | owned items, equipment quantities |
-| | `PUT /me/loadout` | `{avatarId, cannonShapeId, slots:[itemId×4], bodyId?, hatId?}` (ownership checked) |
+| | `PUT /me/loadout` | `{avatarId, cannonShapeId, slots:[itemId×4], skinId?}` (ownership checked) |
 | Quests | `GET /me/quests` | today's daily quests (with progress) and open overall quests |
 | | `POST /me/quests/{questId}/claim` | claim a completed quest's reward |
 | Rewards | `GET /me/rewards` | claimable reward boxes (daily login, birthday, holiday, compensation) and the 7-day calendar state |

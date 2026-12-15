@@ -20,7 +20,8 @@ Source files are in `Scripts/Assembly-CSharp/` unless another path is given.
 | Special room | `TestRoom` (debug only, normal clients never pick it) | `ConnectionScreen.OnValidated` |
 | Lag monitor | Enabled in game (`EnableLagMonitor(true)`). The server must answer PingPong (request type 29) | `MessageHandler.Begin` |
 | Client version | `1007` (serialized in `MainScene.unity`) | `ConnectionScreen.version` |
-| Default region | `EU` (`region: 1` in `MainScene.unity`) | |
+| Default region | set at the first start: `EU` for Google Play, `USA` for Amazon and iOS | `Ui_Manager.InitRegion` |
+| In version 1.5.0 | **online mode is hidden**: the button is inactive and no script turns it on | `MainScene.unity`, `client-code-flows.md` §1 |
 | Map (multiplayer) | `floorSize: 400`, so the playable area is about x,z ∈ [-200, 200]. Spawn bounds are ±199 | `MultiplayerScene.unity`, `GameValues_Manager.cs` |
 
 ### Hard-coded server endpoints (original, now offline)
@@ -67,6 +68,7 @@ Client                                         Server
   | UDP init on the region's UDP host:port ────▶ |
   | JoinRoom(<first room in "default" with UserCount < MaxUsers and name != "TestRoom">)
   | ◀───────────────────── ROOM_JOIN (+ UDP_INIT ok) → client loads MultiplayerScene
+  | ext CLIENT.UPGRADE, CLIENT.RESPAWN ────────▶ |  sent by the start code, before JOINED
   | ext CLIENT.JOINED {...} ───────────────────▶ |  room-level extension request
   | ◀──── initial world: SERVER.SPAWN.SHAPE ×N, SERVER.SPAWN.DIAMONDS ×N,
   |        SERVER.USER.JOINED ×(each existing player)                     (inferred)
@@ -169,6 +171,8 @@ The client is **largely authoritative**. The original server mostly relayed:
 
 - Each client computes the damage it deals (`DAMAGE` param) and applies the damage it receives.
 - Each client decides its own death (`CLIENT.DIED`) and the exp the killer gets.
+- Online, the shooter's client doesn't count penetration. The bullet flies on until `SERVER.DISABLE.BULLET` arrives, so
+  the server must have counted it *(inferred)*. All hit flows: `client-code-flows.md` §7.
 - Positions, health and exp come from the client.
 - The server owns only shapes (HP, positions), diamonds (positions) and room membership.
 
@@ -193,6 +197,6 @@ clamp and rate-limit (see `architecture.md` §6).
 3. **No reconnect.** Any disconnect drops the player to the menu and they lose progress. Server
    restarts must therefore be graceful (drain) and rare.
 4. **Names.** Login username is empty; the display name comes in `CLIENT.JOINED.NAME`. The default
-   name is `War.io`. There is no length or content validation on the client.
+   name is `War.io`. The input field allows 16 characters; the content isn't checked.
 5. **No identity.** No device id or account. The only identifiers are the SFS session, the IP, and
    the self-chosen name.

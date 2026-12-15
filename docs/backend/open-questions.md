@@ -100,8 +100,10 @@ All are seed data and easy to change; please confirm or correct the defaults:
   class itself (gameplay)? Default: **cosmetic only**; tank classes are separate (D28).
 - **Avatar**: a picture/icon shown in leaderboards, player lists and chat? Or the tank body skin in
   the arena? Default: **picture/icon**.
-- The original client also has **15 classic bodies, 20 legendary bodies, 15 hats** (bought with gems,
-  100–400). Keep them as extra cosmetic categories? Default: **yes, keep**, priced in blue.
+- The original client also has **50 skins**: 15 classic, 20 legendary, 15 hats (bought with gems, 100–400,
+  `client-assets.md` §3). Keep them as an extra cosmetic category? Default: **yes, keep**, priced in blue.
+- The client has **no art** for cannon styles or avatars, so both need new pictures and models. Default for the start: the
+  50 skin pictures of the old shop are the first avatars. Who makes the cannon shapes?
 
 ## Q15. Our payment API
 
@@ -165,3 +167,17 @@ numbers for the first version** (only the unreachable Hexa Guard is fixed) and t
   original game, which has 1,000 shapes on its 500 × 500 single-player map. More shapes = faster leveling. OK?
 - **Standing still or drifting?** In the original multiplayer they stood still; in single-player they drifted slowly.
   Default: standing still, which costs no traffic.
+
+## Q23. Revive and ads
+
+In the original, a dead player could watch a video and go on with the **same level, class and points**, once per run. Videos
+also gave 10–40 gems, and full-screen ads came after every second death (`client-code-flows.md` §4).
+- **Revive**: keep it? Default: **not in version 1**. Possible later: revive for red gems or as equipment, once per life,
+  never in guild matches.
+- **Ads**: do you want ads in our game? Default: **no ads**. Income comes from gems and VIP.
+
+## Q24. Team colours
+
+The original had no teams, so it can't show them: all bullets are red, and most skins can't be recoloured
+(`client-assets.md` §4). Default: a coloured **ring under the tank**, and the team colour for name, health bar, bullets and
+drones. Skins stay as they are. OK?

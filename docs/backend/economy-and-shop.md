@@ -71,7 +71,7 @@ ends_at, limit_per_account, required_level, sort, enabled)`.
 | `EQUIPMENT` | battle consumables: Level Up, Mine, Camouflage Net, Detection Scope | blue, red or both | stackable quantity; put into loadout slots; used in battle |
 | `PACKAGE` | "special goods": a discounted box of several items or gems | usually red | opened on purchase; contents go to inventory and wallet |
 | `TANK_CLASS` | unlock a tank class (`progression.md` §4.3) | per offer | permanent unlock |
-| `BODY_SKIN`, `HAT` | client's 15 classic bodies, 20 legendary bodies, 15 hats (prices 100–400) | blue | cosmetic; kept only if Q14 says so |
+| `SKIN` | the client's 50 looks: 15 classic, 20 legendary, 15 hats (prices 100–400, list in `client-assets.md` §3) | blue | cosmetic, **one slot**: a hat is a complete look, not an extra part; kept only if Q14 says so |
 
 Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in one transaction:
 1. Offer enabled and in its time window, `required_level` ≤ player level, per-account limit not
@@ -103,7 +103,7 @@ Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in o
 
 - `inventory(account_id, item_def_id, quantity, acquired_at)`.
 - `loadout(account_id, cannon_shape_item_id, avatar_item_id, slot1..slot4_item_id,
-  body_item_id?, hat_item_id?)`. `PUT /me/loadout` checks ownership, and that each slot holds equipment.
+  skin_item_id?)`. `PUT /me/loadout` checks ownership, and that each slot holds equipment.
 - The profile page (R7): feature upgrades (`progression.md` §4), class unlock choices,
   avatar/cannon shape choice, equipment slots, all in player-service.
 

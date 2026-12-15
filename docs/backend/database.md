@@ -54,11 +54,11 @@ backend/<service>/db/
 | | `player_tank_class` | account_id, class_code, source (START/CHOICE/PURCHASE), unlocked_at |
 | Economy | `wallet` | account_id, currency (BLUE/RED), balance, version (PK account_id + currency) |
 | | `wallet_tx` | id, account_id, currency, delta, balance_after, reason, ref_type, ref_id, idempotency_key (unique per account), created_at; partitioned by month |
-| | `item_def` | id, category (EXP_BOX, CANNON_SHAPE, AVATAR, EQUIPMENT, PACKAGE, TANK_CLASS, BODY_SKIN, HAT), code, name JSON, attributes JSON (exp amount, effect params, contents), stackable, required_level, enabled |
+| | `item_def` | id, category (EXP_BOX, CANNON_SHAPE, AVATAR, EQUIPMENT, PACKAGE, TANK_CLASS, SKIN), code, name JSON, attributes JSON (exp amount, effect params, contents), stackable, required_level, enabled |
 | | `shop_offer` | id, item_def_id, quantity, price_blue, price_red (nullable, ≥ 1 set), discount_pct, starts_at, ends_at, limit_per_account, required_level, sort, enabled |
 | | `purchase` | id, account_id, offer_id, currency, price, idempotency_key, created_at |
 | | `inventory` | account_id, item_def_id, quantity, acquired_at (PK account_id + item_def_id) |
-| | `loadout` | account_id (PK), avatar_item_id, cannon_shape_item_id, slot1..slot4_item_id, body_item_id, hat_item_id |
+| | `loadout` | account_id (PK), avatar_item_id, cannon_shape_item_id, slot1..slot4_item_id, skin_item_id |
 | | `vip_rule` | vip_level, min_points, daily_reward_pct, stat_bonus_pct, extra_daily_quests |
 | | `conversion_rule` | from RED to BLUE, rate, enabled |
 | Payment | `payment_product` | id, gems, currency (BLUE/RED), real_amount, real_currency, enabled |

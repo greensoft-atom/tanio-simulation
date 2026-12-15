@@ -5,14 +5,16 @@ decided) and `open-questions.md` (what still needs an answer).
 
 | Doc | Status | Content |
 |---|---|---|
-| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R10) |
+| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R11) |
 | [decisions.md](decisions.md) | final | Decisions D1–D43 |
-| [open-questions.md](open-questions.md) | open | Questions Q1–Q22 with proposed defaults |
+| [open-questions.md](open-questions.md) | open | Questions Q1–Q24 with proposed defaults |
 | [architecture.md](architecture.md) | design v3.2 | Overview, flows, robustness, deployment, ops, phases |
 | [services.md](services.md) | design v3.1 | Domains → services, communication (REST + outbox events), project layout, scaling |
 | [progression.md](progression.md) | design v1 | Battle levels/stats/31-class tree/buffs (from the client); player level, grade, cannon features, class unlocks |
 | [tank-classes.md](tank-classes.md) | extracted | All 31 tank classes from the client: tree, stats, barrels, bullets, drones, client bugs, server rules |
 | [movement-and-physics.md](movement-and-physics.md) | extracted | Movement of tanks, bullets, drones, shapes; contacts; camera view; AI; formulas for the server |
+| [client-code-flows.md](client-code-flows.md) | extracted | How the original client works: start, online connection, one life, exp, stat formula, hits, hidden AI rules, bugs |
+| [client-assets.md](client-assets.md) | extracted | Screens, 50 skins, colours, effects, sounds, saved data, store products, work list for our client |
 | [economy-and-shop.md](economy-and-shop.md) | design v1 | Blue/red gems, wallet, payment orders, shop catalog, equipment, VIP |
 | [guild.md](guild.md) | design v1 | Guild roles, membership, level/stats/board, treasury and payouts, leader commands |
 | [guild-battles.md](guild-battles.md) | design v1 | Guild vs guild: ranked wars, challenges, 4-guild clash, contests (season, points event, tournament), rewards, failure handling |
