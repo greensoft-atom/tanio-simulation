@@ -1,0 +1,649 @@
+{
+ "source": "docs/mobile-client/assetripper (War.io Tanks client)",
+ "statOrder": [ "maxHealth", "healthRegen", "bodyDamage", "bulletSpeed", "bulletDamage", "reload", "movementSpeed", "penetration" ],
+ "choiceLevels": [ 15, 30, 45 ],
+ "classes": [
+  {
+   "id": "SimpleCanon",
+   "title": "Simple",
+   "parent": "",
+   "folderParent": "",
+   "tier": 0,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 60, "healthRegen": 3, "bodyDamage": 5, "bulletSpeed": 9, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 25, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "simple_canon.asset",
+   "barrels": [
+    { "x": 0, "z": 3.5, "angle": 0, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/SimpleCanon.asset"
+  },
+  {
+   "id": "DoubleCanon",
+   "title": "Double Gun",
+   "parent": "SimpleCanon",
+   "folderParent": "SimpleCanon",
+   "tier": 1,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 70, "healthRegen": 3.5, "bodyDamage": 6, "bulletSpeed": 9, "bulletDamage": 5, "reload": 1.5, "movementSpeed": 22, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "double_canon.asset",
+   "barrels": [
+    { "x": -0.6, "z": 3.3, "angle": 0, "bulletScale": 0.96 },
+    { "x": 0.6, "z": 3.3, "angle": 0, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/doublecanon/DoubleCanon.asset"
+  },
+  {
+   "id": "TripleCanon",
+   "title": "Triple Gun",
+   "parent": "DoubleCanon",
+   "folderParent": "DoubleCanon",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 90, "healthRegen": 4, "bodyDamage": 7, "bulletSpeed": 11, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 20, "penetration": 2 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "triple_canon.asset",
+   "barrels": [
+    { "x": 2.333, "z": 2.333, "angle": 45, "bulletScale": 1.2 },
+    { "x": -2.333, "z": 2.333, "angle": -45, "bulletScale": 1.2 },
+    { "x": 0, "z": 3.5, "angle": 0, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/doublecanon/triplecanon/TripleCanon.asset"
+  },
+  {
+   "id": "HexaBackCanon",
+   "title": "Hexa Threat",
+   "parent": "TripleCanon",
+   "folderParent": "TripleCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 100, "healthRegen": 5, "bodyDamage": 8, "bulletSpeed": 12, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 17.5, "penetration": 2 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 2.5, "reload": 0.2, "movementSpeed": 1, "penetration": 0.45 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "hexa_back_canon.asset",
+   "barrels": [
+    { "x": 2.333, "z": 2.333, "angle": 45, "bulletScale": 1.2 },
+    { "x": -2.333, "z": 2.333, "angle": -45, "bulletScale": 1.2 },
+    { "x": 0, "z": 3.5, "angle": 0, "bulletScale": 1.2 },
+    { "x": 0, "z": -3.5, "angle": 180, "bulletScale": 1.2 },
+    { "x": -2.333, "z": -2.333, "angle": -135, "bulletScale": 1.2 },
+    { "x": 2.333, "z": -2.333, "angle": 135, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/doublecanon/triplecanon/hexabackcanon/HexaBackCanon.asset"
+  },
+  {
+   "id": "PentaCanon",
+   "title": "Penta Gun",
+   "parent": "TripleCanon",
+   "folderParent": "TripleCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 100, "healthRegen": 5, "bodyDamage": 8, "bulletSpeed": 12, "bulletDamage": 5, "reload": 1.5, "movementSpeed": 17.5, "penetration": 2 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 2.5, "reload": 0.2, "movementSpeed": 1, "penetration": 0.45 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "penta_canon.asset",
+   "barrels": [
+    { "x": 2.333, "z": 2.333, "angle": 45, "bulletScale": 1.2 },
+    { "x": -2.333, "z": 2.333, "angle": -45, "bulletScale": 1.2 },
+    { "x": 0, "z": 3.5, "angle": 0, "bulletScale": 1.2 },
+    { "x": -1.209, "z": 2.919, "angle": -22.5, "bulletScale": 0.72 },
+    { "x": 1.209, "z": 2.919, "angle": 22.5, "bulletScale": 0.72 }
+   ],
+   "asset": "simplecanon/doublecanon/triplecanon/pentacanon/PentaCanon.asset"
+  },
+  {
+   "id": "Septa",
+   "title": "Septa",
+   "parent": "TripleCanon",
+   "folderParent": "TripleCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 100, "healthRegen": 3, "bodyDamage": 8, "bulletSpeed": 12, "bulletDamage": 3, "reload": 1, "movementSpeed": 17.5, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 2, "reload": 0.2, "movementSpeed": 1, "penetration": 0.4 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "septa.asset",
+   "barrels": [
+    { "x": 0, "z": 3.16, "angle": 0, "bulletScale": 0.96 },
+    { "x": -0.936, "z": 2.839, "angle": -10, "bulletScale": 0.6 },
+    { "x": -1.484, "z": 2.067, "angle": -15, "bulletScale": 0.6 },
+    { "x": -2.054, "z": 1.241, "angle": -20, "bulletScale": 0.6 },
+    { "x": 2.054, "z": 1.241, "angle": 20, "bulletScale": 0.6 },
+    { "x": 1.484, "z": 2.067, "angle": 15, "bulletScale": 0.6 },
+    { "x": 0.936, "z": 2.839, "angle": 10, "bulletScale": 0.6 }
+   ],
+   "asset": "simplecanon/doublecanon/triplecanon/septa/Septa.asset"
+  },
+  {
+   "id": "TripleStraightCanon",
+   "title": "Attacker",
+   "parent": "DoubleCanon",
+   "folderParent": "DoubleCanon",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 80, "healthRegen": 3, "bodyDamage": 7, "bulletSpeed": 11, "bulletDamage": 3, "reload": 1.1, "movementSpeed": 20, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "triple_straight_canon.asset",
+   "barrels": [
+    { "x": -1.3, "z": 2.809, "angle": 0, "bulletScale": 0.96 },
+    { "x": 0, "z": 3.3, "angle": 0, "bulletScale": 1.2 },
+    { "x": 1.3, "z": 2.809, "angle": 0, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/doublecanon/triplestraightcanon/TripleStraightCanon.asset"
+  },
+  {
+   "id": "HexaBackStraightCanon",
+   "title": "Defender",
+   "parent": "TripleStraightCanon",
+   "folderParent": "TripleStraightCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 90, "healthRegen": 3, "bodyDamage": 8, "bulletSpeed": 12, "bulletDamage": 3, "reload": 1.1, "movementSpeed": 17.5, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 2, "reload": 0.2, "movementSpeed": 1, "penetration": 0.4 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "hexa_back_straight_canon.asset",
+   "barrels": [
+    { "x": 1.3, "z": 2.809, "angle": 0, "bulletScale": 0.96 },
+    { "x": -1.3, "z": 2.809, "angle": 0, "bulletScale": 0.96 },
+    { "x": 0, "z": 3.3, "angle": 0, "bulletScale": 1.2 },
+    { "x": 1.3, "z": -2.809, "angle": 180, "bulletScale": 0.96 },
+    { "x": 0, "z": -3.3, "angle": 180, "bulletScale": 1.2 },
+    { "x": -1.3, "z": -2.809, "angle": 180, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/doublecanon/triplestraightcanon/hexabackstraightcanon/HexaBackStraightCanon.asset"
+  },
+  {
+   "id": "QuadStraightCanon",
+   "title": "Terminator",
+   "parent": "TripleStraightCanon",
+   "folderParent": "TripleStraightCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 90, "healthRegen": 3, "bodyDamage": 8, "bulletSpeed": 12, "bulletDamage": 2, "reload": 0.9, "movementSpeed": 17.5, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 2, "reload": 0.2, "movementSpeed": 1, "penetration": 0.4 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "quad_straight_canon.asset",
+   "barrels": [
+    { "x": -0.5, "z": 3.3, "angle": 0, "bulletScale": 0.84 },
+    { "x": 0.5, "z": 3.3, "angle": 0, "bulletScale": 0.84 },
+    { "x": -1.4, "z": 2.55, "angle": 0, "bulletScale": 0.72 },
+    { "x": 1.4, "z": 2.56, "angle": 0, "bulletScale": 0.72 }
+   ],
+   "asset": "simplecanon/doublecanon/triplestraightcanon/quadstraightcanon/QuadStraightCanon.asset"
+  },
+  {
+   "id": "FlankCanon",
+   "title": "Guard",
+   "parent": "SimpleCanon",
+   "folderParent": "SimpleCanon",
+   "tier": 1,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 80, "healthRegen": 4, "bodyDamage": 5, "bulletSpeed": 10, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 23, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "flank_canon.asset",
+   "barrels": [
+    { "x": 0, "z": 3.5, "angle": 0, "bulletScale": 1.2 },
+    { "x": 0, "z": -3.075, "angle": 180, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/flankcanon/FlankCanon.asset"
+  },
+  {
+   "id": "DoubleFlankCanon",
+   "title": "Double Guard",
+   "parent": "FlankCanon",
+   "folderParent": "FlankCanon",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 100, "healthRegen": 4.5, "bodyDamage": 5, "bulletSpeed": 11, "bulletDamage": 5, "reload": 1.5, "movementSpeed": 20.5, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "double_flank_canon.asset",
+   "barrels": [
+    { "x": -0.6, "z": 3.3, "angle": 0, "bulletScale": 0.96 },
+    { "x": 0.6, "z": 3.3, "angle": 0, "bulletScale": 0.96 },
+    { "x": 0.6, "z": -3.3, "angle": 180, "bulletScale": 0.96 },
+    { "x": -0.6, "z": -3.3, "angle": 180, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/flankcanon/doubleflankcanon/DoubleFlankCanon.asset"
+  },
+  {
+   "id": "DoubleQuadFlankCanon",
+   "title": "Ultra Guard",
+   "parent": "DoubleFlankCanon",
+   "folderParent": "DoubleFlankCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 120, "healthRegen": 5, "bodyDamage": 5, "bulletSpeed": 12, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 17, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.45 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "double_quad_flank_canon.asset",
+   "barrels": [
+    { "x": -0.6, "z": 3.3, "angle": 0, "bulletScale": 0.96 },
+    { "x": 0.6, "z": 3.3, "angle": 0, "bulletScale": 0.96 },
+    { "x": 0.6, "z": -3.3, "angle": 180, "bulletScale": 0.96 },
+    { "x": -0.6, "z": -3.3, "angle": 180, "bulletScale": 0.96 },
+    { "x": -3.3, "z": -0.6, "angle": -90, "bulletScale": 0.96 },
+    { "x": 3.3, "z": 0.6, "angle": 90, "bulletScale": 0.96 },
+    { "x": -3.3, "z": 0.6, "angle": -90, "bulletScale": 0.96 },
+    { "x": 3.3, "z": -0.6, "angle": 90, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/flankcanon/doubleflankcanon/doublequadflankcanon/DoubleQuadFlankCanon.asset"
+  },
+  {
+   "id": "HexaCanon",
+   "title": "Hexa Guard",
+   "parent": "s",
+   "folderParent": "DoubleFlankCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 120, "healthRegen": 5, "bodyDamage": 5, "bulletSpeed": 12, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 17, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.45 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "hexa_canon.asset",
+   "barrels": [
+    { "x": -0.7, "z": 3.725, "angle": 0, "bulletScale": 1.14 },
+    { "x": 0.7, "z": 3.725, "angle": 0, "bulletScale": 1.14 },
+    { "x": -2.876, "z": -2.469, "angle": -120, "bulletScale": 1.14 },
+    { "x": -3.576, "z": -1.256, "angle": -120, "bulletScale": 1.14 },
+    { "x": 3.576, "z": -1.256, "angle": 120, "bulletScale": 1.14 },
+    { "x": 2.876, "z": -2.469, "angle": 120, "bulletScale": 1.14 }
+   ],
+   "asset": "simplecanon/flankcanon/doubleflankcanon/hexacanon/HexaCanon.asset"
+  },
+  {
+   "id": "QuadCanon",
+   "title": "Quad Guard",
+   "parent": "FlankCanon",
+   "folderParent": "FlankCanon",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 100, "healthRegen": 4.5, "bodyDamage": 5, "bulletSpeed": 10, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 19, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "quad_canon.asset",
+   "barrels": [
+    { "x": 0, "z": 3.5, "angle": 0, "bulletScale": 1.2 },
+    { "x": -3.5, "z": 0, "angle": -90, "bulletScale": 1.2 },
+    { "x": 0, "z": -3.5, "angle": 180, "bulletScale": 1.2 },
+    { "x": 3.5, "z": 0, "angle": 90, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/flankcanon/quadcanon/QuadCanon.asset"
+  },
+  {
+   "id": "OctagonCanon",
+   "title": "Octo Guard",
+   "parent": "QuadCanon",
+   "folderParent": "QuadCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 120, "healthRegen": 5, "bodyDamage": 5, "bulletSpeed": 11, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 15, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "octagon_canon.asset",
+   "barrels": [
+    { "x": 0, "z": 3.5, "angle": 0, "bulletScale": 1.2 },
+    { "x": -3.5, "z": 0, "angle": -90, "bulletScale": 1.2 },
+    { "x": 0, "z": -3.5, "angle": 180, "bulletScale": 1.2 },
+    { "x": 3.5, "z": 0, "angle": 90, "bulletScale": 1.2 },
+    { "x": -2.475, "z": 2.475, "angle": -45, "bulletScale": 1.2 },
+    { "x": -2.475, "z": -2.475, "angle": -135, "bulletScale": 1.2 },
+    { "x": 2.475, "z": -2.475, "angle": 135, "bulletScale": 1.2 },
+    { "x": 2.475, "z": 2.475, "angle": 45, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/flankcanon/quadcanon/octagoncanon/OctagonCanon.asset"
+  },
+  {
+   "id": "TripleBackCanon",
+   "title": "Triple Guard",
+   "parent": "FlankCanon",
+   "folderParent": "FlankCanon",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 100, "healthRegen": 4.5, "bodyDamage": 5, "bulletSpeed": 10, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 19, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "triple_back_canon.asset",
+   "barrels": [
+    { "x": -2.153, "z": -2.153, "angle": -135, "bulletScale": 1.2 },
+    { "x": 2.153, "z": -2.153, "angle": 135, "bulletScale": 1.2 },
+    { "x": 0, "z": 3.67, "angle": 0, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/flankcanon/triplebackcanon/TripleBackCanon.asset"
+  },
+  {
+   "id": "BigDefender",
+   "title": "BigDefender",
+   "parent": "TripleBackCanon",
+   "folderParent": "TripleBackCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 120, "healthRegen": 5, "bodyDamage": 5, "bulletSpeed": 12, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 17, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.45 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "big_defender.asset",
+   "barrels": [
+    { "x": -2.153, "z": -2.153, "angle": -135, "bulletScale": 1.2 },
+    { "x": 2.153, "z": -2.153, "angle": 135, "bulletScale": 1.2 },
+    { "x": 0, "z": -3.681, "angle": 180, "bulletScale": 1.2 },
+    { "x": 0, "z": 3.62, "angle": 0, "bulletScale": 1.68 },
+    { "x": -3.681, "z": 0, "angle": -90, "bulletScale": 1.2 },
+    { "x": 3.681, "z": 0, "angle": 90, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/flankcanon/triplebackcanon/bigdefender/BigDefender.asset"
+  },
+  {
+   "id": "PentaBackCanon",
+   "title": "Panta Guard",
+   "parent": "TripleBackCanon",
+   "folderParent": "TripleBackCanon",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 120, "healthRegen": 5, "bodyDamage": 5, "bulletSpeed": 12, "bulletDamage": 7, "reload": 1.5, "movementSpeed": 17, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.45 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "penta_back_canon.asset",
+   "barrels": [
+    { "x": -2.153, "z": -2.153, "angle": -135, "bulletScale": 1.2 },
+    { "x": 2.153, "z": -2.153, "angle": 135, "bulletScale": 1.2 },
+    { "x": 0.8, "z": 3.12, "angle": 0, "bulletScale": 1.2 },
+    { "x": 0, "z": -3.001, "angle": 180, "bulletScale": 1.2 },
+    { "x": -0.8, "z": 3.12, "angle": 0, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/flankcanon/triplebackcanon/pentabackcanon/PentaBackCanon.asset"
+  },
+  {
+   "id": "MachineGun",
+   "title": "Machine",
+   "parent": "SimpleCanon",
+   "folderParent": "SimpleCanon",
+   "tier": 1,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 50, "healthRegen": 3, "bodyDamage": 5, "bulletSpeed": 8, "bulletDamage": 3, "reload": 1.9, "movementSpeed": 24, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "machine_gun.asset",
+   "barrels": [
+    { "x": 0, "z": 3.84, "angle": 0, "bulletScale": 1.44 }
+   ],
+   "asset": "simplecanon/machinegun/MachineGun.asset"
+  },
+  {
+   "id": "DualMachineGun",
+   "title": "Dual Terror",
+   "parent": "MachineGun",
+   "folderParent": "MachineGun",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 40, "healthRegen": 2, "bodyDamage": 4, "bulletSpeed": 7, "bulletDamage": 2, "reload": 1.7, "movementSpeed": 23, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.4 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "dual_machine_gun.asset",
+   "barrels": [
+    { "x": -1, "z": 3.86, "angle": 0, "bulletScale": 1.2 },
+    { "x": 1, "z": 3.86, "angle": 0, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/machinegun/dualmachinegun/DualMachineGun.asset"
+  },
+  {
+   "id": "QuadMachineGun",
+   "title": "Quadra Terror",
+   "parent": "DualMachineGun",
+   "folderParent": "DualMachineGun",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 50, "healthRegen": 2, "bodyDamage": 4, "bulletSpeed": 7, "bulletDamage": 2, "reload": 1.7, "movementSpeed": 22, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.4 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "quad_machine_gun.asset",
+   "barrels": [
+    { "x": -0.7, "z": 4.46, "angle": 0, "bulletScale": 0.96 },
+    { "x": 0.7, "z": 4.46, "angle": 0, "bulletScale": 0.96 },
+    { "x": -3.264, "z": 2.62, "angle": -45, "bulletScale": 0.96 },
+    { "x": 3.264, "z": 2.62, "angle": 45, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/machinegun/dualmachinegun/quadmachinegun/QuadMachineGun.asset"
+  },
+  {
+   "id": "Hunter",
+   "title": "Big Gun",
+   "parent": "MachineGun",
+   "folderParent": "MachineGun",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 90, "healthRegen": 4, "bodyDamage": 12, "bulletSpeed": 9, "bulletDamage": 15, "reload": 1.2, "movementSpeed": 21, "penetration": 2 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.1, "movementSpeed": 1, "penetration": 0.6 },
+   "shootForce": 4.5,
+   "fov": 60,
+   "icon": "hunter.asset",
+   "barrels": [
+    { "x": 0, "z": 4.19, "angle": 0, "bulletScale": 2.04 }
+   ],
+   "asset": "simplecanon/machinegun/hunter/Hunter.asset"
+  },
+  {
+   "id": "DualHunter",
+   "title": "Double Smash",
+   "parent": "Hunter",
+   "folderParent": "Hunter",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 100, "healthRegen": 4, "bodyDamage": 14, "bulletSpeed": 9, "bulletDamage": 30, "reload": 1.2, "movementSpeed": 20, "penetration": 3 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.1, "movementSpeed": 1, "penetration": 0.6 },
+   "shootForce": 6,
+   "fov": 60,
+   "icon": "dualhunter.asset",
+   "barrels": [
+    { "x": 2.268, "z": 3.529, "angle": 30, "bulletScale": 2.04 },
+    { "x": -2.268, "z": 3.529, "angle": -30, "bulletScale": 2.04 }
+   ],
+   "asset": "simplecanon/machinegun/hunter/dualhunter/DualHunter.asset"
+  },
+  {
+   "id": "Triplet",
+   "title": "Triplet",
+   "parent": "MachineGun",
+   "folderParent": "MachineGun",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 40, "healthRegen": 2, "bodyDamage": 4, "bulletSpeed": 7, "bulletDamage": 3, "reload": 1.7, "movementSpeed": 23, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3.5, "reload": 0.2, "movementSpeed": 1, "penetration": 0.4 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "triplet.asset",
+   "barrels": [
+    { "x": 0, "z": 4.21, "angle": 0, "bulletScale": 0.96 },
+    { "x": 3.646, "z": -2.105, "angle": 120, "bulletScale": 0.96 },
+    { "x": -3.646, "z": -2.105, "angle": -120, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/machinegun/triplet/Triplet.asset"
+  },
+  {
+   "id": "BackTrack",
+   "title": "Back Track",
+   "parent": "Triplet",
+   "folderParent": "Triplet",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 50, "healthRegen": 2, "bodyDamage": 4, "bulletSpeed": 7, "bulletDamage": 4, "reload": 1.7, "movementSpeed": 22, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3.5, "reload": 0.2, "movementSpeed": 1, "penetration": 0.4 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "backtrack.asset",
+   "barrels": [
+    { "x": 0, "z": -3.95, "angle": 180, "bulletScale": 0.96 },
+    { "x": 0, "z": 3.36, "angle": 0, "bulletScale": 0.96 },
+    { "x": 1.775, "z": -3.208, "angle": 150, "bulletScale": 0.96 },
+    { "x": -1.775, "z": -3.208, "angle": -150, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/machinegun/triplet/backtrack/BackTrack.asset"
+  },
+  {
+   "id": "Tortoise",
+   "title": "Tortoise",
+   "parent": "Triplet",
+   "folderParent": "Triplet",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 50, "healthRegen": 2, "bodyDamage": 4, "bulletSpeed": 7, "bulletDamage": 4, "reload": 1.7, "movementSpeed": 22, "penetration": 1 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3.5, "reload": 0.2, "movementSpeed": 1, "penetration": 0.4 },
+   "shootForce": 1.5,
+   "fov": 60,
+   "icon": "tortoise.asset",
+   "barrels": [
+    { "x": 2.91, "z": 1.68, "angle": 60, "bulletScale": 0.96 },
+    { "x": 0, "z": -4.21, "angle": 180, "bulletScale": 0.96 },
+    { "x": -2.91, "z": 1.68, "angle": -60, "bulletScale": 0.96 },
+    { "x": 0, "z": 4.21, "angle": 0, "bulletScale": 0.96 },
+    { "x": 3.646, "z": -2.105, "angle": 120, "bulletScale": 0.96 },
+    { "x": -3.646, "z": -2.105, "angle": -120, "bulletScale": 0.96 }
+   ],
+   "asset": "simplecanon/machinegun/triplet/tortoise/Tortoise.asset"
+  },
+  {
+   "id": "Sniper",
+   "title": "Sniper",
+   "parent": "SimpleCanon",
+   "folderParent": "SimpleCanon",
+   "tier": 1,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 60, "healthRegen": 3, "bodyDamage": 5, "bulletSpeed": 10, "bulletDamage": 12, "reload": 1, "movementSpeed": 22, "penetration": 2 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 62.5,
+   "icon": "sniper.asset",
+   "barrels": [
+    { "x": 0, "z": 3.8, "angle": 0, "bulletScale": 1.2 }
+   ],
+   "asset": "simplecanon/sniper/Sniper.asset"
+  },
+  {
+   "id": "Soultaker",
+   "title": "Soultaker",
+   "parent": "Sniper",
+   "folderParent": "Sniper",
+   "tier": 2,
+   "cannonType": "MOB_GENERATING_CANNONS",
+   "mobType": "TRIANGLE",
+   "base": { "maxHealth": 90, "healthRegen": 3, "bodyDamage": 5, "bulletSpeed": 8, "bulletDamage": 4, "reload": 0.4, "movementSpeed": 20, "penetration": 4 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 0.5, "bulletDamage": 0.5, "reload": 0.3, "movementSpeed": 1, "penetration": 0.25 },
+   "shootForce": 0,
+   "fov": 60,
+   "icon": "soultaker.asset",
+   "barrels": [
+    { "x": 2.8, "z": 0, "angle": 0, "bulletScale": 2 },
+    { "x": -2.8, "z": 0, "angle": 180, "bulletScale": 2 }
+   ],
+   "asset": "simplecanon/sniper/soultaker/Soultaker.asset"
+  },
+  {
+   "id": "Berserker",
+   "title": "Berserker",
+   "parent": "Soultaker",
+   "folderParent": "Soultaker",
+   "tier": 3,
+   "cannonType": "MOB_GENERATING_CANNONS",
+   "mobType": "SQUARE",
+   "base": { "maxHealth": 100, "healthRegen": 3, "bodyDamage": 5, "bulletSpeed": 8, "bulletDamage": 5, "reload": 0.4, "movementSpeed": 18, "penetration": 5 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 0.6, "bulletDamage": 0.5, "reload": 0.3, "movementSpeed": 1, "penetration": 0.25 },
+   "shootForce": 0,
+   "fov": 60,
+   "icon": "berseker.asset",
+   "barrels": [
+    { "x": 0, "z": -2.8, "angle": 90, "bulletScale": 2 },
+    { "x": 0, "z": 2.8, "angle": -90, "bulletScale": 2 },
+    { "x": -2.8, "z": 0, "angle": 180, "bulletScale": 2 },
+    { "x": 2.8, "z": 0, "angle": 0, "bulletScale": 2 }
+   ],
+   "asset": "simplecanon/sniper/soultaker/berserker/Berserker.asset"
+  },
+  {
+   "id": "SuperSniper",
+   "title": "Hard Scope",
+   "parent": "Sniper",
+   "folderParent": "Sniper",
+   "tier": 2,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 60, "healthRegen": 3, "bodyDamage": 5, "bulletSpeed": 12, "bulletDamage": 14, "reload": 0.75, "movementSpeed": 19, "penetration": 3 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.2, "movementSpeed": 1, "penetration": 0.5 },
+   "shootForce": 1.5,
+   "fov": 65,
+   "icon": "super_sniper.asset",
+   "barrels": [
+    { "x": 0, "z": 4.1, "angle": 0, "bulletScale": 1.3 }
+   ],
+   "asset": "simplecanon/sniper/supersniper/SuperSniper.asset"
+  },
+  {
+   "id": "SuperbSniper",
+   "title": "Elite Sniper",
+   "parent": "SuperSniper",
+   "folderParent": "SuperSniper",
+   "tier": 3,
+   "cannonType": "NORMAL_CANNONS",
+   "mobType": null,
+   "base": { "maxHealth": 60, "healthRegen": 3, "bodyDamage": 5, "bulletSpeed": 14, "bulletDamage": 25, "reload": 1, "movementSpeed": 18, "penetration": 6 },
+   "perPoint": { "maxHealth": 20, "healthRegen": 0.5, "bodyDamage": 3, "bulletSpeed": 1, "bulletDamage": 3, "reload": 0.1, "movementSpeed": 1, "penetration": 1 },
+   "shootForce": 2,
+   "fov": 70,
+   "icon": "superb_sniper.asset",
+   "barrels": [
+    { "x": 0, "z": 4.7, "angle": 0, "bulletScale": 1.5 }
+   ],
+   "asset": "simplecanon/sniper/supersniper/superbsniper/SuperbSniper.asset"
+  }
+ ]
+}

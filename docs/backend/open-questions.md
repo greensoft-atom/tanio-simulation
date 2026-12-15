@@ -150,3 +150,11 @@ confirm or correct:
 - **Prizes**: to the treasury in blue gems, distributed by the leader, plus an optional reward box per
   player. Should top guilds also win red gems or exclusive avatars and cannon shapes? Default: blue only.
 - **Order**: Guild War and Guild Clash with the other modes (Phase 4), contests after that (Phase 5). OK?
+
+## Q21. Balance of the tank classes
+
+The analysis in `tank-classes.md` found some odd points in the original game. Default: **keep the original
+numbers for the first version** (only the unreachable Hexa Guard is fixed) and tune after playtests.
+- Attacker (tier 2) has more damage straight ahead than both classes it upgrades to. Keep?
+- Double Smash fires 30° left and right and can't hit straight ahead. Keep?
+- Bullet range: should a bullet end at the edge of the shooter's view (default), or fly the full 5 s?

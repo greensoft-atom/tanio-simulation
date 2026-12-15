@@ -63,7 +63,7 @@ HP is u8 (percent). Entity ids are u16, assigned by the server and unique within
 | S→C | `Welcome` | yourEntityId, roomId, tick, map size, resumeToken, server time |
 | S→C | `Snapshot` (20 Hz) | tick, lastProcessedInputSeq, own full state, visible tanks [id, x, z, rot, hp%, flags], visible drones |
 | S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, body, hat, class, stars, …) for AOI enter / id |
-| S→C | `BulletSpawn` / `BulletEnd` | id, owner, x, z, angle, speed, scale / id. The client simulates the straight flight itself; the server is authoritative for hits |
+| S→C | `Volley` / `BulletEnd` | owner, first bullet id, x, z, aim angle, bullet speed / id. One message for all barrels of a shot: the client derives each bullet from the class's barrel data (`tank-classes.md` §8). The client simulates the straight flight itself; the server is authoritative for hits |
 | S→C | `ShapeState` | id, type, x, z, hp%; sent on AOI enter and on change |
 | S→C | `GemState` | id, x, z; on AOI enter and on change |
 | S→C | `Damage` | target, source, amount, knockback direction (for hit effects) |
@@ -84,7 +84,7 @@ then hidden by the client, so a modified client can't reveal it.
 
 Client model: predict your own tank's movement from inputs and reconcile using
 `lastProcessedInputSeq`. Interpolate other entities about 100 ms behind. Show bullets from
-`BulletSpawn` with local straight-line flight.
+`Volley` with local straight-line flight.
 
 ## 3. Room sizing for 2,000 CCU (FFA reference; per-mode sizes in `game-modes.md`)
 
@@ -100,7 +100,7 @@ Client model: predict your own tank's movement from inputs and reconcile using
 | Per-account gem cap | 300 blue per game day from pickups **(default)** | protects the economy from farming |
 | **Rooms at peak** | about **118 rooms** for the mode mix in `game-modes.md` §3; capacity **144 rooms** | 2 game-server processes × 72 rooms max |
 | Tick rate | 20 Hz (50 ms) | enough for this pace of game; snapshots are sent every tick |
-| AOI (view) radius | 60 u, plus 10 u hysteresis | tune to the client camera; only visible entities are sent |
+| AOI (view) radius | 60 u, plus 10 u hysteresis | tune to the client camera; only visible entities are sent. Sniper classes see farther: ×1.05 / 1.10 / 1.21 (`tank-classes.md` §8) |
 
 Bandwidth: see the traffic optimization table in §2 (≈2–4 KB/s per player downlink).
 CPU: about 118 rooms × 20 ticks/s, each tick an estimated 0.1–0.3 ms with spatial hashing, which is
@@ -183,8 +183,8 @@ positions, damage, hits, exp or deaths. What remains to enforce:
 
 The server needs the exact rules that currently live in the client assets:
 
-- tank class tree: 31 classes in 4 tiers (`BaseUpgrade` assets; summary in `progression.md` §2.3,
-  including the Hexa Guard parent fix)
+- tank class tree: 31 classes in 4 tiers with stats and barrels (`tank-classes.md`, extracted to
+  `docs/mobile-client/extracted/tank-classes.json`; with the Hexa Guard parent fix)
 - 8 upgrade stats × levels (`UpgradeType`, `UpgradeStats`)
 - buffs (`BuffInfo`: damage/health/speed/heal values)
 - exp curve (`GameController.GetTotalExpForLevel`), max level 70

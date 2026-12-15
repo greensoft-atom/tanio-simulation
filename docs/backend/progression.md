@@ -3,7 +3,7 @@
 Status: **DESIGN v1**. Implements D19 and D28 (requirements R3, R7). Sources: the client scripts
 `UpgradeManager.cs`, `StatsManager.cs`, `UpgradeStats.cs`, `GameController.cs`, `BaseUpgrade.cs`,
 the tank-class assets `Resources/base upgrades/**`, the buffs in `MainScene.unity`, and
-`docs/mobile-client/guides/diep_web.md`.
+`docs/mobile-client/guides/diep_web.md`. Full class analysis with all stats and barrels: `tank-classes.md`.
 
 Numbers marked **(default)** are proposals. Every number lives in data: the battle rules in
 `tanio-gamedata` JSON, the persistent rules in `tanio_player` seed tables. They can be tuned
@@ -49,6 +49,8 @@ On death the player respawns at a reduced level (the client keeps half the level
   levels. That's **60 points** in total.
 - Each stat takes at most **10** points.
 
+Reload is in volleys per second (higher is faster). Health Regen is percent of max health per second.
+
 | # | Stat | Simple tank: base | Per point |
 |---|---|---|---|
 | 0 | Max Health | 60 | +20 |
@@ -60,7 +62,8 @@ On death the player respawns at a reduced level (the client keeps half the level
 | 6 | Movement Speed | 25 | +1 |
 | 7 | Penetration | 1 | +0.5 |
 
-Each level-up also adds +10 max health. Tank size grows 1.1 % per level, up to +50 %.
+Each level-up also adds +10 max health. The tank scale grows from 0.5 at level 1 to 1.0 at level 47
+(+0.011 per level), so the tank doubles in size.
 
 ### 2.3 Tank class tree (31 classes, `BaseUpgrade` assets)
 
@@ -87,13 +90,13 @@ tier 1 (lvl 15): 4 · tier 2 (lvl 30): 10 · tier 3 (lvl 45): 16
 \* In the client asset, Hexa Guard's `parent` is `"s"` (a data bug), which makes it unreachable. Its
 folder places it under Double Guard, and the gamedata file fixes it to that parent.
 
-Base stats per class (maxHealth, regen, bodyDmg, bulletSpeed, bulletDmg, reload s, moveSpeed,
-penetration, FOV) are extracted 1:1 from the assets into `tanio-gamedata/classes.json`. Examples:
+Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.md` (data:
+`docs/mobile-client/extracted/tank-classes.json`, the source for `tanio-gamedata/classes.json`). Examples:
 
 | Class | HP | Bullet dmg | Reload | Speed | Pen. | Special |
 |---|---|---|---|---|---|---|
 | Simple | 60 | 7 | 1.5 | 25 | 1 | |
-| Machine | 50 | 3 | 1.9 | 24 | 1 | spread fire |
+| Machine | 50 | 3 | 1.9 | 24 | 1 | fast fire |
 | Big Gun | 90 | 15 | 1.2 | 21 | 2 | shootForce 4.5 (knockback) |
 | Double Smash | 100 | 30 | 1.2 | 20 | 3 | shootForce 6 |
 | Elite Sniper | 60 | 25 | 1.0 | 18 | 6 | FOV 70 |
@@ -148,7 +151,7 @@ wallet, raise the level, write the ledger row.
 The battle profile carries `featureLevels[8]`. The game-server computes:
 
 ```
-stat = (classBase + skillPoints × perPoint) × (1 + featureBonus% + vipBonus%) × buff
+stat = (classBase + skillPoints × perPoint [+ 10 × level for max health]) × (1 + featureBonus% + vipBonus%) × (1 + buff%)
 ```
 
 `featureBonus% + vipBonus%` is capped by `maxPersistentBonusPct` (default 25 %). That limits how far

@@ -154,3 +154,13 @@ for game mode, I want to have guild vs guild, guild based matches, contests etc.
 ```
 
 Result: D40–D43. New doc: `guild-battles.md`. New question: Q20.
+
+## R9 · 2026-12-15 03:36 UTC: study the tank class assets
+
+```text
+for the canon class upgrades, you can check this resources and their usage in client codes. please have detailed analysis and study and extract them, and write into dodcs.
+
+docs/mobile-client/assetripper/ExportedProject/Assets/Resources/base upgrades/simplecanon
+```
+
+Result: `tank-classes.md`, data in `docs/mobile-client/extracted/`. New question: Q21.
