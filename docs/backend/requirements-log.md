@@ -164,3 +164,29 @@ docs/mobile-client/assetripper/ExportedProject/Assets/Resources/base upgrades/si
 ```
 
 Result: `tank-classes.md`, data in `docs/mobile-client/extracted/`. New question: Q21.
+
+## R10 · 2026-12-15 03:42 UTC: study movement and transitions
+
+```text
+And for the canon, bullet, enemy, objects movement and transition logic, you can see and learn adn extrac them in c# code scripts files, under docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/
+
+especially such files, 
+
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/BulletInfo.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/BulletLogic.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/BulletMovement_Multiplayer.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/BulletMovement_Shop.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/BulletMovement_Singleplayer.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/BulletMovement.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/BulletPoolManager.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/CannonType.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/CannonInfo.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/GameController.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/Joystick.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/ScreenShotsManager.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/ShootManager_Shop.cs
+docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp/ShootManager.cs
+```
+
+Result: `movement-and-physics.md`; corrections in `tank-classes.md`, `realtime-and-rooms.md` and `client-protocol.md`.
+New question: Q22.

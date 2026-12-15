@@ -109,7 +109,7 @@ position in the tree; we use it as the 1-byte class id in our protocol.
 | Bullet speed | final speed in units/s. A bullet starts 10 faster and slows to this value within 0.83 s |
 | Bullet dmg | damage of **one** bullet, not of the whole volley |
 | Reload | **volleys per second** (time between shots = 1 / reload), so higher is better |
-| Move | engine force. Mass 1 and drag 2 give a top speed of about half the value (Simple: 12.5 units/s) |
+| Move | engine force. The top speed is 0.44 × this value (Simple: 11 units/s), see `movement-and-physics.md` §2 |
 | Pen. | a budget the bullet uses up (§5) |
 | Recoil | `shootForce`: backward push on the own tank per volley, split over the barrels. In symmetric layouts it cancels out |
 | FOV | camera angle; only the three sniper classes see farther |
@@ -200,8 +200,8 @@ and a bullet radius of 0.3. Exact barrel positions are in the JSON.
 | an enemy bullet or drone | that bullet's or drone's own penetration |
 
   With penetration 1 a bullet ends at its first hit. With 6 it passes through one tank and ends in the second.
-- A bullet damages the same target once, on entering it. Every bullet hit also pushes the target (force 3; a
-  body crash 10).
+- A bullet damages the same target once, on entering it. Every bullet hit also pushes the target (force 3). All
+  contact rules: `movement-and-physics.md` §4.
 - Touching a shape costs the tank 3 health.
 
 ## 6. Drone classes: Soultaker and Berserker
@@ -215,7 +215,8 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
 | Damage per drone hit | 4 → 9 | 5 → 10 |
 | Penetration per drone (a tank hit costs 3) | 4 → 6.5 | 5 → 7.5 |
 
-- **Not firing**: the drones circle around the tank at 9 × scale² units (2.3 at level 1, 9 at full size).
+- **Not firing**: each drone keeps its own place on a ring around the tank, 9 × scale² units away (2.3 at level 1, 9 at
+  full size), and spins there.
 - **Firing**: all drones fly to a point 22.5 × scale units ahead of the tank in the aim direction and hold there.
 - They approach the target point by `bullet speed × 10 %` of the remaining distance per second, so the Bullet
   Speed stat makes them faster.
@@ -246,10 +247,10 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
    instead of about 96.
 5. **Load test target**: the worst case is Ultra/Octo Guard with maximum reload and the Agility buff: 36
    bullets/s, about 180 live bullets per tank. 20 such tanks → about 3,600 bullets in one room.
-6. **View distance follows the class FOV**: Sniper ×1.05, Hard Scope ×1.10, Elite Sniper ×1.21 of the normal AOI
-   radius. Otherwise snipers would see empty space at the screen edge.
-7. **Bullet range (default)**: a bullet ends after 5 s or at the shooter's view distance, as in the original
-   single-player game. This also limits the number of live bullets (Q21).
+6. **View distance follows the class FOV**: Sniper ×1.08, Hard Scope ×1.17, Elite Sniper ×1.37 of the normal view
+   area (`movement-and-physics.md` §8, §10). Otherwise snipers would see empty space at the screen edge.
+7. **Bullet range (default)**: a bullet ends after 5 s or after 60 units, about the far edge of the screen. In the original
+   single-player game it ended when it left the screen. This also limits the number of live bullets (Q21).
 
 ## 9. How this fits the account-level class choice (R7)
 

@@ -161,7 +161,7 @@ From `ShapeTakeDamage.cs` and `ServerTest.cs` (the developers' local server mock
 - Max level is 70 (`UpgradeManager.cs`).
 - *(inferred)* The original number of shapes and diamonds per room and the room capacity were set
   on the server and aren't in the client. The mock used 10 shapes and 3 diamonds on a ±19 map;
-  single-player uses 500 shapes on a 500 map.
+  single-player uses 1,000 shapes and 100 diamonds on a 500 × 500 map (`MainScene`).
 
 ## 6. Client authority model
 

@@ -11,6 +11,7 @@ Status: **DESIGN v3.2**, after decisions D1–D43 (`decisions.md`; owner's words
 | Guild wars, challenges, contests | `guild-battles.md` |
 | Player level, grade, cannon features, tank classes | `progression.md` |
 | All 31 tank classes: stats, barrels, rules (from the client) | `tank-classes.md` |
+| Movement, bullets, collisions, camera view, AI (from the client) | `movement-and-physics.md` |
 | Gems, wallet, payment, shop, equipment, VIP | `economy-and-shop.md` |
 | Quests, reward boxes, news | `liveops.md` |
 | Realtime protocol, rooms, simulation, anti-cheat | `realtime-and-rooms.md` |

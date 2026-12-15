@@ -31,7 +31,7 @@ Our protocol:
 | **One frame per tick per player** (snapshot + all events batched) | one WebSocket/TCP frame instead of dozens |
 | **Delta snapshots** against the last snapshot sent to that player (TCP guarantees order, so no ack is needed): only changed entities and fields, with a per-entity bitmask | an idle or straight-moving world costs almost nothing |
 | Quantization: position int16 (~0.006 u), small deltas as int8, angle u8, HP u8 % | half the bytes or less |
-| AOI: only entities within view radius + hysteresis | sends 10–15 tanks instead of 20–24 |
+| AOI: only entities inside the camera's view box + hysteresis | sends 10–15 tanks instead of 20–24 |
 | Bullets as spawn/end events; the client simulates the flight | no per-tick bullet data |
 | Static things (shapes, gems, walls) sent only when they enter the view or change | |
 | Client inputs sent **only when changed** (plus a 5 Hz keepalive) | uplink ~0.3–1 KB/s |
@@ -93,14 +93,14 @@ Client model: predict your own tank's movement from inputs and reconcile using
 | Map | 400 × 400 (±200) | the client's multiplayer arena (`floorSize 400`); walls and art already exist |
 | **Max players per room** | **20** | about 8,000 u² per player keeps fights frequent on a phone screen. O(n²) interaction cost stays small; the leaderboard stays meaningful |
 | Matchmaking soft cap | 18 | leaves slots for reconnects |
-| **Shapes per room** | **200**: 120 cubes, 50 pyramids, 30 icospheres (60/25/15 %) | single-player density is 500 per 500² = 1 per 500 u². Multiplayer uses 1 per 800 u², about 10 shapes per player, so there's competition but no starvation |
+| **Shapes per room** | **400**: 240 cubes, 100 pyramids, 60 icospheres (60/25/15 %) | the original single-player has 1 per 250 u² (1,000 on 500 × 500). 400 is 1 per 400 u²: about 11 on the screen instead of 18, so there's competition but no starvation. They stand still and cost almost no traffic (Q22) |
 | Shape respawn | instantly, at a random free position ≥ 3 u from other entities and ≥ 15 u from any tank | no pop-ins on top of players |
 | **Gems (diamonds) per room** | **12** | room gems become **blue gems** in the wallet (D29), so keep them scarce; tune with the shop economy |
 | Gem respawn | 10–20 s after pickup, random free position | |
 | Per-account gem cap | 300 blue per game day from pickups **(default)** | protects the economy from farming |
 | **Rooms at peak** | about **118 rooms** for the mode mix in `game-modes.md` §3; capacity **144 rooms** | 2 game-server processes × 72 rooms max |
 | Tick rate | 20 Hz (50 ms) | enough for this pace of game; snapshots are sent every tick |
-| AOI (view) radius | 60 u, plus 10 u hysteresis | tune to the client camera; only visible entities are sent. Sniper classes see farther: ×1.05 / 1.10 / 1.21 (`tank-classes.md` §8) |
+| AOI (view area) | a box around the tank: left/right ±66 u, ahead 34 u, behind 25 u; removed 6 u farther out | matches the client camera on a 19.5:9 phone; about half the area of a circle with the same corners. Sniper classes ×1.08 / 1.17 / 1.37 (`movement-and-physics.md` §8, §10) |
 
 Bandwidth: see the traffic optimization table in §2 (≈2–4 KB/s per player downlink).
 CPU: about 118 rooms × 20 ticks/s, each tick an estimated 0.1–0.3 ms with spatial hashing, which is
@@ -153,6 +153,8 @@ RoomWorker threads (count = CPU cores, each pinned to a fixed set of rooms)
 Classes: `RoomManager`, `Room`, `RoomWorker`, `World` (entity stores with arrays/maps per type),
 `SpatialHash`, one class per system (`MovementSystem`, …), `Session`, `AoiTracker`,
 `OutboundFrameBuilder`, `RewardWriter`, `RewardSpool`.
+
+Movement, bullet flight, contact and collision rules: `movement-and-physics.md` §10. Classes and firing: `tank-classes.md` §8.
 
 Rules:
 - All room state is touched only by its RoomWorker thread, so there are no locks in game code.

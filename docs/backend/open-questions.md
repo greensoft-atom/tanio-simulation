@@ -157,4 +157,11 @@ The analysis in `tank-classes.md` found some odd points in the original game. De
 numbers for the first version** (only the unreachable Hexa Guard is fixed) and tune after playtests.
 - Attacker (tier 2) has more damage straight ahead than both classes it upgrades to. Keep?
 - Double Smash fires 30° left and right and can't hit straight ahead. Keep?
-- Bullet range: should a bullet end at the edge of the shooter's view (default), or fly the full 5 s?
+- Bullet range: should a bullet end after 60 units, about the far edge of the screen (default), or fly the full 5 s?
+
+## Q22. Shapes in the arena
+
+- **How many?** I raised the default from 200 to **400 per room**. The old number was based on a wrong reading of the
+  original game, which has 1,000 shapes on its 500 × 500 single-player map. More shapes = faster leveling. OK?
+- **Standing still or drifting?** In the original multiplayer they stood still; in single-player they drifted slowly.
+  Default: standing still, which costs no traffic.
