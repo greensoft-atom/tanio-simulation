@@ -1,8 +1,8 @@
 # Economy: Gems, Wallet, Payment, Shop, Equipment, VIP
 
-Status: **DESIGN v1**. Implements D29–D32, D36 and D38 (requirement R7). Service:
+Status: **DESIGN v1.1**. Implements D29–D32, D36, D38 and D54–D56, D58 (requirements R7, R12). Service:
 `player-service`, modules `economy` and `payment`, schema `tanio_player`. Numbers marked
-**(default)** are proposals, kept in seed data. Open points: **Q13, Q14, Q15, Q17**.
+**(default)** are starting values in seed data; they can be changed without code changes.
 
 ## 1. Currencies
 
@@ -10,7 +10,7 @@ Status: **DESIGN v1**. Implements D29–D32, D36 and D38 (requirement R7). Servi
 |---|---|---|
 | Bought with real money | yes (cheaper packs) | yes (more expensive) |
 | Earned in game | yes: gem pickups in rooms, quests, rewards, level rewards, guild payouts | no (only admin grants or special events) |
-| Converted | ← from red | → into blue, one way, at a fixed rate (default **1 red = 10 blue**, Q13) |
+| Converted | ← from red | → into blue, one way, at a fixed rate (default **1 red = 10 blue**, D54) |
 | Spent on | items priced in blue, feature upgrades | items priced in red, feature upgrades, conversion |
 
 - Every shop offer has a **price in blue, in red, or in both** (`price_blue`, `price_red`, each
@@ -23,9 +23,10 @@ Status: **DESIGN v1**. Implements D29–D32, D36 and D38 (requirement R7). Servi
 - `wallet(account_id, currency BLUE|RED, balance, version)`: one row per currency.
 - Every change writes `wallet_tx(account_id, currency, delta, balance_after, reason, ref_type,
   ref_id, idempotency_key)`. Reasons: `PAYMENT`, `PURCHASE`, `CONVERT`, `FEATURE_UPGRADE`,
-  `MATCH_PICKUP`, `QUEST`, `REWARD`, `LEVEL_REWARD`, `GUILD_PAYOUT`, `GUILD_CREATE`, `ADMIN`.
+  `MATCH_PICKUP`, `QUEST`, `REWARD`, `LEVEL_REWARD`, `GUILD_PAYOUT`, `GUILD_CREATE`, `PAYMENT_REVERSAL`, `ADMIN`.
 - A debit uses `UPDATE wallet SET balance = balance − ? WHERE account_id = ? AND currency = ? AND balance >= ?`.
-  If no row is updated, the result is `SHOP_INSUFFICIENT_FUNDS`. No negative balances, no lost updates.
+  If no row is updated, the result is `SHOP_INSUFFICIENT_FUNDS`. No lost updates, and no negative balance except
+  after a refund (§3).
 - Idempotency: unique `(account_id, idempotency_key)` on `wallet_tx`. A repeated request returns
   the first result.
 - In-room gem pickups are credited in blue from the life result, with a per-day cap (default 300
@@ -35,27 +36,40 @@ Status: **DESIGN v1**. Implements D29–D32, D36 and D38 (requirement R7). Servi
 
 For now we implement only our side: create an order, and when the payment API says it succeeded,
 credit the wallet exactly once. The payment API is behind an interface, and the dev stub always
-answers SUCCESS.
+answers SUCCESS. The contract below is ours (D56). If the real API looks different, only the adapter class changes.
 
 ```
 1. Client → POST /api/v1/payments/orders {productId}           (productId = a gem pack in payment_product)
-   player-service: payment_order(id, account, product, amount, currency(KRW/USD…), status=CREATED)
-   ← {orderId, amount, currency}
-2. Client → our payment API (outside this backend) with orderId  ← paymentTxId
-3. Client → POST /api/v1/payments/orders/{orderId}/confirm {paymentTxId}
-   player-service: PaymentGateway.verify(orderId, paymentTxId) → SUCCESS | FAILED | PENDING
-   SUCCESS → one transaction: order PAID (unique payment_tx_id) + credit gems + wallet_tx(PAYMENT)
+   player-service: payment_order(id, account, product, amount, currency, status=CREATED)
+   ← {orderId, amount, currency, paymentUrl}
+2. Client opens paymentUrl in the browser; the player pays there (outside this backend)
+3. Payment API → POST /api/v1/payments/callback                (server to server, signed)
+   {orderId, paymentTxId, status: PAID|FAILED|REFUNDED, amount, currency, occurredAt}
+   player-service: check signature, order, amount and currency → one transaction:
+   order PAID (unique payment_tx_id) + credit gems + wallet_tx(PAYMENT)
+4. Client → POST /api/v1/payments/orders/{orderId}/confirm     (when the player comes back to the game)
+   still CREATED → PaymentGateway.verify(orderId) asks the payment API → same transaction as step 3
    ← {status, wallet}
-(later) Payment API → POST /internal/payments/callback  (server-to-server, same idempotent path)
 ```
 
-- `PaymentGateway` interface: `StubPaymentGateway` (dev, always SUCCESS, enabled by config) and
-  later `HttpPaymentGateway` for the real API (Q15).
-- Safety: amounts come from `payment_product` on the server, never from the client. One
-  `payment_tx_id` can credit only once. Orders expire after 30 min. Refund or chargeback later →
-  `wallet_tx(PAYMENT_REVERSAL)`, which may take the balance negative (then the account is flagged).
-- Gem packs **(default)**: blue 1,200 / 3,000 / 8,000 (the client's `gempack_*` sizes) and red
-  100 / 300 / 1,000.
+- **Signature**: headers `X-Timestamp` and `X-Signature` = HMAC-SHA256 over `timestamp + "." + body`, with a shared secret
+  from `/etc/tanio`. A callback with a wrong signature or a timestamp more than 5 min old is refused. nginx can also limit
+  this path to the IPs of the payment API.
+- **Lost callbacks**: a job asks `verify` for every order that has been `CREATED` for more than 2 min. Orders expire after
+  30 min, with one last check at that moment.
+  Callback, confirm and job use the same transaction, so a payment is credited once, whoever comes first. A payment that
+  arrives after the expiry is still credited.
+- **Amounts** come from `payment_product` on the server, never from the client. If the paid amount or currency is
+  different, nothing is credited and the order is flagged for an admin.
+- **Refund or chargeback** (`REFUNDED`) → order REVERSED + `wallet_tx(PAYMENT_REVERSAL)`. The balance may become negative.
+  Then the account is flagged and can't buy anything until the balance is 0 or more.
+- `PaymentGateway` has two implementations: `StubPaymentGateway` (dev, always SUCCESS) and later `HttpPaymentGateway`.
+  With the production profile the service **doesn't start** if the stub is configured.
+- Gem packs **(default, USD)**. Buying blue directly is always cheaper than buying red and converting it:
+
+| Blue pack | 1,200 | 3,000 | 8,000 | Red pack | 100 | 300 | 1,000 |
+|---|---|---|---|---|---|---|---|
+| Price | 1.99 | 3.99 | 7.99 | Price | 1.99 | 4.99 | 14.99 |
 
 ## 4. Shop catalog
 
@@ -66,12 +80,29 @@ ends_at, limit_per_account, required_level, sort, enabled)`.
 | Category | What it is | Price rule | Use |
 |---|---|---|---|
 | `EXP_BOX` | several sizes, e.g. Small 500 exp, Medium 2,000, Large 6,000 | per offer | **applied at once on purchase**: player exp += box exp → level-up check (R7) |
-| `CANNON_SHAPE` | look of the tank's cannon/turret (Q14) | **blue only or red only** per item | owned forever; one is equipped; **can't be bought below `required_level`** (R7) |
-| `AVATAR` | player picture shown in leaderboards, player lists, chat, profile card (Q14) | blue only or red only | owned forever; one is equipped; `required_level` |
+| `CANNON_SHAPE` | only the look of the tank's cannon, no effect on stats (D55) | **blue only or red only** per item | owned forever; one is equipped; **can't be bought below `required_level`** (R7) |
+| `AVATAR` | player picture shown in leaderboards, player lists, chat, profile card (D55) | blue only or red only | owned forever; one is equipped; `required_level` |
 | `EQUIPMENT` | battle consumables: Level Up, Mine, Camouflage Net, Detection Scope | blue, red or both | stackable quantity; put into loadout slots; used in battle |
 | `PACKAGE` | "special goods": a discounted box of several items or gems | usually red | opened on purchase; contents go to inventory and wallet |
 | `TANK_CLASS` | unlock a tank class (`progression.md` §4.3) | per offer | permanent unlock |
-| `SKIN` | the client's 50 looks: 15 classic, 20 legendary, 15 hats (prices 100–400, list in `client-assets.md` §3) | blue | cosmetic, **one slot**: a hat is a complete look, not an extra part; kept only if Q14 says so |
+| `SKIN` | the client's 50 looks: 15 classic, 20 legendary, 15 hats (prices 100–400, list in `client-assets.md` §3) | blue | cosmetic, **one slot**: a hat is a complete look, not an extra part (D55) |
+
+**Start catalog (default)**. It needs no new 3D models: the cannon shapes are new colours and materials on the existing
+cannon, and the avatars are the 50 skin pictures of the old shop.
+
+| Items | Number | Price | From player level |
+|---|---|---|---|
+| Cannon shape: standard | 1 | free | 1 |
+| Cannon shapes: colours and patterns | 5 | 300, 400, 600, 800, 1,000 blue | 5, 10, 15, 20, 25 |
+| Cannon shapes: metal and glow | 4 | 50, 60, 80, 100 red | 15, 25, 35, 45 |
+| Avatars: classic skins | 15 | Default free, the others 100 blue | 1 |
+| Avatars: legendary skins | 20 | 200 blue | 10 |
+| Avatars: hats | 15 | 30 red | 20 |
+| Skins | 50 | Default free, the others 100–400 blue (original prices) | 1 |
+| Tank classes, tier 2 | 10 | 1,500 blue or 150 red | 10 |
+| Tank classes, tier 3 | 16 | 3,000 blue or 300 red | 20 |
+| Exp boxes: Small / Medium / Large | 3 | 150 / 500 / 1,300 blue, or 15 / 50 / 130 red | 1 |
+| Level Up / Mine / Camouflage Net / Detection Scope | 4 | 100 / 20 / 40 / 30 blue, or 10 / 2 / 4 / 3 red | 1 |
 
 Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in one transaction:
 1. Offer enabled and in its time window, `required_level` ≤ player level, per-account limit not
@@ -81,15 +112,18 @@ Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in o
 3. Grant: inventory row (or quantity +n), exp (EXP_BOX), contents (PACKAGE), unlock (TANK_CLASS).
 4. Write `purchase` and `wallet_tx`. Add to the VIP points (§7).
 
-### 4.1 Equipment in battle (server rules, **default** values, Q17)
+### 4.1 Equipment in battle (server rules, **default** values, D58)
 
 | Item | Effect | Limits |
 |---|---|---|
 | **Level Up** | +3 battle levels at once, including their skill points | once per life; not above battle level 42 |
-| **Mine** | dropped at the tank's position, arms after 1.5 s, invisible to enemies, explodes when an enemy tank touches it: 60 damage in a 4 u radius, kill credit to the owner | at most 2 active per player; lives 90 s; 5 per match |
+| **Mine** | dropped at the tank's position, arms after 1.5 s, invisible to enemies, explodes when an enemy tank touches it: every enemy within 4 u loses **30 % of its max health**; kill credit to the owner | at most 2 active per player; lives 90 s; 5 per match |
 | **Camouflage Net** | the tank is invisible to enemies for 20 s; ends early when it fires or takes damage; −15 % move speed while active | 60 s cooldown; 3 per match |
 | **Detection Scope** | for 25 s, reveals camouflaged tanks and mines within 45 u of you (for you only) | 60 s cooldown; 3 per match |
 
+- Why percent: 60 fixed damage would kill a level 1 tank (60 HP) at once, but take only 9 % from a strong level 45
+  tank (700 HP). With 30 %, one mine never kills a healthy tank, and it stays useful at every level.
+- Equipment works in all modes. Teammates see each other's mines and camouflaged tanks; enemies don't.
 - Server authority: "invisible" means the game-server **doesn't send** the hidden entity to that
   enemy (AOI filter, `realtime-and-rooms.md` §2). A hacked client can't reveal what it never
   received.
@@ -112,9 +146,10 @@ Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in o
 | Source (blue / day, active player) | | Sink | |
 |---|---|---|---|
 | Gem pickups (cap) | ≤ 300 | feature levels 1–10 (all 8 stats) | 8 × 11,925 ≈ 95,000 blue |
-| Daily quests | ~150 | cannon shapes / avatars | 200–2,000 each |
+| Daily quests | ~150 | cannon shapes / avatars / skins | 100–1,000 each, some only for red gems |
 | Daily login | 50–200 | equipment | 20–100 each |
-| Quests, level rewards, guild payouts | varies | exp boxes, packages | |
+| Quests, level rewards, guild payouts | varies | tank classes | 1,500–3,000 each |
+| | | exp boxes, packages | 150–1,300 and more |
 
 A free player maxes the features in about a year. A paying player gets there much faster, limited
 by grade (player level), not only by money. Tuned later from real data.
@@ -136,5 +171,5 @@ by grade (player level), not only by money. Tuned later from real data.
 | 5 | 200,000 | +75 % | +5 % | 2 |
 
 - The stat bonus counts against the persistent-bonus cap (`progression.md` §4.2).
-- VIP is lifetime; points don't decay (Q13).
+- VIP is for life; points don't decay (D54).
 - VIP level is shown as a badge (profile, leaderboard) and sent in the battle profile.

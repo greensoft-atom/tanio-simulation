@@ -1,8 +1,8 @@
 # Guild Battles and Contests
 
-Status: **DESIGN v1**. Implements D40–D43 (requirement R8). Service: `lobby-service`, modules `guild`
+Status: **DESIGN v1.1**. Implements D40–D43 and D61 (requirements R8, R12). Service: `lobby-service`, modules `guild`
 (matches, rating) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms.
-Numbers marked **(default)** are proposals in config/seed data. Open points: **Q20**.
+Numbers marked **(default)** are starting values in config/seed data.
 
 ## 1. Overview
 
@@ -40,9 +40,12 @@ Two new modes in game-server, `GUILD_WAR` and `GUILD_CLASH` (`game-modes.md`). A
   **same room** if the player drops out.
 - **Forfeit**: a side with fewer than 3 of 5 (6 of 10) players connected when the warm-up ends loses by
   forfeit. Otherwise it plays with the players it has.
-- **Leader commands** (`guild.md` §4) work here as in other team modes. Equipment is allowed.
-- **Persistent bonuses** (cannon features, VIP) apply, capped at +25 % as everywhere. Each contest can
-  set `stat_policy = EQUAL`, which switches them off for that contest.
+- **Leader commands** (`guild.md` §4) work here as in other team modes.
+- **Persistent bonuses** (cannon features, VIP) and equipment count in Guild War, Guild Clash, challenges and points events.
+  The bonuses are capped at +25 % as everywhere.
+- **Equal stats**: with `stat_policy = EQUAL` there are no persistent bonuses and no equipment, and all 31 classes are open to
+  everyone. This is the **default for tournaments**, so the better team wins, not the richer one. The admin can change it per
+  contest.
 
 ## 3. Guild squad: how members get into a match
 
@@ -92,7 +95,7 @@ restart the scheduler continues where it stopped, and no step runs twice.
 
 ### 5.1 Season
 
-Runs for the leaderboard season (4 weeks, Q6). Final order = guild rating. A guild needs ≥ 10 ranked
+Runs for the leaderboard season (4 weeks, D47). Final order = guild rating. A guild needs ≥ 10 ranked
 wars in the season to be placed. At the end, prizes are paid by tier and for the top 10, then ratings
 move halfway back to 1000 for the next season.
 
@@ -138,6 +141,16 @@ aren't added to it. The guild level bonus (+2 % per level) applies.
   exp and pickups within the usual caps, but no win bonus and no quest progress.
 - **Contest prizes** go to the **guild treasury**, and the leader distributes them (D27). In addition, each
   player who took part can get a personal **reward box** (`liveops.md` §3), set per contest.
+- **Default prizes** (blue gems to the treasury; the admin can change them per contest):
+
+| Contest | Prizes |
+|---|---|
+| Season, by tier | Bronze 300, Silver 700, Gold 1,500, Platinum 3,000, Diamond 5,000 |
+| Season, top 10 (on top) | 1st 10,000 · 2nd 7,000 · 3rd 5,000 · 4th–10th 2,000 |
+| Tournament (16 guilds) | 1st 10,000 · 2nd 6,000 · lost in the semi-final 3,000 each · lost in the quarter-final 1,500 each |
+| Points event | 1st 5,000 · 2nd 3,000 · 3rd 2,000 · 4th–10th 1,000 |
+
+- **No red gems** as prizes. Red gems stay a currency that is bought, except for special events by an admin.
 - **No stakes or entry fees** in v1. Gems can be bought with real money, so betting them on a match
   could count as gambling in some countries.
 
@@ -197,5 +210,5 @@ as news through `POST /internal/news`.
 
 ## 10. Not in v1
 
-Wars larger than 10 v 10 (they need several rooms per war or a bigger room), spectators, stakes, and
-double-elimination brackets.
+Wars larger than 10 v 10 (they need several rooms per war or a bigger room), contests for single players (they have the
+season leaderboards), spectators, stakes, and double-elimination brackets.

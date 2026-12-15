@@ -62,7 +62,7 @@ HP is u8 (percent). Entity ids are u16, assigned by the server and unique within
 | C→S | `GuildCommand` | commandId, optional ping x/z; only leader/vice (from the ticket), 1 per 3 s (`guild.md` §4) |
 | S→C | `Welcome` | yourEntityId, roomId, tick, map size, resumeToken, server time |
 | S→C | `Snapshot` (20 Hz) | tick, lastProcessedInputSeq, own full state, visible tanks [id, x, z, rot, hp%, flags], visible drones |
-| S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, skin, class, stars, …) for AOI enter / id |
+| S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, skin, class, stars, team, bot flag, …) for AOI enter / id |
 | S→C | `Volley` / `BulletEnd` | owner, first bullet id, x, z, aim angle, bullet speed / id. One message for all barrels of a shot: the client derives each bullet from the class's barrel data (`tank-classes.md` §8). The client simulates the straight flight itself; the server is authoritative for hits |
 | S→C | `ShapeState` | id, type, x, z, hp%; sent on AOI enter and on change |
 | S→C | `GemState` | id, x, z; on AOI enter and on change |
@@ -93,7 +93,7 @@ Client model: predict your own tank's movement from inputs and reconcile using
 | Map | 400 × 400 (±200) | the client's multiplayer arena (`floorSize 400`); walls and art already exist |
 | **Max players per room** | **20** | about 8,000 u² per player keeps fights frequent on a phone screen. O(n²) interaction cost stays small; the leaderboard stays meaningful |
 | Matchmaking soft cap | 18 | leaves slots for reconnects |
-| **Shapes per room** | **400**: 240 cubes, 100 pyramids, 60 icospheres (60/25/15 %) | the original single-player has 1 per 250 u² (1,000 on 500 × 500). 400 is 1 per 400 u²: about 11 on the screen instead of 18, so there's competition but no starvation. They stand still and cost almost no traffic (Q22) |
+| **Shapes per room** | **400**: 240 cubes, 100 pyramids, 60 icospheres (60/25/15 %) | the original single-player has 1 per 250 u² (1,000 on 500 × 500). 400 is 1 per 400 u²: about 11 on the screen instead of 18, so there's competition but no starvation. They stand still and cost almost no traffic (D63) |
 | Shape respawn | instantly, at a random free position ≥ 3 u from other entities and ≥ 15 u from any tank | no pop-ins on top of players |
 | **Gems (diamonds) per room** | **12** | room gems become **blue gems** in the wallet (D29), so keep them scarce; tune with the shop economy |
 | Gem respawn | 10–20 s after pickup, random free position | |
@@ -196,7 +196,7 @@ The values are already extracted: `tank-classes.json` and `game-data.json` in `d
 - buffs (`BuffInfo`: damage/health/speed/heal values)
 - exp curve (`GameController.GetTotalExpForLevel`), max level 70
 - shapes: HP 10/20/100, exp 10/25/150
-- 50 skins (cosmetic catalog, Q14)
+- 50 skins (cosmetic catalog, D55)
 - equipment rules (Level Up, Mine, Camouflage Net, Detection Scope)
 
 Phase 0 extracts these into versioned JSON files in `tanio-gamedata`. The client build ships the

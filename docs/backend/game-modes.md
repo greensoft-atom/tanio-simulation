@@ -1,6 +1,6 @@
 # Game Modes
 
-Status: **DESIGN v3.2**. Implements D20, D26 (no Sandbox) and D40 (guild modes). Mode rules are data (`tanio-gamedata/modes/*.json`) plus one
+Status: **DESIGN v3.2**. Implements D20, D26 (no Sandbox), D40 (guild modes) and D47 (order, bots). Mode rules are data (`tanio-gamedata/modes/*.json`) plus one
 `GameMode` strategy class per mode in game-server. Numbers are starting values, tuned by playtests.
 
 ## 1. Mode list
@@ -39,7 +39,7 @@ interface GameMode {
 }
 ```
 
-- Equipment (`economy-and-shop.md` §4.1) works in every mode **(default, Q17)**. Mines and
+- Equipment (`economy-and-shop.md` §4.1) works in every mode (D58), except in contests with equal stats. Mines and
   camouflage respect teams: teammates see them, enemies don't.
 - Endless modes (FFA, Teams, Maze) report a **life result** per life.
 - Match modes (Tag, Domination, Guild War, Guild Clash) also report a **match result** (team, win/loss, duration, guildId
@@ -63,5 +63,39 @@ interface GameMode {
 
 A 32-guild tournament adds up to 16 rooms for a short time (~134 in total).
 
-Modes can be switched on and off in config. Players are spread over fewer modes when the
-population is low. A mode is hidden when its queue can't fill a room in reasonable time **[Q6]**.
+This is the mix at full size. At the start, fewer modes are open (§4).
+
+## 4. Which modes open when (D47)
+
+Every open mode divides the players. With too many modes, all rooms are half empty. So the modes open in steps:
+
+| Step | Open modes | When **(default)** |
+|---|---|---|
+| 1 | FFA, 2 Teams | first public test, end of Phase 3 |
+| 2 | + 4 Teams, Domination, Guild War | Phase 4, from about 300 players online at peak time |
+| 3 | + Tag, Maze, Guild Clash | from about 800 players online at peak time |
+
+- An admin switches a mode on or off while the game runs (`/admin/lobby`, mode toggles). Running rooms finish normally.
+- Bots don't count as players in these numbers.
+- Guild War can have opening hours at first (for example 2 × 2 h per day), so that guilds meet each other.
+- Leaderboard **seasons** last 4 weeks and change on Monday at 00:00 of the game day zone.
+
+## 5. Bots in rooms with few players (D47)
+
+A new player who lands in an empty room has nothing to do and will probably leave for good. So bots fill the room until humans
+arrive.
+
+| Rule | Value **(default)** |
+|---|---|
+| Modes | FFA and 2 Teams. Never in match modes, guild modes or contests |
+| Number | a room with at least 1 human is filled up to **8 tanks**. A room without humans has no bots |
+| When humans join | a bot that dies doesn't come back while the room has 8 or more tanks. So bots normally don't disappear in front of a player. Only if a human needs the seat, the bot with the lowest level leaves at once |
+| 2 Teams | a new bot goes to the smaller team |
+| Strength | the same rules as a player: starts at level 1, earns exp, same damage and speed. No hidden help, no persistent bonus, no equipment |
+| Behaviour | the state table in `movement-and-physics.md` §9 |
+| Marking | a small robot icon next to the name. Players should know it |
+| Reward for killing a bot | half the battle exp, 5 player exp instead of 15; counts for quests, but not on the kills board |
+| Boards | bots appear in the top 10 inside the room, never in ranking-service |
+
+A bot is a `BotController` inside the game-server that creates the same input commands as a client. The room doesn't need special
+rules for it, and the same code is useful for development before the client is ready.

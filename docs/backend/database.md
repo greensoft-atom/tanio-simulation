@@ -1,6 +1,6 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v3.2 (draft)**. Implements D3 and D21; tables for D27–D43.
+Status: **DESIGN v3.2 (draft)**. Implements D3 and D21; tables for D27–D65.
 
 ## 1. Principles
 
@@ -46,7 +46,7 @@ backend/<service>/db/
 
 | Area | Table | Key columns |
 |---|---|---|
-| Profile | `player` | account_id (PK), nickname, tag, level, exp, grade, feature_points, class_choices, vip_level, vip_points, birth_month, birth_day, created_at, version |
+| Profile | `player` | account_id (PK), nickname, tag (unique together), level, exp, grade, feature_points, class_choices, vip_level, vip_points, birth_month, birth_day, created_at, version |
 | Progression | `player_level_rule` | level (PK), exp_to_next, extra_condition JSON, reward JSON |
 | | `feature_rule` | feature (0–7), level (1–10), required_grade, price_blue, price_red, bonus_pct |
 | | `player_feature` | account_id, feature, level (PK account_id + feature) |
@@ -76,7 +76,7 @@ backend/<service>/db/
 
 | Table | Key columns |
 |---|---|
-| `life_result` | life_id (PK), account_id, guild_id, mode, node, room_id, started_at, ended_at, score, level, kills, shapes, gems, items_used JSON, death_cause, killer_account_id; partitioned by month |
+| `life_result` | life_id (PK), account_id, guild_id, mode, node, room_id, started_at, ended_at, score, level, kills, bot_kills, shapes, gems, items_used JSON, death_cause, killer_account_id; partitioned by month |
 | `match_result` | match_id (PK), mode, guild_match_id (nullable), room_id, started_at, ended_at, winner_team, data JSON |
 | `match_participant` | match_id, account_id, team, guild_id, won, score, kills |
 | `player_stats` | account_id, mode, games, kills, deaths, best_score, wins, play_seconds |
@@ -119,6 +119,7 @@ treasury income.
 ## 5. Operations
 
 - Backups: nightly `mysqldump --single-transaction --routines` per schema + binlog for point-in-time
-  recovery (production), 14-day retention, monthly test restore **[Q5]**.
+  recovery (production), kept 14 days. Dump and binlog are copied to the app host, the binlog every 5 min, so
+  a lost MySQL host costs at most 5 min of data. Restore test every month (D46).
 - HikariCP pools: 10 per stateless service instance, 5 for lobby. `max_connections=300`.
 - Slow query log at 200 ms (already enabled on the dev MySQL).

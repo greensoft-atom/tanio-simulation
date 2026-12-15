@@ -157,7 +157,7 @@ Wider phones see more to the sides. That's an advantage which the original didn'
 
 ## 9. AI tanks (useful for server bots)
 
-`AIMovement` is a simple, good pattern for our optional bots (Q6). Once per second the AI looks for targets within
+`AIMovement` is a simple, good pattern for our bots (D47, rules in `game-modes.md` §5). Once per second the AI looks for targets within
 30 u, and tanks come before shapes:
 
 | State | When | Movement | Fires |
@@ -207,7 +207,7 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
    screens than 19.5:9 get no extra view.
 7. **Ramming** uses the multiplayer values: push 3, 25 % exp.
 8. **Damage isn't cut to whole numbers** against shapes; that was a side effect of the client code.
-9. **Bots**, if switched on, use the state table of §9 with normal, honest stats.
+9. **Bots** use the state table of §9 with normal, honest stats (`game-modes.md` §5).
 
 ## 11. Guide to the files
 

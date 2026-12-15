@@ -205,3 +205,13 @@ I've upgraded opus model effort to extra-high, please work in effortly
 
 Result: `client-code-flows.md`, `client-assets.md`, data in `docs/mobile-client/extracted/game-data.json`. Corrections:
 health at level 1, skins are one slot, results are saved when a player leaves. New questions: Q23, Q24.
+
+## R12 · 2026-12-15 04:27 UTC: default answers for the open questions
+
+```text
+I want you answer default answers for open questions so far, as it to be reasonable and meaningfull
+```
+
+Result: D44–D65 answer Q3–Q24. They were chosen by the assistant, not by the owner. Changed compared with the earlier
+proposals: bots are on in rooms with few players (D47), one class choice as a start gift (D53), daily limit for guild
+income (D57), mine damage in percent (D58), tournaments with equal stats (D61), bullet range depends on the class (D62).

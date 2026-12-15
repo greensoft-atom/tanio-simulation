@@ -1,14 +1,14 @@
 # Backend design docs
 
 Start with `requirements-log.md` (what the owner asked for, verbatim), then `decisions.md` (what was
-decided) and `open-questions.md` (what still needs an answer).
+decided) and `open-questions.md` (short answers to all questions, and the facts that are still missing).
 
 | Doc | Status | Content |
 |---|---|---|
-| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R11) |
-| [decisions.md](decisions.md) | final | Decisions D1–D43 |
-| [open-questions.md](open-questions.md) | open | Questions Q1–Q24 with proposed defaults |
-| [architecture.md](architecture.md) | design v3.2 | Overview, flows, robustness, deployment, ops, phases |
+| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R12) |
+| [decisions.md](decisions.md) | final | Decisions D1–D65 |
+| [open-questions.md](open-questions.md) | answered | Questions Q1–Q24 with short answers; facts only the owner can give |
+| [architecture.md](architecture.md) | design v3.3 | Overview, flows, robustness, deployment, ops, phases |
 | [services.md](services.md) | design v3.1 | Domains → services, communication (REST + outbox events), project layout, scaling |
 | [progression.md](progression.md) | design v1 | Battle levels/stats/31-class tree/buffs (from the client); player level, grade, cannon features, class unlocks |
 | [tank-classes.md](tank-classes.md) | extracted | All 31 tank classes from the client: tree, stats, barrels, bullets, drones, client bugs, server rules |
@@ -24,5 +24,5 @@ decided) and `open-questions.md` (what still needs an answer).
 | [game-modes.md](game-modes.md) | design v3.2 | FFA, 2/4 Teams, Tag, Maze, Domination, Guild War, Guild Clash; capacity mix |
 | [http-api.md](http-api.md) | draft v3.2 | REST API per service, JWT auth, admin API |
 | [database.md](database.md) | draft v3.2 | Schemas per context, hand-edited schema workflow |
-| [build-and-offline.md](build-and-offline.md) | implemented (toolchain) | Dev environment, offline Maven, release, Docker proposal |
+| [build-and-offline.md](build-and-offline.md) | implemented (toolchain) | Dev environment, offline Maven, release, RHEL 9 rehearsal plan |
 | [client-protocol.md](client-protocol.md) | legacy reference | Original client's SFS2X protocol and game constants |

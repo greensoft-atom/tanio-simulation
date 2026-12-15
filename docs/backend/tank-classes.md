@@ -238,7 +238,7 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
 ## 8. Rules for our game-server
 
 1. **ChooseUpgrade** is accepted only if the class is a child of the current class, the level is
-   ≥ 15 / 30 / 45 for its tier, and it's unlocked on the account (Q12). Points are re-applied as in §2.
+   ≥ 15 / 30 / 45 for its tier, and it's unlocked on the account (D53). Points are re-applied as in §2.
 2. **Stat formula**: `((base + points × perPoint + 10 × (level − 1) for max health) × (1 + persistent bonus)) × (1 + buff)`.
    One health rule for all classes; the original gave 10 more after a class choice (`client-code-flows.md` §6).
 3. **Fire timing** needs a time accumulator. At 20 ticks/s a reload of 3.5 means a volley every 5.7 ticks.
@@ -250,11 +250,15 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
    bullets/s, about 180 live bullets per tank. 20 such tanks → about 3,600 bullets in one room.
 6. **View distance follows the class FOV**: Sniper ×1.08, Hard Scope ×1.17, Elite Sniper ×1.37 of the normal view
    area (`movement-and-physics.md` §8, §10). Otherwise snipers would see empty space at the screen edge.
-7. **Bullet range (default)**: a bullet ends after 5 s or after 60 units, about the far edge of the screen. In the original
-   single-player game it ended when it left the screen. This also limits the number of live bullets (Q21).
+7. **Bullet range (D62)**: a bullet ends after 5 s or at its maximum range, about the far edge of the screen. The range is 60 units ×
+   the view factor of rule 6: normal 60, Sniper 65, Hard Scope 70, Elite Sniper 82. In the original single-player game a bullet
+   ended when it left the screen. This also limits the number of live bullets.
+8. **Balance (D62)**: the first version uses the original numbers, also the odd ones: Attacker has more damage straight ahead than both
+   classes it leads to, and Double Smash can't hit straight ahead. Changes come after playtests, in `classes.json`.
 
 ## 9. How this fits the account-level class choice (R7)
 
-Every 15 player levels the player unlocks one class for good (`progression.md` §4.3, Q12). With the proposed
-start set (Simple + 4 tier-1 classes) 26 classes remain to be unlocked: 10 of tier 2 and 16 of tier 3. Six free
-choices (levels 15–90) open, for example, three complete paths to tier 3 (two choices each). The other classes come from the shop.
+Every 15 player levels the player unlocks one class for good (`progression.md` §4.3, D53). With the
+start set (Simple + 4 tier-1 classes) 26 classes remain to be unlocked: 10 of tier 2 and 16 of tier 3. There are seven free
+choices: one at the start and six at levels 15–90. They open, for example, three complete paths to tier 3 (two choices each) and one
+more tier-2 class. The other classes come from the shop.

@@ -79,8 +79,9 @@ cd backend/<project> && mvn install    # or build one project
 - Ports: 8080 / 8443 on dev (non-root); 80 / 443 in production.
 - Verified: `/internal/**` and `/actuator/**` → 404; each `/api/v1/**` route reaches the right
   service port; `/ws/lobby` and `/ws/game/{n}` are upgraded; `stream {}` is rejected.
-- Not started at boot: run `env/nginx-dev.sh start` after a reboot. Production's `nginx -V` should
-  be compared with ours to match the modules **[Q10]**.
+- Not started at boot: run `env/nginx-dev.sh start` after a reboot. We use only standard
+  `http` modules, plus `ssl` for https (D51). `tanio deploy` checks `nginx -V` and runs `nginx -t` before it switches; without the
+  `ssl` module, production runs with http only.
 
 ## 4. Offline Maven (D8)
 
@@ -114,19 +115,24 @@ plugins, or non-converging dependency versions.
 5. Rollback: point the symlink back and restart. Schema changes must work with both versions
    (add first, remove one release later).
 
-## 6. RHEL 9 test environment in Docker (proposal, not decided; see open question Q4)
+## 6. RHEL 9 rehearsal in Docker (planned for Phase 3, D45)
 
 Purpose: rehearse the **real deployment** (RHEL 9 userland, systemd units, nginx 1.18 without
 `stream`, JDK 8u292, MySQL 8.0.28, release and deploy scripts, multi-instance topology, failure
-drills) on the dev server. Docker is **not** used for production deployment (D10).
+drills) on the dev server. Docker is **not** used for production deployment (D10), and daily development stays native,
+because that's faster and already works.
 
 ```
 docker compose (dev server only)
-  rhel9-app   : UBI 9 init image (or Rocky Linux 9) with systemd; JDK 8u292; nginx 1.18 built from source
+  rhel9-app   : UBI 9 init image with systemd; JDK 8u292; nginx 1.18 built from source
                 without the stream module (same as production); tanio services as systemd units from a dist/ release
-  mysql       : MySQL 8.0.28 (official mysql:8.0.28-oracle image), or 8.0.28 inside the RHEL 9 container
+  mysql       : MySQL 8.0.28 (official mysql:8.0.28-oracle image)
 ```
 
-Limits: SELinux and firewalld behaviour can't be tested in containers. On this arm64 host the
-containers are arm64 (production is probably x86_64; x86 emulation works but is slow). Images are
-saved with `docker save` under `tools/` for offline use.
+- **When**: in Phase 3, together with the release scripts. Before that there's nothing to rehearse.
+- **Not installed yet**: Docker Engine is a system-wide install on the dev server (package + daemon). It's installed only after the
+  owner says OK (`open-questions.md` §2).
+- **CPU**: production is assumed to be x86_64, this server is arm64. The rehearsal tests scripts, units and configuration, which are the
+  same on both. Our JARs run on both; the JDK, nginx and MySQL are the production server's own.
+- **Limits**: SELinux and firewalld behaviour can't be tested in containers. Images are
+  saved with `docker save` under `tools/` for offline use.

@@ -59,8 +59,8 @@ How the body moves: no mark = the whole tank turns with the aim · ◦ = only th
   start with `Hat_`. Keep the ids, also the misspelled ones (`Hambuger`, `Hat_Moden2`), and show a corrected name.
 - An unknown id shows the Default body, so an old client survives a new skin.
 - In our shop they're one category, `SKIN`, with one slot (`economy-and-shop.md` §4). In the protocol one byte is enough.
-- **The client has no cannon styles and no avatar pictures.** Our "cannon shape" and "avatar" items (D31) need new art. The
-  50 skin pictures of the shop could be the first avatars (Q14).
+- **The client has no cannon styles and no avatar pictures.** For the start (D55), the 50 skin pictures of
+  the shop are our avatars, and the cannon shapes are new colours and materials on the existing cannon. Real new shapes can follow.
 
 ## 4. Colours
 
@@ -77,7 +77,13 @@ AI tanks without a skin get one of 10 colours: `#815C85`, `#00FFCA`, `#13FF00`, 
 
 **No team colours.** The game had no team mode. All bullets are red, for friends and enemies. Only plain bodies can be
 recoloured; most skins have a picture texture that would look wrong. For team modes we need a marker that works with
-every skin. Proposal (Q24): a coloured ring under the tank, and team colours for name, health bar, bullets and drones.
+every skin (D65): a coloured **ring under the tank**, and the team colour for name, health bar, bullets and drones.
+
+| Team | Blue | Red | Green | Purple |
+|---|---|---|---|---|
+| Colour **(default)** | `#456DFF` | `#FF4545` | `#2FBF4A` | `#9B4DFF` |
+
+In FFA there's no ring: your own bullets are blue, all others red. Then everybody can see at once which bullets are dangerous.
 
 ## 5. Effects
 
@@ -119,7 +125,7 @@ Everything is in `PlayerPrefs` on the phone, readable and changeable by the user
 | `HealthLvL`, `DamageLvL` … (8), `AreStatsMaxed` | shop stat upgrades | `player_feature` |
 | `PlayerName` | display name | account profile |
 | `BestScoreRANKED`, `BestScoreMP` … (4) | best scores | ranking-service |
-| `CanShowAds` | "no ads" bought | not needed without ads (Q23) |
+| `CanShowAds` | "no ads" bought | not needed, we have no ads (D64) |
 | music, sound, tutorial seen, popup settings | device settings | **stay on the phone** |
 | `ServerRegion`, `Difficutly` | region, difficulty | dropped |
 

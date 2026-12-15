@@ -33,7 +33,7 @@ Source files are in `Scripts/Assembly-CSharp/` unless another path is given.
 | TEST | `node17477-rappidstudios-test2.mircloud.host:11045` | same host `:11036` |
 | LOCAL | `127.0.0.1:9933` | `127.0.0.1:9933` |
 
-Source: `ServerInfo.cs`. **An unmodified client can't reach a new server.** See open question Q2.
+Source: `ServerInfo.cs`. **An unmodified client can't reach a new server.** Our client is rebuilt (D2).
 
 ### SFS2X wire format (what a compatible server must implement)
 

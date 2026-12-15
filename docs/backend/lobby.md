@@ -1,6 +1,6 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v3.2**. Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42.
+Status: **DESIGN v3.2**. Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52.
 
 ## 1. What the lobby does
 
@@ -9,7 +9,7 @@ Status: **DESIGN v3.2**. Service: `lobby-service` (`services.md`). Implements D2
 | **Presence** | ONLINE (in lobby) · IN_QUEUE (mode) · IN_GAME (mode, roomId, node) · AWAY · OFFLINE, plus last seen. Pushed to friends and party members on change |
 | **Login activity** | identity-service records every login attempt (`login_history`); lobby records every online period (`presence_session`: connect/disconnect time, IP, client version, disconnect reason) |
 | **Friends** | request / accept / decline / remove / block; list shows live presence |
-| **Party** (temporary) | up to 4 members, with a leader; invite / join / leave / kick / transfer; queue together; same team in team modes. Memory only; gone on logout. Kept pending Q11 |
+| **Party** (temporary) | up to 4 members, with a leader; invite / join / leave / kick / transfer; queue together; same team in team modes. In FFA: same room, but no protection from each other. Memory only; gone on logout (D52) |
 | **Guild** (persisted) | `guild.md`: roles, join requests, invites, treasury, guild channel, leader broadcasts. REST + pushes over this socket |
 | **Guild squads, challenges, contests** | `guild-battles.md`: 5 or 10 members form a squad for a guild vs guild match. Squads are memory only; scheduled matches and contests are stored |
 | **Quick chat** | **predefined phrases** only, by id: no free text, so no moderation needed. Channels: friend (direct), party, guild, in-game room/team (sent via game-server) |
@@ -65,7 +65,7 @@ queue.join(mode) → MatchQueue[mode] (party = one unit with size k)
 Matcher tick (every 500 ms):
   for each unit (oldest first):
     room = pick room on any game node: same mode, free seats ≥ k (team modes: one team with ≥ k free seats),
-           prefer fuller rooms (dense) → otherwise ask the least-loaded node to create one
+           pick by the room rules below → otherwise ask the least-loaded node to create one
     POST game-server /internal/rooms/reserve {mode, roomId?, accounts[], team?} → seats reserved for 30 s
     for each member: battle-profile (player-service) → ticket (signed, 60 s) → push match.found
 ```
@@ -75,7 +75,11 @@ Matcher tick (every 500 ms):
   (player level, grade, feature levels, unlocked tank classes, VIP bonus, avatar, cannon shape,
   equipment slots with counts), ticketId, exp. The game-server checks the signature, node, expiry and
   single use. It needs no DB access on join.
+- **Room rules** (D44): full rooms first, similar levels second. Rooms with fewer than 12 humans are filled first, the fullest one
+  before the others. If all rooms have 12 or more, take the one whose average player level is nearest. So levels only
+  matter when there are enough players. Bots don't count as players and never take a seat from a human.
 - FFA-like modes don't need waiting: a player is placed within one matcher tick.
+- Tag and Domination start with 12 players, or with 8 after 60 s of waiting. Others can join while the match runs.
 - Team modes are balanced by team size first, then by the sum of player levels. A party (e.g.
   guild members queueing together) always lands on one team.
 - One active game session per account: the lobby doesn't issue a new ticket while the

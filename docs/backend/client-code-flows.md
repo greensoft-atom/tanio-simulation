@@ -279,11 +279,11 @@ everything from player level + 10 on (:378), and then the AI tank starts at leve
 2. **Respawn level** = max(1, floor((level − 1) / 2)), calculated by the server.
 3. **Exp and gems are saved for every ending of a life**: death, leaving, disconnect, server stop. The result event
    (`ResultRecorded`) is written when the life ends, whatever the reason.
-4. **Order of the bonuses**: ours is a percentage on the class base before the buff (`progression.md` §4.2), not the fixed
+4. **Order of the bonuses**: ours is a percentage on class base + skill points, before the buff (`progression.md` §4.2), not the fixed
    amount after the buff. The example in §6 shows why.
 5. **Spawn check** on the server with all shapes, tanks and mines of the room, not only the visible ones.
 6. **Hit results come from the server.** The client may show its own bullet hitting at once (effect only). Damage, death and
    exp wait for the server.
 7. **Exp curve**: keep the original with its steps. It's proven and gives fast progress at the start.
-8. **Revive** is not in version 1 unless you want it (Q23). It's strong: it keeps everything, and it's a typical reason to
-   spend gems or watch an ad.
+8. **No revive and no ads in version 1** (D64). A revive is strong, because it keeps everything. If it comes later: for red gems, once
+   per life, never in match or guild modes.

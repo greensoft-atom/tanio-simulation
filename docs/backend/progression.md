@@ -1,13 +1,13 @@
 # Progression: Levels, Grades, Cannon Features, Tank Classes
 
-Status: **DESIGN v1**. Implements D19 and D28 (requirements R3, R7). Sources: the client scripts
+Status: **DESIGN v1.1**. Implements D19, D28, D44, D53 and D54 (requirements R3, R7, R12). Sources: the client scripts
 `UpgradeManager.cs`, `StatsManager.cs`, `UpgradeStats.cs`, `GameController.cs`, `BaseUpgrade.cs`,
 the tank-class assets `Resources/base upgrades/**`, the buffs in `MainScene.unity`, and
 `docs/mobile-client/guides/diep_web.md`. Full class analysis with all stats and barrels: `tank-classes.md`.
 
-Numbers marked **(default)** are proposals. Every number lives in data: the battle rules in
+Numbers marked **(default)** are starting values. Every number lives in data: the battle rules in
 `tanio-gamedata` JSON, the persistent rules in `tanio_player` seed tables. They can be tuned
-without code changes. Open points: **Q3, Q12, Q13**.
+without code changes.
 
 ## 1. Two layers
 
@@ -119,9 +119,10 @@ Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.m
 - **Player exp sources**: life/match results (`ResultRecorded`), exp boxes (shop), quest and
   reward boxes.
 - Player exp per life **(default)** = `floor(score / 20) + 15 × kills + 5 × minutesAlive`, capped at
-  600 per life. Match modes add a win bonus of +100. VIP may add a multiplier.
+  600 per life. A bot kill counts 5 instead of 15 (`game-modes.md` §5). Match modes add a win bonus of +100.
+  VIP doesn't change exp, only gem rewards (`economy-and-shop.md` §7).
 - Level table `player_level_rule(level, exp_to_next, reward)` **(default)**:
-  `exp_to_next = 100 + 40 × (level − 1)` for levels 1–100. Level 100 then needs about 202,000 total
+  `exp_to_next = 100 + 40 × (level − 1)` for levels 1–100. Level 100 then needs about 204,000 total
   exp. An optional `extra_condition` JSON (e.g. `{"matchesPlayed": 20}`) supports
   "required conditions" for a level (D19).
 - **Grade** = `1 + floor((level − 1) / 5)`. Levels 1–5 are grade 1, 6–10 grade 2, …, 96–100
@@ -142,9 +143,9 @@ The original client already had this: 4 gem-bought tiers per stat
 | Feature level per stat | 0–10 |
 | Each **player level-up** gives | 1 feature point (R7: "each level up would let one of the cannon features stats upgradable") |
 | Upgrading a feature from n−1 to n needs | 1 feature point **and** player grade ≥ n **and** the gem price for level n |
-| Gem price for level n (blue / or red) | 100, 225, 400, 600, 850, 1150, 1500, 1900, 2350, 2850 blue, **or** 1/10 of that in red (Q13) |
-| Bonus per feature level | +2 % of the class base value of that stat (level 10 = +20 %) |
-| Reset | none in v1 (a paid "respec" item can be added to the catalog later) |
+| Gem price for level n (blue / or red) | 100, 225, 400, 600, 850, 1150, 1500, 1900, 2350, 2850 blue, **or** 1/10 of that in red, rounded up (10, 23, 40, …, 285) |
+| Bonus per feature level | +2 % of the stat (class base + skill points) before buffs, formula in §4.2 (level 10 = +20 %) |
+| Reset | none in v1; levels and features are never lost (D54). A paid "respec" item can be added to the catalog later |
 
 The upgrade is one transaction in player-service: check the point, grade and price, debit the
 wallet, raise the level, write the ledger row.
@@ -157,20 +158,28 @@ The battle profile carries `featureLevels[8]`. The game-server computes:
 stat = (classBase + skillPoints × perPoint [+ 10 × (level − 1) for max health]) × (1 + featureBonus% + vipBonus%) × (1 + buff%)
 ```
 
-`featureBonus% + vipBonus%` is capped by `maxPersistentBonusPct` (default 25 %). That limits how far
-paying players can outclass new players in the same room (Q3, Q13).
+`featureBonus% + vipBonus%` is capped by `maxPersistentBonusPct` (default 25 %, D44). That limits how far
+paying players can outclass new players in the same room. Three things to know about this number:
+
+- **The bonuses multiply.** With +25 % damage, reload and health, a tank is 1.25³ ≈ **1.95 times** as strong in a duel as
+  an equal tank without bonuses. At 15 % it would be 1.52 times. So don't raise the cap. If new players leave
+  because of it, lower it first.
+- The matchmaker puts players of a similar level together when there are enough rooms (`lobby.md` §4).
+- With `stat_policy = EQUAL` the bonuses are off. That's the default for guild tournaments (`guild-battles.md` §2).
 
 ### 4.3 Tank class unlocks (every 15 player levels)
 
 R7: "with every fifteen levels, you get to choose a new tank class with special features".
-**(default, Q12)**:
+Rules (D53):
 - Every account has Simple plus **all 4 tier-1 classes** from the start, so a new player can play
   the same opening as in diep.io.
-- At player levels **15, 30, 45, 60, 75, 90** the player gets one **class choice** and picks one
-  class to unlock permanently. The class's parent must already be unlocked, which makes a tier-3
+- **Start gift**: every new account has one **class choice**. Without it, a new player would reach battle level 30 and find no
+  class to choose, until player level 15 (5,040 exp, about 32 lives at 160 exp each).
+- At player levels **15, 30, 45, 60, 75, 90** the player gets one more class choice. A choice unlocks one
+  class permanently. The class's parent must already be unlocked, which makes a tier-3
   class take two choices.
 - Classes can also be unlocked with gems (a catalog item of type `TANK_CLASS`, with a level
-  requirement).
+  requirement; prices in `economy-and-shop.md` §4). The parent rule is the same.
 - In battle, at battle levels 15/30/45, the server offers only children that are unlocked on the
   account.
 

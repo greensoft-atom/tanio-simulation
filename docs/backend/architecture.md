@@ -1,7 +1,7 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v3.2**, after decisions D1–D43 (`decisions.md`; owner's words in `requirements-log.md`). Items tagged **[Qn]** depend on
-`open-questions.md`.
+Status: **DESIGN v3.3**, after decisions D1–D65 (`decisions.md`; owner's words in `requirements-log.md`). All design questions are
+answered; `open-questions.md` lists the few facts that are still missing.
 
 | Topic | Doc |
 |---|---|
@@ -100,7 +100,16 @@ Status: **DESIGN v3.2**, after decisions D1–D43 (`decisions.md`; owner's words
 - nginx routes paths to upstreams, blocks `/internal/**` and `/actuator/**` publicly, and doesn't
   log query strings on WS locations. RHEL: firewalld opens only 80/443; SELinux
   `httpd_can_network_connect=1`.
-- Suggested hosts **[Q5]**: 1 app host (8 cores, 16 GB) running everything + 1 MySQL host.
+- **Hosts (D46)**:
+
+| Host | Size | Runs |
+|---|---|---|
+| App | 8 cores, 16 GB, 100 GB SSD, public IP, ≥ 100 Mbit/s | nginx and all services |
+| MySQL | 4 cores, 16 GB, 200 GB SSD, private network only | MySQL 8.0.28 (`innodb_buffer_pool_size` 10 GB) |
+
+  Game traffic at 2,000 players is about 32–64 Mbit/s (2–4 KB/s each). Backups of the MySQL host are copied to the app host.
+  There's no replica in v1: if the MySQL host fails, running rooms go on and results wait in the spool, but login, shop and
+  new matches stop.
 
 ## 6. Operations without a metrics stack (D11)
 
@@ -118,12 +127,13 @@ Status: **DESIGN v3.2**, after decisions D1–D43 (`decisions.md`; owner's words
    libraries, schema files, game data extracted from client assets.
 1. **Identity + Player**: register/login/JWT, profile, progression (level, grade, features, class
    unlocks), wallet (blue/red), payment orders (stub gateway), catalog, shop, inventory, loadout.
-2. **Realtime core**: protocol, game-server, FFA mode, tickets, results → ranking → rewards; load test
+2. **Realtime core**: protocol, game-server, FFA mode, bots, tickets, results → ranking → rewards; load test
    at 2,000 CCU.
-3. **Lobby + Guild**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,
-   commands), equipment in battle.
-4. **LiveOps + other modes + hardening**: quests, reward boxes, news, VIP; Teams/Tag/Maze/Domination;
-   Guild War and Guild Clash (ranked queue, challenges, rating); admin API; nginx/systemd/release scripts, backup, runbooks.
+3. **Lobby + Guild, first public test**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,
+   commands), equipment in battle, 2 Teams mode; basic admin API (ban, kick, wallet fix, mode switches); nginx/systemd/release
+   scripts, backup, runbooks, RHEL 9 rehearsal (D45). At the end: a public test with FFA + 2 Teams (D47).
+4. **LiveOps + other modes**: quests, reward boxes, news, VIP; 4 Teams/Domination/Tag/Maze; Guild War and Guild Clash
+   (ranked queue, challenges, rating); the rest of the admin API and the web admin page (D60).
 5. **Guild contests**: seasons, points events, tournaments. They need real guilds and tuned guild wars first.
 
 Client work (separate team, from Phase 1): new HTTP + WS layers, server-driven gameplay, lobby UI.

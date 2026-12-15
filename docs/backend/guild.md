@@ -1,9 +1,8 @@
 # Guild (persistent team)
 
-Status: **DESIGN v1**. Implements D27 (requirement R7). Service: `lobby-service`, module
-`guild`, schema `tanio_social`. Numbers marked **(default)** are proposals in config/seed data.
-Open points: **Q11, Q16**. Guild vs guild matches and contests:
-`guild-battles.md` (D40–D43).
+Status: **DESIGN v1.1**. Implements D27, D52 and D57 (requirements R7, R12). Service: `lobby-service`, module
+`guild`, schema `tanio_social`. Numbers marked **(default)** are starting values in config/seed data.
+Guild vs guild matches and contests: `guild-battles.md` (D40–D43, D61).
 
 R7 calls this "team (guild)". In these docs it's **guild**, because "team" already means the side in
 a team-mode room (Blue/Red/…).
@@ -51,8 +50,11 @@ members and he would assign specific amounts to each member."
    normal team-mode match ends and ≥ 2 members of the same guild played on the
    **winning team**, the guild earns a guild reward **(default)**: 20 blue per such member + 1 per
    kill they made, ×(1 + guild level × 2 %). This is extra, on top of the players' personal
-   rewards. It goes into the **guild treasury** (blue gems), not to the players directly.
-2. **Distribution**: the leader sends `POST /social/guild/treasury/distribute {allocations:
+   rewards. It goes into the **guild treasury** (blue gems only), not to the players directly.
+   - Limit: at most **2,000 blue per guild and game day** from normal team modes **(default)**, so friendly guilds can't farm.
+   - 2 Teams and 4 Teams are endless and have no winner. They give guild exp for kills, but no treasury
+     income. So the treasury starts to grow when Domination opens (`game-modes.md` §4).
+2. **Distribution** (only the leader, not the vices): the leader sends `POST /social/guild/treasury/distribute {allocations:
    [{accountId, amount}], note}`. In one transaction:
    - sum ≤ treasury, each amount > 0, each recipient has been a member for ≥ 24 h
    - debit the treasury
@@ -76,7 +78,7 @@ shown next to the nickname in rooms and leaderboards.
 
 ## 5. Matchmaking with guilds
 
-Guild members who queue **together as a party** are placed on the same team (Q11). Teams are
+Guild members who queue **together as a party** (2–4 players, D52) are placed on the same team. Teams are
 balanced first by size, then by summed level, so a guild party never makes a team larger than
 the other.
 

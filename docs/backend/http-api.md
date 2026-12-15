@@ -6,7 +6,7 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 ## Conventions
 
 - **Auth (D18)**: `Authorization: Bearer <access JWT>` on all endpoints except register, login,
-  refresh, config and news.
+  refresh, config, news and the payment callback (which is signed).
   - Access JWT: RS256, signed by identity-service. Claims: `sub` (accountId), `sid` (login session
     id), `nick`, `roles`, `iat`, `exp` (30 min). Every service verifies it with the public key, so
     no call to identity is needed.
@@ -52,8 +52,9 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 | Wallet | `GET /me/wallet` · `GET /me/wallet/history?cursor=` | balances (blue, red) and ledger |
 | | `POST /me/wallet/convert` | `{redAmount}` → red −n, blue +n × rate (D29) |
 | Payment | `GET /payments/products` | gem packs: id, gems, color, real price |
-| | `POST /payments/orders` | `{productId}` → `{orderId, amount, currency}` |
-| | `POST /payments/orders/{orderId}/confirm` | `{paymentTxId}` → verify with the payment API (stub: success) → credit once |
+| | `POST /payments/orders` | `{productId}` → `{orderId, amount, currency, paymentUrl}` |
+| | `POST /payments/orders/{orderId}/confirm` | after the payment page: asks the payment API if there was no callback yet (stub: success) → credits once → `{status, wallet}` |
+| | `POST /payments/callback` | only for the payment API: signed, no JWT (`economy-and-shop.md` §3) |
 | Shop | `GET /shop/catalog` | categories EXP_BOX, CANNON_SHAPE, AVATAR, EQUIPMENT, PACKAGE, TANK_CLASS (+SKIN); price_blue / price_red, required level, discount, time window; ETag |
 | | `POST /shop/purchase` | `{offerId, currency, expectedPrice}` → checks (level gate, limit, price) → debit + grant in one transaction; EXP_BOX applied at once (D37) |
 | Inventory | `GET /me/inventory` | owned items, equipment quantities |
@@ -100,7 +101,7 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 ## Internal endpoints (`/internal/**`, blocked by nginx, `X-Internal-Token`)
 
 Listed in `services.md` §2: battle profile, room reserve, status, results, presence, news posting
-by the system (`POST /internal/news`), payment callback, and `/internal/events` for outbox delivery.
+by the system (`POST /internal/news`), and `/internal/events` for outbox delivery.
 
 ## Admin endpoints (`/api/v1/admin/<service>/**`, D39)
 
