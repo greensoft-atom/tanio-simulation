@@ -36,7 +36,7 @@ working). See `build-and-offline.md` §6. To proceed I need:
 ## Q6. Modes and seasons
 
 - Launch with all 6 modes (Sandbox was removed, D26), or FFA + 2 Teams first and the others later?
-  Default: **FFA + 2 Teams first.**
+  Default: **FFA + 2 Teams first.** Guild modes come later (Q20).
 - Server bots to fill rooms with few players? Default: off, but supported.
 - Season length for leaderboards? Default: 4 weeks.
 
@@ -71,6 +71,8 @@ enter **the same room and team** together. It isn't stored and disappears on log
 (`requirements-log.md`, answer to R7). The guild (D27) is the persisted team.
 - Default: **keep the party** as the way to queue together; a guild can't do this alone, because a
   guild may have up to 50 members and a team in a room has 5–10 seats.
+- Guild vs guild matches don't need a party: the guild forms a squad of 5 or 10 (`guild-battles.md` §3).
+  The party question is only about the normal modes.
 
 ## Q12. Tank classes: what does "choose a new tank class every 15 levels" unlock?
 
@@ -134,3 +136,17 @@ slots. Are mines visible to teammates? (Default: yes.) Is equipment usable in al
 News, campaigns, quests, catalog, bans and wallet fixes need an admin interface. Default for v1:
 the admin REST API used through Swagger UI or curl (IP allow-list, audited). Do you want a small
 web admin page (served by nginx, plain HTML + JS) in a later phase?
+
+## Q20. Guild battles and contests
+
+R8 asks for guild vs guild, guild based matches and contests. My proposal is in `guild-battles.md`. Please
+confirm or correct:
+- **Formats**: Ranked Guild War 5 v 5, Guild Challenge up to 10 v 10, Guild Clash with 4 guilds × 5.
+  Is 10 v 10 big enough? Larger wars need a bigger room or several rooms per war.
+- **Contests**: season, points event, knockout tournament. Also contests for **single players**?
+  Default: guilds only.
+- **Fairness**: do paid upgrades (cannon features, VIP) count in guild matches? Default: yes, capped at
+  +25 %, and each contest can switch them off.
+- **Prizes**: to the treasury in blue gems, distributed by the leader, plus an optional reward box per
+  player. Should top guilds also win red gems or exclusive avatars and cannon shapes? Default: blue only.
+- **Order**: Guild War and Guild Clash with the other modes (Phase 4), contests after that (Phase 5). OK?

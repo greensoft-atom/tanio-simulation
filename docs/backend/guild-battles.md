@@ -1,0 +1,201 @@
+# Guild Battles and Contests
+
+Status: **DESIGN v1**. Implements D40–D43 (requirement R8). Service: `lobby-service`, modules `guild`
+(matches, rating) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms.
+Numbers marked **(default)** are proposals in config/seed data. Open points: **Q20**.
+
+## 1. Overview
+
+| Format | Who fights | How it starts | Counts for |
+|---|---|---|---|
+| **Ranked Guild War** | 2 guilds, 5 v 5 | a guild squad queues; matched by guild rating | rating, season, guild exp, treasury |
+| **Guild Challenge** | 2 guilds, 5 v 5 or 10 v 10 | one guild challenges another, now or at an agreed time | nothing (friendly), only match history |
+| **Guild Clash** | 4 guilds, 5 players each | a guild squad queues | guild points, guild exp, treasury |
+| **Contest: Season** | all guilds | automatic, from Ranked Guild Wars | season prizes |
+| **Contest: Points event** | all guilds | automatic while the event runs, in the modes the admin chose | event prizes |
+| **Contest: Tournament** | registered guilds, knockout bracket | fixed schedule | tournament prizes |
+
+In every format a whole side belongs to one guild. The normal team modes stay open to everyone and
+still give guild income (`guild.md` §3).
+
+## 2. Rules inside the room
+
+Two new modes in game-server, `GUILD_WAR` and `GUILD_CLASH` (`game-modes.md`). All values are
+**(default)**.
+
+| Rule | Guild War | Guild Clash |
+|---|---|---|
+| Sides | 2 (Blue, Red) | 4 (Blue, Red, Green, Purple) |
+| Map | 400 × 400, a base per side | 480 × 480, a base per side, 1 dominator in the centre |
+| Rule set | `KILLS`: first side to 30 kills (10 v 10: 60). Or `DOMINATION`: the Domination rules with a 10 min limit | 1 point per kill, 1 point per 5 s holding the centre; first to 100 points |
+| Time limit | 10 min | 10 min |
+| Tie at the limit | 2 min overtime, next lead wins; then a draw (tournament: see §5.3) | shared place |
+| Warm-up | 30 s, no damage, waiting for players | same |
+| Battle level at start | 15, with its skill points and a class choice, so the fight starts at once | same |
+| Respawn | own base after 5 s, half the level kept, never below 15 | same |
+
+- **Closed rooms**: only accounts on the squad list can enter. There's no backfill with strangers.
+- **Tag rules aren't used**, because Tag moves a killed player to the killer's team.
+- **Reconnect**: a player's seat is kept until the match ends. The lobby issues a new ticket for the
+  **same room** if the player drops out.
+- **Forfeit**: a side with fewer than 3 of 5 (6 of 10) players connected when the warm-up ends loses by
+  forfeit. Otherwise it plays with the players it has.
+- **Leader commands** (`guild.md` §4) work here as in other team modes. Equipment is allowed.
+- **Persistent bonuses** (cannon features, VIP) apply, capped at +25 % as everywhere. Each contest can
+  set `stat_policy = EQUAL`, which switches them off for that contest.
+
+## 3. Guild squad: how members get into a match
+
+A **squad** is the list of members who will fight. It's live lobby state (memory only), like a party
+but made of one guild and up to 10 starters.
+
+1. The leader or a vice opens a squad: format and rule set. All online members get a push.
+2. Members tap Join and set Ready. The opener picks the starters if more members joined than fit.
+3. The opener starts the queue, or the squad waits for its challenge or tournament match.
+4. When the opponent is found, the lobby reserves a closed room and pushes `match.found` with a
+   ticket to each starter.
+
+Who may play: members of the guild for ≥ 24 h **(default)**, so guilds can't borrow strong players for
+one match. Only the leader and vices can open a squad, queue, challenge or register.
+
+## 4. Matchmaking, challenges, rating
+
+**Ranked queue**: squads are matched by guild rating. The allowed difference starts at ±100 and grows by
+50 every 15 s. After 2 min any opponent is accepted. There's one ranked format (5 v 5), because
+splitting a small population over several queues would make waits long. `open_hours` in config can
+limit the queue to certain hours, which concentrates players if needed.
+
+**Guild Clash queue**: 4 squads, oldest first. It starts with 3 guilds after 60 s of waiting.
+
+**Challenge**: `POST /social/guild/challenges {guildId, format, rules, startsAt?}`. The other guild's
+leader or vice accepts or declines. An immediate challenge expires after 10 min, a scheduled one after
+24 h or at its start time. A guild can have 5 open challenges. Challenges are friendly on purpose:
+if they gave rating or gems, two friendly guilds could trade wins.
+
+**Rating**: Elo, start 1000, K = 32, changed only by Ranked Guild Wars.
+
+| Tier | Bronze | Silver | Gold | Platinum | Diamond |
+|---|---|---|---|---|---|
+| Rating | below 1100 | 1100 | 1250 | 1400 | 1600 |
+
+## 5. Contests
+
+Admins create contests; one engine runs all three types. States:
+
+```
+DRAFT → REGISTRATION (tournament only) → RUNNING → FINISHED
+                                       ↘ CANCELLED
+```
+
+Each step is a conditional `UPDATE … WHERE status = ?`, and all contest state is in MySQL. After a lobby
+restart the scheduler continues where it stopped, and no step runs twice.
+
+### 5.1 Season
+
+Runs for the leaderboard season (4 weeks, Q6). Final order = guild rating. A guild needs ≥ 10 ranked
+wars in the season to be placed. At the end, prizes are paid by tier and for the top 10, then ratings
+move halfway back to 1000 for the next season.
+
+### 5.2 Points event
+
+Example: "Domination weekend: most kills by guild members, Friday to Sunday".
+
+- The admin sets the time window, the modes that count, and points per kill, win and 1,000 score.
+- Points come only from server results, using the `guildId` in the ticket. Members just play.
+- A guild's total = its **10 best members (default)**, so a guild of 50 doesn't win by size alone.
+- Results count if the match ended inside the window. The contest closes 10 min after the window, so
+  results that were delayed still arrive.
+
+### 5.3 Tournament
+
+- 8, 16 or 32 guilds, single elimination, 5 v 5 or 10 v 10. Each round is one match; the final is best of 3.
+- **Registration**: the leader or a vice registers starters plus up to 3 substitutes. The roster locks
+  when registration closes. A player can be on only one guild's roster per tournament.
+- **Check-in**: in the last 15 min before the start. Guilds that don't check in lose their place to
+  the waiting list.
+- **Bracket**: seeded by rating. If there are fewer guilds than places, the top seeds skip round 1.
+  Fewer than 4 guilds → the tournament is cancelled.
+- **Schedule**: one round every 20 min. 3 min before each match the lobby opens the squad and notifies the
+  roster. Players who are in another game must leave it themselves.
+- **Tie after overtime**: the higher total score wins, then the better seed.
+- If neither side shows up, both are out and the next opponent advances.
+
+## 6. Rewards
+
+| Result | Guild points | Treasury (blue) | Guild exp |
+|---|---|---|---|
+| Ranked War win | 30 | 40 per starter who played + 1 per kill | 2 × the normal rate |
+| Ranked War loss (played to the end) | 5 | 10 per starter who played | 2 × |
+| Draw | 15 | 20 per starter who played | 2 × |
+| Guild Clash, places 1 / 2 / 3 / 4 | 20 / 12 / 6 / 2 | 40 / 20 / 10 / 0 per starter who played | 2 × |
+| Challenge | 0 | 0 | 0 |
+| Contest match (tournament) | 30 for a win | only the contest prize | 2 × |
+
+All values **(default)**. These replace the normal team-mode income of `guild.md` §3 for these modes; they
+aren't added to it. The guild level bonus (+2 % per level) applies.
+
+- **Personal rewards**: players get their normal exp, pickups and win bonus on top. A Challenge gives
+  exp and pickups within the usual caps, but no win bonus and no quest progress.
+- **Contest prizes** go to the **guild treasury**, and the leader distributes them (D27). In addition, each
+  player who took part can get a personal **reward box** (`liveops.md` §3), set per contest.
+- **No stakes or entry fees** in v1. Gems can be bought with real money, so betting them on a match
+  could count as gambling in some countries.
+
+Limits against farming: the first 10 guild matches per guild and game day pay treasury income; two
+guilds can play at most 3 rated wars against each other per day (later ones are unrated and unpaid); a
+forfeit win pays half.
+
+## 7. Match lifecycle and failures
+
+lobby-service owns the state of a guild match. The game-server only plays it.
+
+```
+CREATED → RESERVED (room held) → PLAYING → FINISHED
+                                         ↘ VOID
+```
+
+1. The lobby inserts `guild_match` and calls `POST /internal/rooms/reserve` with the closed-room data:
+   guildMatchId, rule set, squads, start level, stat policy.
+2. At the end the game-server posts the match result to ranking-service with its `guildMatchId`.
+   ranking-service stores it and publishes `MatchRecorded`.
+3. The lobby consumes the event. In **one transaction** it sets FINISHED, updates rating, guild exp, points
+   and treasury, advances the bracket or points table, and writes its own events.
+
+| Failure | Handling |
+|---|---|
+| The game-server crashes during a match | no result ever arrives. The lobby sees the restarted node in its status poll, waits 2 min for a spooled result, then sets VOID. No rating or rewards. Tournament matches are replayed at once |
+| The result is late (ranking was down) | it's spooled and arrives later. After 10 min past the match deadline the match is VOID; a later result doesn't change rating, treasury or bracket, but players keep their personal rewards |
+| The lobby restarts | queues and open squads are lost and reopened by the leader. Running matches go on, and scheduled matches and brackets continue from MySQL |
+| No room capacity at tournament time | avoided: the matcher stops opening new rooms in other modes when the free rooms equal the number of scheduled matches in the next 10 min |
+
+A contest prize has a unique key `(contest_id, guild_id)`, so it's paid once.
+
+## 8. Capacity
+
+Guild War and Guild Clash are planned at 8 % of players (`game-modes.md` §3). A 32-guild tournament
+needs 16 more rooms in round 1. Together that's about 134 rooms, within the capacity of 144.
+
+## 9. Data (`tanio_social`)
+
+| Table | Key columns |
+|---|---|
+| `guild_stats` (extended) | + rating, season_wars, season_points, weekly_points |
+| `guild_match` | id, kind (RANKED/CHALLENGE/CLASH/CONTEST), format, rules, contest_id, bracket_round, bracket_slot, status, node, room_id, scheduled_at, started_at, ended_at, deadline_at, end_reason |
+| `guild_match_side` | guild_match_id, guild_id, team, score, place, rating_before, rating_after, treasury_reward |
+| `guild_match_player` | guild_match_id, account_id, guild_id, played, kills, score |
+| `guild_challenge` | id, from_guild, to_guild, format, rules, starts_at, status, expires_at, guild_match_id |
+| `contest` | id, type (SEASON/POINTS/TOURNAMENT), name JSON, rules JSON, prizes JSON, stat_policy, min_guild_level, max_guilds, registration_opens_at, registration_closes_at, starts_at, ends_at, status |
+| `contest_entry` | contest_id, guild_id, status (REGISTERED/WAITING/CHECKED_IN/ACTIVE/OUT), seed, points, final_place |
+| `contest_roster` | contest_id, account_id (PK both), guild_id, substitute |
+| `contest_bracket` | contest_id, round, slot, guild_a, guild_b, winner_guild_id, starts_at |
+| `contest_member_score` | contest_id, account_id (PK both), guild_id, points. A player scores for one guild per contest |
+| `contest_prize` | contest_id, guild_id (unique together), place, treasury_blue, paid_at |
+
+Events published: `GuildRatingChanged` (→ ranking: guild boards), `ContestRewardIssued` (→ player: reward
+box). Events consumed: `MatchRecorded`, `ResultRecorded`. Contest announcements and results are posted
+as news through `POST /internal/news`.
+
+## 10. Not in v1
+
+Wars larger than 10 v 10 (they need several rooms per war or a bigger room), spectators, stakes, and
+double-elimination brackets.

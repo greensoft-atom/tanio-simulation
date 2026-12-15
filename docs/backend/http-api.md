@@ -1,6 +1,6 @@
 # HTTP API
 
-Status: **DESIGN v3.1 (draft)**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **DESIGN v3.2 (draft)**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -69,7 +69,7 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 | Method & path | Purpose |
 |---|---|
-| `GET /leaderboards/{board}?mode=&period=daily\|weekly\|season\|alltime&limit=` | top N + my rank. Boards: `score`, `kills`, `level`, `wins` (match modes), `guild` (guild points) |
+| `GET /leaderboards/{board}?mode=&period=daily\|weekly\|season\|alltime&limit=` | top N + my rank. Boards: `score`, `kills`, `level`, `wins` (match modes), `guild` (guild points), `guild_rating` (guild wars) |
 | `GET /me/matches?cursor=` | recent life/match results |
 | `GET /me/stats` · `GET /players/{id}/stats` | totals per mode (games, kills, deaths, best score, wins, play time) |
 
@@ -90,6 +90,12 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 | `POST /social/guild/members/{id}/role {role}` · `POST /social/guild/transfer {accountId}` · `DELETE /social/guild` | promote/demote · new leader · disband |
 | `GET /social/guild/treasury?cursor=` | balance, income and payout history |
 | `POST /social/guild/treasury/distribute` | leader: `{allocations:[{accountId, amount}], note}` (`guild.md` §3) |
+| `GET /social/guild/matches?cursor=` · `GET /social/guild-matches/{id}` | my guild's match history · one match with sides, players, result |
+| `GET /social/guild/challenges` · `POST /social/guild/challenges` | open challenges · leader/vice: `{guildId, format, rules, startsAt?}` |
+| `POST /social/guild/challenges/{cid}/accept\|decline\|cancel` | leader/vice of the challenged guild · cancel: the challenger |
+| `GET /social/contests?status=` · `GET /social/contests/{id}` | list · rules, prizes, standings or bracket, my guild's entry |
+| `POST /social/contests/{id}/registration` · `PUT …` · `DELETE …` | tournament, leader/vice: register `{starters, substitutes}` · change · withdraw |
+| `POST /social/contests/{id}/check-in` | confirm the guild is present |
 
 ## Internal endpoints (`/internal/**`, blocked by nginx, `X-Internal-Token`)
 
@@ -106,5 +112,5 @@ Admin role in the JWT + nginx IP allow-list (`geo $tanio_admin_ip`), every actio
 | identity | search accounts, ban/unban, revoke sessions, grant ADMIN role |
 | player | wallet adjust (both currencies), grant items, catalog/offer editing, news CRUD + scheduling, quest definitions, reward campaigns, compensation reward boxes, VIP rules |
 | ranking | reset or recompute boards, remove a cheater's entries, close a season |
-| lobby | kick, mode toggles, broadcast notice, guild admin (rename, disband, treasury fix) |
+| lobby | kick, mode toggles, broadcast notice, guild admin (rename, disband, treasury fix), contests (create, publish, cancel, decide or replay a match) |
 | game-server | drain, close room (via `/internal`, through the `tanio` ops script) |

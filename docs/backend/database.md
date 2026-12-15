@@ -1,6 +1,6 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v3.1 (draft)**. Implements D3 and D21; tables for D27–D38.
+Status: **DESIGN v3.2 (draft)**. Implements D3 and D21; tables for D27–D43.
 
 ## 1. Principles
 
@@ -68,7 +68,7 @@ backend/<service>/db/
 | | `daily_login_rule` | day (1–7), reward JSON |
 | | `player_login_calendar` | account_id, cycle_day, last_claim_day |
 | | `reward_campaign` | id, name JSON, starts_at, ends_at, reward JSON, min_level, enabled |
-| | `reward_box` | id, account_id, source (DAILY_LOGIN/BIRTHDAY/HOLIDAY/ADMIN), source_ref, reward JSON, available_from, expires_at, claimed_at; unique (account_id, source, source_ref) |
+| | `reward_box` | id, account_id, source (DAILY_LOGIN/BIRTHDAY/HOLIDAY/CONTEST/ADMIN), source_ref, reward JSON, available_from, expires_at, claimed_at; unique (account_id, source, source_ref) |
 | | `news` | id, category, title JSON, body JSON, image_url, pinned, status, publish_at, expire_at, author_type, created_by, created_at |
 | Common | `admin_audit`, `processed_event` (inbox), `outbox` | |
 
@@ -77,7 +77,7 @@ backend/<service>/db/
 | Table | Key columns |
 |---|---|
 | `life_result` | life_id (PK), account_id, guild_id, mode, node, room_id, started_at, ended_at, score, level, kills, shapes, gems, items_used JSON, death_cause, killer_account_id; partitioned by month |
-| `match_result` | match_id (PK), mode, room_id, started_at, ended_at, winner_team, data JSON |
+| `match_result` | match_id (PK), mode, guild_match_id (nullable), room_id, started_at, ended_at, winner_team, data JSON |
 | `match_participant` | match_id, account_id, team, guild_id, won, score, kills |
 | `player_stats` | account_id, mode, games, kills, deaths, best_score, wins, play_seconds |
 | `leaderboard_entry` | board, mode, period_key (`2026-12-14`, `2026-W50`, `S1`, `all`), subject_id (account or guild), value, updated_at; index (board, mode, period_key, value DESC) |
@@ -98,6 +98,7 @@ backend/<service>/db/
 | `emoticon` | id, key, sprite, enabled, sort |
 | `guild_command` | id, key, text JSON, needs_ping, enabled |
 | `guild`, `guild_member`, `guild_join_request`, `guild_invite`, `guild_cooldown`, `guild_stats`, `guild_treasury_tx`, `guild_payout`, `guild_level_rule` | see `guild.md` §6 |
+| `guild_match`, `guild_match_side`, `guild_match_player`, `guild_challenge`, `contest`, `contest_entry`, `contest_roster`, `contest_bracket`, `contest_member_score`, `contest_prize` | see `guild-battles.md` §9 |
 | `outbox` | |
 | `processed_event` | |
 

@@ -1,6 +1,6 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v3.1**. Service: `lobby-service` (`services.md`). Implements D22, D26, D27.
+Status: **DESIGN v3.2**. Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42.
 
 ## 1. What the lobby does
 
@@ -11,9 +11,10 @@ Status: **DESIGN v3.1**. Service: `lobby-service` (`services.md`). Implements D2
 | **Friends** | request / accept / decline / remove / block; list shows live presence |
 | **Party** (temporary) | up to 4 members, with a leader; invite / join / leave / kick / transfer; queue together; same team in team modes. Memory only; gone on logout. Kept pending Q11 |
 | **Guild** (persisted) | `guild.md`: roles, join requests, invites, treasury, guild channel, leader broadcasts. REST + pushes over this socket |
+| **Guild squads, challenges, contests** | `guild-battles.md`: 5 or 10 members form a squad for a guild vs guild match. Squads are memory only; scheduled matches and contests are stored |
 | **Quick chat** | **predefined phrases** only, by id: no free text, so no moderation needed. Channels: friend (direct), party, guild, in-game room/team (sent via game-server) |
 | **Emoticons** | by id; same channels as quick chat; shown above the tank in game |
-| **Notifications** | friend request, party invite, guild invite/request/accepted/kicked, guild payout, friend online, match found, reward box available, news posted, account warning |
+| **Notifications** | friend request, party invite, guild invite/request/accepted/kicked, guild payout, squad opened, guild challenge, contest registration and match start, friend online, match found, reward box available, news posted, account warning |
 | **Matchmaking** | queues per mode, party-aware placement, room reservation, join tickets |
 
 Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled) are stored in MySQL
@@ -47,6 +48,8 @@ and sent to the client on connect (or cached with a version number).
 | `party.ready {ready}` | |
 | `chat.quick {to: friend:<id>\|party\|guild, phraseId}` | `chat.quick {from, channel, phraseId}` |
 | `guild.broadcast {phraseId\|emoteId}` (leader/vice) | `guild.broadcast {from, phraseId\|emoteId}`, `guild.updated {…}` |
+| `squad.open {mode, format, rules, challengeId?}` (leader/vice) / `squad.join` / `squad.leave` / `squad.ready {ready}` | `squad.updated {mode, format, members, starters, ready}` |
+| `squad.pick {accountIds}` / `squad.queue` / `squad.close` (the opener) | `challenge.updated {…}`, `contest.updated {…}` |
 | `emote.send {to, emoteId}` | `emote {from, channel, emoteId}` |
 | `queue.join {mode}` (leader only for parties) / `queue.leave` | `queue.status {mode, position?, estimatedWaitSec}` |
 | | `match.found {mode, wsUrl, ticket, expiresAt}` |
@@ -76,7 +79,9 @@ Matcher tick (every 500 ms):
 - Team modes are balanced by team size first, then by the sum of player levels. A party (e.g.
   guild members queueing together) always lands on one team.
 - One active game session per account: the lobby doesn't issue a new ticket while the
-  game-server reports the account IN_GAME (protects equipment counts and rewards).
+  game-server reports the account IN_GAME (protects equipment counts and rewards). Exception: a
+  player who dropped out of a guild match gets a new ticket for the same room.
+- Guild squads use their own queues and closed rooms (`guild-battles.md` §4).
 - After death the client chooses Respawn (same room, handled in game) or Leave (back to the lobby).
 
 ## 5. Presence while in a game
@@ -90,8 +95,8 @@ and party messages.
 
 `social_profile` (account_id, nickname, tag, avatar, level; cached from events) · `friendship`
 (account_a < account_b, since) · `friend_request` · `block` · `presence_session` · `chat_phrase` ·
-`emoticon` · guild tables (`guild.md` §6) · `outbox` / `inbox`.
+`emoticon` · guild tables (`guild.md` §6) · guild match and contest tables (`guild-battles.md` §9) · `outbox` / `inbox`.
 
-Parties, queues and live presence are **memory only** (D3). After a lobby restart, clients
+Parties, guild squads, queues and live presence are **memory only** (D3). After a lobby restart, clients
 reconnect; parties are recreated by the client from the last party state it received, or rebuilt
 by re-inviting.

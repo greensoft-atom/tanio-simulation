@@ -145,3 +145,12 @@ Answers to the two questions in R7:
   the lobby so they enter the **same room and team** together. It's in memory only and disappears
   when the members log out. It is not a guild. The persisted team you describe is now the
   **guild** (D27, `guild.md`). Whether to also keep the temporary party is Q11.
+
+
+## R8 · 2026-12-15 03:29 UTC: guild vs guild and contests
+
+```text
+for game mode, I want to have guild vs guild, guild based matches, contests etc.
+```
+
+Result: D40–D43. New doc: `guild-battles.md`. New question: Q20.

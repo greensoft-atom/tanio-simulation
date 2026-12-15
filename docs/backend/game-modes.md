@@ -1,6 +1,6 @@
 # Game Modes
 
-Status: **DESIGN v3.1**. Implements D20 and D26 (no Sandbox). Mode rules are data (`tanio-gamedata/modes/*.json`) plus one
+Status: **DESIGN v3.2**. Implements D20, D26 (no Sandbox) and D40 (guild modes). Mode rules are data (`tanio-gamedata/modes/*.json`) plus one
 `GameMode` strategy class per mode in game-server. Numbers are starting values, tuned by playtests.
 
 ## 1. Mode list
@@ -13,8 +13,13 @@ Status: **DESIGN v3.1**. Implements D20 and D26 (no Sandbox). Mode rules are dat
 | **Tag** | 2 | 20 | 400 × 400 | a match: ends when one team holds all players, or after 10 min (larger team wins) | a killed player respawns **in the killer's team** | yes, plus a win bonus |
 | **Maze** | none | 16 | 320 × 320, wall grid from a layout file | endless | yes | yes |
 | **Domination** | 2 | 20 | 480 × 480, 4 dominators | a match: a team controlling all 4 dominators for 60 s, or holding the most at 15 min | yes, in the team base | yes, plus a win bonus |
+| **Guild War** | 2 guilds | 10 (5 + 5), up to 20 (10 + 10) in challenges and tournaments | 400 × 400, a base per guild | a match: first to 30 kills (10 v 10: 60), or Domination rules; 10 min limit | yes, in the guild's base | yes, plus guild rewards |
+| **Guild Clash** | 4 guilds | 20 (4 × 5) | 480 × 480, a base per guild, 1 dominator in the centre | a match: first to 100 points or 10 min | yes, in the guild's base | yes, plus guild rewards |
 
-Team bases (2/4 Teams, Domination): a safe zone. Enemies inside take heavy damage per second (base
+Guild War and Guild Clash are **closed** matches: each side is one guild's squad. Ranked wars, challenges,
+tournaments and the other contests are described in `guild-battles.md`.
+
+Team bases (2/4 Teams, Domination, guild modes): a safe zone. Enemies inside take heavy damage per second (base
 defense), and players regenerate quickly. No friendly fire in any team mode.
 
 Dominator: a stationary high-HP turret. When destroyed, it switches to the team that dealt the most
@@ -37,7 +42,7 @@ interface GameMode {
 - Equipment (`economy-and-shop.md` §4.1) works in every mode **(default, Q17)**. Mines and
   camouflage respect teams: teammates see them, enemies don't.
 - Endless modes (FFA, Teams, Maze) report a **life result** per life.
-- Match modes (Tag, Domination) also report a **match result** (team, win/loss, duration, guildId
+- Match modes (Tag, Domination, Guild War, Guild Clash) also report a **match result** (team, win/loss, duration, guildId
   per participant) when the match ends. Team results feed guild exp and treasury (`guild.md` §3). The room then resets and starts a new match after a 15 s intermission.
 - Maze walls are static colliders in the spatial hash. Bullets stop at walls. The layout files are
   shared with the client.
@@ -46,13 +51,17 @@ interface GameMode {
 
 | Mode | Share | Players | Rooms |
 |---|---|---|---|
-| FFA | 52 % | 1,040 | ~58 |
-| 2 Teams | 15 % | 300 | ~17 |
+| FFA | 46 % | 920 | ~52 |
+| 2 Teams | 14 % | 280 | ~16 |
 | 4 Teams | 10 % | 200 | ~10 |
 | Tag | 8 % | 160 | ~9 |
 | Maze | 7 % | 140 | ~10 |
-| Domination | 8 % | 160 | ~9 |
-| **Total** | | **2,000** | **~113** → capacity 2 nodes × 72 rooms |
+| Domination | 7 % | 140 | ~8 |
+| Guild War | 5 % | 100 | ~10 |
+| Guild Clash | 3 % | 60 | ~3 |
+| **Total** | | **2,000** | **~118** → capacity 2 nodes × 72 rooms |
+
+A 32-guild tournament adds up to 16 rooms for a short time (~134 in total).
 
 Modes can be switched on and off in config. Players are spread over fewer modes when the
 population is low. A mode is hidden when its queue can't fill a room in reasonable time **[Q6]**.

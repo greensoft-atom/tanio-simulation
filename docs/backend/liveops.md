@@ -18,7 +18,7 @@ The default is `UTC` (Q18). Daily quests, daily login and VIP daily bonuses all 
 | Field | Meaning |
 |---|---|
 | `kind` | `DAILY` (resets every game day) or `OVERALL` (once per account, achievements; can be chained with `prev_quest_id`) |
-| `objective` | `KILL_PLAYERS`, `DESTROY_SHAPES`, `PLAY_MINUTES`, `PLAY_MATCHES`, `WIN_MATCHES`, `REACH_BATTLE_LEVEL`, `EARN_SCORE`, `COLLECT_GEMS`, `USE_EQUIPMENT`, `REACH_PLAYER_LEVEL`, `LOGIN_DAYS`, `GUILD_WINS` |
+| `objective` | `KILL_PLAYERS`, `DESTROY_SHAPES`, `PLAY_MINUTES`, `PLAY_MATCHES`, `WIN_MATCHES`, `REACH_BATTLE_LEVEL`, `EARN_SCORE`, `COLLECT_GEMS`, `USE_EQUIPMENT`, `REACH_PLAYER_LEVEL`, `LOGIN_DAYS`, `GUILD_WINS`, `PLAY_GUILD_MATCHES` |
 | `mode_filter` | null = any mode, or one mode (e.g. `FFA`) |
 | `target` | e.g. 10 (kills), 30 (minutes) |
 | `reward` | JSON: `{"blue":50,"exp":200,"items":[{"code":"MINE","qty":1}]}` |
@@ -60,6 +60,7 @@ to claim.
 | **Daily login** | a 7-day cycle calendar (`daily_login_rule(day 1..7, reward)`). One claim per game day. Day 7 is the big one, then the cycle restarts. Missing a day doesn't reset the cycle; the player just continues. VIP multiplier on gem amounts |
 | **Birthday** | needs the player's birth **month and day** (set once on the profile, then locked; the year isn't stored). Claimable from the birthday through 6 days after, once per year |
 | **Holiday** | admin-created campaigns `reward_campaign(name, starts_at, ends_at, reward, min_level, enabled)`, e.g. New Year. Claimable once per account while the campaign is active |
+| **Contest** | guild contests can give a box to every player who took part (`guild-battles.md` §6). Created from the `ContestRewardIssued` event |
 | **Admin grant / compensation** | an admin creates a box for one account or for all (e.g. after downtime), with an optional expiry |
 | **Level rewards, guild payouts** | credited directly (no box). They show up in the wallet history |
 

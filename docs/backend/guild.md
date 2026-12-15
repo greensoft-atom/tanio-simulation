@@ -2,7 +2,8 @@
 
 Status: **DESIGN v1**. Implements D27 (requirement R7). Service: `lobby-service`, module
 `guild`, schema `tanio_social`. Numbers marked **(default)** are proposals in config/seed data.
-Open points: **Q11, Q16**.
+Open points: **Q11, Q16**. Guild vs guild matches and contests:
+`guild-battles.md` (D40–D43).
 
 R7 calls this "team (guild)". In these docs it's **guild**, because "team" already means the side in
 a team-mode room (Blue/Red/…).
@@ -12,7 +13,7 @@ a team-mode room (Blue/Red/…).
 | Role | Count | Can |
 |---|---|---|
 | **Leader** (president) | 1 | everything below, plus: promote/demote vice, transfer leadership, distribute the treasury, edit settings, disband |
-| **Vice-leader** (vice-president) | up to 2 **(default)** | accept/reject join requests, invite, kick members (not vices), send battle commands and broadcasts |
+| **Vice-leader** (vice-president) | up to 2 **(default)** | accept/reject join requests, invite, kick members (not vices), send battle commands and broadcasts, open war squads, challenge other guilds, register for contests |
 | **Member** | rest | play, chat (predefined), leave |
 
 | Action | Rule |
@@ -36,7 +37,8 @@ over `/ws/lobby` (`guild.updated`).
   +10 per member win, +1 per member kill **(default)**. Guild level 1–20 (table
   `guild_level_rule`).
 - **Stats** (`guild_stats`): matches, wins, kills, member play time, season points.
-- **Guild leaderboard** (ranking-service): board `guild` by season points and by weekly points.
+- **Guild leaderboard** (ranking-service): board `guild` by season points and by weekly points, and board
+  `guild_rating` by guild war rating.
   The game-server copies `guildId` from the join ticket into each result, and guild names arrive
   through the `GuildChanged` event.
 
@@ -45,7 +47,8 @@ over `/ws/lobby` (`guild.updated`).
 R7: "team leader would share the team's rewards gained in team based matches with every team
 members and he would assign specific amounts to each member."
 
-1. **Earning**: when a team-mode match ends and ≥ 2 members of the same guild played on the
+1. **Earning** (guild wars, clashes and contests have their own amounts, `guild-battles.md` §6): when a
+   normal team-mode match ends and ≥ 2 members of the same guild played on the
    **winning team**, the guild earns a guild reward **(default)**: 20 blue per such member + 1 per
    kill they made, ×(1 + guild level × 2 %). This is extra, on top of the players' personal
    rewards. It goes into the **guild treasury** (blue gems), not to the players directly.
@@ -77,13 +80,15 @@ Guild members who queue **together as a party** are placed on the same team (Q11
 balanced first by size, then by summed level, so a guild party never makes a team larger than
 the other.
 
+For guild vs guild matches the guild forms a **squad** of 5 or 10 instead (`guild-battles.md` §3).
+
 ## 6. Data (`tanio_social`)
 
 `guild` (id, name, tag, level, exp, join_policy, min_level_to_join, leader_id, treasury_blue,
 member_count, created_at, version) · `guild_member` (account_id PK, guild_id, role, joined_at) ·
 `guild_join_request` · `guild_invite` · `guild_cooldown` (account_id, until) · `guild_stats` ·
-`guild_treasury_tx` (guild_id, delta, reason MATCH/PAYOUT/ADMIN, ref, created_at) · `guild_payout`
-(id, guild_id, account_id, amount, by_account, note, created_at) · `guild_level_rule` · outbox/inbox.
+`guild_treasury_tx` (guild_id, delta, reason MATCH/CONTEST/PAYOUT/ADMIN, ref, created_at) · `guild_payout`
+(id, guild_id, account_id, amount, by_account, note, created_at) · `guild_level_rule` · outbox/inbox. Guild match and contest tables: `guild-battles.md` §9.
 
 Events published: `GuildChanged` (name, tag, level → ranking, player caches),
 `GuildMembershipChanged` (→ player, for the profile card), `GuildPayoutIssued` (→ player).

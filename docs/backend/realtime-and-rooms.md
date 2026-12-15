@@ -1,6 +1,6 @@
 # Realtime Server, Rooms and World
 
-Status: **DESIGN v3.1** (adds equipment, visibility and guild commands). The numbers below are starting values: every one of them is in config, and
+Status: **DESIGN v3.2** (adds closed rooms for guild matches). The numbers below are starting values: every one of them is in config, and
 they'll be tuned with the load test and playtests. Modes: `game-modes.md`. Tickets and placement:
 `lobby.md` §4.
 
@@ -71,7 +71,7 @@ HP is u8 (percent). Entity ids are u16, assigned by the server and unique within
 | S→C | `ProgressUpdate` | exp, level, unspent stat points, available classes (children of the current class that are **unlocked on the account**), buffs |
 | S→C | `Leaderboard` (1 Hz) | top 10 in the room: name, score |
 | S→C | `QuickChat` / `Emote` | from entityId, channel, id |
-| S→C | `ModeState` | mode-specific: team scores, dominator owners, Tag team sizes, match timer |
+| S→C | `ModeState` | mode-specific: team scores, dominator owners, Tag team sizes, match timer; guild modes: guild name and tag per side, kills or points, warm-up and overtime |
 | S→C | `ItemState` | your slots: counts left, cooldowns, active effects (camouflage, scope) with time left |
 | S→C | `MineState` | id, owner, x, z, armed / exploded; sent **only** to the owner, teammates and players with an active scope in range |
 | S→C | `GuildCommand` | from entityId, commandId, ping x/z (only to same-guild players on the same team) |
@@ -98,12 +98,12 @@ Client model: predict your own tank's movement from inputs and reconcile using
 | **Gems (diamonds) per room** | **12** | room gems become **blue gems** in the wallet (D29), so keep them scarce; tune with the shop economy |
 | Gem respawn | 10–20 s after pickup, random free position | |
 | Per-account gem cap | 300 blue per game day from pickups **(default)** | protects the economy from farming |
-| **Rooms at peak** | about **121 rooms** for the mode mix in `game-modes.md` §3; capacity **144 rooms** | 2 game-server processes × 72 rooms max |
+| **Rooms at peak** | about **118 rooms** for the mode mix in `game-modes.md` §3; capacity **144 rooms** | 2 game-server processes × 72 rooms max |
 | Tick rate | 20 Hz (50 ms) | enough for this pace of game; snapshots are sent every tick |
 | AOI (view) radius | 60 u, plus 10 u hysteresis | tune to the client camera; only visible entities are sent |
 
 Bandwidth: see the traffic optimization table in §2 (≈2–4 KB/s per player downlink).
-CPU: about 121 rooms × 20 ticks/s, each tick an estimated 0.1–0.3 ms with spatial hashing, which is
+CPU: about 118 rooms × 20 ticks/s, each tick an estimated 0.1–0.3 ms with spatial hashing, which is
 under one core for simulation. Netty I/O and encoding take most of the rest. A host with 4–8 cores
 has a lot of headroom.
 
@@ -115,8 +115,11 @@ CREATED → OPEN (accepting) → FULL ⇄ OPEN → DRAINING (no joins) → CLOSE
 
 - **Placement** is decided by the lobby matchmaker (`lobby.md` §4) through `POST /internal/rooms/reserve`.
   The game-server only checks capacity and team rules, holds the seats for 30 s, and creates rooms on
-  request. Keep 1 pre-warmed empty room per enabled mode per process.
+  request. Keep 1 pre-warmed empty room per enabled mode per process (not for guild modes: their rooms are created on demand).
 - A room that has been empty for 60 s closes; the pre-warm rule then applies.
+- **Closed rooms** (guild matches): the reserve call carries the guildMatchId, rule set, both squads, start
+  level and stat policy. Only listed accounts may join, their seats are held until the match ends, and
+  the room closes after one match (`guild-battles.md` §7).
 - **Drain** (deploy or admin): the process stops accepting tickets. Rooms play on until empty or for
   up to 15 min. Then remaining lives are ended and their rewards are written.
 - Room ids are unique per process (`nodeId-seq`). Room state lives only in its game-server.

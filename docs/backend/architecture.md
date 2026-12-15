@@ -1,6 +1,6 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v3.1**, after decisions D1–D39 (`decisions.md`; owner's words in `requirements-log.md`). Items tagged **[Qn]** depend on
+Status: **DESIGN v3.2**, after decisions D1–D43 (`decisions.md`; owner's words in `requirements-log.md`). Items tagged **[Qn]** depend on
 `open-questions.md`.
 
 | Topic | Doc |
@@ -8,6 +8,7 @@ Status: **DESIGN v3.1**, after decisions D1–D39 (`decisions.md`; owner's words
 | Domains, services, communication, project layout | `services.md` |
 | Lobby: presence, friends, party, quick chat, matchmaking | `lobby.md` |
 | Guild: roles, treasury, leader commands | `guild.md` |
+| Guild wars, challenges, contests | `guild-battles.md` |
 | Player level, grade, cannon features, tank classes | `progression.md` |
 | Gems, wallet, payment, shop, equipment, VIP | `economy-and-shop.md` |
 | Quests, reward boxes, news | `liveops.md` |
@@ -120,7 +121,8 @@ Status: **DESIGN v3.1**, after decisions D1–D39 (`decisions.md`; owner's words
 3. **Lobby + Guild**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,
    commands), equipment in battle.
 4. **LiveOps + other modes + hardening**: quests, reward boxes, news, VIP; Teams/Tag/Maze/Domination;
-   admin API; nginx/systemd/release scripts, backup, runbooks.
+   Guild War and Guild Clash (ranked queue, challenges, rating); admin API; nginx/systemd/release scripts, backup, runbooks.
+5. **Guild contests**: seasons, points events, tournaments. They need real guilds and tuned guild wars first.
 
 Client work (separate team, from Phase 1): new HTTP + WS layers, server-driven gameplay, lobby UI.
 The OpenAPI spec (springdoc) and the realtime protocol spec are the contracts.

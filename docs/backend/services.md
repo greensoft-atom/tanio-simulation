@@ -14,7 +14,7 @@ container platform: five Spring Boot / Netty processes, one MySQL server, and ng
 | **Economy** | wallet (blue + red gems) and ledger, payment orders, item catalog, shop, inventory, loadout, VIP (`economy-and-shop.md`) | `player-service` | `tanio_player` |
 | **LiveOps** | quests (daily/overall), reward boxes (daily login, birthday, holiday, compensation), news (`liveops.md`) | `player-service` | `tanio_player` |
 | **Social & Presence** | online/offline/in-room status, presence sessions, friends, blocks, temporary parties, quick chat + emoticons, notifications | `lobby-service` | `tanio_social` |
-| **Guild** | guilds, roles, join requests/invites, guild level/stats, treasury and payouts, leader broadcasts (`guild.md`) | `lobby-service` | `tanio_social` |
+| **Guild** | guilds, roles, join requests/invites, guild level/stats, treasury and payouts, leader broadcasts (`guild.md`); guild matches, guild rating, contests (`guild-battles.md`) | `lobby-service` | `tanio_social` |
 | **Matchmaking** | queues per game mode, party placement, room reservation, join tickets | `lobby-service` | (memory only) |
 | **Arena (gameplay)** | rooms, game modes, authoritative simulation | `game-server` (N instances) | none (memory only) |
 | **Competition** | match/life results, player stats, leaderboards (daily/weekly/season/all-time) | `ranking-service` | `tanio_ranking` |
@@ -61,7 +61,7 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 |---|---|---|
 | lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: level, grade, feature levels, unlocked classes, VIP bonus, avatar/cannon shape, equipment slots with counts |
 | lobby → player | `POST /internal/players/{id}/wallet/debit` (idempotent by key) | guild creation fee: must fail at once when funds are short |
-| lobby → game-server | `POST /internal/rooms/reserve` | reserve seats for a party in a room of a mode |
+| lobby → game-server | `POST /internal/rooms/reserve` | reserve seats for a party in a room of a mode, or a closed room for a guild match |
 | lobby → game-server | `GET /internal/status` (polled every 2 s) | capacity per node and mode |
 | game-server → ranking | `POST /internal/results` (idempotent by lifeId/matchId; local spool on failure) | hand over results |
 | game-server → lobby | `POST /internal/presence` (batched, best effort) | "player X entered/left room R" |
@@ -74,10 +74,13 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | `AccountStatusChanged` (banned/deleted) | identity | lobby: disconnect + hide · player/ranking: hide from boards |
 | `ProfileChanged` (nickname, avatar, level, grade, VIP) | player | lobby, ranking: update display caches |
 | `ResultRecorded` (per life/match, with counters: kills, shapes, seconds, mode, won, gems, equipment used, guildId) | ranking | player: exp (→ level/grade), blue gems, quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
+| `MatchRecorded` (per match: mode, sides, winner, participants, guildMatchId) | ranking | lobby/guild: treasury income, guild rating, contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
 | `GuildChanged` (name, tag, level) | lobby | ranking: guild board names · player: profile card |
 | `GuildMembershipChanged` | lobby | player: profile card |
 | `GuildPayoutIssued` (payoutId, accountId, amount) | lobby | player: credit blue gems (`GUILD_PAYOUT`) |
+| `GuildRatingChanged` (guildId, rating, tier, points) | lobby | ranking: guild boards |
+| `ContestRewardIssued` (contestId, accountId, reward) | lobby | player: create a reward box (source `CONTEST`) |
 
 Events are JSON: `{eventId (UUID), type, version, occurredAt, aggregateId, payload}`. The relay
 retries with backoff and keeps the order per aggregate. A consumer handles an event and records
@@ -141,7 +144,7 @@ Rules:
 | player | stateless | N instances | 2 |
 | ranking | stateless (leaderboard cache per instance, 30 s) | N instances | 2 |
 | lobby | **stateful** (connections, presence, parties, queues); guild REST is stateless | 1 instance handles 2,000 sockets easily. Later: shard by accountId plus a presence directory | 1 (restart → clients auto-reconnect, parties rebuilt by the client) |
-| game-server | **stateful** (rooms) | N instances, selected by lobby matchmaking | 2 × 64 rooms |
+| game-server | **stateful** (rooms) | N instances, selected by lobby matchmaking | 2 × 72 rooms |
 | MySQL | | one server, one schema per context, so contexts can move to separate servers later without code changes | 1 (+ backups) |
 
 ## 5. Technology per project (Java 8)
