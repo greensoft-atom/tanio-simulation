@@ -5,15 +5,15 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 
 | Doc | Status | Content |
 |---|---|---|
-| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R19) |
-| [decisions.md](decisions.md) | final | Decisions D1–D86 |
+| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R20) |
+| [decisions.md](decisions.md) | final | Decisions D1–D87 |
 | [open-questions.md](open-questions.md) | all answered | Short answers to all questions, facts only the owner can give |
 | [architecture.md](architecture.md) | design v3.4 | Overview, flows, robustness, deployment, ops, phases |
 | [services.md](services.md) | design v3.2 | Domains → services, communication (REST + outbox events), project layout, scaling |
 | [progression.md](progression.md) | design v2 | Battle levels/stats/31-class tree/buffs (from the client); player level, grade, cannon features, class unlocks |
 | [progression-diagrams.md](progression-diagrams.md) | design v1 | All flows of level, grade, cannon, classes, exp and gems as diagrams |
 | [progression-plan.md](progression-plan.md) | confirmed | Why the numbers of levels, grades, prices and gems are like this, time plan per player type; calculated with `economy-model.js` |
-| [tank-classes.md](tank-classes.md) | extracted | All 31 tank classes from the client: tree, stats, barrels, bullets, drones, client bugs, server rules |
+| [tank-classes.md](tank-classes.md) | extracted | All 31 tank classes from the client: tree, stats, barrels, recoil, bullets, drones, client bugs, server rules |
 | [movement-and-physics.md](movement-and-physics.md) | extracted | Movement of tanks, bullets, drones, shapes; contacts; camera view; AI; formulas for the server |
 | [client-code-flows.md](client-code-flows.md) | extracted | How the original client works: start, online connection, one life, exp, stat formula, hits, hidden AI rules, bugs |
 | [client-assets.md](client-assets.md) | extracted | Screens, 50 skins, colours, effects, sounds, saved data, store products, work list for our client |

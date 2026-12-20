@@ -303,3 +303,14 @@ yes, windows has no internet access
 
 Result: D83–D86. First code: `tanio-common`, `identity-service` (register, login) and `player-service` (own profile), SQL files of all
 four databases, Eclipse run configurations, the ZIP for Windows and the guide `windows-eclipse.md`.
+
+## R20 · 2026-12-20 02:30 UTC: check cannons, bullets and movement again
+
+```text
+please check client code for canon types and bullet types and movmment again in detail
+```
+
+Result: all values in `tank-classes.md` and `movement-and-physics.md` were checked again against the client code, the prefabs
+and the scenes, and they were correct. New in the docs: there is only one bullet type; net recoil per class (four classes are
+pushed forward); when a bullet takes its stats; frame-rate effects on fire rate; how hits worked in multiplayer; drone speed and
+hit boxes. Two new client bugs (`client-code-flows.md` §11, bugs 9 and 10). D87.

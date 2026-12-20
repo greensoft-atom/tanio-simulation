@@ -2,7 +2,9 @@
 
 Status: **EXTRACTED** (client facts, §1–§9) plus rules for our server (§10). Source: C# scripts in
 `docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp`, and the values saved in the
-scenes, prefabs and `ProjectSettings`. Requirement R10. Classes, barrels and firepower: `tank-classes.md`.
+scenes, prefabs and `ProjectSettings`. Requirements R10 and R20 (second check against the client, 2026-12-20: all values were
+correct; recoil, the Agility bug, frame-rate effects and the multiplayer hit flow were added). Classes, barrels and firepower:
+`tank-classes.md`.
 
 Units: 1 u = 1 Unity unit. The game is flat: x = right, z = up on the screen. All angles are clockwise, 0° = up.
 
@@ -26,7 +28,7 @@ more damage; leaving and touching again does.
 |---|---|---|
 | Tank | circle | radius = 2 × tank scale (1.0 at level 1, 2.0 from level 47) |
 | Bullet | circle | radius = 0.5 × bullet scale × tank scale |
-| Drone (triangle / square) | circle / box | radius 0.9 × tank scale / side 1.44 × tank scale |
+| Drone (triangle / square) | circle / box | radius 0.9 × tank scale / side 1.44 × tank scale. Other players' drones had a box with side 1.8 × tank scale for both types on your screen, so your bullets hit them a little more easily |
 | Cube, Pyramid | box, not rotated (only the picture rotates) | 2 × 2 |
 | IcoSphere | box, not rotated | 3 × 3 |
 | Gem | box, rotates | 2 × 2 |
@@ -53,8 +55,14 @@ border   : position is clamped, and the velocity toward the border becomes 0
 | Stopping | the same curve: the tank slides for about 5 u from 11 u/s |
 | Push from a hit or from recoil | added directly to the velocity (a push of 3 = +3 u/s) and fades by the same curve |
 
-- **Recoil** pushes the tank backward at every volley, so firing backward makes it faster. This matters for Big Gun
-  (4.5) and Double Smash (6). The limit above is a little higher than the top speed to leave room for this.
+- **Recoil** pushes the tank at every volley, usually backward, so firing backward makes it faster: Big Gun and Double Smash up to
+  4.4 / 5.0 u/s, most other classes up to about 2 u/s. Back Track, BigDefender, Triple Guard and Panta Guard are pushed slightly
+  **forward**. Table per class: `tank-classes.md` §4. The limit above is a little higher than the top speed to leave room for this.
+- **Client bug, speed limit**: the limit is recalculated only when the class or the Movement points change, not when the buff
+  is chosen. So the Agility buff (+40 % move) raised the top speed by only about 20–27 % (Big Gun and Double Smash 31–40 %,
+  their limit is higher); the acceleration got the full 40 %. Our server uses the current stats (D87).
+- **Order inside one physics step**: the code first limits the speed, then Unity adds the force and the pushes and applies the drag.
+  So the speed can be a little over the limit after a push; the next step cuts it again.
 - **Spawn protection**: 10 s without damage and pushes. It ends as soon as the player moves or fires.
 - **Health** comes back only after 5 s without damage, then continuously until full.
 
@@ -62,8 +70,9 @@ border   : position is clamped, and the velocity toward the border becomes 0
 
 | Phase | Rule | Code |
 |---|---|---|
-| Fire | all barrels at once, if 1 / Reload seconds have passed since the last volley | `ShootManager.Shoot` |
-| Start | at the barrel end, in the barrel's direction. The tank's own speed is **not** added | `BulletPoolManager.Trigger` |
+| Fire | all barrels at once, if 1 / Reload seconds have passed since the last volley. Checked once per screen frame, so the real rate is up to 5 % lower at 60 fps (`tank-classes.md` §7) | `ShootManager.Shoot` |
+| Start | at the barrel end, in the barrel's direction. The tank's own speed is **not** added. Size = the barrel's scale | `BulletPoolManager.Trigger` |
+| Stats | speed and penetration of the moment of the shot; damage of the moment of the hit | `BulletMovement.Init`, `BulletLogic` |
 | Flight | straight. Starts at speed + 10 and slows evenly to the Bullet Speed stat in 0.83 s | `BulletMovement.NextMove` |
 | End | after 5 s, or when its penetration is used up. The map border doesn't stop it | `BulletMovement`, `BulletLogic` |
 | Single-player only | it also ends when it leaves the player's screen | `BulletMovement_Singleplayer` |
@@ -77,6 +86,13 @@ t > 0.833 :  v × t + 4.17
 
 **Multiplayer**: the shooter's client simulated its own bullets and sent every hit. Other clients only showed
 a copy that flies by the same formula (`BulletMovement_Multiplayer`, `MultiplayerBulletPoolManager`).
+
+- The copies have no hit logic. Only the shooter's client found hits, with its own bullet against the copies on its screen.
+- For hits on other players, shapes and their bullets, the client counted **no penetration**. It only reported the hit
+  (`CLIENT.SHOOT_ENEMY`, `HIT_SHAPE`, `BULLET_HIT_BULLET`) and let the bullet fly on until `SERVER.DISABLE.BULLET` came. That old
+  server code isn't available, so the penetration costs in §4 come from the single-player code.
+- The player who was hit calculated their own damage and death (`Receive_ReceiveDamage`) and told the server who killed them.
+- After 5 s the client sent `CLIENT.DISABLE_BULLET` in every frame until the server answered (`client-code-flows.md` §11, bug 9).
 
 Both pool managers reuse bullet objects instead of creating new ones. To find a free one they search the whole
 list on every shot, which gets slow with hundreds of bullets. The new client should keep a list of free bullets.
@@ -99,8 +115,9 @@ was 25 % too.
 
 ## 5. Drones
 
-Each drone moves toward a target point: every second it covers about `Bullet Speed × 10 %` of the remaining distance
-(`MobMovement`). It moves fast when far away and slowly near the target.
+Each drone moves toward a target point (`MobMovement`): in every frame it covers `Bullet Speed × 0.1 × frame time` of the
+remaining distance. So the distance halves every 6.9 / Bullet Speed seconds (Soultaker 0.87 s, with 10 Bullet Speed points
+0.53 s). It moves fast when far away and slowly near the target.
 
 | State | Target point (relative to the tank) | Picture |
 |---|---|---|
@@ -195,6 +212,7 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
    ```
 
    A numeric check against Unity's steps gives the same speed and 28.1 instead of 28.2 u after 3 s from standstill.
+   "Move stat" is always the current final value, with buff and bonuses, also in the limit (D87).
 2. **Bullets** use the distance formula of §3 from their start tick, not step-by-step speed. Then server and client
    agree exactly, whatever the frame rate.
 3. **Swept collision**: the fastest bullets move about 2 u per tick, more than their own size. The server must test
@@ -208,6 +226,9 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
 7. **Ramming** uses the multiplayer values: push 3, 25 % exp.
 8. **Damage isn't cut to whole numbers** against shapes; that was a side effect of the client code.
 9. **Bots** use the state table of §9 with normal, honest stats (`game-modes.md` §5).
+10. **Recoil**: in the tick of a volley, velocity += the net push of the class (`tank-classes.md` §4), before the limit.
+11. **One hit shape per object for everybody**: the server uses the sizes of §1 for the own player's objects, also for other players'
+    drones.
 
 ## 11. Guide to the files
 

@@ -1,7 +1,8 @@
 # Tank Classes ("cannon upgrades"): Client Analysis and Extracted Data
 
 Status: **EXTRACTED** (client facts) plus rules for our server (§8). Source: the decompiled client,
-`docs/mobile-client/assetripper/ExportedProject/Assets`. Requirement R9.
+`docs/mobile-client/assetripper/ExportedProject/Assets`. Requirements R9 and R20 (second check against the client, 2026-12-20:
+all tables were correct; recoil, bullet type and fire timing were added).
 
 | File | Content |
 |---|---|
@@ -186,8 +187,34 @@ and a bullet radius of 0.3. Exact barrel positions are in the JSON.
 - Elite Sniper has low damage per second, but one hit does 25 → 55. With 10 Penetration points its bullet
   passes through five tanks and ends in the sixth.
 
+**Recoil** (`ShootManager.Shoot`): each barrel pushes the tank in the direction opposite to its own, by `shootForce / number of
+barrels`, as a direct change of speed. The pushes of one volley add up, so the net push depends on the layout. "Drift" is the
+average extra speed while the tank fires without a break: 0.44 × push × volleys per second (`movement-and-physics.md` §2),
+with base reload → 10 Reload points.
+
+| Classes | Net push per volley (u/s) | Drift (u/s) |
+|---|---|---|
+| Double Smash | 5.2 backward | 2.7 → 5.0 |
+| Big Gun | 4.5 backward | 2.4 → 4.4 |
+| Elite Sniper | 2 backward | 0.9 → 1.8 |
+| Simple, Double Gun, Attacker, Terminator, Machine, Dual Terror, Sniper, Hard Scope | 1.5 backward | 0.5–1.3 → 1.8–2.6 |
+| Triple Gun, Penta Gun, Septa, Quadra Terror | 1.2–1.45 backward | 0.6–1.0 → 1.9–2.1 |
+| Back Track | 0.65 **forward** | 0.5 → 1.1 |
+| BigDefender, Triple Guard, Panta Guard | 0.1–0.35 **forward** | 0.1–0.2 → 0.2–0.5 |
+| Hexa Threat, Defender, Guard, Double/Ultra/Hexa/Quad/Octo Guard, Triplet, Tortoise | 0 (the pushes cancel out) | 0 |
+
+- Firing backward is the fastest way to move for Big Gun and Double Smash: their top speed with 10 Movement points is 13.6 / 13.2 u/s,
+  plus the drift. The speed limit `(Move + shootForce) / 2` stops them at about 17.75 / 18 u/s.
+- In the four classes with a forward push, the back barrels together push forward more than the front barrels push back.
+- Drone classes have no recoil.
+
 ## 5. Bullets
 
+- **There is one bullet type.** Every bullet is the same red sphere (`Bullet.mat`) with a round hit area of radius 0.5 × size.
+  Bullets differ only in size (from the barrel, §4) and in the shooter's stats. Drones (§6) are the only other kind of shot. The
+  shop preview uses a copy without a hit area.
+- **When the stats are taken**: speed and penetration when the bullet is fired, **damage when it hits**. So a bullet that was fired
+  before a level-up or a buff does the new damage.
 - Life: 5 s. Distance = 5 × bullet speed + 4: about 49 units for Simple and up to 124 for Elite Sniper with
   10 points. In single-player a bullet also disappeared when it left the screen; in multiplayer it didn't.
 - **Penetration budget**: each hit uses some of it, and the bullet disappears when the used amount reaches its
@@ -207,7 +234,8 @@ and a bullet radius of 0.3. Exact barrel positions are in the JSON.
 
 ## 6. Drone classes: Soultaker and Berserker
 
-They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
+They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration and don't turn when the player aims: the
+client turns a separate, invisible object (`MobGenRotateTr`) instead.
 
 | | Soultaker | Berserker |
 |---|---|---|
@@ -219,9 +247,11 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
 - **Not firing**: each drone keeps its own place on a ring around the tank, 9 × scale² units away (2.3 at level 1, 9 at
   full size), and spins there.
 - **Firing**: all drones fly to a point 22.5 × scale units ahead of the tank in the aim direction and hold there.
-- They approach the target point by `bullet speed × 10 %` of the remaining distance per second, so the Bullet
-  Speed stat makes them faster.
-- A destroyed drone comes back after 1 / reload seconds. Changing class or dying removes all drones.
+- They approach the target point smoothly: the remaining distance halves every 6.9 / bullet speed seconds (Soultaker 0.87 s,
+  with 10 Bullet Speed points 0.53 s). So the Bullet Speed stat makes them faster.
+- After the class choice the drones come one by one, one every 1 / reload seconds (Soultaker without Reload points: 25 s until all
+  10 are out). A destroyed drone comes back 1 / reload seconds later; several destroyed drones come back at the same time.
+- Changing class or dying removes all drones.
 - The drones are attached to the tank and move with it.
 
 `CannonType.NO_CANNONS` also exists, but no class uses it.
@@ -235,6 +265,8 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
 | The field is spelled `bodyDamange` | `bodyDamage` in our data |
 | The client decides its own class, level and damage and only informs the server | our server decides all of it (D5) |
 | The old shop upgrades add **fixed amounts** after the buff (e.g. +6 bullet damage, +60 health at tier 4). +6 on a class with 2 damage per bullet is four times the damage | our cannon features add a **percentage** (`progression.md` §4), which is the same for every class |
+| The speed limit isn't recalculated when the buff is chosen, so **Agility raised the top speed by only about 20–27 %** instead of 40 % (Big Gun and Double Smash 31–40 %, their limit is higher) (`movement-and-physics.md` §2) | the limit uses the current stats, Agility works fully (D87) |
+| Volleys were checked once per screen frame, and the clock restarted at each shot. So the real fire rate was up to **5 % lower** than the stat at 60 fps, up to 10 % at 30 fps | exact rate (rule 3, D87) |
 
 ## 8. Rules for our game-server
 
@@ -243,7 +275,8 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
 2. **Stat formula**: `((base + points × perPoint + 10 × (level − 1) for max health) × (1 + persistent bonus)) × (1 + buff)`.
    One health rule for all classes; the original gave 10 more after a class choice (`client-code-flows.md` §6).
 3. **Fire timing** needs a time accumulator. At 20 ticks/s a reload of 3.5 means a volley every 5.7 ticks.
-   Counting whole ticks would change the fire rate of many classes.
+   Counting whole ticks would change the fire rate of many classes. Our rate is exactly the stat, so a little higher than in the
+   original (§7, D87).
 4. **One `Volley` message instead of one message per bullet.** The client has the same barrel data, so owner,
    origin, aim angle, bullet speed and first bullet id are enough. For an 8-barrel class that's about 11 bytes
    instead of about 96.
@@ -256,6 +289,10 @@ They don't shoot (`MOB_GENERATING_CANNONS`). Their barrels are only decoration.
    ended when it left the screen. This also limits the number of live bullets.
 8. **Balance (D62)**: the first version uses the original numbers, also the odd ones: Attacker has more damage straight ahead than both
    classes it leads to, and Double Smash can't hit straight ahead. Changes come after playtests, in `classes.json`.
+9. **A bullet's speed, damage and penetration are fixed when it's fired** (D87). The original took the damage at the moment of the
+   hit (§5). The server keeps these three values per bullet.
+10. **Recoil as in the original** (D87): in the tick of a volley the tank's speed changes by the net push of §4, the same code in Java
+    and C#. The client calculates the push from its barrel data, so the message needs no extra field.
 
 ## 9. How this fits the account-level class choice (R7)
 

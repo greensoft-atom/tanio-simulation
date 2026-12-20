@@ -6,7 +6,8 @@ The owner's original words behind every decision are in `requirements-log.md`.
 **D44–D65** answer the open questions Q3–Q24. The owner asked for reasonable default answers (R12), so these were
 chosen by the assistant. **D66–D73** come from the database review that the owner asked for (R13), also chosen by the
 assistant. They're valid like all others, and the owner can change any of them at any time. **D74–D77** are the owner's answers
-in R15. **D78–D82** are the progression plan of the assistant, which the owner confirmed completely (R16).
+in R15. **D78–D82** are the progression plan of the assistant, which the owner confirmed completely (R16). **D87** comes from
+the second check of the client code (R20), chosen by the assistant.
 
 | ID | Date | Decision | Consequence |
 |---|---|---|---|
@@ -96,3 +97,4 @@ in R15. **D78–D82** are the progression plan of the assistant, which the owner
 | D84 | 2026-12-15 | **The owner develops with Eclipse 2020-06 on Windows without internet, with Maven.** No JARs in the classpath by hand. The libraries come as a ZIP (`env/windows-pack.sh`). The build allows Maven 3.6.3, the version inside this Eclipse. | `windows-eclipse.md`. In a test, all JARs merged into one, as Eclipse's own JAR export does it, started but opened no web port: 7 libraries have a settings file with the same name, and only one survives. |
 | D85 | 2026-12-15 | **Settings of one computer are in one folder**: `backend/local` on dev, `/etc/tanio` in production (`TANIO_CONFIG_DIR`). Dev uses one MySQL user for all schemas. Setup and database reset are a small Java program (`DevTool`) that works the same in Eclipse and on the dev server. | Never in Git. Replaces one dev user per schema. `database.md` §3, §4. |
 | D86 | 2026-12-15 | **Release = the fat JARs in `backend/dist/`**, built in Eclipse (`release build`) or on the dev server, copied to Red Hat 9, for example with WinSCP. | `build-and-offline.md` §5. The same JAR runs on Windows and Linux. The script `tanio deploy` follows in Phase 3. |
+| D87 | 2026-12-20 | **Bugs of the client in movement and shooting aren't copied.** The speed limit uses the current Move stat with buff, so Agility gives its full +40 % top speed (the original gave about 20–27 % for most classes). Volleys come at the exact reload rate (the original was up to 5 % slower at 60 fps). A bullet's speed, damage and penetration are fixed when it's fired. Recoil stays as in the original, also the small forward push of four classes. | `tank-classes.md` §4, §7, §8; `movement-and-physics.md` §2, §10. Chosen by the assistant after the second client check (R20). If Agility is too strong in playtests, its move value in `buffs.json` goes down to 0.2. |
