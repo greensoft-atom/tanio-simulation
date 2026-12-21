@@ -343,3 +343,14 @@ before coding, please let me know the code structure and architecture of the ser
 
 Result: new file `code-guide.md`, checked against the code. It lists four weak points (§11); two of them should be fixed before the
 next feature.
+
+## R24 · 2026-12-21 10:00 UTC: modules first, database management, administration
+
+Answer to the proposal of the new module order (R23).
+
+```text
+modules first, coding works is not urguent for me, but I want to stable and easy and clear and enough featured but not too complex code architecture and db management and administration endpoints
+```
+
+Result: D91 and D92 are done: new module order in `player-service`, automatic check of the structure rules, the database command
+`check`. D93 is a proposal: `administration.md`, only designed, not coded.

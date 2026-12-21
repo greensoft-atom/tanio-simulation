@@ -14,7 +14,7 @@ tanio-simulation/
     mysql-dev.sh           init | start | stop | status | root | cli   (dev MySQL)
     nginx-dev.sh           start | stop | reload | test | status        (dev nginx)
     nginx/                 dev nginx template + dev upstreams
-    db.sh                  setup | reset <svc|all> | apply <svc> <file> | sql <svc>   (dev databases)
+    db.sh                  setup | reset | apply | check | sql   (dev databases, database.md §3)
     build-all.sh           offline build of all backend projects → backend/dist
     m2-fill.sh             ONLINE: refill .m2repo, then verify the offline build with both Maven versions
     windows-pack.sh        package for a Windows PC without internet → var/windows

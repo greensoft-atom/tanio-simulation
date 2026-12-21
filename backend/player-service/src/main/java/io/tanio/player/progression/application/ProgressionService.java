@@ -18,11 +18,11 @@ public class ProgressionService {
     private final PlayerTankClassRepository tankClasses;
     private final Settings settings;
 
-    public ProgressionSummary summary(Long accountId, int level) {
+    public ProgressionInfo info(Long accountId, int level) {
         LevelTable table = levelTable.get();
         int cannonLevel = (int) features.cannonLevel(accountId);
         int usedChoices = (int) tankClasses.countByAccountIdAndSource(accountId, PlayerTankClass.Source.CHOICE);
-        return new ProgressionSummary(
+        return new ProgressionInfo(
                 table.gradeAt(level),
                 table.expToNext(level),
                 Math.max(0, table.featurePointsUpTo(level) - cannonLevel),

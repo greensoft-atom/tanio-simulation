@@ -1,37 +1,35 @@
-package io.tanio.player.profile.application;
+package io.tanio.player.me.application;
 
-import io.tanio.player.economy.application.EconomyService;
 import io.tanio.player.liveops.application.LoginCalendarService;
-import io.tanio.player.profile.domain.Player;
-import io.tanio.player.profile.domain.PlayerRepository;
-import java.time.Clock;
-import java.util.concurrent.ThreadLocalRandom;
+import io.tanio.player.profile.application.ProfileService;
+import io.tanio.player.shop.application.LoadoutService;
+import io.tanio.player.wallet.application.WalletService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Creates the player at the first request after registration, with a name like Tank48213 (D73). */
+/** Creates the player at the first request after registration: all rows of a new player in one transaction (D73). */
 @Slf4j
 @Component
 class PlayerCreator {
 
     private static final int ATTEMPTS = 5;
 
-    private final PlayerRepository players;
-    private final EconomyService economy;
+    private final ProfileService profiles;
+    private final WalletService wallets;
+    private final LoadoutService loadouts;
     private final LoginCalendarService calendars;
     private final TransactionTemplate transaction;
-    private final Clock clock;
 
-    PlayerCreator(PlayerRepository players, EconomyService economy, LoginCalendarService calendars,
-            PlatformTransactionManager transactions, Clock clock) {
-        this.players = players;
-        this.economy = economy;
+    PlayerCreator(ProfileService profiles, WalletService wallets, LoadoutService loadouts, LoginCalendarService calendars,
+            PlatformTransactionManager transactions) {
+        this.profiles = profiles;
+        this.wallets = wallets;
+        this.loadouts = loadouts;
         this.calendars = calendars;
         this.transaction = new TransactionTemplate(transactions);
-        this.clock = clock;
     }
 
     /**
@@ -40,24 +38,21 @@ class PlayerCreator {
      */
     void createIfMissing(Long accountId) {
         for (int i = 0; i < ATTEMPTS; i++) {
-            if (players.existsById(accountId)) {
+            if (profiles.exists(accountId)) {
                 return;
             }
             try {
-                transaction.executeWithoutResult(status -> create(accountId));
+                transaction.executeWithoutResult(status -> {
+                    profiles.create(accountId);
+                    wallets.open(accountId);
+                    loadouts.createStandard(accountId);
+                    calendars.start(accountId);
+                });
                 return;
             } catch (DataIntegrityViolationException e) {
                 log.info("Player {} exists already or the name is in use, trying again", accountId);
             }
         }
         throw new IllegalStateException("Could not create player " + accountId);
-    }
-
-    private void create(Long accountId) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        String nickname = "Tank" + random.nextInt(10_000, 100_000);
-        players.saveAndFlush(Player.create(accountId, nickname, random.nextInt(10_000), clock.instant()));
-        economy.openAccount(accountId);
-        calendars.start(accountId);
     }
 }

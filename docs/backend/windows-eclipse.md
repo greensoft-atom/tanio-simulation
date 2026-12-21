@@ -40,7 +40,7 @@ The ZIP contains all Maven libraries, Lombok and the code.
 | start one service | *Debug* → `identity-service` (port 8110) or `player-service` (port 8120). Breakpoints work |
 | try a request | open `http://localhost:8110/swagger-ui.html`: register, then login. Copy the `accessToken` |
 | use the token | open `http://localhost:8120/swagger-ui.html`, click *Authorize*, paste the token, call `GET /api/v1/me` |
-| run the tests | right-click a project → *Run As → JUnit Test* |
+| run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3) |
 | get new code | pull. If a `pom.xml` changed: select all projects, **Alt+F5** (*Maven → Update Project*) |
 
 nginx isn't needed on Windows. A change in `tanio-common` is visible in all services at once, without a build.
@@ -55,6 +55,9 @@ one, then `git pull`. If your PC can reach the dev server over SSH, you can also
    `2 db reset all`.
 3. Change the Java entity, start the service. If something doesn't fit, it stops and says what:
    `Schema-validation: missing column [vip_level] in table [player]`.
+
+**`3 db check all`** shows every difference between your databases and the `schema.sql` files, also what the start doesn't notice: a
+missing index, a wrong length, a forgotten change file. How to use it for production: `database.md` §3.2.
 
 An error in the SQL file is shown with its line: `player-service/db/schema.sql, line 28: You have an error …`.
 
@@ -97,5 +100,5 @@ The same JAR runs on Windows and Linux. Never copy the keys of your PC to produc
 | Tested on the dev server | Not tested yet |
 |---|---|
 | offline build with only the content of the ZIP and Maven 3.6.3, the version inside Eclipse 2020-06 | Eclipse itself on Windows: import, Lombok, run configurations |
-| `1 setup`, `db reset`, both services, register → login → profile | MySQL 8.0.28 for Windows |
+| `1 setup`, `db reset`, `db check`, both services, register → login → profile | MySQL 8.0.28 for Windows |
 | the fat JARs on Linux | Red Hat 9 itself (Phase 3, D45) |

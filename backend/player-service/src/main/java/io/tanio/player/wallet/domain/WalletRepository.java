@@ -1,4 +1,4 @@
-package io.tanio.player.economy.domain;
+package io.tanio.player.wallet.domain;
 
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;

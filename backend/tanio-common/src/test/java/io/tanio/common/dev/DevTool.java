@@ -18,11 +18,18 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Helper for the developer, the same on Windows and Linux. It lies in src/test, so it's never part of a release.
@@ -31,6 +38,8 @@ import java.util.regex.Pattern;
  *   setup                     creates backend/local with the settings of this computer and the login keys
  *   db-reset &lt;service|all&gt;    deletes the dev database and creates it again from schema.sql and seed.sql
  *   db-apply &lt;service&gt; &lt;file&gt; runs one file of backend/&lt;service&gt;-service/db/changes and keeps the data
+ *   db-check &lt;service|all&gt;    compares the dev database with schema.sql and lists change files that weren't applied
+ *   db-check &lt;service&gt; &lt;dump&gt; the same for another database, for example production: docs/backend/database.md 3.2
  * </pre>
  */
 public final class DevTool {
@@ -43,6 +52,9 @@ public final class DevTool {
         SCHEMAS.put("ranking", "tanio_ranking");
         SCHEMAS.put("lobby", "tanio_social");
     }
+
+    /** Exists only for a moment during db-check. */
+    private static final String HELPER = "tanio_check";
 
     private final Path backend = findBackend();
     private final Path local = backend.resolve("local");
@@ -65,18 +77,27 @@ public final class DevTool {
         if (command.equals("setup")) {
             setup();
         } else if (command.equals("db-reset") && args.length == 2) {
-            if (args[1].equals("all")) {
-                for (String service : SCHEMAS.keySet()) {
-                    reset(service);
-                }
-            } else {
-                reset(args[1]);
+            for (String service : servicesOf(args[1])) {
+                reset(service);
             }
         } else if (command.equals("db-apply") && args.length == 3) {
             apply(args[1], Paths.get(args[2]));
+        } else if (command.equals("db-check") && (args.length == 2 || args.length == 3)) {
+            int problems = 0;
+            for (String service : args.length == 3 ? Collections.singleton(args[1]) : servicesOf(args[1])) {
+                problems += check(service, args.length == 3 ? Paths.get(args[2]) : null);
+            }
+            if (problems > 0) {
+                throw new Problem(problems + (problems == 1 ? " difference" : " differences") + ", see above");
+            }
         } else {
-            throw new Problem("Use one of: setup | db-reset <identity|player|ranking|lobby|all> | db-apply <service> <file>");
+            throw new Problem("Use one of: setup | db-reset <service|all> | db-apply <service> <file> | db-check <service|all> [dump file]"
+                    + "\nServices: " + SCHEMAS.keySet());
         }
+    }
+
+    private static Collection<String> servicesOf(String argument) {
+        return argument.equals("all") ? SCHEMAS.keySet() : Collections.singleton(argument);
     }
 
     // ---------------------------------------------------------------- setup
@@ -130,17 +151,14 @@ public final class DevTool {
 
     private void reset(String service) throws IOException, SQLException {
         String schema = schemaOf(service);
-        String host = settings().getProperty("tanio.db.host", "");
-        if (!host.matches("(127\\.0\\.0\\.1|localhost)(:\\d+)?")) {
-            throw new Problem("db-reset deletes all data, so it works only for MySQL on this computer, not for " + host);
-        }
-        Path folder = backend.resolve(service + "-service").resolve("db");
+        onlyOnThisComputer("db-reset deletes all data");
         try (Connection db = connect("")) {
-            execute(db, "DROP DATABASE IF EXISTS " + schema);
-            execute(db, "CREATE DATABASE " + schema + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
-            db.setCatalog(schema);
-            runFile(db, folder.resolve("schema.sql"));
-            runFile(db, folder.resolve("seed.sql"));
+            createEmpty(db, schema);
+            runFile(db, dbFolder(service).resolve("schema.sql"));
+            runFile(db, dbFolder(service).resolve("seed.sql"));
+            for (String file : changeFiles(service)) {
+                noteApplied(db, file); // schema.sql contains these changes already
+            }
             System.out.println(schema + ": created with " + countTables(db, schema) + " tables");
         }
     }
@@ -148,7 +166,7 @@ public final class DevTool {
     private void apply(String service, Path file) throws IOException, SQLException {
         String schema = schemaOf(service);
         String name = file.getFileName().toString();
-        Path path = Files.exists(file) ? file : backend.resolve(service + "-service").resolve("db/changes").resolve(name);
+        Path path = Files.exists(file) ? file : dbFolder(service).resolve("changes").resolve(name);
         try (Connection db = connect(schema)) {
             try (PreparedStatement done = db.prepareStatement("SELECT applied_at FROM schema_change WHERE file_name = ?")) {
                 done.setString(1, name);
@@ -159,11 +177,110 @@ public final class DevTool {
                 }
             }
             runFile(db, path);
-            try (PreparedStatement note = db.prepareStatement("INSERT INTO schema_change (file_name) VALUES (?)")) {
-                note.setString(1, name);
-                note.executeUpdate();
-            }
+            noteApplied(db, name);
             System.out.println(schema + ": applied " + name);
+        }
+    }
+
+    /**
+     * Finds what the start of a service doesn't find: missing indexes, wrong lengths, NOT NULL, forgotten change files.
+     * schema.sql is loaded into an empty helper database, and then both structures are compared.
+     *
+     * @param dump the structure of another database as a file, or null for the dev database
+     * @return the number of differences
+     */
+    private int check(String service, Path dump) throws IOException, SQLException {
+        String schema = schemaOf(service);
+        onlyOnThisComputer("db-check creates a helper database");
+        Map<String, String> wanted;
+        Map<String, String> found;
+        Set<String> applied;
+        try (Connection db = connect("")) {
+            try {
+                createEmpty(db, HELPER);
+                runFile(db, dbFolder(service).resolve("schema.sql"));
+                wanted = SchemaCheck.read(db, HELPER);
+                if (dump != null) {
+                    createEmpty(db, HELPER);
+                    loadDump(db, dump);
+                    schema = HELPER;
+                }
+                found = SchemaCheck.read(db, schema);
+                if (found.isEmpty()) {
+                    throw new Problem(dump == null ? schema + " doesn't exist. Run db-reset " + service : dump + " contains no tables");
+                }
+                applied = found.containsKey("schema_change") ? appliedFiles(db, schema) : Collections.emptySet();
+            } finally {
+                execute(db, "DROP DATABASE IF EXISTS " + HELPER);
+            }
+        }
+        List<String> result = SchemaCheck.differences(wanted, found);
+        for (String file : changeFiles(service)) {
+            if (!applied.contains(file)) {
+                result.add("changes/" + file + ": not applied yet");
+            }
+        }
+        String name = dump == null ? schemaOf(service) : dump.toString();
+        System.out.println(name + (result.isEmpty() ? ": OK, the same as schema.sql" : ":"));
+        for (String line : result) {
+            System.out.println("  - " + line);
+        }
+        return result.size();
+    }
+
+    /** Runs only the lines that create tables and the list of applied files, so a dump can never touch another database. */
+    private void loadDump(Connection db, Path dump) throws IOException, SQLException {
+        execute(db, "SET FOREIGN_KEY_CHECKS = 0"); // a dump lists the tables in the order of the alphabet
+        for (SqlScript.Statement statement : SqlScript.split(readUtf8(dump))) {
+            if (statement.getSql().startsWith("CREATE TABLE `") || statement.getSql().startsWith("INSERT INTO `schema_change`")) {
+                execute(db, statement.getSql());
+            }
+        }
+    }
+
+    private static void createEmpty(Connection db, String schema) throws SQLException {
+        execute(db, "DROP DATABASE IF EXISTS " + schema);
+        execute(db, "CREATE DATABASE " + schema + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+        db.setCatalog(schema);
+    }
+
+    private static void noteApplied(Connection db, String file) throws SQLException {
+        try (PreparedStatement note = db.prepareStatement("INSERT INTO schema_change (file_name) VALUES (?)")) {
+            note.setString(1, file);
+            note.executeUpdate();
+        }
+    }
+
+    private static Set<String> appliedFiles(Connection db, String schema) throws SQLException {
+        Set<String> result = new TreeSet<>();
+        try (java.sql.Statement query = db.createStatement();
+                ResultSet rs = query.executeQuery("SELECT file_name FROM " + schema + ".schema_change")) {
+            while (rs.next()) {
+                result.add(rs.getString(1));
+            }
+        }
+        return result;
+    }
+
+    /** The names of all change files of a service, oldest first (they start with the date). */
+    private List<String> changeFiles(String service) throws IOException {
+        Path folder = dbFolder(service).resolve("changes");
+        if (!Files.isDirectory(folder)) {
+            return Collections.emptyList();
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".sql")).sorted().collect(Collectors.toList());
+        }
+    }
+
+    private Path dbFolder(String service) {
+        return backend.resolve(service + "-service").resolve("db");
+    }
+
+    private void onlyOnThisComputer(String reason) throws IOException {
+        String host = settings().getProperty("tanio.db.host", "");
+        if (!host.matches("(127\\.0\\.0\\.1|localhost)(:\\d+)?")) {
+            throw new Problem(reason + ", so it works only for MySQL on this computer, not for " + host);
         }
     }
 
@@ -242,7 +359,7 @@ public final class DevTool {
         }
     }
 
-    private static Path findBackend() {
+    static Path findBackend() {
         for (Path p = Paths.get("").toAbsolutePath(); p != null; p = p.getParent()) {
             if (Files.isDirectory(p.resolve("tanio-common"))) {
                 return p;

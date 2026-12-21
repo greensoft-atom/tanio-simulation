@@ -1,4 +1,4 @@
-package io.tanio.player.economy.domain;
+package io.tanio.player.wallet.domain;
 
 import io.tanio.common.data.AssignedIdEntity;
 import java.io.Serializable;

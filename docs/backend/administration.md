@@ -1,0 +1,206 @@
+# Administration: Admin API, Database, Server
+
+Status: **DESIGN v1** (2026-12-21, R24, D93). Nothing of the admin API is coded yet. The database commands of §2 exist.
+How the code is built: `code-guide.md`. All database rules: `database.md`.
+
+**In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
+changed with an SQL file; servers are controlled with commands on the server.
+
+## 1. Three ways to manage the game
+
+| Way | For | Why this way |
+|---|---|---|
+| **Admin API** (`/api/v1/admin/…`) | one player, guild, order; switches; things that change often: shop offers, quests, campaigns, news, contests | needs a transaction, the history, the audit and events to other services. Works while the game runs |
+| **SQL file** (`db/changes/`) | numbers that change rarely: level table, feature prices, VIP levels, daily login gifts, items, gem packs | first tested on dev, then the same file for production. No code and no web form for a table that changes twice a year |
+| **Command on the server** | start, stop, new version, backup, drain a game-server, who is an admin | needs no API, and a stolen admin password can't do it |
+
+**Rule for new features**: a feature is finished only when its admin endpoints exist too. So the admin API grows step by step and is
+never "a project for later".
+
+## 2. Database management
+
+You change tables by hand, in `schema.sql` (D21). Three commands do the rest (`database.md` §3):
+
+| Command | Eclipse | Dev server |
+|---|---|---|
+| **reset**: delete the dev database and create it again | `db reset player`, `2 db reset all` | `env/db.sh reset <service\|all>` |
+| **apply**: run one change file, keep the data | `DevTool` with `db-apply <service> <file>` | `env/db.sh apply <service> <file>` |
+| **check**: show every difference between a database and `schema.sql` | `3 db check all` | `env/db.sh check <service\|all>` |
+
+`check` also works for the production database, without touching it: it reads a small file with the structure (`database.md` §3.2).
+
+While the servers run, these jobs work alone: delete old rows, compare balances with the history, send events again, backup
+(`database.md` §7, §10, §11). Their last result is on the status page (§4.1). You only act when it shows an error.
+
+## 3. Rules for every admin endpoint
+
+One class in `tanio-common` does each of these things, so they're the same in all services.
+
+| # | Rule | How |
+|---|---|---|
+| 1 | Only from allowed IP addresses | nginx (`$tanio_admin_ip`); others get 404, as if it didn't exist |
+| 2 | Only with the role `ADMIN` | in the access token, checked by every service |
+| 3 | Every change needs a **reason** (3–200 characters) | missing → 400 |
+| 4 | Every change is written to `admin_audit`: who, when, from which IP, why, old and new value | in the **same transaction**. No audit row, no change |
+| 5 | The same rules as for players: lock the player, read, check, write | the admin code calls the normal services, never a repository |
+| 6 | Adding gems, items or boxes needs an `Idempotency-Key` | a double click gives the gems once |
+| 7 | Nothing is deleted. Offers, quests and campaigns get `enabled = false`, news goes back to `DRAFT` | old purchases and boxes still point to them |
+| 8 | Mistakes are corrected with an opposite action (+500, then −500) | the history always stays complete |
+| 9 | Lists: `?cursor=&limit=` (50, at most 100), newest first | the same as for players |
+| 10 | A change answers with the new state, the same object as the `GET` | the web page needs no second request |
+
+**One role is enough.** There's `PLAYER` and `ADMIN`. A second role for support staff can be added later without changing tables.
+
+**Who is an admin is decided only on the server**, not by the API:
+
+```sql
+UPDATE account SET role = 'ADMIN' WHERE username = 'admin_1';      -- in tanio_identity; then log in again
+```
+
+So a stolen admin login can't create more admins. Use an own account for administration, not the one you play with.
+
+**No fixed IP at home or in the office?** Leave the allow-list empty and use an SSH tunnel to the service port, for example
+`ssh -L 8120:127.0.0.1:8120 user@server`. Then the admin API isn't reachable from the internet at all.
+
+## 4. The endpoints
+
+All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game, 7 more for guild contests in Phase 5.
+
+### 4.1 In every service (written once, in `tanio-common`)
+
+| Method and path | What it does |
+|---|---|
+| `GET /status` | version, start time, last result of every job, waiting and dead events |
+| `GET /audit?targetType=&targetId=&adminId=` | what admins did |
+| `GET /settings` | all switches with their values (identity, player, lobby) |
+| `PUT /settings/{name}` | `{value, reason}`. An unknown name or another type (text instead of a number) is refused |
+| `GET /events?status=DEAD` | events that another service refused 20 times |
+| `POST /events/{id}/retry` | `{reason}`: send it again |
+
+The switches: maintenance and lowest client version (identity), exchange rate, limits and bonus cap (player), open modes, bots, guild
+war hours (lobby). The list is in `database-schema.md` §2. A change works after at most 60 seconds, without a restart.
+
+### 4.2 identity: accounts
+
+| Method and path | What it does |
+|---|---|
+| `GET /accounts?username=&status=` | search |
+| `GET /accounts/{id}` | status, created, last login, devices, bans, the last 20 logins |
+| `POST /accounts/{id}/ban` | `{reason, until?}`. Ends all sessions; the other services get the event: lobby disconnects, boards hide the player |
+| `POST /accounts/{id}/unban` | `{reason}` |
+| `POST /accounts/{id}/logout` | `{reason}`: ends all sessions, for example after a stolen phone |
+| `POST /accounts/{id}/password` | `{reason}` → a new random password, shown **once**. We have no e-mail address of a player, so this is the only help for a forgotten password. The password is never in the audit |
+
+### 4.3 player: players, payments, content
+
+| Method and path | What it does |
+|---|---|
+| `GET /players?nickname=` | search, also `Name#0042` |
+| `GET /players/{id}` | everything on one page: name, level, cannon, gems, VIP, items, loadout |
+| `GET /players/{id}/wallet-history` | every gem movement with its reason |
+| `GET /players/{id}/purchases` | what the player bought |
+| `POST /players/{id}/gems` | `{currency, amount, reason}`, amount + or −. For corrections. The balance can't go below 0 |
+| `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or − |
+| `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and items. The player opens it. This is the normal way to say sorry |
+| `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`; the next change is free |
+| `GET /payments/orders?accountId=&status=` | orders, for example all in `REVIEW` |
+| `POST /payments/orders/{id}/accept` | `{reason}`: an order in `REVIEW` (wrong amount) is credited after all |
+| `POST /payments/orders/{id}/refuse` | `{reason}`: it's closed without gems. The money goes back in the payment system |
+
+**Content**: four things, each with the same three endpoints. Who knows one, knows all.
+
+| | `GET` (list with switched-off ones) | `POST` (new) | `PUT /{id}` (change, switch off) |
+|---|---|---|---|
+| Shop offers | `/offers` | `/offers` | `/offers/{id}` |
+| Quests | `/quests` | `/quests` | `/quests/{id}` |
+| Gift campaigns (holiday, compensation for all) | `/campaigns` | `/campaigns` | `/campaigns/{id}` |
+| News | `/news` | `/news` | `/news/{id}` |
+
+The server checks the content before saving: prices above 0, end after start, rewards only with items that exist, texts in English.
+
+### 4.4 ranking: boards
+
+| Method and path | What it does |
+|---|---|
+| `GET /players/{id}/results` | the last lives and matches, to judge a suspicion of cheating |
+| `POST /players/{id}/clear-boards` | `{reason}`: removes the player's entries from all boards. A banned player is hidden anyway |
+
+### 4.5 lobby: online players, guilds, contests
+
+| Method and path | What it does |
+|---|---|
+| `GET /online` | players online, per mode and per game-server |
+| `POST /players/{id}/kick` | `{reason}`: ends the connection. The player may come back (to stop that: ban) |
+| `POST /notices` | `{text, reason}`: a message to everybody online |
+| `GET /guilds?name=` · `GET /guilds/{id}` | search · members, treasury, history |
+| `PUT /guilds/{id}/name` | `{name, tag, reason}` for a bad name |
+| `POST /guilds/{id}/treasury` | `{amount, reason}`, + or − |
+| `POST /guilds/{id}/disband` | `{reason}` |
+| Contests (Phase 5): `GET`, `POST` `/contests` · `PUT /contests/{id}` · `POST /contests/{id}/publish` · `…/cancel` · `POST /contest-matches/{id}/decide` · `…/replay` | create and run contests (`guild-battles.md` §5) |
+
+## 5. "I want to …"
+
+| Situation | Do this |
+|---|---|
+| A player forgot the password | `GET /identity/accounts?username=` → check that it's really the owner (creation date, devices) → `POST …/password` |
+| A player paid but got no gems | `GET /player/payments/orders?accountId=` → `REVIEW`: accept or refuse. No paid order there: ask the payment provider |
+| A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` |
+| Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION`: everybody gets a box at the next login |
+| A sale at the weekend | `PUT /player/offers/{id}`: new price, start, end |
+| Close the servers for 10 minutes | news and a notice 30 minutes before → `PUT /identity/settings/maintenance` → work → switch it off |
+| Change the price of the cannon upgrades | SQL file with an `UPDATE feature_rule …`, first on dev, then in production |
+| See if everything is healthy | `GET /status` of each service |
+
+## 6. In the code
+
+Each service gets one more module, `admin`, at the top of the module order. So everything an admin can do is in one place, and
+the rules stay in the modules that own them.
+
+```
+ io.tanio.common.admin            AdminCall (who, from where, why) · AdminAudit · status, audit, settings, events
+ io.tanio.player.admin.api            AdminPlayerController, AdminContentController …, requests and responses
+ io.tanio.player.admin.application    AdminPlayerService …
+```
+
+```java
+/** POST /api/v1/admin/player/players/{id}/gems */
+@Transactional
+public WalletInfo changeGems(AdminCall by, Long accountId, Currency currency, long amount) {
+    profiles.lock(accountId);                                                   // the same lock as every player request
+    WalletInfo before = wallets.info(accountId);
+    long auditId = audit.write(by, "GEMS_CHANGE", "ACCOUNT", accountId, before, currency, amount);
+    return wallets.change(accountId, currency, amount, WalletReason.ADMIN, auditId);   // balance + history row
+}
+```
+
+- `AdminCall` is always the first parameter. It can't be created without a reason, so no method can forget it.
+- The history row of the wallet points to the audit row: from a gem movement you find the admin, and from the admin all movements.
+- `audit.write` works only inside a transaction (`Propagation.MANDATORY`). If the change fails, there's no audit row, and the other
+  way round.
+
+## 7. The web page (Phase 4, D60)
+
+Until then: the Swagger page of each service, or `curl`. nginx never shows the Swagger pages to the internet, so in production they
+work only through the SSH tunnel of §3. Later: a small page with plain HTML and JavaScript under `/admin/`, with these screens: status,
+accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, modes and bots. It calls only the endpoints above.
+
+## 8. Order of the work
+
+| Step | Together with | Admin part |
+|---|---|---|
+| 1 | token refresh, logout | common part (audit, status, settings), accounts: search, ban, logout, password |
+| 2 | cannon upgrades, wallet | player page, history, gems, boxes |
+| 3 | shop, payment | items, offers, purchases, orders |
+| 4 | ranking, lobby, guilds | boards, online, kick, notices, guilds; dead events |
+| 5 | quests, news | quests, campaigns, news; web page |
+| 6 | contests | contests |
+
+## 9. Not planned on purpose
+
+| Not planned | Why |
+|---|---|
+| Many roles and rights | one or two people manage this game. Add a role when a second group really exists |
+| "A second admin must approve" | the audit and the opposite action are enough |
+| A general editor for all tables | it would go around every rule. SQL is there for that |
+| An own login for admins | the same login, role, IP list and password lock already protect it |
+| Endpoints for levels, features, VIP numbers | they change rarely, and an SQL file is safer: tested on dev first |

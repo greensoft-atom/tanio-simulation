@@ -1,6 +1,6 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v4.1**. Implements D3, D21 and D66–D73. Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
+Status: **DESIGN v4.2**. Implements D3, D21, D66–D73 and D92. Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
 
 | Doc | Content |
 |---|---|
@@ -74,13 +74,16 @@ backend/<service>/db/
 **Steps**: edit `schema.sql` → write the change file if a database with data must be kept → change the Java side
 (entity → repository → DTO → service) → reset the dev database and start the service.
 
-| | Dev server | Eclipse on Windows |
-|---|---|---|
-| Delete and create again | `env/db.sh reset <service\|all>` | run configuration `db reset player`, `2 db reset all` |
-| Run a change file, keep the data | `env/db.sh apply <service> <file>` | `DevTool` with `db-apply <service> <file>` |
+**Three commands** (only for a MySQL on the same computer, so they can never delete production data):
 
-Both use the same program, `DevTool` in `tanio-common/src/test`. It shows an SQL error with the line in the file, refuses a file
-that isn't UTF-8, and resets only a MySQL on the same computer, so it can't be pointed at the production server.
+| Command | Eclipse on Windows | Dev server |
+|---|---|---|
+| **reset**: delete and create again | run configuration `db reset player`, `2 db reset all` | `env/db.sh reset <service\|all>` |
+| **apply**: run a change file, keep the data | `DevTool` with `db-apply <service> <file>` | `env/db.sh apply <service> <file>` |
+| **check**: compare with `schema.sql` | run configuration `3 db check all` | `env/db.sh check <service\|all>` |
+
+Both columns use the same program, `DevTool` in `tanio-common/src/test`. It shows an SQL error with the line in the file and refuses
+a file that isn't UTF-8.
 
 ### 3.1 What the start check finds, and what it doesn't
 
@@ -93,16 +96,38 @@ Every service starts with Hibernate `ddl-auto=validate`. Tested result:
 | wrong type | missing unique key or index |
 | | a new `NOT NULL` column without a default that Java doesn't know. The start is fine, but **every insert fails** |
 
-Therefore:
-- A new column is `NULL` or has a `DEFAULT`.
-- `env/db.sh diff <service>` (Phase 1) compares a database with `schema.sql` and prints every difference, including
-  indexes. Run it on production before and after each release.
+So a new column is `NULL` or has a `DEFAULT`, and **check** finds everything of the right column.
 
-### 3.2 Which changes are already applied?
+### 3.2 Is this database the same as `schema.sql`?
 
-Each database has a small table `schema_change`. `env/db.sh apply` writes the file name into it, and `env/db.sh
-pending <service>` lists the files that are missing. This is only a notebook, not a migration tool: nothing runs by
-itself, and you can still change everything by hand.
+**check** loads `schema.sql` into an empty helper database, compares tables, columns, types, defaults, indexes, foreign keys and
+checks, and deletes the helper database again. It also lists the change files that weren't applied yet:
+
+```
+tanio_player:
+  - loadout.hat_item_id: missing in the database. schema.sql has: bigint NULL
+  - changes/2026-12-28_add_hat_to_loadout.sql: not applied yet
+```
+
+Each database notes its applied files in the small table `schema_change`. This is only a notebook, not a migration tool: nothing runs
+by itself, and you can still change everything by hand.
+
+**Production**, at every release with a database change:
+
+| # | Where | What |
+|---|---|---|
+| 1 | database server | write the structure into a file, without any player data (commands below), and copy it to your PC |
+| 2 | your PC | `DevTool` with `db-check player player.sql`. It lists exactly the change files that are missing. Anything else is a surprise: clear it up first |
+| 3 | database server | make a backup, then run the missing files, oldest first: `mysql tanio_player < 2026-12-28_add_hat_to_loadout.sql` |
+| 4 | database server | note each file: `INSERT INTO schema_change (file_name) VALUES ('2026-12-28_add_hat_to_loadout.sql')` |
+| 5 | both | steps 1 and 2 again → `OK, the same as schema.sql`. Now start the new version |
+
+```bash
+mysqldump --no-tablespaces --no-data tanio_player > player.sql
+mysqldump --no-tablespaces --no-create-info tanio_player schema_change >> player.sql
+```
+
+In Phase 3 the script `tanio` does the steps 1, 3 and 4 with one command.
 
 ### 3.3 Changing a big table while the game runs (8.0.28)
 
@@ -122,7 +147,7 @@ itself, and you can still change everything by hand.
 
 | Data | By SQL? |
 |---|---|
-| rules, prices, texts (`*_rule`, `shop_offer`, `quest_def`, `setting`, …) | yes. The services see it after at most 60 s (cache) |
+| rules, prices, texts (`*_rule`, `shop_offer`, `quest_def`, `setting`, …) | yes. The services see it after at most 60 s (cache). If the new rows are broken, for example a level is missing, they keep the old values and write an ERROR into the log |
 | gems, guild treasury | **no**, use the admin API. Otherwise the balance and the ledger don't match |
 | nickname, level, ban | no, use the admin API. Otherwise the copies in the other schemas stay old |
 | delete an item or a product | no, set `enabled = 0`. A player may own it |
@@ -359,7 +384,7 @@ repairs anything by itself.
 |---|---|
 | 1 | ✔ done 2026-12-15: `schema.sql` and `seed.sql` per service |
 | 2 | `tanio-common`: outbox relay, inbox, `idempotent_request`, `job_lock`, purge job, retry after a deadlock, UUID v7 |
-| 3 | `DevTool`: new commands `diff` and `pending`. ✔ Done: `apply` writes `schema_change`, SQL errors are shown with their line |
+| 3 | ✔ done 2026-12-21: `DevTool` with `reset`, `apply` and `check` (§3) |
 | 4 | `env/mysql-dev.sh`: same isolation level, lock timeout and binlog as production |
 | 5 | nginx: `/api/v1/players/{id}/stats` must go to ranking-service. Today it goes to player-service |
 | 6 | Production (Phase 3, with the release scripts): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 |

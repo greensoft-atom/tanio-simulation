@@ -215,9 +215,9 @@ Keys: PK `(id)` · INDEX `(account_id)` · INDEX `(expires_at)`
 
 ```
 player 1 ─┬─ n player_feature · player_tank_class · player_daily        progression
-          ├─ 2 wallet ─── n wallet_tx                                  economy
-          ├─ n inventory · purchase · payment_order ─ n payment_event
-          ├─ 1 loadout
+          ├─ 2 wallet ─── n wallet_tx                                  wallet
+          ├─ n inventory · purchase,  1 loadout                        shop
+          ├─ n payment_order ─ n payment_event                         payment
           └─ n player_quest · reward_box,  1 player_login_calendar      liveops
 rules:   player_level_rule · feature_rule · vip_rule · item_def ─ n shop_offer · payment_product
          quest_def · daily_login_rule · reward_campaign · news

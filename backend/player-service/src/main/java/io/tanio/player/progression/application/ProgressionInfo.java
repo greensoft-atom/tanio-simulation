@@ -3,7 +3,7 @@ package io.tanio.player.progression.application;
 import lombok.Value;
 
 @Value
-public class ProgressionSummary {
+public class ProgressionInfo {
 
     int grade;
     long expToNext;

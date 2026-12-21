@@ -3,6 +3,8 @@
 #   db.sh setup                     once: create the MySQL user tanio_dev, backend/local and the login keys
 #   db.sh reset <service|all>       delete the database and create it again from schema.sql + seed.sql
 #   db.sh apply <service> <file>    run one file of backend/<service>-service/db/changes, keeps the data
+#   db.sh check <service|all>       compare the dev database with schema.sql, list change files that weren't applied
+#   db.sh check <service> <dump>    the same for another database, for example production (docs/backend/database.md §3.2)
 #   db.sh sql <service>             open a mysql shell
 # Services: identity player ranking lobby. The work is done by DevTool.java, the same tool as in Eclipse on Windows.
 set -euo pipefail
@@ -29,8 +31,9 @@ case "${1:-}" in
     tool setup ;;
   reset) tool db-reset "${2:?service or all}" ;;
   apply) tool db-apply "${2:?service}" "${3:?file}" ;;
+  check) tool db-check "${@:2}" ;;
   sql)
     db=$(schema_of "${2:?service}")
     MYSQL_PWD="$(prop tanio.db.password)" exec "$M" cli --protocol=TCP -h 127.0.0.1 -u"$(prop tanio.db.user)" "$db" ;;
-  *) sed -n '2,7p' "$0"; exit 2 ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
 esac

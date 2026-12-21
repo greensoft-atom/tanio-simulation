@@ -42,7 +42,7 @@ solved in the documents. Some parts became simpler.
 | 18 | Weekly and season points had to be set to 0 for all guilds at the same moment; after a crash, ratings could be moved back twice | one row per period (`guild_points`); `rating_season` |
 | 19 | `ccu_history` was in ranking, which doesn't know the number of players online | moved to lobby |
 | 20 | Small things: quest title, time of the last nickname change, compensation for all players, season number | added. The season is calculated from a start date in the config |
-| 21 | Nobody knew which change files were already applied in production | `schema_change`, `db.sh diff`, `db.sh pending` (D72) |
+| 21 | Nobody knew which change files were already applied in production | `schema_change` and `db.sh check` (D72, D92) |
 
 ### 2.3 Security and privacy
 
@@ -70,7 +70,7 @@ solved in the documents. Some parts became simpler.
 | Where | Problem | When |
 |---|---|---|
 | `deploy/nginx/tanio-routes.conf` | `/api/v1/players/{id}/stats` goes to player-service, but ranking-service has the data | Phase 1 |
-| `env/db.sh` | SQL errors in `reset` and `apply` are hidden | Phase 1 |
+| `env/db.sh` | SQL errors in `reset` and `apply` are hidden | ✔ done |
 | `decisions.md` D10, D11 | pointed to the wrong chapter of `architecture.md` | corrected |
 
 ## 4. Tests

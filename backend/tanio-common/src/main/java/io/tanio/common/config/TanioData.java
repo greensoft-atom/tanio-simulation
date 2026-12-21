@@ -1,6 +1,7 @@
 package io.tanio.common.config;
 
 import io.tanio.common.data.Settings;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public class TanioData {
 
     @Bean
-    Settings settings(JdbcTemplate jdbc) {
-        return new Settings(jdbc);
+    Settings settings(JdbcTemplate jdbc, Clock clock) {
+        return new Settings(jdbc, clock);
     }
 }

@@ -1,7 +1,7 @@
 # Economy: Gems, Wallet, Payment, Shop, Equipment, VIP
 
 Status: **DESIGN v1.2**. Implements D29–D32, D36, D38, D54–D56, D58, D77 and D80–D82 (requirements R7, R12, R15, R16).
-Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `economy` and `payment`, schema
+Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `wallet`, `shop` and `payment`, schema
 `tanio_player`. Numbers marked **(default)** are starting values in seed data; they can be changed without code changes.
 
 ## 1. Currencies

@@ -1,10 +1,9 @@
-package io.tanio.player.profile.api;
+package io.tanio.player.me.api;
 
-import io.tanio.player.economy.domain.Currency;
-import io.tanio.player.economy.domain.Loadout;
-import io.tanio.player.profile.application.MyProfile;
+import io.tanio.player.me.application.MyProfile;
 import io.tanio.player.profile.domain.Player;
-import io.tanio.player.progression.application.ProgressionSummary;
+import io.tanio.player.progression.application.ProgressionInfo;
+import io.tanio.player.shop.application.LoadoutInfo;
 import java.util.List;
 import lombok.Value;
 
@@ -50,8 +49,8 @@ public class MeResponse {
 
     static MeResponse of(MyProfile profile) {
         Player player = profile.getPlayer();
-        ProgressionSummary progression = profile.getProgression();
-        Loadout loadout = profile.getLoadout();
+        ProgressionInfo progression = profile.getProgression();
+        LoadoutInfo loadout = profile.getLoadout();
         return new MeResponse(
                 player.getAccountId(),
                 player.getNickname(),
@@ -63,8 +62,8 @@ public class MeResponse {
                 progression.getFreeFeaturePoints(),
                 progression.getFreeClassChoices(),
                 new Cannon(progression.getCannonLevel(), progression.getCannonStars()),
-                new Gems(profile.getWallet().get(Currency.BLUE), profile.getWallet().get(Currency.RED)),
+                new Gems(profile.getWallet().getBlue(), profile.getWallet().getRed()),
                 player.getVipLevel(),
-                new Equipped(loadout.getAvatarItemId(), loadout.getCannonShapeItemId(), loadout.getSkinItemId(), loadout.slots()));
+                new Equipped(loadout.getAvatarItemId(), loadout.getCannonShapeItemId(), loadout.getSkinItemId(), loadout.getSlotItemIds()));
     }
 }

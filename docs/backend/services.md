@@ -1,6 +1,6 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v3.2**. Implements D23: domain-driven, separately buildable and deployable projects,
+Status: **DESIGN v3.3**. Implements D23 and D91: domain-driven, separately buildable and deployable projects,
 **without** a complex microservice setup. There's no message broker, no service mesh and no
 container platform: five Spring Boot / Netty processes, one MySQL server, and nginx.
 
@@ -121,15 +121,17 @@ Explained with examples from the code: `code-guide.md`.
 ```
 io.tanio.player
   PlayerServiceApplication
-  profile/                       ← one bounded-context module
+  me/                            ← one module
     api/                         REST controllers + request/response DTOs (+ validation)
     application/                 use-case services (@Transactional), commands, event handlers
     domain/                      JPA entities (aggregates), value objects, domain events, repository interfaces
     infra/                       clients to other services, mappers, adapters
-  progression/  (same four layers)
-  economy/      (wallet, shop, inventory, loadout, vip)
+  liveops/      (quests, reward boxes, news; same layers in every module)
   payment/      (orders, PaymentGateway + stub)
-  liveops/      (quests, reward boxes, news)
+  shop/         (offers, purchases, inventory, loadout)
+  progression/  (exp, level, features, tank classes)
+  wallet/       (gems, history, vip)
+  profile/      (the player row)
   config/                        Spring config, security, properties classes
 ```
 
@@ -139,7 +141,7 @@ A layer or module is created when it has its first class, so there are no empty 
 Rules:
 - `api` → `application` → `domain`. `infra` implements interfaces that `application` defines.
 - A module calls another module only through that module's `application` service, never through
-  its repositories or entities.
+  its repositories or entities. In `player-service` it may only call modules below it in a fixed order (D91). The build checks it.
 - Entities never leave the service: controllers return DTOs.
 - Business rules live in domain objects and application services, not in controllers or SQL.
 - Parameter names are always written out: `@PathVariable("id")`, `@Param("id")`. Eclipse can compile without parameter names, and

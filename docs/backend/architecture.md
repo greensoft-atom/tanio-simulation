@@ -119,13 +119,15 @@ answered; `open-questions.md` lists the few facts that are still missing.
 
 - `/actuator/health` per process (localhost). `GET /internal/status` on game-servers and lobby
   (CCU, rooms, tick p99, queue sizes, spool backlog).
-- An admin API on each service under `/admin/**` (admin role in the JWT, nginx IP allow-list):
-  bans, kicks, wallet adjustments, catalog, mode toggles, drain. Every action is audited.
+- An admin API on each service (`administration.md`): status page, accounts, players, gems, shop content, switches, guilds.
+  Every change is audited.
 - `ccu_history` (one row per node per minute, written by lobby) for capacity trends. JSON logs with requestId,
   accountId and roomId.
 - Scripts: `tanio status`, `tanio drain <node>`, `tanio deploy <version>`, `tanio backup`, `tanio restore`.
 
 ## 7. Delivery phases
+
+In every phase, the admin endpoints are built together with their feature (`administration.md` §8).
 
 0. **Foundations**: offline toolchain ✔, dev MySQL ✔, main POM + shared library ✔, schema and start data of all databases ✔,
    Eclipse on Windows ✔ (`windows-eclipse.md`), game data extracted from client assets.
@@ -134,10 +136,10 @@ answered; `open-questions.md` lists the few facts that are still missing.
 2. **Realtime core**: protocol, game-server, FFA mode, bots, tickets, results → ranking → rewards; load test
    at 2,000 CCU.
 3. **Lobby + Guild, first public test**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,
-   commands), equipment in battle, 2 Teams mode; basic admin API (ban, kick, wallet fix, mode switches); nginx/systemd/release
+   commands), equipment in battle, 2 Teams mode; nginx/systemd/release
    scripts, backup, runbooks, RHEL 9 rehearsal (D45). At the end: a public test with FFA + 2 Teams (D47).
 4. **LiveOps + other modes**: quests, reward boxes, news, VIP; 4 Teams/Domination/Tag/Maze; Guild War and Guild Clash
-   (ranked queue, challenges, rating); the rest of the admin API and the web admin page (D60).
+   (ranked queue, challenges, rating); the web admin page (D60).
 5. **Guild contests**: seasons, points events, tournaments. They need real guilds and tuned guild wars first.
 
 Client work (separate team, from Phase 1): new HTTP + WS layers, server-driven gameplay, lobby UI.

@@ -90,20 +90,12 @@ the recent order."
 - Client: `GET /api/v1/news?cursor=&limit=20&lang=` returns published, unexpired items, pinned
   first, then `publish_at` descending. Responses are cached for 60 s per instance, with an ETag.
   `GET /news/{id}` returns the full body.
-- Admin: `POST/PUT/DELETE /api/v1/admin/news` (admin role, audited). Posts can be scheduled with
+- Admin: `POST/PUT /api/v1/admin/player/news` (`administration.md` §4.3). Posts can be scheduled with
   `publish_at`.
 - System posts: services create news through `POST /internal/news`, for example a maintenance
   notice when an admin schedules maintenance, or season results from ranking-service.
 
 ## 5. Admin tooling
 
-Admins are normal accounts with the `ADMIN` role, granted by an admin script (to be written in
-Phase 1; the same script for dev and prod). All admin endpoints are under `/api/v1/admin/**`. They check the role from the JWT,
-are allowed only from IPs on the nginx allow-list, and write `admin_audit`.
-
-Two steps (D60):
-
-1. **First**: Swagger UI or curl. In production, Swagger UI is reachable only through an SSH tunnel to the service port.
-2. **Phase 4**: a small web admin page, plain HTML + JavaScript without a framework, served by nginx under `/admin/` with the same
-   IP allow-list. It has six screens: accounts (search, ban), wallet and items, shop offers, quests and campaigns, news,
-   modes and bots. It only calls the admin API, so all checks and the audit stay in the services.
+Admins change quests, campaigns and news with the admin API: `administration.md` §4.3. The daily login gifts are changed with an SQL
+file, because they change rarely. First with the Swagger page or curl, in Phase 4 with a small web page (D60).

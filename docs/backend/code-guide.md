@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v1** (2026-12-21, R23). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2** (2026-12-21, R23, R24). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -65,20 +65,31 @@ need a second class and a mapper for every table. That's not worth it here.
 
 ## 3. Modules inside a service
 
-A module is a package for one topic. `player-service` has four so far:
+A module is a package for one topic. It owns its tables: no other module reads or writes them. In `player-service` the modules have a
+fixed order, and **a module may only call modules below it** (D91). So there can never be a circle.
 
-| Module | Owns the tables | Main classes |
-|---|---|---|
-| `profile` | `player` | `ProfileService`, `PlayerCreator`, `Player` |
-| `progression` | `player_level_rule`, `player_feature`, `player_tank_class` | `ProgressionService`, `LevelTable` |
-| `economy` | `wallet`, `loadout` | `EconomyService`, `Wallet`, `Loadout` |
-| `liveops` | `player_login_calendar` | `LoginCalendarService` |
+| Module, top first | Topic | Tables | State |
+|---|---|---|---|
+| `events` | handles events of other services, for example "life finished" | | planned |
+| `admin` | everything an admin can do (`administration.md`) | | planned |
+| `me` | answers that need several modules: own profile, public card. Creates a new player | | **exists** |
+| `liveops` | login calendar, quests, reward boxes, news | `player_login_calendar`, `daily_login_rule`, `quest_def`, `player_quest`, `reward_campaign`, `reward_box`, `news` | **started** |
+| `payment` | orders for real money | `payment_product`, `payment_order`, `payment_event` | planned |
+| `shop` | offers, purchases, inventory, loadout | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory` | **started** |
+| `progression` | exp, level, cannon features, tank classes, daily limits | `player_level_rule`, `player_feature`, `player_tank_class`, `feature_rule`, `player_daily` | **started** |
+| `wallet` | gems, history, VIP | `wallet`, `wallet_tx`, `vip_rule` | **started** |
+| `profile` | the player row (name, level, status), the lock | `player`, `guild_card` | **started** |
 
-- A module uses another module only through its **service class**, never through its repositories or entities (one exception
-  today: §11, point 1).
-- Because all four are in one service and one database, one transaction can change all of them. Example: buying an upgrade changes gems
-  and the feature level together.
+`events`, `admin` and `me` only combine: they call the services of the modules below and contain no game rules.
+
+**What one module may use of another**: its `…Service` classes and its read-only `…Info` objects, never a repository or an entity.
+There's one exception, the entity `Player`: every change of a player starts with locking this row, so everybody needs it.
+
+- Because all modules are in one service and one database, one transaction can change all of them. Example: buying an upgrade
+  changes gems and the feature level together.
 - `identity-service` is small and has one module, `account`.
+- The test `CodeRulesTest` checks the order and the layers in every build. If somebody breaks a rule, the build stops and says:
+  `WalletService.java: io.tanio.player.shop.application.LoadoutService: the module wallet may only use modules below it`.
 
 ## 4. Two requests, step by step
 
@@ -87,14 +98,16 @@ A module is a package for one topic. `player-service` has four so far:
 ```
  RequestIdFilter          gives the request an id for logs and error answers            tanio-common
  ApiSecurityConfig        checks the access token; missing or wrong → 401               tanio-common
- MeController.me          gets the account id from the token (@CurrentAccount)          api
- ProfileService           finds the player                                              application
-   └ PlayerCreator        only the first time: creates player, 2 wallets, loadout and
-                          calendar in ONE transaction
-   ├ ProgressionService   grade, free points, cannon level: calculated, never stored
-   │   └ LevelTable       plain Java, easy to test                                      domain
-   └ EconomyService       gems and equipped items
- MeResponse.of            turns the result into the JSON answer                         api
+ MeController.me          gets the account id from the token (@CurrentAccount)          me/api
+ MeService                collects the answer from the modules                          me/application
+   ├ PlayerCreator        only the first time: creates player, 2 wallets, loadout and
+   │                      calendar in ONE transaction
+   ├ ProfileService       the player row: name, level                                   profile
+   ├ ProgressionService   grade, free points, cannon level: calculated, never stored    progression
+   │   └ LevelTable       plain Java, easy to test
+   ├ WalletService        gems                                                          wallet
+   └ LoadoutService       equipped items                                                shop
+ MeResponse.of            turns the result into the JSON answer                         me/api
 ```
 
 **B. `POST /api/v1/auth/login`**
@@ -120,11 +133,12 @@ A module is a package for one topic. `player-service` has four so far:
 | **Domain-driven design, light** | services and modules by topic; `Account.loginFailed()` holds the rule, not the service | rules are in one place and can be tested without a database |
 | **Dependency injection by constructor** | `@RequiredArgsConstructor` + `private final` | no hidden dependencies, no `@Autowired` fields |
 | **Repository** | `AccountRepository`, `WalletRepository` … | Spring Data writes the simple SQL |
-| **Service layer** | `AuthService`, `ProfileService` | one method per use case |
+| **Service layer** | `AuthService`, `MeService` | one method per use case |
+| **Modules in a fixed order** | §3, checked by `CodeRulesTest` | no circles; a module can be understood, tested and later split off alone |
 | **DTO** (own classes for JSON) | `LoginRequest`, `MeResponse` | the database can change without breaking the client |
 | **Static factory method** | `Player.create(…)`, `Account.register(…)`, `Wallet.empty(…)` | a new object is always complete; there are no public setters |
-| **Immutable value object** | `LevelTable`, `ClientInfo`, `LoginTokens` | safe between threads |
-| **Cache with a time limit** | `Settings`, `LevelTableCache` (60 s) | rules are read from memory; a change in the table works without a restart |
+| **Immutable value object** | `LevelTable`, `ClientInfo`; `WalletInfo`, `LoadoutInfo` between modules | safe between threads; nobody can change data of another module by mistake |
+| **Cache with a time limit** | `Cached` (60 s), used by `Settings` and `LevelTableCache` | rules are read from memory; a change in the table works without a restart. If the new rows are broken, the old ones stay active and the log gets an ERROR |
 | **Row lock** (pessimistic lock) | `AccountRepository.lockById` | two requests of the same account run one after the other |
 | **"The database decides"** (unique key, then handle the error) | `AuthService.register`, `PlayerCreator` | correct also when two requests arrive in the same millisecond |
 | **Filter and central error handler** | `RequestIdFilter`, `ApiExceptionHandler` | controllers have no `try/catch`; every error has the same format |
@@ -157,6 +171,8 @@ A module is a package for one topic. `player-service` has four so far:
 | I want to … | Place |
 |---|---|
 | add a URL | `api`: controller method + request/response class |
+| add a URL for admins | module `admin`, `administration.md` |
+| add a new module | package + its place in the list `MODULES` in `CodeRules` |
 | check that a field isn't empty or too long | annotation in the `…Request` class |
 | check a game rule ("enough gems?", "level high enough?") | method of the entity or value object in `domain` |
 | do several steps together | method in the `application` service with `@Transactional` |
@@ -166,7 +182,8 @@ A module is a package for one topic. `player-service` has four so far:
 | call another service or a payment provider | `infra` (planned) |
 | share technical code between services | `tanio-common`, never game rules |
 
-**Names**: `…Controller`, `…Request`, `…Response`, `…Service`, `…Repository`. Entities have the name of the thing (`Wallet`).
+**Names**: `…Controller`, `…Request`, `…Response`, `…Service`, `…Repository`. `…Info` = read-only object for other modules. Entities
+have the name of the thing (`Wallet`).
 
 ## 7. Example of a new feature (planned): upgrade a cannon feature
 
@@ -181,11 +198,11 @@ A module is a package for one topic. `player-service` has four so far:
 ```java
 @Transactional
 public FeatureLevel upgrade(Long accountId, int feature, Currency currency, long expectedPrice) {
-    Player player = players.lock(accountId);                     // 1 lock the player row: always first
+    Player player = profiles.lock(accountId);                    // 1 lock the player row: always first
     int next = levelOf(accountId, feature) + 1;                  // 2 read
     FeatureRule rule = ruleFor(feature, next);
     checkAllowed(player, rule, currency, expectedPrice);         // 3 check: point, grade, price. Refuse = ApiException
-    wallet.pay(accountId, currency, rule.price(currency));       // 4 write: gems and history row
+    wallets.pay(accountId, currency, rule.price(currency));      // 4 write: gems and history row
     return raise(accountId, feature, next);                      // 5 write: feature level
 }
 ```
@@ -197,7 +214,7 @@ them. Rules for transactions:
 2. No HTTP call and no password check inside a transaction.
 3. `@Transactional` is on the service method, never in `api`. A method called by the same class ignores the annotation, so the
    transaction part gets its own class (`LoginRecorder`).
-4. A helper that must run inside a foreign transaction says so: `Propagation.MANDATORY` (`EconomyService.openAccount`).
+4. A helper that must run inside a foreign transaction says so: `Propagation.MANDATORY` (`WalletService.open`).
 
 ## 8. game-server (planned)
 
@@ -225,6 +242,7 @@ Details: `realtime-and-rooms.md` §5.
 | Errors | `ApiException`, `ApiExceptionHandler` | `{"error": {"code", "message", "requestId"}}` |
 | Request id | `RequestIdFilter` | the same id in nginx log, service log and error answer |
 | Settings | `Settings`, `tanio-common.yml` | table `setting`; common Spring settings |
+| Rule tables in memory | `Cached` | read again after 60 s; broken rows are refused |
 | Database | `AssignedIdEntity` | no extra SELECT before an insert when we set the id ourselves |
 
 At the start, Hibernate compares the entities with the tables (`ddl-auto: validate`). If a column is missing, the service stops with a
@@ -234,29 +252,19 @@ clear message.
 
 | Kind | Tests | State |
 |---|---|---|
-| Domain, without Spring and database (milliseconds) | `AccountTest`, `LevelTableTest`, `RegisterRequestTest` | in use; for every rule |
+| Rules, without Spring and database (milliseconds) | `AccountTest`, `LevelTableTest`, `RegisterRequestTest`, `CachedTest` | in use; for every rule |
+| Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports |
+| Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
 | Whole service with a real MySQL | register → login → profile, parallel requests | done by hand so far; automatic tests are planned |
 | Load test with 2,000 test players | game-server | planned (Phase 2) |
 
 ## 11. Known weak points
 
-| # | Finding | Proposal |
+| # | Finding | State |
 |---|---|---|
-| 1 | `MyProfile` and `MeResponse` (module `profile`) use the entity `Loadout` of the module `economy`. That breaks the rule of §3 | `EconomyService` returns a small read-only object instead |
-| 2 | **Modules would soon need each other in a circle**, and then Spring refuses to start. Today `profile` calls `progression` and `economy` for the page `/me`; the next features need the opposite direction (lock the player row). Level-ups give gems, and the shop sells exp and tank classes, so `progression` and `economy` would need each other, too | the module order below |
-| 3 | The repeat after a deadlock (`database.md` §5) isn't written yet | with the first feature that spends gems |
-| 4 | Nothing checks the layer rules automatically | a small unit test that reads the imports |
-
-**Proposed module order in player-service** (waits for the owner's OK). A module may only call modules further down:
-
-```
- me           page /me, creates a new player          (new, taken out of profile)
- liveops      login calendar, quests, reward boxes, news
- shop         offers, purchases, inventory, loadout    (new, taken out of economy)
- progression  exp, level, features, tank classes
- wallet       gems, history, VIP points                (today: economy)
- profile      the player row, lock, name
-```
-
-`payment` (later) stands beside it and calls only `wallet`. With this order there can't be a circle. The change now is small, because
-only a few classes exist; the database stays the same.
+| 1 | The page `/me` used an entity of another module | ✔ solved 2026-12-21: read-only `…Info` objects |
+| 2 | Modules would soon have needed each other in a circle | ✔ solved 2026-12-21: fixed order (§3), `me` and `shop` are new, `economy` became `wallet`. The API gives the same answers as before |
+| 3 | Nothing checked the layer rules | ✔ solved 2026-12-21: `CodeRulesTest` |
+| 4 | A mistake in a rule table would have broken every request after 60 seconds | ✔ solved 2026-12-21: `Cached` keeps the old values |
+| 5 | The repeat after a deadlock (`database.md` §5) isn't written yet | comes with the first feature that spends gems |
+| 6 | No automatic test of a whole service with a real MySQL | comes with the next feature |

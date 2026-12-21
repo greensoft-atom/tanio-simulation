@@ -1,6 +1,6 @@
 # HTTP API
 
-Status: **DESIGN v3.3 (draft), first endpoints exist**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **DESIGN v3.4 (draft), first endpoints exist**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -123,15 +123,8 @@ file is the plan. The exact fields are on the Swagger page of each service: `htt
 Listed in `services.md` §2: battle profile, room reserve, status, results, presence, news posting
 by the system (`POST /internal/news`), and `/internal/events` for outbox delivery.
 
-## Admin endpoints (`/api/v1/admin/<service>/**`, D39)
+## Admin endpoints (`/api/v1/admin/<service>/**`)
 
-Admin role in the JWT + nginx IP allow-list (`geo $tanio_admin_ip`), every action written to
-`admin_audit`.
-
-| Service | Examples |
-|---|---|
-| identity | search accounts, ban/unban, revoke sessions, grant ADMIN role |
-| player | wallet adjust (both currencies), grant items, catalog/offer editing, news CRUD + scheduling, quest definitions, reward campaigns, compensation reward boxes, rules for levels, features and VIP, settings |
-| ranking | reset or recompute boards, remove a cheater's entries, close a season |
-| lobby | kick, mode toggles, broadcast notice, guild admin (rename, disband, treasury fix), contests (create, publish, cancel, decide or replay a match) |
-| game-server | drain, close room (via `/internal`, through the `tanio` ops script) |
+All endpoints and their rules: `administration.md` §3 and §4. nginx allows only the IPs of the allow-list, every service checks
+the role `ADMIN`, and every change is written to `admin_audit`. A game-server has no admin endpoints; it's stopped and drained
+with the script `tanio`.

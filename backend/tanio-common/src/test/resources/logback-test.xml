@@ -1,0 +1,8 @@
+<!-- Unit tests: show only warnings. CachedTest uses a broken table on purpose, so that error is hidden. -->
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder><pattern>%d{HH:mm:ss} %-5level %logger{30} - %msg%n</pattern></encoder>
+  </appender>
+  <logger name="io.tanio.common.data.Cached" level="OFF"/>
+  <root level="WARN"><appender-ref ref="CONSOLE"/></root>
+</configuration>

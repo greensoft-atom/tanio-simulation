@@ -1,4 +1,4 @@
-package io.tanio.player.economy.domain;
+package io.tanio.player.wallet.domain;
 
 public enum Currency {
     BLUE, RED
