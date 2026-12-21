@@ -1,8 +1,9 @@
 package io.tanio.common.admin;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.common.data.Json;
+import io.tanio.common.data.Settings;
+import io.tanio.common.data.Transactions;
 import io.tanio.common.error.ApiException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,23 +14,30 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Shows and changes the switches of the table "setting". New switches are added in seed.sql, not here. */
 @RequiredArgsConstructor
 public class AdminSettings {
 
     private final JdbcTemplate jdbc;
-    private final ObjectMapper json;
+    private final Json json;
+    private final Settings settings;
     private final AdminAudit audit;
+    private final Transactions transactions;
     private final Clock clock;
 
     public List<SettingInfo> all() {
         return jdbc.query("SELECT * FROM setting ORDER BY name", (rs, i) -> read(rs));
     }
 
-    @Transactional
+    /** The new value works in this instance at once. */
     public SettingInfo change(AdminCall by, String name, JsonNode value) {
+        SettingInfo result = transactions.run(() -> store(by, name, value));
+        settings.readAgain();
+        return result;
+    }
+
+    private SettingInfo store(AdminCall by, String name, JsonNode value) {
         SettingInfo old = jdbc.query("SELECT * FROM setting WHERE name = ? FOR UPDATE", (rs, i) -> read(rs), name).stream()
                 .findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SETTING_NOT_FOUND", "There's no setting '" + name + "'"));
@@ -55,10 +63,6 @@ public class AdminSettings {
     private SettingInfo read(ResultSet rs) throws SQLException {
         long updatedBy = rs.getLong("updated_by");
         Long admin = rs.wasNull() ? null : updatedBy;
-        try {
-            return new SettingInfo(rs.getString("name"), json.readTree(rs.getString("value")), admin, rs.getTimestamp("updated_at").toInstant());
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return new SettingInfo(rs.getString("name"), json.tree(rs.getString("value")), admin, rs.getTimestamp("updated_at").toInstant());
     }
 }

@@ -1,8 +1,8 @@
 package io.tanio.common.admin;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.common.data.Json;
+import io.tanio.common.web.PageQuery;
+import io.tanio.common.web.PageResponse;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminAudit {
 
     private final JdbcTemplate jdbc;
-    private final ObjectMapper json;
+    private final Json json;
     private final Clock clock;
 
     /**
@@ -36,7 +37,7 @@ public class AdminAudit {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public long write(AdminCall by, String action, String targetType, Object targetId, Object... details) {
-        String detailsJson = details.length == 0 ? null : toJson(details);
+        String detailsJson = details.length == 0 ? null : json.write(asMap(details));
         KeyHolder key = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement insert = connection.prepareStatement("INSERT INTO admin_audit (admin_account_id, action,"
@@ -55,16 +56,17 @@ public class AdminAudit {
         return key.getKey().longValue();
     }
 
-    /** The newest rows. Every filter may be null. */
-    public List<AuditEntry> find(String targetType, String targetId, Long adminId, Long beforeId, int limit) {
+    /** Every filter may be null. */
+    public PageResponse<AuditEntry> find(String targetType, String targetId, Long adminId, PageQuery page) {
         StringBuilder sql = new StringBuilder("SELECT * FROM admin_audit WHERE 1 = 1");
         List<Object> values = new ArrayList<>();
         filter(sql, values, " AND target_type = ?", targetType);
         filter(sql, values, " AND target_id = ?", targetId);
         filter(sql, values, " AND admin_account_id = ?", adminId);
-        filter(sql, values, " AND id < ?", beforeId);
-        filter(sql, values, " ORDER BY id DESC LIMIT ?", limit);
-        return jdbc.query(sql.toString(), (rs, i) -> read(rs), values.toArray());
+        filter(sql, values, " AND id < ?", page.beforeId());
+        filter(sql, values, " ORDER BY id DESC LIMIT ?", page.rowsToRead());
+        List<AuditEntry> rows = jdbc.query(sql.toString(), (rs, i) -> read(rs), values.toArray());
+        return page.answer(rows, Function.identity(), AuditEntry::getId);
     }
 
     private static void filter(StringBuilder sql, List<Object> values, String part, Object value) {
@@ -77,26 +79,14 @@ public class AdminAudit {
     private AuditEntry read(ResultSet rs) throws SQLException {
         return new AuditEntry(rs.getLong("id"), rs.getLong("admin_account_id"), rs.getString("action"),
                 rs.getString("target_type"), rs.getString("target_id"), rs.getString("reason"),
-                fromJson(rs.getString("details")), rs.getString("ip"), rs.getTimestamp("created_at").toInstant());
+                json.tree(rs.getString("details")), rs.getString("ip"), rs.getTimestamp("created_at").toInstant());
     }
 
-    private String toJson(Object... details) {
+    private static Map<String, Object> asMap(Object... details) {
         Map<String, Object> map = new LinkedHashMap<>();
         for (int i = 0; i < details.length; i += 2) {
             map.put((String) details[i], details[i + 1]);
         }
-        try {
-            return json.writeValueAsString(map);
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException(e);
-        }
-    }
-
-    private JsonNode fromJson(String text) {
-        try {
-            return text == null ? null : json.readTree(text);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        return map;
     }
 }

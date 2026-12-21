@@ -1,6 +1,7 @@
 package io.tanio.player.profile.domain;
 
 import io.tanio.common.data.AssignedIdEntity;
+import io.tanio.common.events.AccountStatus;
 import java.time.Instant;
 import javax.persistence.Entity;
 import javax.persistence.EnumType;
@@ -26,8 +27,9 @@ public class Player extends AssignedIdEntity<Long> {
     private String nickname;
     private Integer tag;
     private Instant nicknameChangedAt;
+    /** A copy: identity-service decides it. */
     @Enumerated(EnumType.STRING)
-    private PlayerStatus status;
+    private AccountStatus status;
     private Instant statusChangedAt;
     private Integer level;
     /** Exp inside the current level. */
@@ -47,7 +49,7 @@ public class Player extends AssignedIdEntity<Long> {
         player.accountId = accountId;
         player.nickname = nickname;
         player.tag = tag;
-        player.status = PlayerStatus.ACTIVE;
+        player.status = AccountStatus.ACTIVE;
         player.level = 1;
         player.exp = 0L;
         player.totalExp = 0L;
@@ -65,7 +67,7 @@ public class Player extends AssignedIdEntity<Long> {
     }
 
     public boolean isActive() {
-        return status == PlayerStatus.ACTIVE;
+        return status == AccountStatus.ACTIVE;
     }
 
     /**
@@ -74,7 +76,7 @@ public class Player extends AssignedIdEntity<Long> {
      * @param changedAt the time of the change there
      * @return false if a newer change is already known, then nothing happens
      */
-    public boolean changeStatus(PlayerStatus newStatus, Instant changedAt, Instant now) {
+    public boolean changeStatus(AccountStatus newStatus, Instant changedAt, Instant now) {
         if (statusChangedAt != null && changedAt.isBefore(statusChangedAt)) {
             return false;
         }

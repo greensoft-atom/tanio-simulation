@@ -22,7 +22,7 @@ final class CodeRules {
     static final Map<String, List<String>> MODULES = new HashMap<>();
     /** Domain classes that other modules may use too: the player row and simple lists of words. Everything else stays inside its module. */
     private static final List<String> SHARED = Arrays.asList("io.tanio.player.profile.domain.Player",
-            "io.tanio.player.profile.domain.PlayerStatus", "io.tanio.player.wallet.domain.Currency", "io.tanio.player.wallet.domain.WalletReason");
+            "io.tanio.player.wallet.domain.Currency", "io.tanio.player.wallet.domain.WalletReason");
     /** What each layer may use inside its own module. */
     private static final Map<String, List<String>> LAYERS = new HashMap<>();
     /** Never used in this project, see code-guide.md 5.3. */
@@ -39,6 +39,8 @@ final class CodeRules {
         LAYERS.put("domain", Collections.singletonList("domain"));
     }
 
+    private static final Pattern WRONG_TRANSACTION =
+            Pattern.compile("@Transactional(?!\\(propagation = Propagation\\.MANDATORY\\))");
     private static final Pattern PACKAGE = Pattern.compile("^package ([\\w.]+);", Pattern.MULTILINE);
     private static final Pattern IMPORT = Pattern.compile("^import (?:static )?([\\w.*]+);", Pattern.MULTILINE);
 
@@ -52,7 +54,14 @@ final class CodeRules {
         if (!packageLine.find()) {
             return Collections.singletonList("no package line");
         }
+        if (WRONG_TRANSACTION.matcher(source).find()) {
+            result.add("only Transactions starts a transaction: use transactions.run(…), or for a part of a bigger change"
+                    + " @Transactional(propagation = Propagation.MANDATORY)");
+        }
         String[] self = packageLine.group(1).split("\\.");
+        if (self[2].equals("common")) {
+            return result; // the library has no modules
+        }
         if (self.length < 4 || self[3].equals("config")) {
             return result; // the main class and the Spring settings of a service may use everything
         }
@@ -79,6 +88,9 @@ final class CodeRules {
         String layer = self[4];
         if (NOT_USED.contains(used)) {
             return "not used in this project";
+        }
+        if (layer.equals("api") && used.equals("lombok.Data")) {
+            return "use @Getter and @Setter: @Data also makes a toString(), and that writes passwords into the log";
         }
         if (!layer.equals("api") && (used.startsWith("javax.servlet.") || used.startsWith("org.springframework.web."))
                 && !layer.equals("infra")) {

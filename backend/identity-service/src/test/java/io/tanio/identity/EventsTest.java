@@ -9,12 +9,10 @@ import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /** How events leave this service. The relay is started by hand here, and the receiver is {@link TestReceiver}. */
-@EnabledIf("io.tanio.identity.TestDatabase#isAvailable")
 class EventsTest extends ApiTest {
 
     private static final String REASON = "{'reason': 'ticket 1234'}";
@@ -43,7 +41,7 @@ class EventsTest extends ApiTest {
         assertThat(receiver.arrived).containsExactly("AccountRegistered:" + admin.getId(), "AccountRegistered:" + player.getId(),
                 "AccountStatusChanged:" + player.getId(), "AccountStatusChanged:" + player.getId());
         assertThat(receiver.lastToken).isEqualTo("test-token");
-        assertThat(count("SENT")).isEqualTo(4);
+        assertThat(outbox("SENT")).isEqualTo(4);
         relay();
         assertThat(receiver.arrived).as("nothing is sent twice").hasSize(4);
     }
@@ -64,7 +62,7 @@ class EventsTest extends ApiTest {
         User player = newUser();
         assertThat(post("/auth/register", null, "{'username': '" + player.getName() + "', 'password': '" + PASSWORD + "'}").errorCode())
                 .isEqualTo("AUTH_USERNAME_TAKEN");
-        assertThat(count("PENDING")).isEqualTo(1);
+        assertThat(outbox("PENDING")).isEqualTo(1);
     }
 
     @Test
@@ -83,7 +81,7 @@ class EventsTest extends ApiTest {
         clock.goForward(Duration.ofSeconds(2));
         relay();
         assertThat(receiver.arrived).containsExactly("A:1", "C:2", "A:1", "B:1", "D:2");
-        assertThat(count("SENT")).isEqualTo(4);
+        assertThat(outbox("SENT")).isEqualTo(4);
     }
 
     @Test
@@ -139,7 +137,7 @@ class EventsTest extends ApiTest {
             event(i % 7, "E" + i);
         }
         relay();
-        assertThat(count("SENT")).isEqualTo(450);
+        assertThat(outbox("SENT")).isEqualTo(450);
         assertThat(receiver.arrived.get(0)).isEqualTo("E0:0");
         assertThat(receiver.arrived.get(449)).isEqualTo("E449:" + 449 % 7);
     }
@@ -165,8 +163,8 @@ class EventsTest extends ApiTest {
         return db.queryForList("SELECT payload FROM outbox WHERE aggregate_id = ? ORDER BY id", String.class, user.getId());
     }
 
-    private int count(String status) {
-        return db.queryForObject("SELECT COUNT(*) FROM outbox WHERE status = ?", Integer.class, status);
+    private int outbox(String status) {
+        return count("outbox WHERE status = ?", status);
     }
 
     private String job() {

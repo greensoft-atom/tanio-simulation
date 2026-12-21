@@ -1,5 +1,6 @@
 package io.tanio.identity.account.domain;
 
+import io.tanio.common.events.AccountStatus;
 import java.time.Duration;
 import java.time.Instant;
 import javax.persistence.Entity;

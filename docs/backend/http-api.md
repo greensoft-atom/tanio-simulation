@@ -41,7 +41,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 
 | Error code | HTTP | Meaning |
 |---|---|---|
-| `VALIDATION_FAILED` | 400 | a field or a header is missing or wrong; the message names it |
+| `VALIDATION_FAILED` | 400 | a field, a header or a value in the address is missing or wrong; the message names it |
 | `BAD_REQUEST` | 400 | the body isn't valid JSON, or a field has the wrong type, for example an unknown currency |
 | `AUTH_REQUIRED` | 401 | no access token, or it's wrong or expired |
 | `AUTH_REFRESH_INVALID` | 401 | the refresh token is wrong, used or expired, or the session was ended. Show the login page |
@@ -60,7 +60,8 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `SHOP_PRICE_CHANGED` | 409 | the price or the exchange rate isn't what the player saw |
 | `WALLET_CONVERT_OFF` | 409 | converting is switched off at the moment |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | mistake in the client: the same key with another request |
-| `ACCOUNT_NOT_FOUND`, `PLAYER_NOT_FOUND`, `EVENT_NOT_FOUND`, `SETTING_NOT_FOUND` | 404 | only admin endpoints |
+| `PLAYER_NOT_FOUND` | 404 | there's no player yet, or an admin asked for a wrong id. The client calls `GET /me` first after every login: that creates the player |
+| `ACCOUNT_NOT_FOUND`, `EVENT_NOT_FOUND`, `SETTING_NOT_FOUND` | 404 | only admin endpoints |
 | `ACCOUNT_WRONG_STATUS`, `ACCOUNT_IS_ADMIN` | 409 | only admin endpoints: for example the account is banned already |
 | `SETTING_WRONG_TYPE` | 400 | only admin endpoints |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |

@@ -1,10 +1,12 @@
 package io.tanio.common.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.tanio.common.data.Json;
 import io.tanio.common.error.ApiErrorController;
 import io.tanio.common.error.ApiExceptionHandler;
 import io.tanio.common.security.ApiSecurityConfig;
@@ -24,6 +26,11 @@ public class TanioWeb {
     @Bean
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    @Bean
+    Json json(ObjectMapper mapper) {
+        return new Json(mapper);
     }
 
     /** Swagger page (only on dev, tanio.swagger=true) with an "Authorize" button for the access token. */

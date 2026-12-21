@@ -3,6 +3,7 @@ package io.tanio.player.me.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.tanio.common.security.CurrentAccount;
 import io.tanio.player.me.application.MeService;
+import io.tanio.player.me.application.MyProfile;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,7 +18,7 @@ public class MeController {
 
     @Operation(summary = "My profile: name, level, cannon, gems and loadout")
     @GetMapping
-    MeResponse me(@CurrentAccount Long accountId) {
-        return MeResponse.of(me.myProfile(accountId));
+    MyProfile me(@CurrentAccount Long accountId) {
+        return me.myProfile(accountId);
     }
 }

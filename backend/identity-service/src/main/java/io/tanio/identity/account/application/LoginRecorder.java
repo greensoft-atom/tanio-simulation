@@ -12,12 +12,14 @@ import io.tanio.identity.account.domain.Role;
 import io.tanio.identity.config.AuthProperties;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.ToString;
 import lombok.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The database part of a login, in one transaction: lock the account, decide, write the history and the session.
+ * The database part of a login: lock the account, decide, write the history and the session.
  * It returns the result instead of throwing, because wrong attempts must be saved too.
  */
 @Component
@@ -30,6 +32,7 @@ class LoginRecorder {
     private final AuthProperties properties;
 
     @Value
+    @ToString(exclude = "refreshSecret")
     static class Outcome {
         LoginResult result;
         Long accountId;
@@ -38,7 +41,7 @@ class LoginRecorder {
         String refreshSecret;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public Outcome record(Long accountId, boolean passwordOk, ClientInfo client, Instant now) {
         Account account = accountId == null ? null : accounts.lockById(accountId).orElse(null);
         LoginResult result = decide(account, passwordOk, now);

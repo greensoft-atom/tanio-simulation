@@ -3,7 +3,8 @@
 --   2. change the Java entity and start the service. It stops with a message if a column is missing or has another type.
 -- For a database that must keep its data, also write the ALTER into changes/<date>_<what>.sql.
 -- COLLATE ascii_bin = codes and keys: compared exactly, ABC is not abc. All other text ignores case and accents.
--- Columns are NOT NULL unless they say NULL. Times are UTC. Rules and reasons: docs/backend/database.md.
+-- Columns are NOT NULL unless they say NULL. Times are UTC. Rules and reasons: docs/backend/database.md,
+-- all tables on one page: docs/backend/database-schema.md.
 
 -- ====================================================================================================
 -- Profile and progression
@@ -74,7 +75,7 @@ CREATE TABLE player_feature (
 );
 
 -- Only classes the player chose or bought. Simple and the 4 tier-1 classes are free for everybody, so they
--- aren't stored. The class tree (parents, tiers) comes from tanio-gamedata/classes.json, not from a table.
+-- aren't stored. The class tree (parents, tiers) comes from gamedata/classes.json in tanio-common, not from a table.
 CREATE TABLE player_tank_class (
   account_id  BIGINT NOT NULL,
   class_code  VARCHAR(32) COLLATE ascii_bin NOT NULL,  -- id from classes.json
@@ -105,7 +106,8 @@ CREATE TABLE wallet (
 );
 
 -- The ledger: one row per change of a balance. Rows are never updated. Kept: MATCH_PICKUP 35 days (most of the
--- rows), PAYMENT, PAYMENT_REVERSAL and ADMIN forever, all others 13 months.
+-- rows), PAYMENT, PAYMENT_REVERSAL and ADMIN forever, all others 13 months. The unique key is the last safety net:
+-- the same fact can't be booked twice, even if every other check fails.
 CREATE TABLE wallet_tx (
   id            BIGINT NOT NULL AUTO_INCREMENT,
   account_id    BIGINT NOT NULL,
@@ -323,6 +325,7 @@ CREATE TABLE reward_campaign (
 );
 
 -- Kept: 90 days, but a box that can still be claimed is never deleted.
+-- For a birthday, source_ref is the year of the birthday: 28 December, claimed on 2 January 2028 -> 2027.
 CREATE TABLE reward_box (
   id             BIGINT NOT NULL AUTO_INCREMENT,
   account_id     BIGINT NOT NULL,
@@ -394,8 +397,8 @@ CREATE TABLE processed_event (
 CREATE TABLE idempotent_request (
   account_id   BIGINT NOT NULL,
   idem_key     VARCHAR(64) COLLATE ascii_bin NOT NULL,  -- the header value
-  endpoint     VARCHAR(80) COLLATE ascii_bin NOT NULL,
-  request_hash VARCHAR(64) COLLATE ascii_bin NOT NULL,  -- SHA-256 of the body. Same key with another body -> error 409
+  endpoint     VARCHAR(80) COLLATE ascii_bin NOT NULL,  -- for example POST /me/features/3/upgrade
+  request_hash VARCHAR(64) COLLATE ascii_bin NOT NULL,  -- SHA-256 of endpoint and body. Same key with another body -> error 409
   status_code  INT NOT NULL,                            -- only successful answers are stored
   response     JSON NULL,
   created_at   DATETIME(3) NOT NULL,
@@ -407,7 +410,7 @@ CREATE TABLE idempotent_request (
 CREATE TABLE admin_audit (
   id               BIGINT NOT NULL AUTO_INCREMENT,
   admin_account_id BIGINT NOT NULL,
-  action           VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example WALLET_ADJUST
+  action           VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example GEMS_CHANGE
   target_type      VARCHAR(24) COLLATE ascii_bin NULL,      -- ACCOUNT, GUILD, OFFER, ...
   target_id        VARCHAR(64) COLLATE ascii_bin NULL,
   reason           VARCHAR(200) NULL,

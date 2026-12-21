@@ -1,7 +1,7 @@
 package io.tanio.identity.account.application;
 
+import io.tanio.common.events.AccountStatus;
 import io.tanio.identity.account.domain.Account;
-import io.tanio.identity.account.domain.AccountStatus;
 import io.tanio.identity.account.domain.Role;
 import java.time.Instant;
 import lombok.Value;

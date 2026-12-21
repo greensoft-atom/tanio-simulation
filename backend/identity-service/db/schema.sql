@@ -3,7 +3,8 @@
 --   2. change the Java entity and start the service. It stops with a message if a column is missing or has another type.
 -- For a database that must keep its data, also write the ALTER into changes/<date>_<what>.sql.
 -- COLLATE ascii_bin = codes and keys: compared exactly, ABC is not abc. All other text ignores case and accents.
--- Columns are NOT NULL unless they say NULL. Times are UTC. Rules and reasons: docs/backend/database.md.
+-- Columns are NOT NULL unless they say NULL. Times are UTC. Rules and reasons: docs/backend/database.md,
+-- all tables on one page: docs/backend/database-schema.md.
 
 -- One login. Never deleted as a row.
 CREATE TABLE account (
@@ -32,7 +33,7 @@ CREATE TABLE auth_session (
   rotated_at      DATETIME(3) NOT NULL,
   expires_at      DATETIME(3) NOT NULL,                    -- 30 days after the last use
   revoked_at      DATETIME(3) NULL,
-  revoke_reason   VARCHAR(24) COLLATE ascii_bin NULL,      -- LOGOUT, PASSWORD, BAN, REUSE, ADMIN, USER
+  revoke_reason   VARCHAR(24) COLLATE ascii_bin NULL,      -- LOGOUT, PASSWORD, BAN, REUSE, ADMIN, USER (ended from another device, later)
   client_version  VARCHAR(20) COLLATE ascii_bin NOT NULL,
   device          VARCHAR(100) NULL,
   ip              VARCHAR(45) COLLATE ascii_bin NOT NULL,
@@ -98,7 +99,7 @@ CREATE TABLE outbox (
 CREATE TABLE admin_audit (
   id               BIGINT NOT NULL AUTO_INCREMENT,
   admin_account_id BIGINT NOT NULL,
-  action           VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example WALLET_ADJUST
+  action           VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example GEMS_CHANGE
   target_type      VARCHAR(24) COLLATE ascii_bin NULL,      -- ACCOUNT, GUILD, OFFER, ...
   target_id        VARCHAR(64) COLLATE ascii_bin NULL,
   reason           VARCHAR(200) NULL,

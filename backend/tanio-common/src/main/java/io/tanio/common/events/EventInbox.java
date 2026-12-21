@@ -1,7 +1,6 @@
 package io.tanio.common.events;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.common.data.Json;
 import io.tanio.common.data.TimeUuid;
 import io.tanio.common.data.Transactions;
 import java.sql.Timestamp;
@@ -22,11 +21,11 @@ public class EventInbox {
 
     private final Map<String, EventHandler<?>> handlers = new HashMap<>();
     private final JdbcTemplate jdbc;
-    private final ObjectMapper json;
+    private final Json json;
     private final Transactions transactions;
     private final Clock clock;
 
-    public EventInbox(List<EventHandler<?>> handlers, JdbcTemplate jdbc, ObjectMapper json, Transactions transactions, Clock clock) {
+    public EventInbox(List<EventHandler<?>> handlers, JdbcTemplate jdbc, Json json, Transactions transactions, Clock clock) {
         handlers.forEach(h -> this.handlers.put(h.type().getSimpleName(), h));
         this.jdbc = jdbc;
         this.json = json;
@@ -68,10 +67,6 @@ public class EventInbox {
     }
 
     private <T> void handle(EventHandler<T> handler, Event event) {
-        try {
-            handler.handle(event, json.treeToValue(event.getPayload(), handler.type()));
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException(e);
-        }
+        handler.handle(event, json.read(event.getPayload(), handler.type()));
     }
 }

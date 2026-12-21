@@ -3,10 +3,11 @@
 --   2. change the Java entity and start the service. It stops with a message if a column is missing or has another type.
 -- For a database that must keep its data, also write the ALTER into changes/<date>_<what>.sql.
 -- COLLATE ascii_bin = codes and keys: compared exactly, ABC is not abc. All other text ignores case and accents.
--- Columns are NOT NULL unless they say NULL. Times are UTC. Rules and reasons: docs/backend/database.md.
+-- Columns are NOT NULL unless they say NULL. Times are UTC. Rules and reasons: docs/backend/database.md,
+-- all tables on one page: docs/backend/database-schema.md.
 
 -- ====================================================================================================
--- Profile and progression
+-- Results, statistics and boards
 -- ====================================================================================================
 
 -- Copy of guild names, filled by GuildChanged.
@@ -87,7 +88,8 @@ CREATE TABLE player_stats (
   PRIMARY KEY (account_id, mode)
 );
 
--- Kept: daily 35 days, weekly 13 weeks, seasons and all-time forever.
+-- Kept: daily 35 days, weekly 13 weeks, seasons and all-time forever. The board "level" isn't stored here, it's read
+-- directly from player_card.
 CREATE TABLE leaderboard_entry (
   board      VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- score, kills, wins, guild, guild_rating
   mode       VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- - for guild boards
@@ -151,7 +153,7 @@ CREATE TABLE processed_event (
 CREATE TABLE admin_audit (
   id               BIGINT NOT NULL AUTO_INCREMENT,
   admin_account_id BIGINT NOT NULL,
-  action           VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example WALLET_ADJUST
+  action           VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example GEMS_CHANGE
   target_type      VARCHAR(24) COLLATE ascii_bin NULL,      -- ACCOUNT, GUILD, OFFER, ...
   target_id        VARCHAR(64) COLLATE ascii_bin NULL,
   reason           VARCHAR(200) NULL,

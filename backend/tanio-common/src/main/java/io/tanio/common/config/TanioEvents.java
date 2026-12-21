@@ -1,10 +1,10 @@
 package io.tanio.common.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminEvents;
 import io.tanio.common.admin.AdminEventsController;
 import io.tanio.common.data.JobRunner;
+import io.tanio.common.data.Json;
 import io.tanio.common.data.Transactions;
 import io.tanio.common.events.EventController;
 import io.tanio.common.events.EventHandler;
@@ -36,7 +36,7 @@ import org.springframework.web.client.RestTemplate;
 public class TanioEvents {
 
     @Bean
-    Outbox outbox(EventSettings settings, JdbcTemplate jdbc, ObjectMapper json, Clock clock) {
+    Outbox outbox(EventSettings settings, JdbcTemplate jdbc, Json json, Clock clock) {
         return new Outbox(settings, jdbc, json, clock);
     }
 
@@ -61,12 +61,12 @@ public class TanioEvents {
 
     /** A service that receives no events has no handlers, and then it refuses every event. */
     @Bean
-    EventInbox eventInbox(ObjectProvider<EventHandler<?>> handlers, JdbcTemplate jdbc, ObjectMapper json, Transactions transactions, Clock clock) {
+    EventInbox eventInbox(ObjectProvider<EventHandler<?>> handlers, JdbcTemplate jdbc, Json json, Transactions transactions, Clock clock) {
         return new EventInbox(handlers.stream().collect(Collectors.toList()), jdbc, json, transactions, clock);
     }
 
     @Bean
-    AdminEvents adminEvents(Outbox outbox, AdminAudit audit) {
-        return new AdminEvents(outbox, audit);
+    AdminEvents adminEvents(Outbox outbox, AdminAudit audit, Transactions transactions) {
+        return new AdminEvents(outbox, audit, transactions);
     }
 }

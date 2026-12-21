@@ -28,7 +28,7 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | [game-modes.md](game-modes.md) | design v3.2 | FFA, 2/4 Teams, Tag, Maze, Domination, Guild War, Guild Clash; capacity mix |
 | [http-api.md](http-api.md) | draft v3.6, started | REST API per service, JWT auth |
 | [database.md](database.md) | design v4.3 | Database rules: schemas, changing tables by hand, transactions, events, sizes, settings, backup |
-| [database-schema.md](database-schema.md) | in SQL files | All 90 tables explained. The original is `backend/<service>/db/schema.sql` |
+| [database-schema.md](database-schema.md) | in SQL files | All 90 tables on one page and how they belong together. The columns are in `backend/<service>/db/schema.sql` |
 | [database-review.md](database-review.md) | done | What was wrong in the earlier database design, and the test results |
 | [windows-eclipse.md](windows-eclipse.md) | v1 | **Develop on Windows with Eclipse 2020-06, offline**: setup, daily work, change a table, release |
 | [build-and-offline.md](build-and-offline.md) | implemented (build) | Dev server, offline Maven, release, RHEL 9 rehearsal plan |

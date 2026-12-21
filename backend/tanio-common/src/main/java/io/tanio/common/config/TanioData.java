@@ -1,14 +1,15 @@
 package io.tanio.common.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminController;
 import io.tanio.common.admin.AdminStatus;
 import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.data.JobRunner;
+import io.tanio.common.data.Json;
 import io.tanio.common.data.PurgeJob;
 import io.tanio.common.data.PurgeRules;
 import io.tanio.common.data.Transactions;
+import io.tanio.common.events.Outbox;
 import java.time.Clock;
 import javax.persistence.EntityManagerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,7 +40,7 @@ public class TanioData {
 
     /** Used by services with the table "idempotent_request": player, lobby. */
     @Bean
-    IdempotentRequests idempotentRequests(JdbcTemplate jdbc, ObjectMapper json, Transactions transactions, Clock clock) {
+    IdempotentRequests idempotentRequests(JdbcTemplate jdbc, Json json, Transactions transactions, Clock clock) {
         return new IdempotentRequests(jdbc, json, transactions, clock);
     }
 
@@ -63,14 +64,15 @@ public class TanioData {
     }
 
     @Bean
-    AdminAudit adminAudit(JdbcTemplate jdbc, ObjectMapper json, Clock clock) {
+    AdminAudit adminAudit(JdbcTemplate jdbc, Json json, Clock clock) {
         return new AdminAudit(jdbc, json, clock);
     }
 
     @Bean
-    AdminStatus adminStatus(@Value("${tanio.service}") String service, ApplicationContext context, JdbcTemplate jdbc, Clock clock) {
+    AdminStatus adminStatus(@Value("${tanio.service}") String service, ApplicationContext context, JdbcTemplate jdbc,
+            Outbox outbox, Clock clock) {
         Object application = context.getBeansWithAnnotation(SpringBootApplication.class).values().iterator().next();
         String version = ClassUtils.getUserClass(application).getPackage().getImplementationVersion();
-        return new AdminStatus(service, version == null ? "started in the IDE" : version, jdbc, clock);
+        return new AdminStatus(service, version == null ? "started in the IDE" : version, jdbc, outbox, clock);
     }
 }

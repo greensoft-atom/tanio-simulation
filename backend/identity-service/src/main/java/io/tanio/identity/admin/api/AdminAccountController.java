@@ -4,7 +4,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.tanio.common.admin.AdminCall;
 import io.tanio.common.admin.ReasonRequest;
+import io.tanio.common.events.AccountStatus;
 import io.tanio.common.security.CurrentAccount;
+import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.identity.account.application.AccountDetails;
 import io.tanio.identity.account.application.AccountInfo;
@@ -33,10 +35,8 @@ public class AdminAccountController {
     @GetMapping
     PageResponse<AccountInfo> search(
             @RequestParam(name = "username", required = false) String username,
-            @RequestParam(name = "status", required = false) String status,
-            @RequestParam(name = "cursor", required = false) Long cursor,
-            @RequestParam(name = "limit", required = false) Integer limit) {
-        return accounts.search(username, status, cursor, PageResponse.limit(limit));
+            @RequestParam(name = "status", required = false) AccountStatus status, PageQuery page) {
+        return accounts.search(username, status, page);
     }
 
     @Operation(summary = "One account with its devices, bans and last logins")

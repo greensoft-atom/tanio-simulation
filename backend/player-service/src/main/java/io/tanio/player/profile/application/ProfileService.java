@@ -2,21 +2,21 @@ package io.tanio.player.profile.application;
 
 import io.tanio.common.data.LikePattern;
 import io.tanio.common.error.ApiException;
+import io.tanio.common.events.AccountStatus;
+import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.player.profile.domain.Player;
 import io.tanio.player.profile.domain.PlayerRepository;
-import io.tanio.player.profile.domain.PlayerStatus;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
+import javax.persistence.EntityManager;
+import javax.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,6 +31,7 @@ public class ProfileService {
     private static final Pattern COMPLETE_NAME = Pattern.compile("(.+)#(\\d{4})");
 
     private final PlayerRepository players;
+    private final EntityManager entities;
     private final Clock clock;
 
     public Optional<Player> find(Long accountId) {
@@ -61,25 +62,33 @@ public class ProfileService {
         return players.lockById(accountId).orElseThrow(ProfileService::notFound);
     }
 
+    /**
+     * Stops a mistake in our code: gems, exp and items may change only while the player is locked. Otherwise two requests at
+     * the same moment could spend the same gems.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void checkLocked(Player player) {
+        if (!entities.contains(player) || entities.getLockMode(player) != LockModeType.PESSIMISTIC_WRITE) {
+            throw new IllegalStateException("Player " + player.getAccountId() + " isn't locked. Use lockActive or lock first");
+        }
+    }
+
     public Player get(Long accountId) {
         return players.findById(accountId).orElseThrow(ProfileService::notFound);
     }
 
     /** @param name the beginning of the nickname, or a complete name like Tank48213#0042, or null */
-    public PageResponse<PlayerInfo> search(String name, Long cursor, int limit) {
+    public PageResponse<PlayerInfo> search(String name, PageQuery page) {
         Matcher complete = COMPLETE_NAME.matcher(name == null ? "" : name.trim());
         boolean oneName = complete.matches();
         String nickname = oneName ? LikePattern.exactly(complete.group(1)) : LikePattern.startingWith(name);
-        List<PlayerInfo> rows = players.search(nickname, oneName ? Integer.valueOf(complete.group(2)) : null,
-                cursor == null ? Long.MAX_VALUE : cursor, PageRequest.of(0, limit + 1)).stream()
-                .map(PlayerInfo::of)
-                .collect(Collectors.toList());
-        return PageResponse.of(rows, limit, PlayerInfo::getAccountId);
+        Integer tag = oneName ? Integer.valueOf(complete.group(2)) : null;
+        return page.answer(players.search(nickname, tag, page.beforeId(), page.rows()), PlayerInfo::of, Player::getAccountId);
     }
 
     /** The account was banned or unbanned in identity-service. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void changeStatus(Long accountId, PlayerStatus status, Instant changedAt) {
+    public void changeStatus(Long accountId, AccountStatus status, Instant changedAt) {
         boolean changed = lock(accountId).changeStatus(status, changedAt, clock.instant());
         log.info("Player {} is {} in identity{}", accountId, status, changed ? "" : ", but a newer change is already known");
     }

@@ -25,8 +25,8 @@ The ZIP contains all Maven libraries, Lombok and the code.
 4. **Eclipse → Window → Preferences**:
    - *Java → Installed JREs*: add the JDK 1.8.0_292 and tick it.
    - *General → Workspace → Text file encoding*: **UTF-8**. The start data contains Korean text.
-5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Four
-   projects appear: `tanio-backend`, `tanio-common`, `identity-service`, `player-service`. Finish.
+5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Five
+   projects appear: `tanio-backend`, `tanio-common`, `tanio-test`, `identity-service`, `player-service`. Finish.
 6. **Run → Run Configurations → Java Application → `1 setup`**. It creates `backend\local\tanio.properties` and the login keys,
    and then says that MySQL doesn't accept the login. That's normal the first time: open the file, enter your MySQL password,
    save it and run `1 setup` again.
@@ -43,7 +43,7 @@ The ZIP contains all Maven libraries, Lombok and the code.
 | run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3). The `…ApiTest` classes need MySQL. They use their own databases `tanio_test_…`, not your dev data |
 | try the admin endpoints | register an account, for example `admin_1`. In MySQL: `UPDATE tanio_identity.account SET role = 'ADMIN' WHERE username = 'admin_1'`. Log in again and use the new token in the Swagger page, groups *admin* |
 | try upgrades and gems | the steps below the table |
-| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences: `db reset player` or `db reset identity` |
+| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences: `db reset player` or `db reset identity`. **A new project** (on 2026-12-21: `tanio-test`) must be imported once: §2, step 5 again, Eclipse offers only the missing ones |
 
 **Try upgrades and gems** (Swagger page of `player-service`):
 

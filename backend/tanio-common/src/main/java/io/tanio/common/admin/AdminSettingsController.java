@@ -2,7 +2,6 @@ package io.tanio.common.admin;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import io.tanio.common.data.Settings;
 import io.tanio.common.security.CurrentAccount;
 import io.tanio.common.web.PageResponse;
 import javax.servlet.http.HttpServletRequest;
@@ -21,21 +20,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AdminSettingsController {
 
-    private final AdminSettings adminSettings;
-    private final Settings settings;
+    private final AdminSettings settings;
 
     @Operation(summary = "All switches with their values")
     @GetMapping
     PageResponse<SettingInfo> all() {
-        return new PageResponse<>(adminSettings.all(), null);
+        return new PageResponse<>(settings.all(), null);
     }
 
     @Operation(summary = "Change a switch. It works here at once and in the other instance after at most 60 seconds")
     @PutMapping("/{name}")
     SettingInfo change(@CurrentAccount Long adminId, @PathVariable("name") String name,
             @Valid @RequestBody ChangeSettingRequest request, HttpServletRequest http) {
-        SettingInfo result = adminSettings.change(AdminCall.of(adminId, http, request), name, request.getValue());
-        settings.readAgain();
-        return result;
+        return settings.change(AdminCall.of(adminId, http, request), name, request.getValue());
     }
 }

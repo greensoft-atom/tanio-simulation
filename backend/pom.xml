@@ -24,6 +24,7 @@
 
   <modules>
     <module>tanio-common</module>
+    <module>tanio-test</module>
     <module>identity-service</module>
     <module>player-service</module>
     <!-- later: ranking-service, lobby-service, game-server, loadtest -->
@@ -49,6 +50,11 @@
       <dependency>
         <groupId>io.tanio</groupId>
         <artifactId>tanio-common</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.tanio</groupId>
+        <artifactId>tanio-test</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

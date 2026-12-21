@@ -4,10 +4,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Pattern;
 import javax.validation.constraints.Size;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 
-@Data
-public class LoginRequest {
+@Getter
+@Setter
+class LoginRequest {
 
     @Schema(example = "tank_hero")
     @NotNull

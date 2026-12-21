@@ -2,17 +2,15 @@ package io.tanio.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.tanio.test.Answer;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /** Register, login, refresh, logout and password change as a client sees them. */
-@EnabledIf("io.tanio.identity.TestDatabase#isAvailable")
 class AuthApiTest extends ApiTest {
 
     @Test
@@ -23,6 +21,21 @@ class AuthApiTest extends ApiTest {
                 .isEqualTo("AUTH_USERNAME_TAKEN");
         assertThat(login(user.getName(), "wrong-password").errorCode()).isEqualTo("AUTH_WRONG_LOGIN");
         assertThat(login("no_such_user", PASSWORD).errorCode()).isEqualTo("AUTH_WRONG_LOGIN");
+    }
+
+    /** Somebody changes the table and forgets the Java class: that's not "username taken", and the log says what it is. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void anotherErrorOfTheDatabaseIsNotHidden(CapturedOutput log) throws Exception {
+        db.execute("ALTER TABLE account ADD COLUMN forgotten INT NOT NULL");
+        try {
+            Answer answer = register("somebody_new");
+            assertThat(answer.getStatus()).isEqualTo(500);
+            assertThat(answer.errorCode()).isEqualTo("INTERNAL_ERROR");
+            assertThat(log.getAll()).contains("Field 'forgotten' doesn't have a default value");
+        } finally {
+            db.execute("ALTER TABLE account DROP COLUMN forgotten");
+        }
     }
 
     @Test
@@ -82,20 +95,10 @@ class AuthApiTest extends ApiTest {
     @Test
     void parallelRefreshesNeverLeaveTwoValidTokens() throws Exception {
         User user = newUser();
-        ExecutorService pool = Executors.newFixedThreadPool(6);
-        List<Future<Answer>> answers = new ArrayList<>();
-        for (int i = 0; i < 6; i++) {
-            answers.add(pool.submit(() -> refresh(user.getRefreshToken())));
-        }
-        List<String> tokens = new ArrayList<>();
-        for (Future<Answer> answer : answers) {
-            assertThat(answer.get().getStatus()).isEqualTo(200);
-            tokens.add(answer.get().text("refreshToken"));
-        }
-        pool.shutdown();
         int valid = 0;
-        for (String token : tokens) {
-            valid += refresh(token).getStatus() == 200 ? 1 : 0;
+        for (Answer answer : parallel(6, i -> () -> refresh(user.getRefreshToken()))) {
+            assertThat(answer.getStatus()).isEqualTo(200);
+            valid += refresh(answer.text("refreshToken")).getStatus() == 200 ? 1 : 0;
         }
         assertThat(valid).isEqualTo(1);
     }

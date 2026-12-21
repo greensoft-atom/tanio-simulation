@@ -385,3 +385,14 @@ could you review current works done so far, for readability and clearity and mai
 
 Result: review by the author and by an independent reader. 11 open points in `code-guide.md` §11 (no. 10–20), four of them confirmed
 with a test. No code was changed.
+
+## R28 · 2026-12-21 13:30 UTC: repair the 11 points, then build the shop
+
+Answer to the question "Shall I fix all 11 points now, including removing the repeated columns from the table document, and start the
+shop after that?".
+
+```text
+fix all 11 point and start the shop after tha
+```
+
+Result: D98–D99, all 11 points are repaired (`code-guide.md` §11).

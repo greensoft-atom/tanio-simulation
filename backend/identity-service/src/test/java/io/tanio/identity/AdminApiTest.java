@@ -4,15 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.tanio.common.data.JobRunner;
+import io.tanio.test.Answer;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 
 /** The admin endpoints of docs/backend/administration.md, sections 4.1 and 4.2. */
-@EnabledIf("io.tanio.identity.TestDatabase#isAvailable")
 class AdminApiTest extends ApiTest {
 
     private static final String REASON = "{'reason': 'ticket 1234'}";

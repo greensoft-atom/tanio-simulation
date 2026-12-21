@@ -20,7 +20,7 @@ answered; `open-questions.md` lists the few facts that are still missing.
 | Game modes | `game-modes.md` |
 | HTTP API | `http-api.md` |
 | MySQL: rules, transactions, sizes, settings, backup | `database.md` |
-| MySQL: all tables and columns | `database-schema.md` |
+| MySQL: all tables | `database-schema.md`; the columns are in `backend/<service>/db/schema.sql` |
 | MySQL: review findings and test results | `database-review.md` |
 | Toolchain, offline build, release | `build-and-offline.md` |
 | Original client protocol (reference for rules only) | `client-protocol.md` |

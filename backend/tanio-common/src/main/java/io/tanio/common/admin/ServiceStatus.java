@@ -1,5 +1,6 @@
 package io.tanio.common.admin;
 
+import io.tanio.common.events.UndeliveredEvents;
 import java.time.Instant;
 import java.util.List;
 import lombok.Value;
@@ -14,7 +15,7 @@ public class ServiceStatus {
     Instant now;
     List<Job> jobs;
     /** Events that other services haven't taken yet. Empty = everything was delivered. */
-    List<Events> undeliveredEvents;
+    List<UndeliveredEvents> undeliveredEvents;
 
     @Value
     public static class Job {
@@ -22,14 +23,5 @@ public class ServiceStatus {
         Instant lastRunAt;
         /** Starts with FAILED if something went wrong; then look into the log. */
         String lastResult;
-    }
-
-    @Value
-    public static class Events {
-        String receiver;
-        long waiting;
-        /** Refused 20 times. Somebody must look at them. */
-        long dead;
-        Instant oldest;
     }
 }

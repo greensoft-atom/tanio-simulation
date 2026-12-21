@@ -62,7 +62,10 @@ public class AuthService {
                 return account.getId();
             });
         } catch (DataIntegrityViolationException e) {
-            throw usernameTaken(); // two requests with the same name at the same moment: the unique key decides
+            if (accounts.existsByUsername(username)) {
+                throw usernameTaken(); // two requests with the same name at the same moment: the unique key decides
+            }
+            throw e; // something else is wrong, for example a new column without a value
         }
     }
 
@@ -76,7 +79,8 @@ public class AuthService {
         // An unknown name takes as long as a wrong password, so nobody can find out which names exist.
         boolean passwordOk = passwords.matches(password, account == null ? hashForUnknownUser : account.getPasswordHash());
 
-        LoginRecorder.Outcome outcome = recorder.record(account == null ? null : account.getId(), passwordOk, client, now);
+        LoginRecorder.Outcome outcome = transactions.run(
+                () -> recorder.record(account == null ? null : account.getId(), passwordOk, client, now));
         switch (outcome.getResult()) {
             case OK:
                 return accessTokens.create(
@@ -94,7 +98,8 @@ public class AuthService {
     public void changePassword(Long accountId, Long sessionId, String oldPassword, String newPassword) {
         String stored = accounts.findById(accountId).orElseThrow(IllegalStateException::new).getPasswordHash();
         String newHash = passwords.matches(oldPassword, stored) ? passwords.encode(newPassword) : null;
-        PasswordChanger.Result result = passwordChanger.change(accountId, sessionId, stored, newHash, clock.instant());
+        PasswordChanger.Result result = transactions.run(
+                () -> passwordChanger.change(accountId, sessionId, stored, newHash, clock.instant()));
         if (result == PasswordChanger.Result.LOCKED) {
             throw locked();
         }

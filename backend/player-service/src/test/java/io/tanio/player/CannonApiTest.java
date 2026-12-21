@@ -3,12 +3,11 @@ package io.tanio.player;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.tanio.test.Answer;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
-@EnabledIf("io.tanio.player.TestDatabase#isAvailable")
 class CannonApiTest extends ApiTest {
 
     private static final String BLUE_100 = "{'currency': 'BLUE', 'expectedPrice': 100}";
@@ -40,7 +39,7 @@ class CannonApiTest extends ApiTest {
         assertThat(second.text("cannon.level")).isEqualTo("2");
         assertThat(wallet(account)).isEqualTo("[50, 5]");
         assertThat(get(account, "/me").text("cannon.level")).isEqualTo("2");
-        assertThat(db.queryForObject("SELECT vip_points FROM player WHERE account_id = ?", Long.class, account)).as("100 + 10 x 20").isEqualTo(300);
+        assertThat(player("vip_points", account)).as("100 + 10 x 20").isEqualTo(300);
 
         JsonNode history = get(account, "/me/wallet/history").getBody().get("items");
         assertThat(history).hasSize(2);
@@ -130,9 +129,9 @@ class CannonApiTest extends ApiTest {
         long account = newPlayer(100, 100_000, 0);
         db.update("UPDATE player SET vip_points = 1950 WHERE account_id = ?", account);
         assertThat(post(account, "/me/features/0/upgrade", BLUE_100).text("vipLevel")).isEqualTo("1");
-        assertThat(db.queryForObject("SELECT profile_version FROM player WHERE account_id = ?", Long.class, account)).as("others see it").isEqualTo(2);
+        assertThat(player("profile_version", account)).as("others see it").isEqualTo(2);
         assertThat(post(account, "/me/features/1/upgrade", BLUE_100).text("vipLevel")).isEqualTo("1");
-        assertThat(db.queryForObject("SELECT profile_version FROM player WHERE account_id = ?", Long.class, account)).isEqualTo(2);
+        assertThat(player("profile_version", account)).isEqualTo(2);
     }
 
     /** All 80 upgrades of a level 100 player: 44,000 blue gems and all points (progression.md 4.1). */

@@ -5,7 +5,6 @@ import io.tanio.common.events.Event;
 import io.tanio.common.events.EventHandler;
 import io.tanio.player.me.application.MeService;
 import io.tanio.player.profile.application.ProfileService;
-import io.tanio.player.profile.domain.PlayerStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +24,6 @@ class AccountStatusChangedHandler implements EventHandler<AccountStatusChanged> 
     @Override
     public void handle(Event event, AccountStatusChanged data) {
         me.createIfMissing(event.getAggregateId()); // otherwise a banned account without a player would start as ACTIVE later
-        profiles.changeStatus(event.getAggregateId(), PlayerStatus.valueOf(data.getStatus()), event.getOccurredAt());
+        profiles.changeStatus(event.getAggregateId(), data.getStatus(), event.getOccurredAt());
     }
 }

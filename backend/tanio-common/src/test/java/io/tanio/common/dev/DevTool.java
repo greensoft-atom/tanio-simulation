@@ -47,7 +47,8 @@ import java.util.stream.Stream;
  */
 public final class DevTool {
 
-    private static final Map<String, String> SCHEMAS = new LinkedHashMap<>();
+    /** Service → its database. */
+    static final Map<String, String> SCHEMAS = new LinkedHashMap<>();
 
     static {
         SCHEMAS.put("identity", "tanio_identity");

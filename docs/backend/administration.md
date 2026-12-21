@@ -176,24 +176,25 @@ the rules stay in the modules that own them.
 Two examples from the code. A ban (`AdminAccountService`):
 
 ```java
-@Transactional
 public AccountDetails ban(AdminCall by, Long accountId, Instant until) {
-    accounts.ban(accountId, by.getReason(), until, by.getAdminId());            // module account: lock, check, write, event
-    audit.write(by, "ACCOUNT_BAN", "ACCOUNT", accountId, "until", until);       // the row in the admin history
-    return accounts.details(accountId);                                         // the new state
+    return transactions.run(() -> {                                                 // one transaction, again after a deadlock
+        accounts.ban(accountId, by.getReason(), until, by.getAdminId());            // module account: lock, check, write, event
+        audit.write(by, "ACCOUNT_BAN", "ACCOUNT", accountId, "until", until);       // the row in the admin history
+        return accounts.details(accountId);                                         // the new state
+    });
 }
 ```
 
-Gems (`AdminPlayerService`):
+Gems (`AdminPlayerService`). It runs inside `requests.once(…)` of the controller, so a double click gives them once:
 
 ```java
-@Transactional
+@Transactional(propagation = Propagation.MANDATORY)
 public PlayerDetails changeGems(AdminCall by, Long accountId, Currency currency, long amount) {
-    profiles.lock(accountId);                                                   // the same lock as every player request
+    Player player = profiles.lock(accountId);                                   // the same lock as every player request
     long auditId = audit.write(by, "GEMS_CHANGE", "ACCOUNT", accountId,
-            "currency", currency, "amount", amount, "before", wallets.info(accountId));
-    wallets.change(accountId, currency, amount, WalletReason.ADMIN, String.valueOf(auditId));   // balance + history row
-    return details(accountId);                                                  // the new state
+            "currency", currency, "amount", amount, "before", wallets.info(player));
+    wallets.change(player, currency, amount, WalletReason.ADMIN, String.valueOf(auditId));   // balance + history row
+    return details(player);                                                     // the new state
 }
 ```
 
@@ -201,7 +202,7 @@ public PlayerDetails changeGems(AdminCall by, Long accountId, Currency currency,
 - The history row of the wallet points to the audit row: from a gem movement you find the admin, and from the admin all movements.
 - Admin endpoints return the read-only `…Info` and `…Details` objects directly, without extra response classes: only our own page
   uses them.
-- `audit.write` works only inside a transaction (`Propagation.MANDATORY`). If the change fails, there's no audit row, and the other
+- `audit.write` works only inside a transaction (`code-guide.md` §7). If the change fails, there's no audit row, and the other
   way round.
 
 ## 7. The web page (Phase 4, D60)

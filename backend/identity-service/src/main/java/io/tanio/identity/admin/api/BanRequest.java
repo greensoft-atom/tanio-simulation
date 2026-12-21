@@ -8,7 +8,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class BanRequest extends ReasonRequest {
+class BanRequest extends ReasonRequest {
 
     @Schema(description = "End of the ban in UTC. Leave it out to ban for ever", example = "2030-01-31T00:00:00Z")
     private Instant until;

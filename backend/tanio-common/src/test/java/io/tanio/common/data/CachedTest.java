@@ -22,7 +22,8 @@ class CachedTest {
     });
 
     @Test
-    void readsAgainAfter60Seconds() {
+    void readsAtTheStartAndAgainAfter60Seconds() {
+        assertThat(reads).isEqualTo(1);
         assertThat(cached.get()).isEqualTo("old");
         table = () -> "new";
         now = now.plusSeconds(59);
@@ -34,7 +35,6 @@ class CachedTest {
 
     @Test
     void keepsTheOldValuesIfTheNewOnesAreBroken() {
-        cached.get();
         table = () -> {
             throw new IllegalStateException("level 42 is missing");
         };
@@ -48,13 +48,18 @@ class CachedTest {
     }
 
     @Test
-    void failsIfThereIsNoOldValue() {
+    void withABrokenTableTheServiceDoesNotStart() {
         table = () -> {
             throw new IllegalStateException("the table is empty");
         };
-        assertThatThrownBy(cached::get).hasMessage("the table is empty");
-        table = () -> "filled";
-        assertThat(cached.get()).isEqualTo("filled");
+        assertThatThrownBy(() -> new Cached<>("test_table", new TestClock(), () -> table.get())).hasMessage("the table is empty");
+    }
+
+    @Test
+    void readsAgainAtOnceIfToldSo() {
+        table = () -> "new";
+        cached.readAgain();
+        assertThat(cached.get()).isEqualTo("new");
     }
 
     private final class TestClock extends Clock {

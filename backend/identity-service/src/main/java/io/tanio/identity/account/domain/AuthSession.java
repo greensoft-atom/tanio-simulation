@@ -49,6 +49,12 @@ public class AuthSession {
         return session;
     }
 
+    public enum RefreshResult {
+        OK, REFUSED,
+        /** An old token was used: the session has just been ended. */
+        STOLEN
+    }
+
     public boolean isActive(Instant now) {
         return revokedAt == null && now.isBefore(expiresAt);
     }
@@ -57,25 +63,23 @@ public class AuthSession {
      * Exchanges the refresh token for a new one. Every token works once, with one exception: a phone can lose the answer
      * and ask again, so the token before the current one is accepted for a short time. If it comes later, somebody
      * else has a copy of it, and the session ends for both.
-     *
-     * @return true if the token was accepted
      */
-    public boolean refresh(String usedHash, String newHash, Instant now, Duration repeatTime, Duration lifetime) {
+    public RefreshResult refresh(String usedHash, String newHash, Instant now, Duration repeatTime, Duration lifetime) {
         if (!isActive(now)) {
-            return false;
+            return RefreshResult.REFUSED;
         }
         if (usedHash.equals(tokenHash)) {
             prevTokenHash = tokenHash;
             rotatedAt = now;
         } else if (!usedHash.equals(prevTokenHash)) {
-            return false; // a wrong token. It doesn't end the session, or everybody could log out others by guessing ids
+            return RefreshResult.REFUSED; // a wrong token. It doesn't end the session, or everybody could log out others by guessing ids
         } else if (!now.isBefore(rotatedAt.plus(repeatTime))) {
             revoke(RevokeReason.REUSE, now);
-            return false;
+            return RefreshResult.STOLEN;
         } // else: the same token again. rotatedAt stays, so the repeat time can't be made longer
         tokenHash = newHash;
         expiresAt = now.plus(lifetime);
-        return true;
+        return RefreshResult.OK;
     }
 
     public void revoke(RevokeReason reason, Instant now) {

@@ -1,5 +1,6 @@
 package io.tanio.identity.account.domain;
 
+import io.tanio.common.events.AccountStatus;
 import java.util.List;
 import java.util.Optional;
 import javax.persistence.LockModeType;

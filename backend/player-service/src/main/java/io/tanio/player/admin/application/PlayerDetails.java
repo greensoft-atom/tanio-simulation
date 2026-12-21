@@ -1,10 +1,11 @@
 package io.tanio.player.admin.application;
 
 import io.tanio.player.profile.application.PlayerInfo;
-import io.tanio.player.progression.application.CannonInfo;
+import io.tanio.player.progression.application.FeatureInfo;
 import io.tanio.player.progression.application.ProgressionInfo;
 import io.tanio.player.shop.application.LoadoutInfo;
 import io.tanio.player.wallet.application.WalletInfo;
+import java.util.List;
 import lombok.Value;
 
 /** Everything about one player on one page, read-only. */
@@ -12,7 +13,7 @@ import lombok.Value;
 public class PlayerDetails {
     PlayerInfo player;
     ProgressionInfo progression;
-    CannonInfo cannon;
+    List<FeatureInfo> features;
     WalletInfo wallet;
     LoadoutInfo loadout;
 }

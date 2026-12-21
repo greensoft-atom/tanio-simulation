@@ -96,6 +96,7 @@ backend/
   pom.xml             main project: list of all projects, versions, Java 8 rules. Import this one in Eclipse
   tanio-common/       shared code, no business rules: errors, login check, settings, database helpers, events (outbox/inbox).
                       Later also: realtime protocol (io.tanio.common.protocol), game data (resources/gamedata)
+  tanio-test/         tools for the automatic tests of all services. Never in a release
   identity-service/   Spring Boot app, port 8110      db/schema.sql, db/seed.sql  → tanio_identity
   player-service/     Spring Boot app, port 8120      db/…                        → tanio_player
   ranking-service/    only db/ so far, port 8130      db/…                        → tanio_ranking
@@ -128,7 +129,7 @@ io.tanio.player
   admin/        (admin endpoints)
   me/                            ← one module
     api/                         REST controllers + request/response DTOs (+ validation)
-    application/                 use-case services (@Transactional), commands, event handlers
+    application/                 use-case services, transactions (`code-guide.md` §7)
     domain/                      JPA entities (aggregates), value objects, domain events, repository interfaces
     infra/                       clients to other services, mappers, adapters
   liveops/      (quests, reward boxes, news; same layers in every module)
@@ -147,7 +148,7 @@ Rules:
 - `api` → `application` → `domain`. `infra` implements interfaces that `application` defines.
 - A module calls another module only through that module's `application` service, never through
   its repositories or entities. In `player-service` it may only call modules below it in a fixed order (D91). The build checks it.
-- Entities never leave the service: controllers return DTOs or read-only `…Info` objects.
+- Entities never leave the service: controllers return DTOs or the read-only objects of the services.
 - Business rules live in domain objects and application services, not in controllers or SQL.
 - Parameter names are always written out: `@PathVariable("id")`, `@Param("id")`. Eclipse can compile without parameter names, and
   then the short form fails only there.

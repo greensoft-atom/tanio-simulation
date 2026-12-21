@@ -2,16 +2,15 @@ package io.tanio.player;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.tanio.test.Answer;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /** How events of other services arrive. */
-@EnabledIf("io.tanio.player.TestDatabase#isAvailable")
 class EventsTest extends ApiTest {
 
     private static final Instant NOON = Instant.parse("2026-12-21T12:00:00Z");

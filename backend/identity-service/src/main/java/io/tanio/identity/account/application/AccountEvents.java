@@ -25,6 +25,6 @@ class AccountEvents {
 
     /** Lock the account before, so that a ban and its end arrive in the right order. */
     void statusChanged(Account account) {
-        outbox.publish(account.getId(), new AccountStatusChanged(account.getStatus().name()), PLAYER);
+        outbox.publish(account.getId(), new AccountStatusChanged(account.getStatus()), PLAYER);
     }
 }

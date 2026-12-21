@@ -1,11 +1,13 @@
 package io.tanio.identity.account.application;
 
 import io.tanio.common.data.LikePattern;
+import io.tanio.common.data.Transactions;
 import io.tanio.common.error.ApiException;
+import io.tanio.common.events.AccountStatus;
+import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.identity.account.domain.Account;
 import io.tanio.identity.account.domain.AccountRepository;
-import io.tanio.identity.account.domain.AccountStatus;
 import io.tanio.identity.account.domain.AuthSessionRepository;
 import io.tanio.identity.account.domain.Ban;
 import io.tanio.identity.account.domain.BanRepository;
@@ -15,10 +17,8 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -41,19 +41,16 @@ public class AccountService {
     private final BanRepository bans;
     private final LoginHistoryRepository logins;
     private final AccountEvents events;
+    private final Transactions transactions;
     private final PasswordEncoder passwords;
     private final Clock clock;
 
     // ---------------------------------------------------------------- read
 
     /** @param username the beginning of the name, or null; status may be null too */
-    public PageResponse<AccountInfo> search(String username, String status, Long cursor, int limit) {
+    public PageResponse<AccountInfo> search(String username, AccountStatus status, PageQuery page) {
         String name = LikePattern.startingWith(username == null ? null : username.toLowerCase());
-        List<AccountInfo> rows = accounts.search(name, status == null ? null : statusOf(status),
-                cursor == null ? Long.MAX_VALUE : cursor, PageRequest.of(0, limit + 1)).stream()
-                .map(AccountInfo::of)
-                .collect(Collectors.toList());
-        return PageResponse.of(rows, limit, AccountInfo::getId);
+        return page.answer(accounts.search(name, status, page.beforeId(), page.rows()), AccountInfo::of, Account::getId);
     }
 
     public AccountDetails details(Long accountId) {
@@ -64,7 +61,7 @@ public class AccountService {
                 logins.findTop20ByAccountIdOrderByCreatedAtDesc(accountId).stream().map(AccountDetails.Login::of).collect(Collectors.toList()));
     }
 
-    // ---------------------------------------------------------------- change. The caller opens the transaction, so that
+    // ---------------------------------------------------------------- change. The caller starts the transaction, so that
     // ---------------------------------------------------------------- its row in the admin history belongs to it
 
     /** @param until null = for ever */
@@ -111,23 +108,27 @@ public class AccountService {
         sessions.revokeAll(accountId, NO_SESSION, RevokeReason.PASSWORD, clock.instant());
     }
 
-    /** @return how many bans ended */
-    @Transactional
+    /** One transaction for each account, so it never holds the locks of several. @return how many bans ended */
     public int endExpiredBans() {
         Instant now = clock.instant();
         int ended = 0;
         for (Long accountId : bans.findAccountsWithExpiredBan(now)) {
-            Account account = accounts.lockById(accountId).orElseThrow(AccountService::notFound);
-            // Read again after the lock: an admin may have lifted the ban or made a new one in the meantime.
-            Ban ban = bans.findFirstByAccountIdAndLiftedAtIsNullOrderByIdDesc(accountId).orElse(null);
-            if (account.isBanned() && ban != null && ban.isExpired(now)) {
-                account.unban();
-                events.statusChanged(account);
-                ban.lift(null, now);
-                ended++;
-            }
+            ended += transactions.run(() -> endExpiredBan(accountId, now)) ? 1 : 0;
         }
         return ended;
+    }
+
+    private boolean endExpiredBan(Long accountId, Instant now) {
+        Account account = accounts.lockById(accountId).orElseThrow(AccountService::notFound);
+        // Read again after the lock: an admin may have lifted the ban or made a new one in the meantime.
+        Ban ban = bans.findFirstByAccountIdAndLiftedAtIsNullOrderByIdDesc(accountId).orElse(null);
+        if (!account.isBanned() || ban == null || !ban.isExpired(now)) {
+            return false;
+        }
+        account.unban();
+        events.statusChanged(account);
+        ban.lift(null, now);
+        return true;
     }
 
     /** Admin accounts are changed only on the server. So with a stolen admin login nobody can lock out the other admins. */
@@ -140,14 +141,6 @@ public class AccountService {
             throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_WRONG_STATUS", "Not possible, the account is " + account.getStatus());
         }
         return account;
-    }
-
-    private static AccountStatus statusOf(String text) {
-        try {
-            return AccountStatus.valueOf(text);
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "status: one of " + Arrays.toString(AccountStatus.values()));
-        }
     }
 
     private static ApiException notFound() {

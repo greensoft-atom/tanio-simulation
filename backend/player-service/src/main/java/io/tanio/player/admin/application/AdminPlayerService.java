@@ -2,6 +2,7 @@ package io.tanio.player.admin.application;
 
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminCall;
+import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.player.profile.application.PlayerInfo;
 import io.tanio.player.profile.application.ProfileService;
@@ -15,6 +16,7 @@ import io.tanio.player.wallet.domain.Currency;
 import io.tanio.player.wallet.domain.WalletReason;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** What an admin can do with players. Every change and its row in the admin history are one transaction. */
@@ -29,19 +31,16 @@ public class AdminPlayerService {
     private final LoadoutService loadouts;
     private final AdminAudit audit;
 
-    public PageResponse<PlayerInfo> search(String name, Long cursor, int limit) {
-        return profiles.search(name, cursor, limit);
+    public PageResponse<PlayerInfo> search(String name, PageQuery page) {
+        return profiles.search(name, page);
     }
 
     public PlayerDetails details(Long accountId) {
-        Player player = profiles.get(accountId);
-        return new PlayerDetails(PlayerInfo.of(player), progression.info(accountId, player.getLevel()),
-                cannons.info(accountId), wallets.info(accountId), loadouts.info(accountId));
+        return details(profiles.get(accountId));
     }
 
-    public PageResponse<WalletEntry> walletHistory(Long accountId, Long cursor, int limit) {
-        profiles.get(accountId); // an unknown id is a 404, not an empty list
-        return wallets.history(accountId, cursor, limit);
+    public PageResponse<WalletEntry> walletHistory(Long accountId, PageQuery page) {
+        return wallets.history(accountId, page);
     }
 
     /**
@@ -49,12 +48,17 @@ public class AdminPlayerService {
      *
      * @param amount + or −. The balance can't go below 0
      */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public PlayerDetails changeGems(AdminCall by, Long accountId, Currency currency, long amount) {
-        profiles.lock(accountId);
+        Player player = profiles.lock(accountId);
         long auditId = audit.write(by, "GEMS_CHANGE", "ACCOUNT", accountId,
-                "currency", currency, "amount", amount, "before", wallets.info(accountId));
-        wallets.change(accountId, currency, amount, WalletReason.ADMIN, String.valueOf(auditId));
-        return details(accountId);
+                "currency", currency, "amount", amount, "before", wallets.info(player));
+        wallets.change(player, currency, amount, WalletReason.ADMIN, String.valueOf(auditId));
+        return details(player);
+    }
+
+    private PlayerDetails details(Player player) {
+        return new PlayerDetails(PlayerInfo.of(player), progression.info(player), cannons.features(player), wallets.info(player),
+                loadouts.info(player));
     }
 }

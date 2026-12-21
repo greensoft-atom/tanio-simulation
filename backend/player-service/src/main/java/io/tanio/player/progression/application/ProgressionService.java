@@ -1,16 +1,16 @@
 package io.tanio.player.progression.application;
 
 import io.tanio.common.data.Settings;
+import io.tanio.player.profile.domain.Player;
 import io.tanio.player.progression.domain.LevelTable;
 import io.tanio.player.progression.domain.PlayerFeatureRepository;
 import io.tanio.player.progression.domain.PlayerTankClass;
 import io.tanio.player.progression.domain.PlayerTankClassRepository;
-import lombok.RequiredArgsConstructor;
+import java.util.function.IntSupplier;
 import org.springframework.stereotype.Service;
 
 /** Everything that is calculated from the player level and the upgrades (D78): it's never stored. */
 @Service
-@RequiredArgsConstructor
 public class ProgressionService {
 
     private static final int MAX_STARS = 5;
@@ -18,9 +18,19 @@ public class ProgressionService {
     private final LevelTableCache levelTable;
     private final PlayerFeatureRepository features;
     private final PlayerTankClassRepository tankClasses;
-    private final Settings settings;
+    private final IntSupplier levelsPerStar;
 
-    public ProgressionInfo info(Long accountId, int level) {
+    public ProgressionService(LevelTableCache levelTable, PlayerFeatureRepository features, PlayerTankClassRepository tankClasses,
+            Settings settings) {
+        this.levelTable = levelTable;
+        this.features = features;
+        this.tankClasses = tankClasses;
+        this.levelsPerStar = settings.number("cannon.levels-per-star");
+    }
+
+    public ProgressionInfo info(Player player) {
+        Long accountId = player.getAccountId();
+        int level = player.getLevel();
         LevelTable table = levelTable.get();
         int cannonLevel = (int) features.cannonLevel(accountId);
         int usedChoices = (int) tankClasses.countByAccountIdAndSource(accountId, PlayerTankClass.Source.CHOICE);
@@ -35,7 +45,7 @@ public class ProgressionService {
 
     /** 0-5 stars, only for show. The setting 0 = no stars. */
     private int stars(int cannonLevel) {
-        int levelsPerStar = settings.getInt("cannon.levels-per-star");
-        return levelsPerStar == 0 ? 0 : Math.min(MAX_STARS, cannonLevel / levelsPerStar);
+        int step = levelsPerStar.getAsInt();
+        return step == 0 ? 0 : Math.min(MAX_STARS, cannonLevel / step);
     }
 }

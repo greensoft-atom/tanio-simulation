@@ -1,5 +1,6 @@
-package io.tanio.identity;
+package io.tanio.test;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,20 +14,18 @@ import java.util.Properties;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.support.EncodedResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
-import org.springframework.test.context.DynamicPropertyRegistry;
 
 /**
  * An own database for the automatic tests, made new from schema.sql and seed.sql at every start. The dev database
  * isn't touched. MySQL is found with backend/local/tanio.properties; if it isn't running, these tests are skipped.
+ * Tests always run in the folder of their service, for example backend/player-service.
  */
 public final class TestDatabase {
-
-    private static final String NAME = "tanio_test_identity";
 
     private TestDatabase() {
     }
 
-    /** For @EnabledIf. */
+    /** For {@link NeedsMySql}. */
     public static boolean isAvailable() {
         try (Connection ignored = connect()) {
             return true;
@@ -36,17 +35,19 @@ public final class TestDatabase {
         }
     }
 
-    static void createFor(DynamicPropertyRegistry settings) throws Exception {
+    /** @return the name, for example tanio_test_player */
+    static String create() throws SQLException {
+        String service = Paths.get("").toAbsolutePath().getFileName().toString().replace("-service", "");
+        String name = "tanio_test_" + service;
         try (Connection db = connect(); Statement sql = db.createStatement()) {
-            sql.execute("DROP DATABASE IF EXISTS " + NAME);
-            sql.execute("CREATE DATABASE " + NAME + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
-            db.setCatalog(NAME);
+            sql.execute("DROP DATABASE IF EXISTS " + name);
+            sql.execute("CREATE DATABASE " + name + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+            db.setCatalog(name);
             for (String file : new String[] {"db/schema.sql", "db/seed.sql"}) {
                 ScriptUtils.executeSqlScript(db, new EncodedResource(new FileSystemResource(file), StandardCharsets.UTF_8));
             }
         }
-        settings.add("spring.datasource.url", () -> "jdbc:mysql://" + settings().getProperty("tanio.db.host") + "/" + NAME
-                + "?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true");
+        return name;
     }
 
     private static Connection connect() throws SQLException {
@@ -62,7 +63,7 @@ public final class TestDatabase {
         Properties result = new Properties();
         try (InputStream in = Files.newInputStream(file)) {
             result.load(in);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             throw new IllegalStateException(file.toAbsolutePath().normalize() + " can't be read. Run setup first");
         }
         return result;

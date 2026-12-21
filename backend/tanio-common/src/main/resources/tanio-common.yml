@@ -35,7 +35,8 @@ springdoc:
 logging:
   pattern.level: "%5p [%X{rid:-}]"        # rid = request id, the same as in the nginx log
   level:
-    # It writes every refused insert as ERROR, also the normal ones (name already taken). Real errors are logged anyway.
+    # It writes every refused insert as ERROR, also the normal ones (name already taken). Real errors are
+    # logged by our own code, with the reason of MySQL.
     org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "off"
 
 # Old rows are deleted every night at 04:00 UTC (docs/backend/database.md, section 7). More rules: application.yml.

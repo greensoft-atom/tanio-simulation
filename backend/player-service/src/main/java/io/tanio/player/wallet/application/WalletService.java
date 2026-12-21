@@ -2,6 +2,7 @@ package io.tanio.player.wallet.application;
 
 import io.tanio.common.data.Settings;
 import io.tanio.common.error.ApiException;
+import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.player.profile.application.ProfileService;
 import io.tanio.player.profile.domain.Player;
@@ -9,12 +10,11 @@ import io.tanio.player.wallet.domain.Currency;
 import io.tanio.player.wallet.domain.Wallet;
 import io.tanio.player.wallet.domain.WalletReason;
 import io.tanio.player.wallet.domain.WalletRepository;
+import io.tanio.player.wallet.domain.WalletTx;
 import io.tanio.player.wallet.domain.WalletTxRepository;
 import java.time.Clock;
 import java.util.List;
-import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
+import java.util.function.IntSupplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,33 +22,46 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Gems, their history and VIP. All other modules change gems only with {@link #change} and {@link #spend}. */
 @Service
-@RequiredArgsConstructor
 public class WalletService {
 
     private final WalletRepository wallets;
     private final WalletTxRepository history;
     private final VipTableCache vipTable;
     private final ProfileService profiles;
-    private final Settings settings;
     private final Clock clock;
+    private final IntSupplier bluePerRed;
+    private final IntSupplier vipPointsPerRed;
+
+    public WalletService(WalletRepository wallets, WalletTxRepository history, VipTableCache vipTable, ProfileService profiles,
+            Settings settings, Clock clock) {
+        this.wallets = wallets;
+        this.history = history;
+        this.vipTable = vipTable;
+        this.profiles = profiles;
+        this.clock = clock;
+        this.bluePerRed = settings.number("convert.red-to-blue");
+        this.vipPointsPerRed = settings.number("vip.points-per-red");
+    }
 
     // ---------------------------------------------------------------- read
 
     public WalletInfo info(Long accountId) {
-        List<Wallet> both = wallets.findByAccountId(accountId);
+        return info(profiles.get(accountId));
+    }
+
+    public WalletInfo info(Player player) {
+        List<Wallet> both = wallets.findByAccountId(player.getAccountId());
         return new WalletInfo(balance(both, Currency.BLUE), balance(both, Currency.RED));
     }
 
-    public PageResponse<WalletEntry> history(Long accountId, Long cursor, int limit) {
-        List<WalletEntry> rows = history.history(accountId, cursor == null ? Long.MAX_VALUE : cursor, PageRequest.of(0, limit + 1)).stream()
-                .map(WalletEntry::of)
-                .collect(Collectors.toList());
-        return PageResponse.of(rows, limit, WalletEntry::getId);
+    public PageResponse<WalletEntry> history(Long accountId, PageQuery page) {
+        profiles.get(accountId); // an unknown player is a 404, not an empty list
+        return page.answer(history.history(accountId, page.beforeId(), page.rows()), WalletEntry::of, WalletTx::getId);
     }
 
     /** How many blue gems a player gets for one red gem. 0 = converting is switched off. */
     public int bluePerRed() {
-        return settings.getInt("convert.red-to-blue");
+        return bluePerRed.getAsInt();
     }
 
     // ---------------------------------------------------------------- change
@@ -66,9 +79,9 @@ public class WalletService {
      *
      * @param expectedBlue what the player saw. If an admin changed the rate in the meantime, nothing happens
      */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public WalletInfo convert(Long accountId, long red, long expectedBlue, String requestKey) {
-        profiles.lockActive(accountId);
+        Player player = profiles.lockActive(accountId);
         int rate = bluePerRed();
         if (rate == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "WALLET_CONVERT_OFF", "Converting gems is switched off at the moment");
@@ -77,20 +90,22 @@ public class WalletService {
         if (blue != expectedBlue) {
             throw new ApiException(HttpStatus.CONFLICT, "SHOP_PRICE_CHANGED", red + " red gems are " + blue + " blue gems now");
         }
-        change(accountId, Currency.RED, -red, WalletReason.CONVERT, requestKey);
-        change(accountId, Currency.BLUE, blue, WalletReason.CONVERT, requestKey);
-        return info(accountId);
+        change(player, Currency.RED, -red, WalletReason.CONVERT, requestKey);
+        change(player, Currency.BLUE, blue, WalletReason.CONVERT, requestKey);
+        return info(player);
     }
 
     /**
-     * Adds or takes gems and writes the history row. The caller has locked the player before.
+     * Adds or takes gems and writes the history row.
      *
-     * @param delta + or −. Taking more than the player has is refused
-     * @param refId together with the reason it must be unique for the player, see {@link WalletReason}
+     * @param player locked by the caller
+     * @param delta  + or −. Taking more than the player has is refused
+     * @param refId  together with the reason it must be unique for the player, see {@link WalletReason}
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void change(Long accountId, Currency currency, long delta, WalletReason reason, String refId) {
-        Wallet wallet = wallets.findById(new Wallet.Key(accountId, currency)).orElseThrow(() -> noWallet(currency));
+    public void change(Player player, Currency currency, long delta, WalletReason reason, String refId) {
+        profiles.checkLocked(player);
+        Wallet wallet = wallets.findById(new Wallet.Key(player.getAccountId(), currency)).orElseThrow(() -> noWallet(currency));
         if (delta < 0 && !wallet.canPay(-delta)) {
             throw new ApiException(HttpStatus.CONFLICT, "SHOP_INSUFFICIENT_FUNDS",
                     "Not enough " + currency + " gems: " + wallet.getBalance() + " of " + -delta);
@@ -105,8 +120,8 @@ public class WalletService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void spend(Player player, Currency currency, long price, WalletReason reason, String refId) {
-        change(player.getAccountId(), currency, -price, reason, refId);
-        long points = currency == Currency.RED ? price * settings.getInt("vip.points-per-red") : price;
+        change(player, currency, -price, reason, refId);
+        long points = currency == Currency.RED ? price * vipPointsPerRed.getAsInt() : price;
         player.addVipPoints(points, vipTable.get().levelAt(player.getVipPoints() + points), clock.instant());
     }
 

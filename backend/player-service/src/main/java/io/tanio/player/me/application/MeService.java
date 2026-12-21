@@ -30,7 +30,6 @@ public class MeService {
             creator.createIfMissing(accountId);
             return profiles.get(accountId);
         });
-        return new MyProfile(player, progression.info(accountId, player.getLevel()),
-                wallets.info(accountId), loadouts.info(accountId));
+        return MyProfile.of(player, progression.info(player), wallets.info(player), loadouts.info(player));
     }
 }

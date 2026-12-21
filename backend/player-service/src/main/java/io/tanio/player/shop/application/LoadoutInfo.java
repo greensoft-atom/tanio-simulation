@@ -7,9 +7,9 @@ import lombok.Value;
 @Value
 public class LoadoutInfo {
 
-    Long avatarItemId;
-    Long cannonShapeItemId;
-    Long skinItemId;
-    /** Always 4. */
-    List<Long> slotItemIds;
+    Long avatarId;
+    Long cannonShapeId;
+    Long skinId;
+    /** Always 4: the equipment for the battle. */
+    List<Long> slots;
 }

@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.tanio.common.events.OutboxEntry;
 import io.tanio.common.security.CurrentAccount;
+import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
@@ -27,10 +28,8 @@ public class AdminEventsController {
     @Operation(summary = "Events for other services. DEAD = refused 20 times, somebody must look at them")
     @GetMapping
     PageResponse<OutboxEntry> find(
-            @RequestParam(name = "status", defaultValue = "DEAD") OutboxEntry.Status status,
-            @RequestParam(name = "cursor", required = false) Long cursor,
-            @RequestParam(name = "limit", required = false) Integer limit) {
-        return events.find(status, cursor, PageResponse.limit(limit));
+            @RequestParam(name = "status", defaultValue = "DEAD") OutboxEntry.Status status, PageQuery page) {
+        return events.find(status, page);
     }
 
     @Operation(summary = "Send a DEAD event again, after the reason of the refusal is repaired")

@@ -1,10 +1,11 @@
 package io.tanio.common.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminSettings;
 import io.tanio.common.admin.AdminSettingsController;
+import io.tanio.common.data.Json;
 import io.tanio.common.data.Settings;
+import io.tanio.common.data.Transactions;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,7 +23,7 @@ public class TanioSettings {
     }
 
     @Bean
-    AdminSettings adminSettings(JdbcTemplate jdbc, ObjectMapper json, AdminAudit audit, Clock clock) {
-        return new AdminSettings(jdbc, json, audit, clock);
+    AdminSettings adminSettings(JdbcTemplate jdbc, Json json, Settings settings, AdminAudit audit, Transactions transactions, Clock clock) {
+        return new AdminSettings(jdbc, json, settings, audit, transactions, clock);
     }
 }

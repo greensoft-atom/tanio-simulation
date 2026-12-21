@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.3** (2026-12-21, R23–R27). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.4** (2026-12-21, R23–R28). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -53,7 +53,7 @@ There are **two kinds of services**, and they are built differently:
 
 | Layer | Contains | May use | Must not |
 |---|---|---|---|
-| `api` | `…Controller`, `…Request`, `…Response` | application, domain (only simple values) | contain rules, use a repository, return an entity |
+| `api` | `…Controller`, `…Request`, sometimes `…Response` | application, domain (only simple values) | contain rules, use a repository, return an entity |
 | `application` | `…Service` and helpers, result objects | domain, other modules' services | know HTTP requests or JSON |
 | `domain` | entities, enums, value objects, repositories | only domain | know controllers, services or HTTP |
 | `infra` | HTTP clients, adapters | application, domain | contain rules |
@@ -72,7 +72,7 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 |---|---|---|---|
 | `events` | handles events of other services: account created, banned; later "life finished" | | **started** |
 | `admin` | everything an admin can do (`administration.md`) | | **started** |
-| `me` | answers that need several modules: own profile, public card. Creates a new player | | **exists** |
+| `me` | answers that need several modules: own profile, later the public card. Creates a new player | | **started** |
 | `liveops` | login calendar, quests, reward boxes, news | `player_login_calendar`, `daily_login_rule`, `quest_def`, `player_quest`, `reward_campaign`, `reward_box`, `news` | **started** |
 | `payment` | orders for real money | `payment_product`, `payment_order`, `payment_event` | planned |
 | `shop` | offers, purchases, inventory, loadout | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory` | **started** |
@@ -82,9 +82,17 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 
 `events`, `admin` and `me` only combine: they call the services of the modules below and contain no game rules.
 
-**What one module may use of another**: its `…Service` classes and its read-only `…Info` objects, never a repository or an entity.
-There's one exception, the entity `Player`: every change of a player starts with locking this row, so everybody needs it. Three
-simple enums are also shared: `PlayerStatus`, `Currency` and `WalletReason`. The list is in `CodeRules`.
+**What one module may use of another**: its `…Service` classes and the read-only objects they return (`WalletInfo`, `WalletEntry`,
+`CannonInfo`), never a repository or an entity. There's one exception, the entity `Player`: every change of a player starts with
+locking this row, so everybody needs it. Two simple enums are also shared: `Currency` and `WalletReason`. The list is in `CodeRules`.
+
+**Account id or `Player`?** A service often has the same read twice, and the parameter says who calls it:
+
+| Parameter | For | If the player doesn't exist |
+|---|---|---|
+| `Long accountId` | controllers | 404 `PLAYER_NOT_FOUND`, everywhere the same |
+| `Player player` | other modules that have the row already | can't happen, and no second SELECT |
+| `Player player` in a method that **changes** something | other modules. The player must be locked | `ProfileService.checkLocked` stops the mistake with an exception, before anything is written |
 
 - Because all modules are in one service and one database, one transaction can change all of them. Example: buying an upgrade
   changes gems and the feature level together.
@@ -108,7 +116,7 @@ simple enums are also shared: `PlayerStatus`, `Currency` and `WalletReason`. The
    │   └ LevelTable       plain Java, easy to test
    ├ WalletService        gems                                                          wallet
    └ LoadoutService       equipped items                                                shop
- MeResponse.of            turns the result into the JSON answer                         me/api
+ MyProfile                the finished answer, read-only                                me/application
 ```
 
 **B. `POST /api/v1/auth/login`**
@@ -149,10 +157,10 @@ simple enums are also shared: `PlayerStatus`, `Currency` and `WalletReason`. The
 | **Repository** | `AccountRepository`, `WalletRepository` … | Spring Data writes the simple SQL |
 | **Service layer** | `AuthService`, `MeService` | one method per use case |
 | **Modules in a fixed order** | §3, checked by `CodeRulesTest` | no circles; a module can be understood, tested and later split off alone |
-| **DTO** (own classes for JSON) | `LoginRequest`, `MeResponse` | the database can change without breaking the client |
+| **DTO** (own classes for JSON) | `LoginRequest`, `MyProfile` | the database can change without breaking the client |
 | **Static factory method** | `Player.create(…)`, `Account.register(…)`, `Wallet.empty(…)` | a new object is always complete; there are no public setters |
 | **Immutable value object** | `LevelTable`, `FeatureTable`, `ClientInfo`; `WalletInfo`, `CannonInfo` between modules | safe between threads; nobody can change data of another module by mistake |
-| **Cache with a time limit** | `Cached` (60 s), used by `Settings`, `LevelTableCache`, `FeatureTableCache`, `VipTableCache` | rules are read from memory; a change in the table works without a restart. If the new rows are broken, the old ones stay active and the log gets an ERROR |
+| **Cache with a time limit** | `Cached` (60 s), used by `Settings`, `LevelTableCache`, `FeatureTableCache`, `VipTableCache` | rules are read from memory; a change in the table works without a restart. If the rows are broken, the service doesn't start; later the old ones stay active and the log gets an ERROR |
 | **Row lock** (pessimistic lock) | `AccountRepository.lockById`, `ProfileService.lockActive` | two requests of the same account run one after the other |
 | **"The database decides"** (unique key, then handle the error) | `AuthService.register`, `PlayerCreator` | correct also when two requests arrive in the same millisecond |
 | **Filter and central error handler** | `RequestIdFilter`, `ApiExceptionHandler` | controllers have no `try/catch`; every error has the same format |
@@ -192,8 +200,9 @@ simple enums are also shared: `PlayerStatus`, `Currency` and `WalletReason`. The
 | add a URL for admins | module `admin`, `administration.md` |
 | add a new module | package + its place in the list `MODULES` in `CodeRules` |
 | check that a field isn't empty or too long | annotation in the `…Request` class |
-| check a game rule ("enough gems?", "level high enough?") | method of the entity or value object in `domain` |
-| do several steps together | method in the `application` service with `@Transactional` |
+| check a rule about **one** thing ("enough gems in this wallet?", "which grade has level 12?") | method of the entity or value object in `domain` |
+| check the conditions of an action that needs **several** things (level, price, limit) | an `if` with its own error code in the `application` service |
+| do several steps together | method in the `application` service, in one transaction: which kind, see §7 |
 | change gems | `WalletService.spend` (the player buys, gives VIP points) or `WalletService.change` (everything else), never the table |
 | tell another service that something happened | class in `io.tanio.common.events` + `outbox.publish(…)` in the same transaction |
 | react to an event of another service | module `events`: a class with `EventHandler<…>` |
@@ -201,15 +210,19 @@ simple enums are also shared: `PlayerStatus`, `Currency` and `WalletReason`. The
 | delete old rows of a table | a rule in `tanio.purge.rules` in the YAML file, and an index on the time column |
 | read or write a table | repository in `domain` |
 | refuse a request | `throw new ApiException(status, "CODE", "text")` |
-| change a number of the game | table `setting` or a rule table, not Java |
+| change a number of the game | table `setting` or a rule table, not Java. In Java: `settings.number("…")` in the constructor |
+| return a long list | `PageQuery` as parameter in the controller, `page.answer(…)` in the service |
 | call another service or a payment provider | `infra` (planned) |
 | share technical code between services | `tanio-common`, never game rules |
 
 **Names**: `…Controller`, `…Request`, `…Response`, `…Service`, `…Repository`. `…Info` = read-only object for other modules. Entities
 have the name of the thing (`Wallet`).
 
-**Is an extra `…Response` class needed?** Only if the answer differs from the read-only `…Info` object (`MeResponse`,
-`WalletResponse`). Otherwise the controller returns the `…Info` object directly (`CannonInfo`). An entity is never returned.
+**Is an extra `…Response` class needed?** Only if the answer differs from the object that the service returns (`WalletResponse`).
+Otherwise the controller returns that object directly (`CannonInfo`, `MyProfile`, `LoginTokens`). An entity is never returned.
+
+**Request classes** have `@Getter @Setter`, not `@Data`: `@Data` writes every field into `toString()`, also a password. An object with
+a password or token that needs `toString()` names it in `@ToString(exclude = …)`. `SecretsTest` checks the log.
 
 ## 7. Example of a feature: upgrade a cannon feature
 
@@ -226,7 +239,7 @@ have the name of the thing (`Wallet`).
 `CannonService.upgrade`, shortened (every check is an `if` with its own error code):
 
 ```java
-@Transactional
+@Transactional(propagation = Propagation.MANDATORY)                         // runs in the transaction of requests.once(…)
 public UpgradeResult upgrade(Long accountId, int feature, Currency currency, long expectedPrice) {
     Player player = profiles.lockActive(accountId);                          // 1 lock the player row: always first. Banned → 403
     PlayerFeature current = …;                                               // 2 read
@@ -238,22 +251,35 @@ public UpgradeResult upgrade(Long accountId, int feature, Currency currency, lon
     wallets.spend(player, currency, price, FEATURE_UPGRADE, feature + ":" + next);  // 4 write: gems, history, VIP points
     current.levelUp();                                                       // 5 write: feature level
     features.save(current);
-    return new UpgradeResult(info(player), wallets.info(accountId), player.getVipLevel());
+    return new UpgradeResult(info(player), wallets.info(player), player.getVipLevel());
 }
 ```
 
 The controller puts it into `IdempotentRequests.once(…)`, so a repeated request gets the first answer and costs nothing.
 
 **Lock, read, check, write**: every method that changes something of a player looks like this. If any step fails, MySQL undoes all of
-them. Rules for transactions:
+them.
+
+**Which transaction?** There are exactly four cases (D99):
+
+| I write a method that … | What to write | Example |
+|---|---|---|
+| **starts** a change (called by a controller, a job or the admin) | `transactions.run(() -> { … })`. It runs again after a deadlock | `AdminAccountService.ban`, `AuthService.register` |
+| starts a change that a phone may repeat | `requests.once(…)` in the controller. It uses `Transactions` itself | `CannonController` → `CannonService.upgrade` |
+| is **a part** of a bigger change | `@Transactional(propagation = Propagation.MANDATORY)`. Without a transaction it throws an exception | `WalletService.change`, `Outbox.publish` |
+| only reads | nothing | `WalletService.info` |
+
+A plain `@Transactional` is forbidden: it doesn't say if the method starts a transaction or joins one, and it doesn't repeat after a
+deadlock. `CodeRulesTest` finds it. The single exception, a separate transaction inside another one
+(`transactions.runSeparately`), is only in `PlayerCreator`, and the reason is written there.
+
+More rules:
 
 1. The lock on the player row comes first (`database.md` §5).
 2. No HTTP call and no password check inside a transaction.
-3. `@Transactional` is on the service method, never in `api`. A method called by the same class ignores the annotation, so the
-   transaction part gets its own class (`LoginRecorder`).
-4. A helper that must run inside a foreign transaction says so: `Propagation.MANDATORY` (`WalletService.change`, `Outbox.publish`).
-5. An `ApiException` undoes everything. If something must be saved although the request is refused, return a result and throw later
-   (`LoginRecorder`), or write `noRollbackFor` (`SessionService.refresh`: a stolen token ends the session).
+3. An `ApiException` undoes everything. If something must be saved although the request is refused, the transaction returns a result
+   and the exception comes after it (`AuthService.login`, `SessionService.refresh`: a stolen token ends the session).
+4. After a deadlock the work runs again from the beginning. So change only the database in it, no fields and no lists outside.
 
 ## 8. game-server (planned)
 
@@ -280,16 +306,17 @@ Details: `realtime-and-rooms.md` §5.
 | Login check | `ApiSecurityConfig`, `PublicPaths`, `@CurrentAccount` | everything needs a token except the listed paths; `/api/v1/admin/**` needs the role ADMIN. `@CurrentSession` = the device |
 | Errors | `ApiException`, `ApiExceptionHandler` | `{"error": {"code", "message", "requestId"}}` |
 | Request id | `RequestIdFilter` | the same id in nginx log, service log and error answer |
-| Settings | `Settings`, `tanio-common.yml` | table `setting`; common Spring settings |
-| Rule tables in memory | `Cached` | read again after 60 s; broken rows are refused |
+| Settings | `Settings`, `tanio-common.yml` | table `setting`; common Spring settings. A number is asked for in the constructor, so a missing row stops the start |
+| Rule tables in memory | `Cached` | read at the start and again after 60 s; broken rows are refused |
 | Administration | `AdminController`, `AdminSettingsController`, `AdminEventsController`, `AdminAudit` | status, history, settings and dead events in every service (`administration.md` §4.1) |
 | Timed jobs | `JobRunner` | one instance only, result on the status page. 4 threads for all jobs of a service |
 | Events between services | `Outbox`, `OutboxRelay`, `EventInbox`, `EventHandler` | `database.md` §6. Receivers: `tanio.events.receivers` in `application.yml` |
 | Calls between services | `ApiSecurityConfig` | `/internal/**` needs the header `X-Internal-Token`; a player token doesn't work there |
 | Repeated requests | `IdempotentRequests` | the same `Idempotency-Key` gets the first answer |
-| Transactions | `Transactions` | runs the work again after a deadlock |
+| Transactions | `Transactions` | the only place that starts one; runs the work again after a deadlock (§7) |
 | Old rows | `PurgeJob`, `PurgeRules` | deletes them every night at 04:00 UTC, rules in the YAML files |
-| Long lists | `PageResponse` | `{items, nextCursor}` |
+| Long lists | `PageQuery`, `PageResponse` | `?limit=50&cursor=…` → `{items, nextCursor}` |
+| Small helpers | `Json`, `Sha256` | JSON text ↔ object, hash |
 | Database | `AssignedIdEntity`, `TimeUuid`, `LikePattern` | no extra SELECT before an insert when we set the id ourselves; ids that start with the time; safe search for the beginning of a name |
 
 The file `backend/lombok.config` belongs to the code: with it, Jackson can read our `@Value` classes back from JSON (events, stored
@@ -302,11 +329,15 @@ clear message.
 
 | Kind | Tests | State |
 |---|---|---|
-| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `RegisterRequestTest`, `CachedTest`, `TimeUuidTest` | in use; for every rule |
-| Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports |
+| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest` | in use; for every rule |
+| Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports, unclear transactions, `@Data` in requests. It also notices a service that isn't in the lists |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
-| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
+| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
 | Load test with 2,000 test players | game-server | planned (Phase 2) |
+
+**Test tools for all services** are in the project `tanio-test`: `ServiceTest` (starts the service, sends requests, also many at the
+same moment), `TestDatabase`, `TestClock`. Each service has a small `ApiTest` on top of it that knows how its users log in. A new test
+class extends `ApiTest`, nothing else is needed.
 
 The tests with MySQL use their own databases (`tanio_test_identity`, `tanio_test_player`), made new at every start. So your dev data
 stays. If MySQL isn't running, these tests are skipped and the build says so.
@@ -325,19 +356,19 @@ stays. If MySQL isn't running, these tests are skipped and the build says so.
 | 8 | Nobody compares the balances with the gem history every night (`database.md` §11) | planned with the payment |
 | 9 | Players get no exp yet, so they stay at level 1 | comes with the results of the game-server and the exp boxes of the shop |
 
-**Review of 2026-12-21** (R27): all main code read by the author and by an independent reader. Points 10–13 were confirmed with a
-test. All are open.
+**Review of 2026-12-21** (R27): all main code read by the author and by an independent reader. All 11 points were repaired on the same
+day (R28).
 
-| # | Finding | Fix |
+| # | Finding | ✔ Solved |
 |---|---|---|
-| 10 | When a new player or account can't be saved, the real MySQL error is lost (`PlayerCreator`, `AuthService.register`). After a wrong table change every registration says "username already taken" | pass the error on, and say "taken" only if the name really exists |
-| 11 | A missing row in `setting` is noticed only when a player needs it, then the answer is 500 | read all settings and rule tables once at the start |
-| 12 | `@Data` puts passwords into `toString()`. With debug logging on they are in the log (`LoginRequest` and three others) | `@Getter @Setter`, as in the other request classes |
-| 13 | A player who doesn't exist yet gets 404 from `/me/features`, 500 from `/me/wallet`, an empty list from the history | the same 404 everywhere |
-| 14 | `WalletService.change` trusts a comment that the player is locked | take the locked `Player` as parameter |
-| 15 | Service names are written by hand in three places. `CodeRulesTest` doesn't notice a new service that isn't in its list | one list; the test compares it with the folders |
-| 16 | `TestDatabase` and most of `ApiTest` exist once per service | one shared test project, before the third service |
-| 17 | Four ways to open a transaction, and no rule which one to use | a table in §7; ban, unban and logout also repeat after a deadlock |
-| 18 | The status of an account is one enum in identity and another one in player; both must have the same words | one enum beside the event in `tanio-common` |
-| 19 | `database-schema.md` repeats `schema.sql`: about 280 of 376 comments word for word. Every table change must be written twice | keep the columns only in `schema.sql` |
-| 20 | Small duplicates: paging in three services, SHA-256 twice, JSON errors in five classes, `LoginResponse` = `LoginTokens` | small helpers, delete the copy |
+| 10 | When a new player or account couldn't be saved, the real MySQL error was lost. After a wrong table change every registration said "username already taken" | the error is passed on; "taken" only if the name really exists |
+| 11 | A missing row in `setting` was noticed only when a player needed it | settings and rule tables are read at the start. A missing or wrong row stops the start |
+| 12 | `@Data` put passwords into `toString()`, so with debug logging they were in the log | `@Getter @Setter`; the new `SecretsTest` reads the log |
+| 13 | A player who doesn't exist got three different answers | 404 `PLAYER_NOT_FOUND` everywhere |
+| 14 | `WalletService.change` trusted a comment that the player is locked | it takes the `Player` and checks the lock (§3) |
+| 15 | Service names were written by hand in three places | two lists, `CodeRules` and `DevTool`; a test compares both with the folders |
+| 16 | The test tools existed once per service | project `tanio-test` (§10) |
+| 17 | Four ways to open a transaction, and no rule | the table in §7, checked by `CodeRulesTest`. Ban, unban and logout also repeat after a deadlock |
+| 18 | The status of an account was two enums | one `AccountStatus` beside the event in `tanio-common` |
+| 19 | `database-schema.md` repeated `schema.sql` | the columns are only in `schema.sql`. The document went from 1,232 to 229 lines |
+| 20 | Small duplicates: paging, SHA-256, JSON errors, `LoginResponse` | `PageQuery`, `Sha256`, `Json`; the copy is deleted |

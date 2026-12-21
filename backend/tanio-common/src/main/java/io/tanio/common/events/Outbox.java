@@ -1,17 +1,21 @@
 package io.tanio.common.events;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.common.data.Json;
 import io.tanio.common.data.TimeUuid;
+import io.tanio.common.web.PageQuery;
+import io.tanio.common.web.PageResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,7 +34,7 @@ public class Outbox {
 
     private final EventSettings settings;
     private final JdbcTemplate jdbc;
-    private final ObjectMapper json;
+    private final Json json;
     private final Clock clock;
 
     /**
@@ -47,7 +51,7 @@ public class Outbox {
                 throw new IllegalStateException("tanio.events.receivers has no address for " + receiver);
             }
             jdbc.update("INSERT INTO outbox (event_id, destination, type, aggregate_id, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    eventId, receiver, data.getClass().getSimpleName(), aggregateId, toJson(data), Timestamp.from(now));
+                    eventId, receiver, data.getClass().getSimpleName(), aggregateId, json.write(data), Timestamp.from(now));
         }
     }
 
@@ -84,10 +88,38 @@ public class Outbox {
         return status;
     }
 
-    /** The newest rows with this status, for the admin page. */
-    public List<OutboxEntry> find(OutboxEntry.Status status, Long beforeId, int limit) {
-        return jdbc.query("SELECT * FROM outbox WHERE destination IN ('identity', 'player', 'ranking', 'lobby') AND status = ? AND id < ?"
-                + " ORDER BY id DESC LIMIT ?", (rs, i) -> read(rs), status.name(), beforeId == null ? Long.MAX_VALUE : beforeId, limit);
+    /** The events with this status, for the admin page. */
+    public PageResponse<OutboxEntry> find(OutboxEntry.Status status, PageQuery page) {
+        List<Object> values = receivers();
+        String receivers = placeholders(values);
+        Collections.addAll(values, status.name(), page.beforeId(), page.rowsToRead());
+        List<OutboxEntry> rows = jdbc.query("SELECT * FROM outbox WHERE destination IN (" + receivers + ") AND status = ? AND id < ?"
+                + " ORDER BY id DESC LIMIT ?", (rs, i) -> read(rs), values.toArray());
+        return page.answer(rows, Function.identity(), OutboxEntry::getId);
+    }
+
+    /** What wasn't delivered yet, for the status page. A receiver that took everything isn't in the list. */
+    public List<UndeliveredEvents> undelivered() {
+        List<Object> receivers = receivers();
+        return jdbc.query("SELECT destination, SUM(status IN ('PENDING', 'WAITING')), SUM(status = 'DEAD'), MIN(created_at) FROM outbox"
+                + " WHERE destination IN (" + placeholders(receivers) + ") AND status IN ('PENDING', 'WAITING', 'DEAD')"
+                + " GROUP BY destination ORDER BY destination",
+                (rs, i) -> new UndeliveredEvents(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getTimestamp(4).toInstant()),
+                receivers.toArray());
+    }
+
+    /**
+     * Both queries above name all receivers, because the index starts with the receiver. Without them MySQL would read the
+     * whole table. The empty name is there for a service that has no receivers, because IN () isn't valid SQL.
+     */
+    private List<Object> receivers() {
+        List<Object> result = new ArrayList<>(settings.getReceivers().keySet());
+        result.add("");
+        return result;
+    }
+
+    private static String placeholders(List<Object> values) {
+        return String.join(", ", Collections.nCopies(values.size(), "?"));
     }
 
     /** Only a DEAD event. Empty = there's none with this id. */
@@ -103,21 +135,9 @@ public class Outbox {
         Timestamp nextAttempt = rs.getTimestamp("next_attempt_at");
         Timestamp sent = rs.getTimestamp("sent_at");
         UUID eventId = TimeUuid.fromBytes(rs.getBytes("event_id"));
-        try {
-            return new OutboxEntry(rs.getLong("id"), eventId, rs.getString("destination"), rs.getString("type"), rs.getLong("aggregate_id"),
-                    json.readTree(rs.getString("payload")), OutboxEntry.Status.valueOf(rs.getString("status")), rs.getInt("attempts"),
-                    nextAttempt == null ? null : nextAttempt.toInstant(), rs.getString("last_error"),
-                    rs.getTimestamp("created_at").toInstant(), sent == null ? null : sent.toInstant());
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private String toJson(Object data) {
-        try {
-            return json.writeValueAsString(data);
-        } catch (JsonProcessingException e) {
-            throw new IllegalArgumentException(e);
-        }
+        return new OutboxEntry(rs.getLong("id"), eventId, rs.getString("destination"), rs.getString("type"), rs.getLong("aggregate_id"),
+                json.tree(rs.getString("payload")), OutboxEntry.Status.valueOf(rs.getString("status")), rs.getInt("attempts"),
+                nextAttempt == null ? null : nextAttempt.toInstant(), rs.getString("last_error"),
+                rs.getTimestamp("created_at").toInstant(), sent == null ? null : sent.toInstant());
     }
 }

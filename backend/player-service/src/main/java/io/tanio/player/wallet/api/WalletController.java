@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.security.CurrentAccount;
+import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.player.wallet.application.WalletEntry;
 import io.tanio.player.wallet.application.WalletInfo;
@@ -15,7 +16,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "wallet")
@@ -36,10 +36,8 @@ public class WalletController {
 
     @Operation(summary = "My gem history, newest first")
     @GetMapping("/history")
-    PageResponse<WalletEntry> history(@CurrentAccount Long accountId,
-            @RequestParam(name = "cursor", required = false) Long cursor,
-            @RequestParam(name = "limit", required = false) Integer limit) {
-        return wallets.history(accountId, cursor, PageResponse.limit(limit));
+    PageResponse<WalletEntry> history(@CurrentAccount Long accountId, PageQuery page) {
+        return wallets.history(accountId, page);
     }
 
     @Operation(summary = "Turn red gems into blue ones. The answer has the new balances")

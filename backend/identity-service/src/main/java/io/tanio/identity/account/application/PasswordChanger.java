@@ -8,9 +8,10 @@ import io.tanio.identity.config.AuthProperties;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The database part of a password change by the player, in one transaction. */
+/** The database part of a password change by the player. */
 @Component
 @RequiredArgsConstructor
 class PasswordChanger {
@@ -29,7 +30,7 @@ class PasswordChanger {
      * @param checkedHash the stored hash that the old password was compared with
      * @param newHash     null if the old password was wrong
      */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public Result change(Long accountId, Long sessionId, String checkedHash, String newHash, Instant now) {
         Account account = accounts.lockById(accountId).orElseThrow(IllegalStateException::new);
         if (account.isLocked(now)) {

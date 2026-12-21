@@ -1,5 +1,6 @@
 package io.tanio.player.shop.application;
 
+import io.tanio.player.profile.domain.Player;
 import io.tanio.player.shop.domain.Loadout;
 import io.tanio.player.shop.domain.LoadoutRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +20,9 @@ public class LoadoutService {
         loadouts.save(Loadout.standard(accountId));
     }
 
-    public LoadoutInfo info(Long accountId) {
-        Loadout loadout = loadouts.findById(accountId)
-                .orElseThrow(() -> new IllegalStateException("No loadout for account " + accountId));
+    public LoadoutInfo info(Player player) {
+        Loadout loadout = loadouts.findById(player.getAccountId())
+                .orElseThrow(() -> new IllegalStateException("Player " + player.getAccountId() + " has no loadout"));
         return new LoadoutInfo(loadout.getAvatarItemId(), loadout.getCannonShapeItemId(), loadout.getSkinItemId(), loadout.slots());
     }
 }

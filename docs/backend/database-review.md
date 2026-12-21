@@ -1,7 +1,9 @@
 # Database Review
 
 Status: **DONE** (2026-12-15, requirement R13). What was wrong or missing in the database design up to v3.2, how it's
-solved now, and the tests behind it. The result is `database.md` (rules) and `database-schema.md` (all tables).
+solved now, and the tests behind it. The result is `database.md` (rules) and `database-schema.md`
+(all tables). Since
+2026-12-21 the columns are described only in the SQL files (D98).
 Decisions: D66–D73.
 
 ## 1. Result
@@ -80,7 +82,7 @@ buffer pool instead of 10). Java tests with the pinned versions: Java 1.8.0_292,
 
 | Test | Result |
 |---|---|
-| Create all tables exactly as in `database-schema.md` | 71 different tables, 90 in total, no error |
+| Create all tables exactly as designed | 71 different tables, 90 in total, no error |
 | Reserved words, double indexes | none |
 | Limit 1 per account, two purchases at the same time | `REPEATABLE READ`: 2 sold. `READ COMMITTED`: 1 sold |
 | Load: complete result (ranking + player, 2 transactions, about 20 statements), 20 connections | **about 420 results/s**, half of them within 47 ms, 99 % within 64 ms, no deadlock. Needed: about 8/s at 2,000 players, maybe 25/s for a moment |

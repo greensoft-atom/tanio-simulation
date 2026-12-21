@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import io.tanio.common.admin.AdminCall;
 import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.security.CurrentAccount;
+import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.player.admin.application.AdminPlayerService;
 import io.tanio.player.admin.application.PlayerDetails;
@@ -35,10 +36,8 @@ public class AdminPlayerController {
     @Operation(summary = "Search players, newest first. The beginning of the nickname, or a complete name like Tank48213#0042")
     @GetMapping
     PageResponse<PlayerInfo> search(
-            @RequestParam(name = "nickname", required = false) String nickname,
-            @RequestParam(name = "cursor", required = false) Long cursor,
-            @RequestParam(name = "limit", required = false) Integer limit) {
-        return players.search(nickname, cursor, PageResponse.limit(limit));
+            @RequestParam(name = "nickname", required = false) String nickname, PageQuery page) {
+        return players.search(nickname, page);
     }
 
     @Operation(summary = "One player: name, level, cannon, gems, VIP, loadout. The id is the account id")
@@ -49,10 +48,8 @@ public class AdminPlayerController {
 
     @Operation(summary = "Every gem movement of the player, newest first")
     @GetMapping("/{id}/wallet-history")
-    PageResponse<WalletEntry> walletHistory(@PathVariable("id") Long id,
-            @RequestParam(name = "cursor", required = false) Long cursor,
-            @RequestParam(name = "limit", required = false) Integer limit) {
-        return players.walletHistory(id, cursor, PageResponse.limit(limit));
+    PageResponse<WalletEntry> walletHistory(@PathVariable("id") Long id, PageQuery page) {
+        return players.walletHistory(id, page);
     }
 
     @Operation(summary = "Give or take gems, for corrections. The balance can't go below 0")

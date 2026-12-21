@@ -5,7 +5,8 @@ Status: **DESIGN v4.3**. Implements D3, D21, D66–D73, D92, D95 and D96. Review
 | Doc | Content |
 |---|---|
 | this file | rules: schemas, changing tables, transactions, events, sizes, settings, backup |
-| `database-schema.md` | all tables with columns, keys and indexes |
+| `backend/<service>/db/schema.sql` | all columns, keys and indexes, each with a short comment |
+| `database-schema.md` | all tables on one page, how they belong together, types, rules bigger than one column |
 | `database-review.md` | what was wrong in the earlier design, and the test results |
 
 ## 1. Overview
@@ -72,7 +73,8 @@ backend/<service>/db/
 ```
 
 **Steps**: edit `schema.sql` → write the change file if a database with data must be kept → change the Java side
-(entity → repository → DTO → service) → reset the dev database and start the service.
+(entity → repository → DTO → service) → reset the dev database and start the service. A new table also gets one line in
+`database-schema.md`; columns aren't repeated there.
 
 **Three commands** (only for a MySQL on the same computer, so they can never delete production data):
 
@@ -177,8 +179,7 @@ dev there's only one user for all four schemas (`tanio_dev` on the dev server, `
    everything else. Never lock two players in one transaction.
 
 If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), the class `Transactions` in `tanio-common` repeats
-the whole transaction up to 3 times. Every request with an `Idempotency-Key` and every event runs through it. No HTTP call is made
-inside a transaction.
+the whole transaction up to 3 times. Every transaction starts there (`code-guide.md` §7). No HTTP call is made inside a transaction.
 
 **Main transactions**
 

@@ -17,6 +17,7 @@ import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The 8 cannon features: permanent bonuses that the player buys with a feature point and gems (progression.md, section 4). */
@@ -39,7 +40,7 @@ public class CannonService {
      *
      * @param expectedPrice what the player saw. If the price changed in the meantime, nothing happens
      */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public UpgradeResult upgrade(Long accountId, int feature, Currency currency, long expectedPrice) {
         Player player = profiles.lockActive(accountId);
         FeatureTable table = featureTable.get();
@@ -51,7 +52,7 @@ public class CannonService {
         int next = current.getLevel() + 1;
         FeatureRule rule = table.rule(feature, next).orElseThrow(() -> refused("FEATURE_MAX_LEVEL", "This feature has the highest level"));
 
-        ProgressionInfo own = progression.info(accountId, player.getLevel());
+        ProgressionInfo own = progression.info(player);
         if (own.getGrade() < rule.getRequiredGrade()) {
             throw refused("FEATURE_GRADE_TOO_LOW", "Level " + next + " opens at grade " + rule.getRequiredGrade());
         }
@@ -66,22 +67,26 @@ public class CannonService {
         wallets.spend(player, currency, price, WalletReason.FEATURE_UPGRADE, feature + ":" + next);
         current.levelUp();
         features.save(current);
-        return new UpgradeResult(info(player), wallets.info(accountId), player.getVipLevel());
+        return new UpgradeResult(info(player), wallets.info(player), player.getVipLevel());
     }
 
     private CannonInfo info(Player player) {
-        ProgressionInfo own = progression.info(player.getAccountId(), player.getLevel());
+        ProgressionInfo own = progression.info(player);
+        return new CannonInfo(own.getCannonLevel(), own.getCannonStars(), own.getGrade(), own.getFreeFeaturePoints(), features(player));
+    }
+
+    /** Always 8, in the order of the feature number. */
+    public List<FeatureInfo> features(Player player) {
         FeatureTable table = featureTable.get();
         Map<Integer, Integer> levels = features.findByAccountId(player.getAccountId()).stream()
                 .collect(Collectors.toMap(PlayerFeature::getFeature, PlayerFeature::getLevel));
-        List<FeatureInfo> all = IntStream.range(0, FeatureTable.FEATURES)
+        return IntStream.range(0, FeatureTable.FEATURES)
                 .mapToObj(f -> {
                     int level = levels.getOrDefault(f, 0);
                     return new FeatureInfo(f, level, table.bonusPct(f, level),
                             table.rule(f, level + 1).map(FeatureInfo.NextLevel::of).orElse(null));
                 })
                 .collect(Collectors.toList());
-        return new CannonInfo(own.getCannonLevel(), own.getCannonStars(), own.getGrade(), own.getFreeFeaturePoints(), all);
     }
 
     private static ApiException refused(String code, String message) {

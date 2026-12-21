@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.tanio.common.security.CurrentAccount;
 import io.tanio.common.security.CurrentSession;
 import io.tanio.identity.account.application.AuthService;
+import io.tanio.identity.account.application.LoginTokens;
 import io.tanio.identity.account.application.SessionService;
 import io.tanio.identity.account.domain.ClientInfo;
 import javax.servlet.http.HttpServletRequest;
@@ -36,16 +37,16 @@ public class AuthController {
     @Operation(summary = "Log in. Send the access token with every other request: Authorization: Bearer <accessToken>")
     @SecurityRequirements
     @PostMapping("/login")
-    LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return LoginResponse.of(auth.login(request.getUsername(), request.getPassword(),
-                new ClientInfo(request.getClientVersion(), request.getDeviceInfo(), http.getRemoteAddr())));
+    LoginTokens login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        return auth.login(request.getUsername(), request.getPassword(),
+                new ClientInfo(request.getClientVersion(), request.getDeviceInfo(), http.getRemoteAddr()));
     }
 
     @Operation(summary = "Get a new access token before the old one ends. Every refresh token works once: store the new one")
     @SecurityRequirements
     @PostMapping("/refresh")
-    LoginResponse refresh(@Valid @RequestBody RefreshRequest request) {
-        return LoginResponse.of(sessions.refresh(request.getRefreshToken()));
+    LoginTokens refresh(@Valid @RequestBody RefreshRequest request) {
+        return sessions.refresh(request.getRefreshToken());
     }
 
     @Operation(summary = "Log out on this device. Then forget both tokens")

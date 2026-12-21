@@ -1,7 +1,7 @@
 package io.tanio.player.profile.application;
 
+import io.tanio.common.events.AccountStatus;
 import io.tanio.player.profile.domain.Player;
-import io.tanio.player.profile.domain.PlayerStatus;
 import java.time.Instant;
 import lombok.Value;
 
@@ -11,7 +11,7 @@ public class PlayerInfo {
     Long accountId;
     /** As the game shows it: Tank48213#0042. */
     String name;
-    PlayerStatus status;
+    AccountStatus status;
     int level;
     long exp;
     long totalExp;

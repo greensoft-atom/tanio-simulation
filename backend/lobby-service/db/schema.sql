@@ -3,7 +3,8 @@
 --   2. change the Java entity and start the service. It stops with a message if a column is missing or has another type.
 -- For a database that must keep its data, also write the ALTER into changes/<date>_<what>.sql.
 -- COLLATE ascii_bin = codes and keys: compared exactly, ABC is not abc. All other text ignores case and accents.
--- Columns are NOT NULL unless they say NULL. Times are UTC. Rules and reasons: docs/backend/database.md.
+-- Columns are NOT NULL unless they say NULL. Times are UTC. Rules and reasons: docs/backend/database.md,
+-- all tables on one page: docs/backend/database-schema.md.
 
 -- ====================================================================================================
 -- Players, friends, presence
@@ -356,7 +357,8 @@ CREATE TABLE contest_prize (
   CONSTRAINT fk_contest_prize_contest_id FOREIGN KEY (contest_id) REFERENCES contest(id)
 );
 
--- Kept: forever (a few hundred rows per day).
+-- Kept: forever (a few hundred rows per day). The unique key stops the scheduler from creating the same bracket match
+-- twice. Outside a contest its columns are empty, and MySQL allows any number of empty keys.
 CREATE TABLE guild_match (
   id               BIGINT NOT NULL AUTO_INCREMENT,                           -- guildMatchId
   kind             VARCHAR(16) COLLATE ascii_bin NOT NULL,                   -- RANKED, CHALLENGE, CLASH, CONTEST
@@ -447,8 +449,8 @@ CREATE TABLE processed_event (
 CREATE TABLE idempotent_request (
   account_id   BIGINT NOT NULL,
   idem_key     VARCHAR(64) COLLATE ascii_bin NOT NULL,  -- the header value
-  endpoint     VARCHAR(80) COLLATE ascii_bin NOT NULL,
-  request_hash VARCHAR(64) COLLATE ascii_bin NOT NULL,  -- SHA-256 of the body. Same key with another body -> error 409
+  endpoint     VARCHAR(80) COLLATE ascii_bin NOT NULL,  -- for example POST /me/features/3/upgrade
+  request_hash VARCHAR(64) COLLATE ascii_bin NOT NULL,  -- SHA-256 of endpoint and body. Same key with another body -> error 409
   status_code  INT NOT NULL,                            -- only successful answers are stored
   response     JSON NULL,
   created_at   DATETIME(3) NOT NULL,
@@ -460,7 +462,7 @@ CREATE TABLE idempotent_request (
 CREATE TABLE admin_audit (
   id               BIGINT NOT NULL AUTO_INCREMENT,
   admin_account_id BIGINT NOT NULL,
-  action           VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example WALLET_ADJUST
+  action           VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example GEMS_CHANGE
   target_type      VARCHAR(24) COLLATE ascii_bin NULL,      -- ACCOUNT, GUILD, OFFER, ...
   target_id        VARCHAR(64) COLLATE ascii_bin NULL,
   reason           VARCHAR(200) NULL,
