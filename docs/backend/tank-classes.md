@@ -314,7 +314,7 @@ same formula. The owner's client found the hits.
 | The field is spelled `bodyDamange` | `bodyDamage` in our data |
 | The client decides its own class, level and damage and only informs the server | our server decides all of it (D5) |
 | The old shop upgrades add **fixed amounts** after the buff (e.g. +6 bullet damage, +60 health at tier 4). +6 on a class with 2 damage per bullet is four times the damage | our cannon features add a **percentage** (`progression.md` §4), which is the same for every class |
-| The speed limit isn't recalculated when the buff is chosen, so **Agility raised the top speed by only about 20–27 %** instead of 40 % (Big Gun and Double Smash 31–40 %, their limit is higher) (`movement-and-physics.md` §2) | the limit uses the current stats, Agility works fully (D87) |
+| The speed limit isn't recalculated when the buff is chosen, so **Agility raised the top speed by only about 20–27 %** instead of 40 % (Big Gun and Double Smash 31–40 %, their limit is higher) (`movement-and-physics.md` §2) | kept as in the original: our limit uses the Move stat without the buff (D88) |
 | Volleys were checked once per screen frame, and the clock restarted at each shot. So the real fire rate was up to **5 % lower** than the stat at 60 fps, up to 10 % at 30 fps | exact rate (rule 3, D87) |
 
 ## 8. Rules for our game-server
@@ -342,6 +342,10 @@ same formula. The owner's client found the hits.
    hit (§5). The server keeps these three values per bullet.
 10. **Recoil as in the original** (D87): in the tick of a volley the tank's speed changes by the net push of §4, the same code in Java
     and C#. The client calculates the push from its barrel data, so the message needs no extra field.
+11. **Drones** (D89, D90): movement as in §6.1 with the formula of `movement-and-physics.md` §10. A hit counts only when a drone enters
+    a target. Speed and damage are the owner's current values; penetration is fixed when the drone appears. The small offset of each
+    drone comes from a fixed table per place on the ring, not from a random number, so server and client agree.
+12. **Drones after a class choice** always come one by one, one every 1 / reload seconds, also the second time.
 
 ## 9. How this fits the account-level class choice (R7)
 

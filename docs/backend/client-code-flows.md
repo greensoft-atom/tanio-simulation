@@ -272,7 +272,7 @@ everything from player level + 10 on (:378), and then the AI tank starts at leve
 | 7 | Bullet ids are made by joining user id and counter as text: two players can get the same id, and long sessions crash | `GameController.cs:140` | ids come from the server |
 | 8 | Hexa Guard can't be chosen | `tank-classes.md` §7 | fixed in our data |
 | 9 | **Bullet end floods the server**: after 5 s, an own bullet in multiplayer isn't hidden, but sends `CLIENT.DISABLE_BULLET` again in every frame until the server answers. That's about 6 messages per bullet at 60 fps and 100 ms ping | `BulletMovement.cs:42` | the server ends bullets itself |
-| 10 | **Agility gives only about half its top speed** (+20–27 % instead of +40 % for most classes): the speed limit isn't recalculated when a buff is chosen | `StatsManager.cs:184`, `:386` | limit from the current stats (D87) |
+| 10 | **Agility gives only about half its top speed** (+20–27 % instead of +40 % for most classes): the speed limit isn't recalculated when a buff is chosen | `StatsManager.cs:184`, `:386` | kept on purpose: our limit leaves out the buff (D88) |
 | 11 | **Drones attack without firing**: if a drone tank dies while firing, the flag "firing" stays on. The next time the player chooses a drone class, the drones fly ahead until the player fires and releases once | `MobGeneratingManager.Stop`, `PlayerMovement.StopShooting` | the server uses only the current fire button |
 | 12 | **Second start of drones**: when a drone class starts again in the same session, the old drones appear all together, and then each one jumps back to the ring once | `MobGeneratingManager.cs:70`, `:190` | one rule for every start |
 

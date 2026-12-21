@@ -114,7 +114,7 @@ Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.m
 | Buff | Effect (multipliers on stats) |
 |---|---|
 | Frenzy | body dmg +40 %, bullet dmg +40 %, bullet speed +10 %, penetration +10 % |
-| Agility | move speed +40 %, reload +30 %, bullet speed +10 % |
+| Agility | move speed +40 % (top speed only about +20–25 %, D88), reload +30 %, bullet speed +10 % |
 | Protection | max HP +40 %, regen +20 %, penetration +20 % |
 | Medication | regen +40 %, max HP +20 %, penetration +20 % |
 

@@ -5,8 +5,8 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 
 | Doc | Status | Content |
 |---|---|---|
-| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R21) |
-| [decisions.md](decisions.md) | final | Decisions D1–D87 |
+| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R22) |
+| [decisions.md](decisions.md) | final | Decisions D1–D90 |
 | [open-questions.md](open-questions.md) | all answered | Short answers to all questions, facts only the owner can give |
 | [architecture.md](architecture.md) | design v3.4 | Overview, flows, robustness, deployment, ops, phases |
 | [services.md](services.md) | design v3.2 | Domains → services, communication (REST + outbox events), project layout, scaling |

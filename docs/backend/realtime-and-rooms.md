@@ -33,6 +33,7 @@ Our protocol:
 | Quantization: position int16 (~0.006 u), small deltas as int8, angle u8, HP u8 % | half the bytes or less |
 | AOI: only entities inside the camera's view box + hysteresis | sends 10–15 tanks instead of 20–24 |
 | Bullets as spawn/end events; the client simulates the flight | no per-tick bullet data |
+| Drones as a bit mask of the living ones; the client moves them (D90) | no per-tick drone data; 14 positions would be about 1.7 KB/s per visible tank |
 | Static things (shapes, gems, walls) sent only when they enter the view or change | |
 | Client inputs sent **only when changed** (plus a 5 Hz keepalive) | uplink ~0.3–1 KB/s |
 
@@ -61,7 +62,8 @@ HP is u8 (percent). Entity ids are u16, assigned by the server and unique within
 | C→S | `UseItem` | loadout slot (0–3); the server checks count, cooldown and per-life limits (`economy-and-shop.md` §4.1) |
 | C→S | `GuildCommand` | commandId, optional ping x/z; only leader/vice (from the ticket), 1 per 3 s (`guild.md` §4) |
 | S→C | `Welcome` | yourEntityId, roomId, tick, map size, resumeToken, server time |
-| S→C | `Snapshot` (20 Hz) | tick, lastProcessedInputSeq, own full state, visible tanks [id, x, z, rot, hp%, flags], visible drones |
+| S→C | `Snapshot` (20 Hz) | tick, lastProcessedInputSeq, own full state, visible tanks [id, x, z, rot, hp%, flags (one of them: firing)] |
+| S→C | `DroneState` | tank id, alive drones (one bit per place on the ring, 10 or 14), Bullet Speed. Sent only on change; with `EntityEnter` once also the current drone positions. The client moves the drones itself from aim and firing (`movement-and-physics.md` §10); the server decides the hits (D90) |
 | S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, skin, class, stars, team, bot flag, …) for AOI enter / id |
 | S→C | `Volley` / `BulletEnd` | owner, first bullet id, x, z, aim angle, bullet speed / id. One message for all barrels of a shot: the client derives each bullet from the class's barrel data (`tank-classes.md` §8). The client simulates the straight flight itself; the server is authoritative for hits |
 | S→C | `ShapeState` | id, type, x, z, hp%; sent on AOI enter and on change |

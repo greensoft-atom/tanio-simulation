@@ -1,7 +1,7 @@
 # Open Questions
 
-**Q1–Q33 are answered; Q34–Q36 wait for the owner (§3).** Q1 and Q2 were answered by the owner (R7). Q3–Q24 were
-answered by the assistant on the owner's request (R12), with reasonable defaults. Q25–Q33 were answered or confirmed by the owner (R15, R16). To change an
+**All questions Q1–Q36 are answered.** Q1 and Q2 were answered by the owner (R7). Q3–Q24 were answered by the assistant on
+the owner's request (R12), with reasonable defaults. Q25–Q36 were answered or confirmed by the owner (R15, R16, R22). To change an
 answer, just say which one: it gets a new entry in `decisions.md`, and the docs are updated. **Bold** = different from the
 earlier proposal.
 
@@ -42,6 +42,9 @@ earlier proposal.
 | Q31 | What does a feature level cost? | Level n costs n × 100 blue or n × 10 red, 44,000 blue for all | D80 |
 | Q32 | How fast do players level up? | +80 exp per level: level 100 after about 143 days with 1 hour per day. Daily quests also give 100 exp each | D81 |
 | Q33 | What is a gem in the arena worth? | 5 blue, about 300 per hour; the limit of 300 per day stays | D82 |
+| Q34 | Do drones do damage only when they enter a target, or repeatedly? | Only when they enter, as in the original | D89 |
+| Q35 | Do drones keep the stats of the moment they appear? | Speed and damage follow the current stats; penetration is fixed | D89 |
+| Q36 | Do we send every drone position in every tick? | No, only which drones are alive; the client moves them | D90 |
 
 ## 2. Facts only the owner can give
 
@@ -54,11 +57,3 @@ These are facts, not design choices. None of them stops the work now; the last c
 | 3 | Documentation of the real payment API | our contract (D56) with the dev stub | selling gems. In production nobody can buy gems until this is connected |
 | 4 | Country of most players, and the currencies to sell in | UTC, USD | launch |
 | 5 | Who makes new art: more cannon shapes, team bases, bot and VIP icons | recolours of the existing models | Phase 3 (bases), later for the rest |
-
-## 3. Waiting for an answer
-
-| Q | Question | Proposal |
-|---|---|---|
-| Q34 | Should a drone do damage only when it enters a target, or again and again while it touches? | Only when it enters, as in the original (`tank-classes.md` §6.2). It rewards moving the drones. If the classes are too weak in playtests, add a repeated hit |
-| Q35 | Drones live long. Do they keep the stats of the moment they appear, like bullets (D87)? | Speed and damage follow the owner's current stats, so a new point helps at once. Penetration is fixed when the drone appears. This is the original behaviour |
-| Q36 | Do we send the position of every drone 20 times per second, as planned in `realtime-and-rooms.md` §2? | No: only which drones are alive, when it changes (10 or 14 bits). The client already gets the aim and can move the drones with the same formula. The server decides the hits |

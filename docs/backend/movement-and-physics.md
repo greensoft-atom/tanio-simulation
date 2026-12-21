@@ -60,7 +60,7 @@ border   : position is clamped, and the velocity toward the border becomes 0
   **forward**. Table per class: `tank-classes.md` §4. The limit above is a little higher than the top speed to leave room for this.
 - **Client bug, speed limit**: the limit is recalculated only when the class or the Movement points change, not when the buff
   is chosen. So the Agility buff (+40 % move) raised the top speed by only about 20–27 % (Big Gun and Double Smash 31–40 %,
-  their limit is higher); the acceleration got the full 40 %. Our server uses the current stats (D87).
+  their limit is higher); the acceleration got the full 40 %. We keep this effect (D88).
 - **Order inside one physics step**: the code first limits the speed, then Unity adds the force and the pushes and applies the drag.
   So the speed can be a little over the limit after a push; the next step cuts it again.
 - **Spawn protection**: 10 s without damage and pushes. It ends as soon as the player moves or fires.
@@ -207,12 +207,12 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
    ```
    target   = direction × strength × 0.44 × Move stat
    velocity = target + (velocity − target) × 0.899        (0.899 = 0.88 ^ (0.05 / 0.06))
-   limit    : |velocity| ≤ (Move stat + recoil value) / 2
+   limit    : |velocity| ≤ (Move stat without buff + recoil value) / 2
    position = position + velocity × 0.05, then clamp to the border
    ```
 
    A numeric check against Unity's steps gives the same speed and 28.1 instead of 28.2 u after 3 s from standstill.
-   "Move stat" is always the current final value, with buff and bonuses, also in the limit (D87).
+   "Move stat" is the current final value with buff and bonuses. Only the limit leaves out the buff, but not the bonuses (D88).
 2. **Bullets** use the distance formula of §3 from their start tick, not step-by-step speed. Then server and client
    agree exactly, whatever the frame rate.
 3. **Swept collision**: the fastest bullets move about 2 u per tick, more than their own size. The server must test
@@ -229,6 +229,15 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
 10. **Recoil**: in the tick of a volley, velocity += the net push of the class (`tank-classes.md` §4), before the limit.
 11. **One hit shape per object for everybody**: the server uses the sizes of §1 for the own player's objects, also for other players'
     drones.
+12. **Drones** (D89, D90): position relative to the tank, per tick of 0.05 s, on the server and on every client:
+
+    ```
+    target   = firing ? 22.5 × scale × aim direction + 1.5 × scale × offset[i] : 9 × scale² × place[i]
+    position = target + (position − target) × e^(−0.005 × Bullet Speed)
+    ```
+
+    A client with a higher frame rate uses `e^(−0.1 × Bullet Speed × frame time)`. An error halves every 0.5–0.9 s, so
+    positions can't drift apart: in a simulation at 60 fps the difference was at most about 0.5 u.
 
 ## 11. Guide to the files
 

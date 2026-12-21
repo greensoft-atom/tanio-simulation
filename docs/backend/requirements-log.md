@@ -323,3 +323,14 @@ more detail about Drones and Soultaker
 
 Result: `tank-classes.md` §6 is now detailed: life of a drone, hits, simulated damage, online messages. Two more client bugs
 (`client-code-flows.md` §11, bugs 11 and 12). Three proposals wait for an answer: Q34–Q36 in `open-questions.md`.
+
+## R22 · 2026-12-21 09:44 UTC: drones and Agility
+
+"All yes" answers the three drone proposals (Q34–Q36). "Keep as original" answers the question whether Agility gives the full
++40 % top speed or about +20 % as in the original.
+
+```text
+all yes, and please keep as original
+```
+
+Result: D88–D90.
