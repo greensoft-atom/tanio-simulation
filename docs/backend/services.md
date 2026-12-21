@@ -94,8 +94,8 @@ An event class only gets new fields, never other meanings, because during a rele
 ```
 backend/
   pom.xml             main project: list of all projects, versions, Java 8 rules. Import this one in Eclipse
-  tanio-common/       shared code, no business rules: errors, login check, settings, database helpers, events (outbox/inbox).
-                      Later also: realtime protocol (io.tanio.common.protocol), game data (resources/gamedata)
+  tanio-common/       shared code, no business rules: errors, login check, settings, database helpers, events (outbox/inbox),
+                      game data (resources/gamedata). Later also: realtime protocol (io.tanio.common.protocol)
   tanio-test/         tools for the automatic tests of all services. Never in a release
   identity-service/   Spring Boot app, port 8110      db/schema.sql, db/seed.sql  → tanio_identity
   player-service/     Spring Boot app, port 8120      db/…                        → tanio_player
@@ -134,7 +134,7 @@ io.tanio.player
     infra/                       clients to other services, mappers, adapters
   liveops/      (quests, reward boxes, news; same layers in every module)
   payment/      (orders, PaymentGateway + stub)
-  shop/         (offers, purchases, inventory, loadout)
+  shop/         (offers, purchases, inventory, loadout, giving rewards)
   progression/  (exp, level, features, tank classes)
   wallet/       (gems, history, vip)
   profile/      (the player row)

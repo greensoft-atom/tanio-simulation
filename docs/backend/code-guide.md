@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.4** (2026-12-21, R23–R28). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.5** (2026-12-21, R23–R28). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -75,8 +75,8 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 | `me` | answers that need several modules: own profile, later the public card. Creates a new player | | **started** |
 | `liveops` | login calendar, quests, reward boxes, news | `player_login_calendar`, `daily_login_rule`, `quest_def`, `player_quest`, `reward_campaign`, `reward_box`, `news` | **started** |
 | `payment` | orders for real money | `payment_product`, `payment_order`, `payment_event` | planned |
-| `shop` | offers, purchases, inventory, loadout | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory` | **started** |
-| `progression` | cannon features (exist); exp and level-up, tank classes, daily limits (planned) | `player_level_rule`, `player_feature`, `player_tank_class`, `feature_rule`, `player_daily` | **started** |
+| `shop` | offers, purchases, inventory, loadout; giving rewards (`RewardService`) | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory` | **exists** |
+| `progression` | cannon features, exp and level-up, tank classes, daily limits | `player_level_rule`, `player_feature`, `player_tank_class`, `feature_rule`, `player_daily` | **exists** |
 | `wallet` | gems, history, converting, VIP | `wallet`, `wallet_tx`, `vip_rule` | **exists** |
 | `profile` | the player row (name, level, status), the lock | `player`, `guild_card` | **started** |
 
@@ -84,7 +84,7 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 
 **What one module may use of another**: its `…Service` classes and the read-only objects they return (`WalletInfo`, `WalletEntry`,
 `CannonInfo`), never a repository or an entity. There's one exception, the entity `Player`: every change of a player starts with
-locking this row, so everybody needs it. Two simple enums are also shared: `Currency` and `WalletReason`. The list is in `CodeRules`.
+locking this row, so everybody needs it. Three simple enums are also shared: `Currency`, `WalletReason` and `UnlockSource`. The list is in `CodeRules`.
 
 **Account id or `Player`?** A service often has the same read twice, and the parameter says who calls it:
 
@@ -159,8 +159,8 @@ locking this row, so everybody needs it. Two simple enums are also shared: `Curr
 | **Modules in a fixed order** | §3, checked by `CodeRulesTest` | no circles; a module can be understood, tested and later split off alone |
 | **DTO** (own classes for JSON) | `LoginRequest`, `MyProfile` | the database can change without breaking the client |
 | **Static factory method** | `Player.create(…)`, `Account.register(…)`, `Wallet.empty(…)` | a new object is always complete; there are no public setters |
-| **Immutable value object** | `LevelTable`, `FeatureTable`, `ClientInfo`; `WalletInfo`, `CannonInfo` between modules | safe between threads; nobody can change data of another module by mistake |
-| **Cache with a time limit** | `Cached` (60 s), used by `Settings`, `LevelTableCache`, `FeatureTableCache`, `VipTableCache` | rules are read from memory; a change in the table works without a restart. If the rows are broken, the service doesn't start; later the old ones stay active and the log gets an ERROR |
+| **Immutable value object** | `LevelTable`, `FeatureTable`, `Catalog`, `Reward`, `ClientInfo`; `WalletInfo`, `CannonInfo` between modules | safe between threads; nobody can change data of another module by mistake |
+| **Cache with a time limit** | `Cached` (60 s), used by `Settings`, `LevelTableCache`, `FeatureTableCache`, `VipTableCache`, `CatalogCache` | rules are read from memory; a change in the table works without a restart. If the rows are broken, the service doesn't start; later the old ones stay active and the log gets an ERROR |
 | **Row lock** (pessimistic lock) | `AccountRepository.lockById`, `ProfileService.lockActive` | two requests of the same account run one after the other |
 | **"The database decides"** (unique key, then handle the error) | `AuthService.register`, `PlayerCreator` | correct also when two requests arrive in the same millisecond |
 | **Filter and central error handler** | `RequestIdFilter`, `ApiExceptionHandler` | controllers have no `try/catch`; every error has the same format |
@@ -204,6 +204,8 @@ locking this row, so everybody needs it. Two simple enums are also shared: `Curr
 | check the conditions of an action that needs **several** things (level, price, limit) | an `if` with its own error code in the `application` service |
 | do several steps together | method in the `application` service, in one transaction: which kind, see §7 |
 | change gems | `WalletService.spend` (the player buys, gives VIP points) or `WalletService.change` (everything else), never the table |
+| give a player something (items, exp, gems, a tank class together) | a `Reward` and `RewardService.give(…)` in the module `shop`. It knows what happens with an exp box or a package |
+| give only exp | `LevelService.addExp`: it also does the level-ups and their gifts |
 | tell another service that something happened | class in `io.tanio.common.events` + `outbox.publish(…)` in the same transaction |
 | react to an event of another service | module `events`: a class with `EventHandler<…>` |
 | let a request that costs something be repeated | `IdempotentRequests.once(…)` in the controller |
@@ -316,11 +318,16 @@ Details: `realtime-and-rooms.md` §5.
 | Transactions | `Transactions` | the only place that starts one; runs the work again after a deadlock (§7) |
 | Old rows | `PurgeJob`, `PurgeRules` | deletes them every night at 04:00 UTC, rules in the YAML files |
 | Long lists | `PageQuery`, `PageResponse` | `?limit=50&cursor=…` → `{items, nextCursor}` |
+| Game data | `TankClasses` (`gamedata/classes.json`), `Reward` | the tree of the 31 classes; the one format for all rewards in tables. Both are checked when they're read |
+| Days | `GameDay` | the date in the game time zone, for everything that counts "per day" |
 | Small helpers | `Json`, `Sha256` | JSON text ↔ object, hash |
 | Database | `AssignedIdEntity`, `TimeUuid`, `LikePattern` | no extra SELECT before an insert when we set the id ourselves; ids that start with the time; safe search for the beginning of a name |
 
 The file `backend/lombok.config` belongs to the code: with it, Jackson can read our `@Value` classes back from JSON (events, stored
 answers).
+
+**Time**: the database and the JVM always work in UTC (`TanioData` sets it, D102). Times are `Instant`. Only the game day has a zone, so
+never write `LocalDate.now()`, always `gameDay.today()`.
 
 At the start, Hibernate compares the entities with the tables (`ddl-auto: validate`). If a column is missing, the service stops with a
 clear message.
@@ -329,10 +336,10 @@ clear message.
 
 | Kind | Tests | State |
 |---|---|---|
-| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest` | in use; for every rule |
+| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `CatalogTest`, `RewardTest`, `TankClassesTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest` | in use; for every rule |
 | Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports, unclear transactions, `@Data` in requests. It also notices a service that isn't in the lists |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
-| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
+| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
 | Load test with 2,000 test players | game-server | planned (Phase 2) |
 
 **Test tools for all services** are in the project `tanio-test`: `ServiceTest` (starts the service, sends requests, also many at the
@@ -354,7 +361,7 @@ stays. If MySQL isn't running, these tests are skipped and the build says so.
 | 6 | No automatic test of a whole service with a real MySQL | ✔ solved 2026-12-21 (§10) |
 | 7 | A ban wasn't sent to the other services | ✔ solved 2026-12-21: events. Reading still works until the access token ends (at most 30 min), changes don't |
 | 8 | Nobody compares the balances with the gem history every night (`database.md` §11) | planned with the payment |
-| 9 | Players get no exp yet, so they stay at level 1 | comes with the results of the game-server and the exp boxes of the shop |
+| 9 | Players got no exp, so they stayed at level 1 | ✔ exp boxes and level-ups since 2026-12-21. Exp from battles comes with the results of the game-server |
 
 **Review of 2026-12-21** (R27): all main code read by the author and by an independent reader. All 11 points were repaired on the same
 day (R28).

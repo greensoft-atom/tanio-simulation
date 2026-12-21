@@ -42,6 +42,7 @@ logging:
 # Old rows are deleted every night at 04:00 UTC (docs/backend/database.md, section 7). More rules: application.yml.
 tanio.purge.rules:
   outbox: {table: outbox, time: created_at, days: 3, only: "status = 'SENT'"}
+tanio.game-day.zone: UTC                   # when a new day starts for daily limits and quests. Set it before the launch
 tanio.events.every: 500ms                 # how often new events for other services are sent
 tanio.db.params: "sslMode=${tanio.db.ssl-mode:PREFERRED}&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true\
   &rewriteBatchedStatements=true&sessionVariables=max_execution_time=5000"

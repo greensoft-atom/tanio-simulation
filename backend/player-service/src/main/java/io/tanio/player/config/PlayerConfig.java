@@ -1,5 +1,6 @@
 package io.tanio.player.config;
 
+import io.tanio.common.gamedata.TankClasses;
 import io.tanio.common.security.PublicPaths;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,5 +12,10 @@ public class PlayerConfig {
     @Bean
     PublicPaths publicPaths() {
         return new PublicPaths();
+    }
+
+    @Bean
+    TankClasses tankClasses() {
+        return TankClasses.load();
     }
 }

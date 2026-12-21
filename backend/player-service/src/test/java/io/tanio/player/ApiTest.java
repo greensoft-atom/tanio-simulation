@@ -28,8 +28,8 @@ abstract class ApiTest extends ServiceTest {
         return post(account, path, UUID.randomUUID().toString(), body);
     }
 
-    Answer post(long account, String path, String key, String body) throws Exception {
-        return send(HttpMethod.POST, account, path, key, body);
+    Answer post(long account, String path, String key, String body, Object... values) throws Exception {
+        return send(HttpMethod.POST, account, path, key, body, values);
     }
 
     Answer put(long account, String path, String body) throws Exception {
@@ -61,6 +61,35 @@ abstract class ApiTest extends ServiceTest {
     /** One number of the row of the player. */
     long player(String column, long account) {
         return db.queryForObject("SELECT " + column + " FROM player WHERE account_id = ?", Long.class, account);
+    }
+
+    /** Buys the offer that seed.sql has for this item. */
+    Answer buy(long account, String itemCode, String currency, long price) throws Exception {
+        return post(account, "/shop/purchase", body(offer(itemCode), currency, price));
+    }
+
+    static String body(long offer, String currency, long price) {
+        return "{'offerId': " + offer + ", 'currency': '" + currency + "', 'expectedPrice': " + price + "}";
+    }
+
+    long offer(String itemCode) {
+        return db.queryForObject("SELECT MIN(id) FROM shop_offer WHERE item_def_id = ?", Long.class, item(itemCode));
+    }
+
+    long item(String itemCode) {
+        return db.queryForObject("SELECT id FROM item_def WHERE code = ?", Long.class, itemCode);
+    }
+
+    /** An admin puts something on sale. Works at once. */
+    long newOffer(String itemCode, String fields) throws Exception {
+        Answer answer = post(ADMIN, "/admin/player/offers", "{'itemId': " + item(itemCode) + ", " + fields + ", 'reason': 'only a test'}");
+        assertThat(answer.getStatus()).as(answer.getBody().toString()).isEqualTo(200);
+        return answer.at("id").asLong();
+    }
+
+    void switchOff(long offer, String itemCode) throws Exception {
+        assertThat(put(ADMIN, "/admin/player/offers/" + offer, "{'itemId': " + item(itemCode) + ", 'priceRed': 1, 'enabled': false, 'reason': 'only a test'}")
+                .getStatus()).isEqualTo(200);
     }
 
     /** An admin changes a number of the table setting. */

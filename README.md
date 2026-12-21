@@ -17,8 +17,8 @@ Stack: Java 1.8.0_292 · MySQL 8.0.28 · nginx 1.18 (http only) · RHEL 9 · Mav
 How the code is built: [docs/backend/code-guide.md](docs/backend/code-guide.md) · Administration:
 [docs/backend/administration.md](docs/backend/administration.md)
 
-Code so far in `backend/`: register, login, token refresh, logout; own profile, gems with history, VIP points, cannon upgrades; events
-between the services; admin endpoints for accounts, players and gems. Next steps: `docs/backend/architecture.md` §7.
+Code so far in `backend/`: register, login, token refresh, logout; own profile, gems with history, VIP points, cannon upgrades, levels,
+tank classes, shop, inventory, loadout; events between the services; admin endpoints for accounts, players, gems, items and offers. Next steps: `docs/backend/architecture.md` §7.
 
 ## Dev quick start on the dev server (fully offline)
 

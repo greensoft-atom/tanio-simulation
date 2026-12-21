@@ -9,7 +9,12 @@ import io.tanio.player.profile.application.ProfileService;
 import io.tanio.player.profile.domain.Player;
 import io.tanio.player.progression.application.CannonService;
 import io.tanio.player.progression.application.ProgressionService;
+import io.tanio.player.progression.application.TankClassService;
+import io.tanio.player.shop.application.InventoryService;
 import io.tanio.player.shop.application.LoadoutService;
+import io.tanio.player.shop.application.PurchaseInfo;
+import io.tanio.player.shop.application.RewardService;
+import io.tanio.player.shop.application.ShopService;
 import io.tanio.player.wallet.application.WalletEntry;
 import io.tanio.player.wallet.application.WalletService;
 import io.tanio.player.wallet.domain.Currency;
@@ -28,6 +33,10 @@ public class AdminPlayerService {
     private final ProgressionService progression;
     private final CannonService cannons;
     private final WalletService wallets;
+    private final TankClassService tankClasses;
+    private final InventoryService inventory;
+    private final RewardService rewards;
+    private final ShopService shop;
     private final LoadoutService loadouts;
     private final AdminAudit audit;
 
@@ -41,6 +50,10 @@ public class AdminPlayerService {
 
     public PageResponse<WalletEntry> walletHistory(Long accountId, PageQuery page) {
         return wallets.history(accountId, page);
+    }
+
+    public PageResponse<PurchaseInfo> purchases(Long accountId, PageQuery page) {
+        return shop.history(accountId, page);
     }
 
     /**
@@ -57,8 +70,26 @@ public class AdminPlayerService {
         return details(player);
     }
 
+    /**
+     * Gives or takes items, also for a banned player.
+     *
+     * @param quantity + or −. Not more can be taken than the player has
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PlayerDetails changeItems(AdminCall by, Long accountId, Long itemId, int quantity) {
+        Player player = profiles.lock(accountId);
+        long auditId = audit.write(by, "ITEMS_CHANGE", "ACCOUNT", accountId,
+                "itemId", itemId, "quantity", quantity, "before", inventory.owned(player, itemId));
+        if (quantity > 0) {
+            rewards.giveItem(player, itemId, quantity, String.valueOf(auditId));
+        } else {
+            rewards.takeItem(player, itemId, -quantity);
+        }
+        return details(player);
+    }
+
     private PlayerDetails details(Player player) {
-        return new PlayerDetails(PlayerInfo.of(player), progression.info(player), cannons.features(player), wallets.info(player),
-                loadouts.info(player));
+        return new PlayerDetails(PlayerInfo.of(player), progression.info(player), cannons.features(player), tankClasses.info(player),
+                wallets.info(player), inventory.items(player), loadouts.info(player));
     }
 }

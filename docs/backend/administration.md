@@ -1,6 +1,6 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.2** (2026-12-21, R24–R26, D93–D97). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
+Status: **v1.3** (2026-12-21, R24–R28, D93–D101). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
 How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -105,27 +105,45 @@ refuses every change. Only reading, for example the own profile, still works unt
 | Method and path | What it does |
 |---|---|
 | ✔ `GET /players?nickname=` | search: the beginning of the name, or the complete name `Name#0042` |
-| ✔ `GET /players/{id}` | everything on one page: name, status, level, cannon, gems, VIP, loadout; items with the shop. The id is the account id |
+| ✔ `GET /players/{id}` | everything on one page: name, status, level, cannon, tank classes, gems, VIP, items, loadout. The id is the account id |
 | ✔ `GET /players/{id}/wallet-history` | every gem movement with its reason |
-| `GET /players/{id}/purchases` | what the player bought |
+| ✔ `GET /players/{id}/purchases` | what the player bought, when and for which price |
 | ✔ `POST /players/{id}/gems` | `{currency, amount, reason}`, amount + or −, at most 1,000,000. For corrections, also for a banned player. The balance can't go below 0. Needs an `Idempotency-Key` |
-| `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or − |
+| ✔ `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or −, at most 1,000. For corrections. Every item of the shop, without its required level. Needs an `Idempotency-Key`. Details below the table |
 | `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and items. The player opens it. This is the normal way to say sorry |
 | `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`; the next change is free |
 | `GET /payments/orders?accountId=&status=` | orders, for example all in `REVIEW` |
 | `POST /payments/orders/{id}/accept` | `{reason}`: an order in `REVIEW` (wrong amount) is credited after all |
 | `POST /payments/orders/{id}/refuse` | `{reason}`: it's closed without gems. The money goes back in the payment system |
 
+**Giving and taking items** (`itemId` from `GET /offers`):
+
+| Item | + | − |
+|---|---|---|
+| Equipment | more of it | less of it, never below 0 |
+| Avatar, cannon shape, skin | only 1, and only if the player doesn't have it | gone; if the player wears it, they get the standard look |
+| Tank class | unlocked; its parent must be unlocked | locked again. Refused while a class above it is unlocked. If it was a free choice, the player gets the choice back |
+| Exp box, package | opened at once: exp, level-ups, contents | refused, because it was opened. Take the contents one by one; levels are never taken back |
+
 **Content**: four things, each with the same three endpoints. Who knows one, knows all.
 
 | | `GET` (list with switched-off ones) | `POST` (new) | `PUT /{id}` (change, switch off) |
 |---|---|---|---|
-| Shop offers | `/offers` | `/offers` | `/offers/{id}` |
+| ✔ Shop offers | `/offers` (also all items) | `/offers` | `/offers/{id}` |
 | Quests | `/quests` | `/quests` | `/quests/{id}` |
 | Gift campaigns (holiday, compensation for all) | `/campaigns` | `/campaigns` | `/campaigns/{id}` |
 | News | `/news` | `/news` | `/news/{id}` |
 
 The server checks the content before saving: prices above 0, end after start, rewards only with items that exist, texts in English.
+
+**Shop offers**: `{itemId, quantity, priceBlue, priceRed, discountPct, startsAt, endsAt, limitPerAccount, sort, enabled, reason}`.
+
+- `PUT` replaces the whole offer: copy it from `GET /offers`, change it, send it back. What is missing gets its standard value (quantity
+  1, no discount, no time, no limit, `sort` 0, enabled). The item can't change: make a new offer.
+- `discountPct` is only the label. For a sale, change the price too.
+- A change works at once in the instance that got it, and after at most 60 seconds in the others. A player who still sees the old price
+  gets `SHOP_PRICE_CHANGED` and pays nothing.
+- Items themselves (name, required level, contents of a package) are changed with an SQL file (D101).
 
 ### 4.4 ranking: boards
 
@@ -156,7 +174,8 @@ The server checks the content before saving: prices above 0, end after start, re
 | A player says that gems are missing | `GET /player/players?nickname=` → `GET /player/players/{id}/wallet-history`: every gem has a reason there. Really our mistake → `POST …/gems` |
 | A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` |
 | Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION`: everybody gets a box at the next login |
-| A sale at the weekend | `PUT /player/offers/{id}`: new price, start, end |
+| A sale at the weekend | `POST /player/offers`: a second offer for the same item with the lower price, `discountPct`, `startsAt` and `endsAt`. It appears and ends by itself; the normal offer stays as it is |
+| A player bought the wrong thing | `GET /player/players/{id}/purchases` → `POST …/items` with −1 → `POST …/gems` with the price |
 | Close the servers for 10 minutes | news and a notice 30 minutes before → `PUT /identity/settings/maintenance` → work → switch it off |
 | Change the price of the cannon upgrades | SQL file with an `UPDATE feature_rule …`, first on dev, then in production |
 | See if everything is healthy | `GET /status` of each service: job results without `FAILED`, no dead events |
@@ -169,8 +188,8 @@ the rules stay in the modules that own them.
 
 ```
  io.tanio.common.admin            AdminCall (who, from where, why) · AdminAudit · status, audit, settings, events
- io.tanio.player.admin.api            AdminPlayerController; later AdminContentController …, and their requests
- io.tanio.player.admin.application    AdminPlayerService, PlayerDetails
+ io.tanio.player.admin.api            AdminPlayerController, AdminOfferController, and their requests
+ io.tanio.player.admin.application    AdminPlayerService, AdminOfferService, PlayerDetails
 ```
 
 Two examples from the code. A ban (`AdminAccountService`):
@@ -217,7 +236,8 @@ accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, 
 |---|---|---|
 | ✔ 1 | token refresh, logout, password change | common part (audit, status, settings), accounts: search, ban, logout, password |
 | ✔ 2 | events between services; cannon upgrades, wallet | a ban works in all services at once; player page, history, gems; dead events |
-| 3 | shop, payment | items, offers, purchases, orders |
+| ✔ 3a | shop, exp and levels, tank classes | items, offers, purchases |
+| 3b (next) | payment | orders, a check of all balances every night |
 | 4 | ranking, lobby, guilds | boards, online, kick, notices, guilds |
 | 5 | quests, reward boxes, news | boxes, quests, campaigns, news; web page |
 | 6 | contests | contests |

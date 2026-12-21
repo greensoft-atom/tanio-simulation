@@ -21,8 +21,9 @@ final class CodeRules {
      */
     static final Map<String, List<String>> MODULES = new HashMap<>();
     /** Domain classes that other modules may use too: the player row and simple lists of words. Everything else stays inside its module. */
-    private static final List<String> SHARED = Arrays.asList("io.tanio.player.profile.domain.Player",
-            "io.tanio.player.wallet.domain.Currency", "io.tanio.player.wallet.domain.WalletReason");
+    private static final String SHARED_ENTITY = "io.tanio.player.profile.domain.Player";
+    private static final List<String> SHARED_WORDS = Arrays.asList("io.tanio.player.wallet.domain.Currency",
+            "io.tanio.player.wallet.domain.WalletReason", "io.tanio.player.progression.domain.UnlockSource");
     /** What each layer may use inside its own module. */
     private static final Map<String, List<String>> LAYERS = new HashMap<>();
     /** Never used in this project, see code-guide.md 5.3. */
@@ -109,10 +110,13 @@ final class CodeRules {
         if (modules.indexOf(other[3]) < modules.indexOf(self[3])) {
             return "the module " + self[3] + " may only use modules below it: " + modules;
         }
+        if (SHARED_WORDS.contains(used)) {
+            return null;
+        }
         if (layer.equals("domain")) {
             return "the layer domain uses only its own module";
         }
-        return other[4].equals("application") || SHARED.contains(used) ? null
+        return other[4].equals("application") || used.equals(SHARED_ENTITY) ? null
                 : "other modules may use only the layer application of " + other[3];
     }
 }

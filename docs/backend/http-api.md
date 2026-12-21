@@ -1,6 +1,6 @@
 # HTTP API
 
-Status: **DESIGN v3.6 (draft), part of it exists**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **DESIGN v3.7 (draft), part of it exists**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -34,6 +34,9 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 | `/me` | `GET /me`, without the guild summary (it comes with the guild) |
 | cannon | `GET /me/features`, `POST /me/features/{feature}/upgrade` |
 | wallet | `GET /me/wallet`, `GET /me/wallet/history`, `POST /me/wallet/convert` |
+| shop | `GET /shop/catalog`, `POST /shop/purchase` |
+| inventory | `GET /me/inventory`, `PUT /me/loadout` |
+| tank classes | `GET /me/tank-classes`, `POST /me/tank-classes/{classId}/unlock` |
 | admin | the endpoints marked in `administration.md` §4 |
 
 Everything else in this file is the plan. The exact fields are on the Swagger page of each service:
@@ -58,12 +61,25 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `FEATURE_NO_POINT` | 409 | no free feature point |
 | `SHOP_INSUFFICIENT_FUNDS` | 409 | not enough gems |
 | `SHOP_PRICE_CHANGED` | 409 | the price or the exchange rate isn't what the player saw |
+| `SHOP_OFFER_NOT_FOUND` | 404 | the offer isn't on sale (any more). Load the catalog again |
+| `SHOP_WRONG_CURRENCY` | 409 | the offer has no price in this kind of gems |
+| `SHOP_LEVEL_TOO_LOW` | 409 | the item needs a higher player level (`requiredLevel`) |
+| `SHOP_ALREADY_OWNED` | 409 | a look that the player has already, also as a part of a package |
+| `SHOP_LIMIT_REACHED` | 409 | this offer was bought `limitPerAccount` times |
+| `SHOP_DAILY_LIMIT` | 409 | no more exp boxes today. Possible again on the next game day |
+| `CLASS_NOT_FOUND` | 404 | there's no tank class with this id |
+| `CLASS_ALREADY_UNLOCKED` | 409 | |
+| `CLASS_PARENT_MISSING` | 409 | the class before it in the tree must be unlocked first |
+| `CLASS_NO_CHOICE` | 409 | no free class choice |
+| `ITEM_NOT_OWNED` | 409 | loadout: the player doesn't have this look |
+| `LOADOUT_WRONG_ITEM` | 400 | for example a skin as avatar, or the same equipment in two slots |
 | `WALLET_CONVERT_OFF` | 409 | converting is switched off at the moment |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | mistake in the client: the same key with another request |
 | `PLAYER_NOT_FOUND` | 404 | there's no player yet, or an admin asked for a wrong id. The client calls `GET /me` first after every login: that creates the player |
-| `ACCOUNT_NOT_FOUND`, `EVENT_NOT_FOUND`, `SETTING_NOT_FOUND` | 404 | only admin endpoints |
+| `ACCOUNT_NOT_FOUND`, `EVENT_NOT_FOUND`, `SETTING_NOT_FOUND`, `ITEM_NOT_FOUND` | 404 | only admin endpoints |
 | `ACCOUNT_WRONG_STATUS`, `ACCOUNT_IS_ADMIN` | 409 | only admin endpoints: for example the account is banned already |
-| `SETTING_WRONG_TYPE` | 400 | only admin endpoints |
+| `SETTING_WRONG_TYPE`, `SHOP_OFFER_INVALID` | 400 | only admin endpoints. The message says what is wrong |
+| `ITEM_CANT_BE_TAKEN`, `CLASS_HAS_CHILDREN` | 409 | only admin endpoints: an exp box was opened already; another unlocked class needs this one |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
 
 **Rules for the client: requests that cost something**
@@ -74,6 +90,16 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
    first answer. This works for 2 days.
 3. A refusal (4xx) isn't stored and costs nothing.
 4. The answer already has the new gems and levels, so no second request is needed.
+
+**Rules for the client: shop**
+
+1. Load `GET /shop/catalog` after the login and when the shop page opens. Keep the answer and its header `ETag`, and send it next time
+   as `If-None-Match`. If nothing changed, the answer is 304 without a body.
+2. `items` has every item with name and level, also those that aren't sold any more, because a player may still own one. `offers` has
+   only what is on sale now. The names in the inventory and the loadout are found with `itemId`.
+3. Hide or grey out what can't be bought: `requiredLevel` is too high; the look is in the inventory; the class is in `unlocked`; the
+   number in `limitedOffersBought` equals `limitPerAccount`. The server checks everything again.
+4. `received` in the answer of a purchase is for the window "You received …". `level` has the new player level, also after an exp box.
 
 ## identity-service: `/api/v1/auth`
 
@@ -107,18 +133,18 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | Progression | `GET /progression/rules` | player level table (exp, grade, points, class choices, gem gift), feature rules (required grade, prices, bonus), class tree with unlock rules, value and daily limit of an arena gem (ETag) |
 | | `GET /me/features` | `{level, stars, grade, freeFeaturePoints, features: [{feature, level, bonusPct, next: {level, requiredGrade, priceBlue, priceRed, bonusPct}}]}`. `next` is empty at level 10 |
 | | `POST /me/features/{feature}/upgrade` | `{currency: BLUE\|RED, expectedPrice}` → check grade, feature point, price, gems → debit + VIP points + level +1 in one transaction → `{cannon, wallet, vipLevel}` |
-| | `GET /me/tank-classes` | unlocked classes, choices available, unlockable now |
-| | `POST /me/tank-classes/{classId}/unlock` | spend a class choice (parent must be unlocked) |
+| | `GET /me/tank-classes` | `{freeChoices, unlocked: [ids], available: [ids]}`. `available` = the parent is unlocked, so it can be chosen or bought now |
+| | `POST /me/tank-classes/{classId}/unlock` | spend a class choice (parent must be unlocked) → the same answer as `GET`. Needs an `Idempotency-Key`. With gems: buy its offer in the shop |
 | Wallet | `GET /me/wallet` · `GET /me/wallet/history?cursor=&limit=` | `{blue, red, bluePerRed}` · every gem movement with its reason, newest first |
 | | `POST /me/wallet/convert` | `{redAmount, expectedBlue}` → red −n, blue +n × rate (D29) → `{blue, red}`. `expectedBlue` = `redAmount` × `bluePerRed`, as the player saw it |
 | Payment | `GET /payments/products` | gem packs: id, gems, color, real price |
 | | `POST /payments/orders` | `{productId}` → `{orderId, amount, currency, paymentUrl}` |
 | | `POST /payments/orders/{orderId}/confirm` | after the payment page: asks the payment API if there was no callback yet (stub: success) → credits once → `{status, wallet}` |
 | | `POST /payments/callback` | only for the payment API: signed, no JWT (`economy-and-shop.md` §3) |
-| Shop | `GET /shop/catalog` | categories EXP_BOX, CANNON_SHAPE, AVATAR, EQUIPMENT, PACKAGE, TANK_CLASS (+SKIN); price_blue / price_red, required level, discount, time window; ETag |
-| | `POST /shop/purchase` | `{offerId, currency, expectedPrice}` → checks (level gate, limit, price) → debit + grant in one transaction; EXP_BOX applied at once (D37) |
-| Inventory | `GET /me/inventory` | owned items, equipment quantities |
-| | `PUT /me/loadout` | `{avatarId, cannonShapeId, slots:[itemId×4], skinId?}` (ownership checked) |
+| Shop | `GET /shop/catalog` | `{items: [{id, category, code, name: {en, ko}, attributes, requiredLevel, enabled}], offers: [{id, itemId, quantity, priceBlue, priceRed, discountPct, startsAt, endsAt, limitPerAccount, sort, enabled}]}`, with `ETag`. An empty price = not sold for these gems |
+| | `POST /shop/purchase` | `{offerId, currency, expectedPrice}` → checks → pay and get in one transaction → `{purchaseId, received: {items: [{itemId, quantity, owned}], tankClasses, exp, blue, red}, wallet, vipLevel, level: {level, grade, exp, expToNext, freeFeaturePoints, freeClassChoices}}`. Exp boxes and packages are opened at once (D37) |
+| Inventory | `GET /me/inventory` | `{items: [{itemId, quantity}], limitedOffersBought: {offerId: times}, expBoxesLeftToday}`. The last one is empty if there's no daily limit |
+| | `PUT /me/loadout` | `{avatarId, cannonShapeId, skinId, slots: [itemId × 4]}`, always complete: an empty look = the standard one, `null` in `slots` = an empty slot. Looks must be owned; equipment may be in a slot although it's used up |
 | Quests | `GET /me/quests` | today's daily quests (with progress) and open overall quests |
 | | `POST /me/quests/{questId}/claim` | claim a completed quest's reward |
 | Rewards | `GET /me/rewards` | claimable reward boxes (daily login, birthday, holiday, compensation) and the 7-day calendar state |

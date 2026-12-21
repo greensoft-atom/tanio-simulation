@@ -8,7 +8,7 @@ Numbers marked **(default)** are starting values.
 ## 1. Game day
 
 The daily reset happens at 00:00 in the **game time zone**, set in config `tanio.game-day.zone`.
-The default is `UTC` (D59). Daily quests, daily login and VIP daily bonuses all use the same
+The default is `UTC` (D59). In the code: `GameDay.today()`. Daily quests, daily login and VIP daily bonuses all use the same
 `gameDay` value. If most players live in one country, set its zone **before launch** (for example `Asia/Seoul`). A later
 change makes one game day shorter or longer.
 
@@ -22,7 +22,7 @@ change makes one game day shorter or longer.
 | `objective` | `KILL_PLAYERS`, `DESTROY_SHAPES`, `PLAY_MINUTES`, `PLAY_MATCHES`, `WIN_MATCHES`, `REACH_BATTLE_LEVEL`, `EARN_SCORE`, `COLLECT_GEMS`, `USE_EQUIPMENT`, `REACH_PLAYER_LEVEL`, `LOGIN_DAYS`, `GUILD_WINS`, `PLAY_GUILD_MATCHES` |
 | `mode_filter` | null = any mode, or one mode (e.g. `FFA`) |
 | `target` | e.g. 10 (kills), 30 (minutes) |
-| `reward` | JSON: `{"blue":30,"exp":100,"items":[{"code":"MINE","qty":1}]}`. Every part is optional |
+| `reward` | JSON: `{"blue":30,"exp":100,"items":[{"code":"MINE","qty":1}]}`. Every part is optional. The same format as in packages of the shop; in the code: `Reward` |
 | `min_player_level`, `weight`, `enabled`, `sort` | |
 
 R7 examples: "kill 10 enemies" = `DAILY, KILL_PLAYERS, target 10`. "Take part in FFA for 30 min" =

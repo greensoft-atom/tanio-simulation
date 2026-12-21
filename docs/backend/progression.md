@@ -1,6 +1,7 @@
 # Progression: Levels, Grades, Cannon Features, Tank Classes
 
-Status: **DESIGN v2**. Implements D19, D28, D44, D53, D54 and D74–D82 (requirements R3, R7, R12, R15, R16).
+Status: **DESIGN v2.1**. In the code: player level (§3), cannon features (§4.1), class unlocks (§4.3). The rest is the plan.
+Implements D19, D28, D44, D53, D54 and D74–D82 (requirements R3, R7, R12, R15, R16).
 
 - All flows as diagrams: `progression-diagrams.md`. Why these numbers, and how fast players get there: `progression-plan.md`.
 - Full class analysis with all stats and barrels: `tank-classes.md`.
@@ -133,7 +134,9 @@ Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.m
 | Total exp | 100 | 880 | 3,780 | 8,680 | 15,580 | 35,380 | 80,080 | 142,780 | 254,380 | 397,980 |
 
 - The highest level is 100. From there on, exp counts only for `total_exp` (the level board).
-- An optional `extra_condition` JSON (e.g. `{"matchesPlayed": 20}`) supports "required conditions" for a level (D19).
+- An optional `extra_condition` JSON (e.g. `{"matchesPlayed": 20}`) supports "required conditions" for a level (D19). It's always empty
+  today; the service refuses the table if a row has one, because no condition is coded yet.
+- One gift of exp can raise several levels at once (`LevelTable.advance`). At level 100 the exp inside the level is 0.
 
 ### 3.2 What a player level-up gives (D78)
 
@@ -146,7 +149,8 @@ Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.m
 - **Grade** = `1 + floor((level − 1) / 5)`: levels 1–5 are grade 1, 6–10 grade 2, …, 96–100 grade 20.
 - 80 points + 19 gifts = 99 level-ups. The 8 features × 10 levels need exactly 80 points, so no point is left over.
 - All of this is one row per level in `player_level_rule(level, grade, exp_to_next, feature_points, class_choices, reward)`.
-- The gift is credited at once (ledger reason `LEVEL_REWARD`). An event `PlayerLeveledUp {level, grade}` is published.
+- The gift is credited at once (ledger reason `LEVEL_REWARD`). In the code: `LevelService.addExp`.
+  The event `PlayerLeveledUp {level, grade}` comes with the lobby.
 
 ### 3.3 Rounds of 10 levels
 
@@ -225,7 +229,9 @@ Rules (D53):
   class permanently. The class's parent must already be unlocked, which makes a tier-3
   class take two choices.
 - Classes can also be unlocked with gems (a catalog item of type `TANK_CLASS`, with a level
-  requirement; prices in `economy-and-shop.md` §4). The parent rule is the same.
+  requirement; prices in `economy-and-shop.md` §4). The parent rule is the same. Buying uses no free choice.
+- In the code: `TankClassService`. The tree is in `gamedata/classes.json`; `source` in `player_tank_class` says how a class was
+  unlocked, and only `CHOICE` counts as a used choice.
 - In battle, at battle levels 15/30/45, the server offers only children that are unlocked on the
   account.
 
@@ -247,7 +253,7 @@ per life, not above battle level 42 **(default)**. Details of all equipment are 
 | Where | What |
 |---|---|
 | `gamedata/battle.json` | exp bands, skill-point rule, per-stat max, size growth |
-| `gamedata/classes.json` | 31 classes: id, parent, tier, base stats, per-point stats, shootForce, FOV, cannon type, barrels |
+| `gamedata/classes.json` | 31 classes. Today: id, name, tier, parent. With the game-server also: base stats, per-point stats, shootForce, FOV, cannon type, barrels |
 | `gamedata/buffs.json` | 4 buffs |
 | `tanio_player.player_level_rule` | per player level: grade, exp to the next level, feature points, class choices, gem gift, extra conditions |
 | `tanio_player.feature_rule` | per feature and feature level: required grade, price blue, price red, bonus % |

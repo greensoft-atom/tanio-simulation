@@ -42,18 +42,28 @@ The ZIP contains all Maven libraries, Lombok and the code.
 | use the token | open `http://localhost:8120/swagger-ui.html`, click *Authorize*, paste the token, call `GET /api/v1/me` |
 | run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3). The `…ApiTest` classes need MySQL. They use their own databases `tanio_test_…`, not your dev data |
 | try the admin endpoints | register an account, for example `admin_1`. In MySQL: `UPDATE tanio_identity.account SET role = 'ADMIN' WHERE username = 'admin_1'`. Log in again and use the new token in the Swagger page, groups *admin* |
-| try upgrades and gems | the steps below the table |
+| try upgrades, gems and the shop | the steps below the table |
 | get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences: `db reset player` or `db reset identity`. **A new project** (on 2026-12-21: `tanio-test`) must be imported once: §2, step 5 again, Eclipse offers only the missing ones |
 
 **Try upgrades and gems** (Swagger page of `player-service`):
 
 1. Login as the player once and call `GET /api/v1/me`. The answer has your `accountId`.
-2. There's no exp yet. So set a level in MySQL: `UPDATE tanio_player.player SET level = 20 WHERE account_id = …`.
-3. Authorize with the token of the admin (row "try the admin endpoints") and give gems: `POST /api/v1/admin/player/players/{id}/gems`
-   with `{"currency": "BLUE", "amount": 5000, "reason": "test"}`. `Idempotency-Key` is any new text with 8 or more letters or digits.
+2. Authorize with the token of the admin (row "try the admin endpoints") and give gems: `POST /api/v1/admin/player/players/{id}/gems`
+   with `{"currency": "BLUE", "amount": 9000, "reason": "test"}`. `Idempotency-Key` is any new text with 8 or more letters or digits.
+3. Give exp, for level 12: `POST /api/v1/admin/player/players/{id}/items` with `{"itemId": 139, "quantity": 1, "reason": "test"}`
+   (the large exp box). Don't lower a level in MySQL by hand: the gift of a level can be booked only once, so the next level-up of this
+   player would fail.
 4. Authorize with the token of the player again: `GET /api/v1/me/features` shows the prices. Upgrade with
    `POST /api/v1/me/features/0/upgrade` and `{"currency": "BLUE", "expectedPrice": 100}`.
 5. Send exactly the same again: the same answer, nothing is paid twice. With a new key the price is 200 now.
+
+**Try the shop**, as the player:
+
+1. `GET /api/v1/shop/catalog`: all items and offers. `POST /api/v1/shop/purchase` with `{"offerId": …, "currency": "BLUE",
+   "expectedPrice": …}`, numbers from the catalog. For example the cannon shape `SHAPE_BLUE` for 300, and mines for 20.
+2. `GET /api/v1/me/inventory` shows both. Wear them: `PUT /api/v1/me/loadout` with `{"cannonShapeId": 2, "slots": [141, null, null, null]}`.
+3. `GET /api/v1/me/tank-classes`: one free choice. `POST /api/v1/me/tank-classes/Hunter/unlock` uses it.
+4. As the admin: `GET /api/v1/admin/player/offers`, then `PUT …/offers/{id}` with another price. The old price is refused from now on.
 
 nginx isn't needed on Windows. A change in `tanio-common` is visible in all services at once, without a build.
 

@@ -395,4 +395,5 @@ shop after that?".
 fix all 11 point and start the shop after tha
 ```
 
-Result: D98–D99, all 11 points are repaired (`code-guide.md` §11).
+Result: D98–D99, all 11 points are repaired (`code-guide.md` §11). Then the shop: catalog, purchase, inventory, loadout, exp and level-ups,
+tank classes, and the admin endpoints for items, purchases and offers (D100–D102).

@@ -9,7 +9,9 @@ import io.tanio.player.profile.domain.Player;
 import io.tanio.player.profile.domain.PlayerRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProfileService {
 
     private static final Pattern COMPLETE_NAME = Pattern.compile("(.+)#(\\d{4})");
+    /** The second one is what Hibernate says after it has written the row in this transaction. The row stays locked then. */
+    private static final Set<LockModeType> LOCKED = EnumSet.of(LockModeType.PESSIMISTIC_WRITE, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
 
     private final PlayerRepository players;
     private final EntityManager entities;
@@ -68,7 +72,7 @@ public class ProfileService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void checkLocked(Player player) {
-        if (!entities.contains(player) || entities.getLockMode(player) != LockModeType.PESSIMISTIC_WRITE) {
+        if (!entities.contains(player) || !LOCKED.contains(entities.getLockMode(player))) {
             throw new IllegalStateException("Player " + player.getAccountId() + " isn't locked. Use lockActive or lock first");
         }
     }

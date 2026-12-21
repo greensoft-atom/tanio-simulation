@@ -4,8 +4,8 @@ import io.tanio.common.data.Settings;
 import io.tanio.player.profile.domain.Player;
 import io.tanio.player.progression.domain.LevelTable;
 import io.tanio.player.progression.domain.PlayerFeatureRepository;
-import io.tanio.player.progression.domain.PlayerTankClass;
 import io.tanio.player.progression.domain.PlayerTankClassRepository;
+import io.tanio.player.progression.domain.UnlockSource;
 import java.util.function.IntSupplier;
 import org.springframework.stereotype.Service;
 
@@ -33,7 +33,7 @@ public class ProgressionService {
         int level = player.getLevel();
         LevelTable table = levelTable.get();
         int cannonLevel = (int) features.cannonLevel(accountId);
-        int usedChoices = (int) tankClasses.countByAccountIdAndSource(accountId, PlayerTankClass.Source.CHOICE);
+        int usedChoices = (int) tankClasses.countByAccountIdAndSource(accountId, UnlockSource.CHOICE);
         return new ProgressionInfo(
                 table.gradeAt(level),
                 table.expToNext(level),
@@ -41,6 +41,13 @@ public class ProgressionService {
                 Math.max(0, table.classChoicesUpTo(level) - usedChoices),
                 cannonLevel,
                 stars(cannonLevel));
+    }
+
+    /** The part that the client shows after getting exp. */
+    public LevelInfo level(Player player) {
+        ProgressionInfo info = info(player);
+        return new LevelInfo(player.getLevel(), info.getGrade(), player.getExp(), info.getExpToNext(),
+                info.getFreeFeaturePoints(), info.getFreeClassChoices());
     }
 
     /** 0-5 stars, only for show. The setting 0 = no stars. */

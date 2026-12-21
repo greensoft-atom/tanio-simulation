@@ -1,7 +1,8 @@
 # Economy: Gems, Wallet, Payment, Shop, Equipment, VIP
 
-Status: **DESIGN v1.3**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82 and D97 (requirements R7, R12, R15, R16).
-**In the code**: wallet, ledger, converting and VIP points (§1, §2, §7). The rest is the plan.
+Status: **DESIGN v1.4**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82, D97, D100 and D101 (requirements R7, R12, R15, R16).
+**In the code**: wallet, ledger, converting and VIP points (§1, §2, §7), shop, inventory and loadout (§4, §5). Payment (§3) and
+equipment in battle (§4.1) are the plan.
 Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `wallet`, `shop` and `payment`, schema
 `tanio_player`. Numbers marked **(default)** are starting values in seed data; they can be changed without code changes.
 
@@ -107,14 +108,44 @@ cannon, and the avatars are the 50 skin pictures of the old shop.
 | Exp boxes: Small / Medium / Large | 3 | 150 / 500 / 1,300 blue, or 15 / 50 / 130 red | 1 |
 | Level Up / Mine / Camouflage Net / Detection Scope | 4 | 100 / 20 / 40 / 30 blue, or 10 / 2 / 4 / 3 red | 1 |
 
-Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in one transaction:
-1. Offer enabled and in its time window, for exp boxes the daily limit (`exp-box.daily-limit`, 0 = no limit, D77), `required_level` ≤ player level, per-account limit not
-   reached, `expectedPrice` equals the current price. A mismatch returns `SHOP_PRICE_CHANGED`, so
-   the client never pays a price it didn't show.
-2. Debit the wallet (§2) in the chosen currency (it must be one the offer allows).
-3. Grant: inventory row (or quantity +n), exp (EXP_BOX), contents (PACKAGE), unlock (TANK_CLASS).
-4. Write `purchase` and `wallet_tx`. Add to the VIP points (§7). Something that is owned forever can't be bought twice
-   (`SHOP_ALREADY_OWNED`).
+**A purchase** (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`) is one transaction. If any step refuses, nothing happens
+and nothing is paid. In the code: `ShopService.purchase`.
+
+| Step | What | Refused with |
+|---|---|---|
+| 1 | lock the player | `AUTH_BANNED` |
+| 2 | the offer is enabled and in its time window, and so is its item | `SHOP_OFFER_NOT_FOUND` |
+| 3 | `required_level` ≤ player level | `SHOP_LEVEL_TOO_LOW` |
+| 4 | the limit per account isn't reached | `SHOP_LIMIT_REACHED` |
+| 5 | the player can use it: the look isn't owned, the class is new and its parent is unlocked | `SHOP_ALREADY_OWNED`, `CLASS_…` |
+| 6 | exp boxes: the limit of the game day (setting `exp-box.daily-limit`, 0 = no limit, D77) | `SHOP_DAILY_LIMIT` |
+| 7 | the offer has a price in this currency, and it's the price that the player saw | `SHOP_WRONG_CURRENCY`, `SHOP_PRICE_CHANGED` |
+| 8 | pay: `purchase`, `wallet`, `wallet_tx`, VIP points (§7) | `SHOP_INSUFFICIENT_FUNDS` |
+| 9 | get: `RewardService.give`, see below | |
+
+**What happens with an item** is only in `RewardService`. The shop and the admin use it, later also quests and reward boxes:
+
+| Category | What the player gets |
+|---|---|
+| `EQUIPMENT` | the quantity goes into the inventory |
+| `CANNON_SHAPE`, `AVATAR`, `SKIN` | one row in the inventory, for ever |
+| `TANK_CLASS` | the class is unlocked (`player_tank_class`). It uses no free choice |
+| `EXP_BOX` | the exp at once, with level-ups and their gem gifts (`progression.md` §3.2). The box isn't in the inventory |
+| `PACKAGE` | opened at once: everything in it, by the rules above |
+
+**The format of a package** (`item_def.attributes`) is the same as for all rewards of the game (`liveops.md` §2.1). Every part is optional:
+`{"blue": 500, "exp": 100, "items": [{"code": "MINE", "qty": 5}]}`.
+
+**Checked when the tables are read** (class `Catalog`), so a mistake can't cost a player gems:
+
+- An item: a name in English; an exp box has exp; a tank class exists in `classes.json` and isn't one of the 5 free ones.
+- A package: its items exist, none is a package, looks and classes only once, and its `required_level` isn't lower than theirs.
+- An offer: at least one price, all above 0; cannon shapes and avatars have only one of the two; a package isn't sold for the same gems
+  that are in it; looks, classes and packages have the quantity 1; the end comes after the start.
+
+If a row is wrong at the start, the service doesn't start and names it. Later it keeps the old catalog and writes an ERROR into the log.
+
+**Limited things for sale**: `limit_per_account` counts the rows in `purchase`, for ever. For a limit that starts again, make a new offer.
 
 ### 4.1 Equipment in battle (server rules, **default** values, D58)
 
@@ -139,9 +170,12 @@ Purchase (`POST /api/v1/shop/purchase {offerId, currency, expectedPrice}`), in o
 
 ## 5. Inventory and loadout
 
-- `inventory(account_id, item_def_id, quantity, acquired_at)`.
-- `loadout(account_id, cannon_shape_item_id, avatar_item_id, slot1..slot4_item_id,
-  skin_item_id?)`. `PUT /me/loadout` checks ownership, and that each slot holds equipment.
+- `inventory`: one row per item that the player has or had. The quantity 0 stays, for example after the last mine.
+- `loadout`: avatar, cannon shape, skin and 4 equipment slots. An empty field means the **standard look** or an empty slot. So nobody
+  needs to own the standard look; the three items `SHAPE_STANDARD`, `AVATAR_Default` and `SKIN_Default` exist only for the name and the picture.
+- `PUT /me/loadout` always sends everything. Looks must be owned and have the right category. A slot can hold any equipment, also with
+  the quantity 0: after buying mines again, the player doesn't have to choose the slot again. The same equipment can't be in two slots.
+- If the look changes, `player.profile_version` rises, so the lobby reads the profile again. Slots don't count, nobody else sees them.
 - The profile page (R7): feature upgrades (`progression.md` §4), class unlock choices,
   avatar/cannon shape choice, equipment slots, all in player-service.
 

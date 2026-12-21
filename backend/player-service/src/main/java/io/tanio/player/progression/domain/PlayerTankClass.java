@@ -27,11 +27,16 @@ public class PlayerTankClass {
     @Id
     private String classCode;
     @Enumerated(EnumType.STRING)
-    private Source source;
+    private UnlockSource source;
     private Instant unlockedAt;
 
-    public enum Source {
-        CHOICE, PURCHASE, ADMIN
+    public static PlayerTankClass unlock(Long accountId, String classCode, UnlockSource source, Instant now) {
+        PlayerTankClass result = new PlayerTankClass();
+        result.accountId = accountId;
+        result.classCode = classCode;
+        result.source = source;
+        result.unlockedAt = now;
+        return result;
     }
 
     @Data

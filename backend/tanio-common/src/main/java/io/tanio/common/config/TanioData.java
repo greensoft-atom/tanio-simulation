@@ -3,6 +3,7 @@ package io.tanio.common.config;
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminController;
 import io.tanio.common.admin.AdminStatus;
+import io.tanio.common.data.GameDay;
 import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.data.JobRunner;
 import io.tanio.common.data.Json;
@@ -11,6 +12,8 @@ import io.tanio.common.data.PurgeRules;
 import io.tanio.common.data.Transactions;
 import io.tanio.common.events.Outbox;
 import java.time.Clock;
+import java.time.ZoneId;
+import java.util.TimeZone;
 import javax.persistence.EntityManagerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -33,6 +36,11 @@ import org.springframework.util.ClassUtils;
 @EnableConfigurationProperties(PurgeRules.class)
 public class TanioData {
 
+    static {
+        // Java reads and writes a DATE in the time zone of the computer. On a PC in Seoul "21 December" would be stored as the 20th.
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+    }
+
     @Bean
     Transactions transactions(PlatformTransactionManager manager) {
         return new Transactions(manager);
@@ -51,6 +59,11 @@ public class TanioData {
     @Bean
     ThreadPoolTaskScheduler taskScheduler(TaskSchedulerBuilder settings, EntityManagerFactory closedAfterTheJobs) {
         return settings.build();
+    }
+
+    @Bean
+    GameDay gameDay(@Value("${tanio.game-day.zone}") ZoneId zone, Clock clock) {
+        return new GameDay(zone, clock);
     }
 
     @Bean

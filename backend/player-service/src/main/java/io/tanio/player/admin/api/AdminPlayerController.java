@@ -10,6 +10,7 @@ import io.tanio.common.web.PageResponse;
 import io.tanio.player.admin.application.AdminPlayerService;
 import io.tanio.player.admin.application.PlayerDetails;
 import io.tanio.player.profile.application.PlayerInfo;
+import io.tanio.player.shop.application.PurchaseInfo;
 import io.tanio.player.wallet.application.WalletEntry;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
@@ -40,7 +41,7 @@ public class AdminPlayerController {
         return players.search(nickname, page);
     }
 
-    @Operation(summary = "One player: name, level, cannon, gems, VIP, loadout. The id is the account id")
+    @Operation(summary = "One player: name, level, cannon, tank classes, gems, VIP, items, loadout. The id is the account id")
     @GetMapping("/{id}")
     PlayerDetails details(@PathVariable("id") Long id) {
         return players.details(id);
@@ -52,11 +53,25 @@ public class AdminPlayerController {
         return players.walletHistory(id, page);
     }
 
+    @Operation(summary = "What the player bought, newest first")
+    @GetMapping("/{id}/purchases")
+    PageResponse<PurchaseInfo> purchases(@PathVariable("id") Long id, PageQuery page) {
+        return players.purchases(id, page);
+    }
+
     @Operation(summary = "Give or take gems, for corrections. The balance can't go below 0")
     @PostMapping("/{id}/gems")
     PlayerDetails changeGems(@CurrentAccount Long adminId, @PathVariable("id") Long id,
             @RequestHeader(IdempotentRequests.HEADER) String key, @Valid @RequestBody ChangeGemsRequest request, HttpServletRequest http) {
         return requests.once(adminId, key, "POST /admin/player/players/" + id + "/gems", request, PlayerDetails.class,
                 () -> players.changeGems(AdminCall.of(adminId, http, request), id, request.getCurrency(), request.getAmount()));
+    }
+
+    @Operation(summary = "Give or take items, also exp boxes, packages and tank classes. The required level doesn't matter here")
+    @PostMapping("/{id}/items")
+    PlayerDetails changeItems(@CurrentAccount Long adminId, @PathVariable("id") Long id,
+            @RequestHeader(IdempotentRequests.HEADER) String key, @Valid @RequestBody ChangeItemsRequest request, HttpServletRequest http) {
+        return requests.once(adminId, key, "POST /admin/player/players/" + id + "/items", request, PlayerDetails.class,
+                () -> players.changeItems(AdminCall.of(adminId, http, request), id, request.getItemId(), request.getQuantity()));
     }
 }

@@ -96,6 +96,27 @@ public class Player extends AssignedIdEntity<Long> {
         }
     }
 
+    /**
+     * @param added    counts for the board of all exp ever earned
+     * @param newLevel the level after it, never lower than now
+     * @param newExp   the exp inside the new level
+     */
+    public void addExp(long added, int newLevel, long newExp, Instant now) {
+        totalExp += added;
+        exp = newExp;
+        updatedAt = now;
+        if (newLevel > level) {
+            level = newLevel;
+            profileVersion++; // others see the level
+        }
+    }
+
+    /** Another avatar, cannon shape or skin: others see it. */
+    public void changeLook(Instant now) {
+        profileVersion++;
+        updatedAt = now;
+    }
+
     @Override
     public Long getId() {
         return accountId;

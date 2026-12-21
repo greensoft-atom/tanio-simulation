@@ -3,6 +3,7 @@ package io.tanio.player.shop.domain;
 import io.tanio.common.data.AssignedIdEntity;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.Id;
@@ -41,6 +42,31 @@ public class Loadout extends AssignedIdEntity<Long> {
     @Override
     public Long getId() {
         return accountId;
+    }
+
+    /** @return true if something is different now */
+    public boolean changeLook(Long avatar, Long cannonShape, Long skin) {
+        boolean different = !Objects.equals(avatar, avatarItemId) || !Objects.equals(cannonShape, cannonShapeItemId)
+                || !Objects.equals(skin, skinItemId);
+        avatarItemId = avatar;
+        cannonShapeItemId = cannonShape;
+        skinItemId = skin;
+        return different;
+    }
+
+    /** @param items always 4 */
+    public void changeSlots(List<Long> items) {
+        slot1ItemId = items.get(0);
+        slot2ItemId = items.get(1);
+        slot3ItemId = items.get(2);
+        slot4ItemId = items.get(3);
+    }
+
+    /** @return true if the player was wearing it */
+    public boolean takeOff(Long lookItemId) {
+        return changeLook(lookItemId.equals(avatarItemId) ? null : avatarItemId,
+                lookItemId.equals(cannonShapeItemId) ? null : cannonShapeItemId,
+                lookItemId.equals(skinItemId) ? null : skinItemId);
     }
 
     public List<Long> slots() {
