@@ -314,3 +314,12 @@ Result: all values in `tank-classes.md` and `movement-and-physics.md` were check
 and the scenes, and they were correct. New in the docs: there is only one bullet type; net recoil per class (four classes are
 pushed forward); when a bullet takes its stats; frame-rate effects on fire rate; how hits worked in multiplayer; drone speed and
 hit boxes. Two new client bugs (`client-code-flows.md` §11, bugs 9 and 10). D87.
+
+## R21 · 2026-12-21 09:30 UTC: more about drones and Soultaker
+
+```text
+more detail about Drones and Soultaker
+```
+
+Result: `tank-classes.md` §6 is now detailed: life of a drone, hits, simulated damage, online messages. Two more client bugs
+(`client-code-flows.md` §11, bugs 11 and 12). Three proposals wait for an answer: Q34–Q36 in `open-questions.md`.

@@ -244,15 +244,64 @@ client turns a separate, invisible object (`MobGenRotateTr`) instead.
 | Damage per drone hit | 4 → 9 | 5 → 10 |
 | Penetration per drone (a tank hit costs 3) | 4 → 6.5 | 5 → 7.5 |
 
-- **Not firing**: each drone keeps its own place on a ring around the tank, 9 × scale² units away (2.3 at level 1, 9 at
-  full size), and spins there.
-- **Firing**: all drones fly to a point 22.5 × scale units ahead of the tank in the aim direction and hold there.
+### 6.1 Life of a drone
+
+- **Not firing**: each drone keeps its own place on a ring around the tank, 9 × scale² units away (2.3 at level 1, 6.0 at level 30,
+  9 at full size), and spins there. The ring itself doesn't turn.
+- **Firing**: all drones fly to one point 22.5 × scale units ahead of the tank in the aim direction (18.4 at level 30, 22.5 at full
+  size) and wait there, close together. That's the **maximum reach**; bullets fly about 60 units.
 - They approach the target point smoothly: the remaining distance halves every 6.9 / bullet speed seconds (Soultaker 0.87 s,
-  with 10 Bullet Speed points 0.53 s). So the Bullet Speed stat makes them faster.
-- After the class choice the drones come one by one, one every 1 / reload seconds (Soultaker without Reload points: 25 s until all
-  10 are out). A destroyed drone comes back 1 / reload seconds later; several destroyed drones come back at the same time.
-- Changing class or dying removes all drones.
+  with 10 Bullet Speed points 0.53 s). So they start fast (15–30 u/s) and arrive slowly.
+- If the aim turns, the drones fly **straight** to the new point, across the tank, not in a circle around it.
+- **First time**: the drones come one by one, one every 1 / reload seconds. Without Reload points: 25 s for all 10 of Soultaker,
+  35 s for all 14 of Berserker, and Berserker starts again with none, because its squares are other objects.
+- **Destroyed drone**: it comes back at its place on the ring 1 / reload seconds later. Several come back at the same time.
+- Changing class or dying removes all drones. If the player chooses the same drone class again in the same session, the drones that
+  were alive come back **all together** after one interval (`client-code-flows.md` §11, bug 12).
 - The drones are attached to the tank and move with it.
+
+### 6.2 Hits
+
+- **A drone does damage only at the moment it enters a target.** There's no code for staying in contact. A drone that waits inside an
+  enemy does nothing more until it leaves and enters again.
+- Every hit pushes the enemy by 3 u/s, away from the drone. Kills give exp like bullets (25 %). Drones collect gems, too.
+- Used penetration never comes back during the life of a drone:
+
+| | Tanks per drone (cost 3) | Shapes (1.5) | Bullets with penetration 1 / 2 / 6 |
+|---|---|---|---|
+| Soultaker, penetration 4 | 2 | 3 | 4 / 2 / 1 |
+| Berserker, penetration 5 | 2 | 4 | 5 / 3 / 1 |
+| Both, from 6.25 (9 points for Soultaker, 5 for Berserker) | **3** | 5 | 7 / 4 / 2 |
+
+- **Shield**: the idle ring stops bullets from about half to two thirds of all directions. While firing the tank has no shield.
+- **Weak spot**: an enemy closer than about 6 units (full size) is inside the ring and touches no idle drone.
+- A tank that rams a drone takes the drone's damage, and the drone loses 3 penetration as in every tank hit.
+
+**When the stats are taken** (different from bullets): Bullet Speed and Bullet Damage always have the owner's current value, also for
+drones already flying. Penetration is taken when the drone appears.
+
+### 6.3 Real damage (simulated)
+
+Simulated with the original rules, 60 fps, against an enemy that stands still at 50–75 % of the reach. The push is ignored, and
+nothing was measured in the running game. "In and out" = fire and release in a good rhythm; "sweeping" = moving the aim quickly.
+
+| Damage/s | Holding fire | In and out | Sweeping |
+|---|---|---|---|
+| Soultaker, level 30, no points | about 1 (one wave of 40, then nothing) | 11–16 | 14–17 |
+| Soultaker, 10 points in all four bullet stats | 2–3 | 40–80 | 100–130 |
+| Berserker, level 45, no points | 1–2 (one wave of 70) | 14–25 | 26–32 |
+| Berserker, 10 points in all four bullet stats | 2–5 | 75–130 | 165–220 |
+
+- For comparison, straight ahead with 10 points each in Reload and Bullet Damage: Hard Scope 121, Double Guard 245, Attacker 307
+  (§4). So most cannon classes do more damage, with fewer points. The drones are also a shield, that's their advantage.
+- **Best single stat**: Bullet Damage (10 points: 4 → 9 per hit), then Reload, then Bullet Speed. Penetration helps
+  against tanks only from the point where a third hit is possible (table in §6.2).
+
+### 6.4 Online, in the original
+
+No positions of drones were sent. The owner's client sent `SPAWN_MOB` with the place on the ring for every new drone, the target
+point up to 16 times per second while firing, and `STOP_SHOOTING_MOBS`. All other clients moved the drones themselves with the
+same formula. The owner's client found the hits.
 
 `CannonType.NO_CANNONS` also exists, but no class uses it.
 

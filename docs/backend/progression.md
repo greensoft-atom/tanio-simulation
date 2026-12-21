@@ -107,7 +107,7 @@ Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.m
 | Big Gun | 90 | 15 | 1.2 | 21 | 2 | shootForce 4.5 (knockback) |
 | Double Smash | 100 | 30 | 1.2 | 20 | 3 | shootForce 6 |
 | Elite Sniper | 60 | 25 | 1.0 | 18 | 6 | FOV 70 |
-| Soultaker / Berserker | 90 / 100 | 4 / 5 | 0.4 | 20 / 18 | 4 / 5 | drone-generating (`CannonType.MOB_GENERATING`) |
+| Soultaker / Berserker | 90 / 100 | 4 / 5 | 0.4 | 20 / 18 | 4 / 5 | drone-generating (`CannonType.MOB_GENERATING_CANNONS`) |
 
 ### 2.4 Buffs (battle level 60, one per life)
 
