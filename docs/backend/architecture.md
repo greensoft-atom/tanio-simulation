@@ -6,6 +6,7 @@ answered; `open-questions.md` lists the few facts that are still missing.
 | Topic | Doc |
 |---|---|
 | Domains, services, communication, project layout | `services.md` |
+| Code structure, layers, patterns | `code-guide.md` |
 | Lobby: presence, friends, party, quick chat, matchmaking | `lobby.md` |
 | Guild: roles, treasury, leader commands | `guild.md` |
 | Guild wars, challenges, contests | `guild-battles.md` |

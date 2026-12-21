@@ -116,6 +116,8 @@ backend/
 
 ### Package structure inside a service (the same in every service)
 
+Explained with examples from the code: `code-guide.md`.
+
 ```
 io.tanio.player
   PlayerServiceApplication

@@ -334,3 +334,12 @@ all yes, and please keep as original
 ```
 
 Result: D88–D90.
+
+## R23 · 2026-12-21 09:50 UTC: code structure, layers and patterns
+
+```text
+before coding, please let me know the code structure and architecture of the service, each layer, each coding pattern well known, etc
+```
+
+Result: new file `code-guide.md`, checked against the code. It lists four weak points (§11); two of them should be fixed before the
+next feature.
