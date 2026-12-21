@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.2** (2026-12-21, R23–R26). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.3** (2026-12-21, R23–R27). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -324,3 +324,20 @@ stays. If MySQL isn't running, these tests are skipped and the build says so.
 | 7 | A ban wasn't sent to the other services | ✔ solved 2026-12-21: events. Reading still works until the access token ends (at most 30 min), changes don't |
 | 8 | Nobody compares the balances with the gem history every night (`database.md` §11) | planned with the payment |
 | 9 | Players get no exp yet, so they stay at level 1 | comes with the results of the game-server and the exp boxes of the shop |
+
+**Review of 2026-12-21** (R27): all main code read by the author and by an independent reader. Points 10–13 were confirmed with a
+test. All are open.
+
+| # | Finding | Fix |
+|---|---|---|
+| 10 | When a new player or account can't be saved, the real MySQL error is lost (`PlayerCreator`, `AuthService.register`). After a wrong table change every registration says "username already taken" | pass the error on, and say "taken" only if the name really exists |
+| 11 | A missing row in `setting` is noticed only when a player needs it, then the answer is 500 | read all settings and rule tables once at the start |
+| 12 | `@Data` puts passwords into `toString()`. With debug logging on they are in the log (`LoginRequest` and three others) | `@Getter @Setter`, as in the other request classes |
+| 13 | A player who doesn't exist yet gets 404 from `/me/features`, 500 from `/me/wallet`, an empty list from the history | the same 404 everywhere |
+| 14 | `WalletService.change` trusts a comment that the player is locked | take the locked `Player` as parameter |
+| 15 | Service names are written by hand in three places. `CodeRulesTest` doesn't notice a new service that isn't in its list | one list; the test compares it with the folders |
+| 16 | `TestDatabase` and most of `ApiTest` exist once per service | one shared test project, before the third service |
+| 17 | Four ways to open a transaction, and no rule which one to use | a table in §7; ban, unban and logout also repeat after a deadlock |
+| 18 | The status of an account is one enum in identity and another one in player; both must have the same words | one enum beside the event in `tanio-common` |
+| 19 | `database-schema.md` repeats `schema.sql`: about 280 of 376 comments word for word. Every table change must be written twice | keep the columns only in `schema.sql` |
+| 20 | Small duplicates: paging in three services, SHA-256 twice, JSON errors in five classes, `LoginResponse` = `LoginTokens` | small helpers, delete the copy |

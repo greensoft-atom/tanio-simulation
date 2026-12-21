@@ -376,3 +376,12 @@ Result: D95–D97. Coded: events between services (outbox and inbox), so a ban w
 history and converting; VIP points; upgrades of the 8 cannon features; repeated requests are answered once; repeat after a deadlock;
 nightly deletion of old rows. For admins: player search, player page, gem history, give or take gems, dead events. 86 automatic
 tests, plus a live test with two instances of each service, hard stops and a receiver that was down.
+
+## R27 · 2026-12-21 13:10 UTC: review of the work so far
+
+```text
+could you review current works done so far, for readability and clearity and maintainable?
+```
+
+Result: review by the author and by an independent reader. 11 open points in `code-guide.md` §11 (no. 10–20), four of them confirmed
+with a test. No code was changed.
