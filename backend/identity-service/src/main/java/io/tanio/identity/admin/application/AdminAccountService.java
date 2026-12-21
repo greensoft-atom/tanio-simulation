@@ -2,32 +2,27 @@ package io.tanio.identity.admin.application;
 
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminCall;
+import io.tanio.common.data.Transactions;
 import io.tanio.common.web.PageResponse;
 import io.tanio.identity.account.application.AccountDetails;
 import io.tanio.identity.account.application.AccountInfo;
 import io.tanio.identity.account.application.AccountService;
 import io.tanio.identity.account.application.NewPassword;
 import java.time.Instant;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /** What an admin can do with accounts. Every change and its row in the admin history are one transaction. */
 @Service
+@RequiredArgsConstructor
 public class AdminAccountService {
 
     private static final String ACCOUNT = "ACCOUNT";
 
     private final AccountService accounts;
     private final AdminAudit audit;
-    private final TransactionTemplate transaction;
-
-    AdminAccountService(AccountService accounts, AdminAudit audit, PlatformTransactionManager transactions) {
-        this.accounts = accounts;
-        this.audit = audit;
-        this.transaction = new TransactionTemplate(transactions);
-    }
+    private final Transactions transactions;
 
     public PageResponse<AccountInfo> search(String username, String status, Long cursor, int limit) {
         return accounts.search(username, status, cursor, limit);
@@ -61,7 +56,7 @@ public class AdminAccountService {
     /** @return the new password. It's shown once and can't be read again */
     public String resetPassword(AdminCall by, Long accountId) {
         NewPassword password = accounts.randomPassword(); // slow on purpose, so before the transaction
-        transaction.executeWithoutResult(status -> {
+        transactions.run(() -> {
             accounts.resetPassword(accountId, password);
             audit.write(by, "ACCOUNT_PASSWORD_RESET", ACCOUNT, accountId);
         });

@@ -54,7 +54,7 @@ public class MeResponse {
         return new MeResponse(
                 player.getAccountId(),
                 player.getNickname(),
-                String.format("%04d", player.getTag()),
+                player.tagText(),
                 player.getLevel(),
                 progression.getGrade(),
                 player.getExp(),

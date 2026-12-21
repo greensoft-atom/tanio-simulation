@@ -12,6 +12,15 @@ spring:
 
 server.port: 8110
 
+# Events go to these services. Production has two instances: write both into /etc/tanio/tanio.properties,
+# tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121
+tanio.events.receivers:
+  player: ${tanio.player.url:http://127.0.0.1:8120}
+
+tanio.purge.rules:
+  login-history: {table: login_history, time: created_at, days: 90}
+  sessions: {table: auth_session, time: expires_at, days: 30}
+
 tanio.auth:
   private-key: file:${TANIO_CONFIG_DIR:../local}/jwt-private.pem   # only identity-service has this key
   access-token-time: 30m

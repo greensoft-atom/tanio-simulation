@@ -49,31 +49,27 @@ public class AdminAccountController {
     @PostMapping("/{id}/ban")
     AccountDetails ban(@CurrentAccount Long adminId, @PathVariable("id") Long id,
             @Valid @RequestBody BanRequest request, HttpServletRequest http) {
-        return accounts.ban(call(adminId, request, http), id, request.getUntil());
+        return accounts.ban(AdminCall.of(adminId, http, request), id, request.getUntil());
     }
 
     @Operation(summary = "End a ban")
     @PostMapping("/{id}/unban")
     AccountDetails unban(@CurrentAccount Long adminId, @PathVariable("id") Long id,
             @Valid @RequestBody ReasonRequest request, HttpServletRequest http) {
-        return accounts.unban(call(adminId, request, http), id);
+        return accounts.unban(AdminCall.of(adminId, http, request), id);
     }
 
     @Operation(summary = "Log the player out on all devices, for example after a stolen phone")
     @PostMapping("/{id}/logout")
     AccountDetails logout(@CurrentAccount Long adminId, @PathVariable("id") Long id,
             @Valid @RequestBody ReasonRequest request, HttpServletRequest http) {
-        return accounts.logout(call(adminId, request, http), id);
+        return accounts.logout(AdminCall.of(adminId, http, request), id);
     }
 
     @Operation(summary = "New random password, shown once. Only for a player who really owns the account")
     @PostMapping("/{id}/password")
     PasswordResponse resetPassword(@CurrentAccount Long adminId, @PathVariable("id") Long id,
             @Valid @RequestBody ReasonRequest request, HttpServletRequest http) {
-        return new PasswordResponse(accounts.resetPassword(call(adminId, request, http), id));
-    }
-
-    private static AdminCall call(Long adminId, ReasonRequest request, HttpServletRequest http) {
-        return new AdminCall(adminId, http.getRemoteAddr(), request.getReason());
+        return new PasswordResponse(accounts.resetPassword(AdminCall.of(adminId, http, request), id));
     }
 }

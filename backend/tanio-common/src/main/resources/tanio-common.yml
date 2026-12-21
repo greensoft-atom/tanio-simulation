@@ -14,6 +14,11 @@ spring:
   security.oauth2.resourceserver.jwt:
     public-key-location: file:${TANIO_CONFIG_DIR:../local}/jwt-public.pem
 
+  task.scheduling:
+    pool.size: 4                          # timed jobs, and one relay for each receiver of events
+    shutdown:                             # a job may finish its work before the service stops
+      await-termination: true
+      await-termination-period: 30s
 server:
   shutdown: graceful
   forward-headers-strategy: native        # the real client IP comes from nginx (X-Forwarded-For)
@@ -33,5 +38,9 @@ logging:
     # It writes every refused insert as ERROR, also the normal ones (name already taken). Real errors are logged anyway.
     org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "off"
 
+# Old rows are deleted every night at 04:00 UTC (docs/backend/database.md, section 7). More rules: application.yml.
+tanio.purge.rules:
+  outbox: {table: outbox, time: created_at, days: 3, only: "status = 'SENT'"}
+tanio.events.every: 500ms                 # how often new events for other services are sent
 tanio.db.params: "sslMode=${tanio.db.ssl-mode:PREFERRED}&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true\
   &rewriteBatchedStatements=true&sessionVariables=max_execution_time=5000"

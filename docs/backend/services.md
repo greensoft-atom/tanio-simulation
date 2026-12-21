@@ -1,6 +1,6 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v3.3**. Implements D23 and D91: domain-driven, separately buildable and deployable projects,
+Status: **DESIGN v3.4**. Implements D23, D91 and D95: domain-driven, separately buildable and deployable projects,
 **without** a complex microservice setup. There's no message broker, no service mesh and no
 container platform: five Spring Boot / Netty processes, one MySQL server, and nginx.
 
@@ -49,7 +49,7 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
                       └─ /internal/** and /actuator/** are blocked publicly ─┘
 
  service ↔ service (private, localhost or LAN):
-   sync  : internal REST  /internal/**  with the X-Internal-Token header (shared secret per environment)
+   sync  : internal REST  /internal/**  with the header X-Internal-Token (tanio.internal-token, one secret for all services)
    async : domain events through a transactional OUTBOX in the publisher's DB
            → an outbox relay POSTs them to subscribers' /internal/events
            → subscribers deduplicate by eventId (INBOX table) → at-least-once, idempotent
@@ -82,17 +82,20 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | `GuildRatingChanged` (guildId, rating, tier, points) | lobby | ranking: guild boards |
 | `ContestRewardIssued` (contestId, accountId, reward) | lobby | player: create a reward box (source `CONTEST`) |
 
-Events are JSON: `{eventId (UUID), type, version, occurredAt, aggregateId, payload}`. The relay
+Events are JSON: `{eventId (UUID), type, aggregateId, occurredAt, payload}`. The relay
 retries with backoff and keeps the order per aggregate. A consumer handles an event and records
 its eventId in the **same** transaction. Details (one row per receiver, lists, refused events): `database.md` §6.
+
+**In the code**: `AccountRegistered` and `AccountStatusChanged`, from identity to player. The other events come with their services.
+An event class only gets new fields, never other meanings, because during a release old and new versions run together (D95).
 
 ## 3. Project layout (one main project, separate services, D83)
 
 ```
 backend/
   pom.xml             main project: list of all projects, versions, Java 8 rules. Import this one in Eclipse
-  tanio-common/       shared code, no business rules: errors, login check, settings, database helpers.
-                      Later also: outbox/inbox, realtime protocol (io.tanio.common.protocol), game data (resources/gamedata)
+  tanio-common/       shared code, no business rules: errors, login check, settings, database helpers, events (outbox/inbox).
+                      Later also: realtime protocol (io.tanio.common.protocol), game data (resources/gamedata)
   identity-service/   Spring Boot app, port 8110      db/schema.sql, db/seed.sql  → tanio_identity
   player-service/     Spring Boot app, port 8120      db/…                        → tanio_player
   ranking-service/    only db/ so far, port 8130      db/…                        → tanio_ranking
@@ -121,6 +124,8 @@ Explained with examples from the code: `code-guide.md`.
 ```
 io.tanio.player
   PlayerServiceApplication
+  events/       (handlers for events of other services)
+  admin/        (admin endpoints)
   me/                            ← one module
     api/                         REST controllers + request/response DTOs (+ validation)
     application/                 use-case services (@Transactional), commands, event handlers
@@ -135,14 +140,14 @@ io.tanio.player
   config/                        Spring config, security, properties classes
 ```
 
-A layer or module is created when it has its first class, so there are no empty packages. `identity-service` has one module,
-`account`.
+A layer or module is created when it has its first class, so there are no empty packages. `identity-service` has two modules,
+`admin` and `account`.
 
 Rules:
 - `api` → `application` → `domain`. `infra` implements interfaces that `application` defines.
 - A module calls another module only through that module's `application` service, never through
   its repositories or entities. In `player-service` it may only call modules below it in a fixed order (D91). The build checks it.
-- Entities never leave the service: controllers return DTOs.
+- Entities never leave the service: controllers return DTOs or read-only `…Info` objects.
 - Business rules live in domain objects and application services, not in controllers or SQL.
 - Parameter names are always written out: `@PathVariable("id")`, `@Param("id")`. Eclipse can compile without parameter names, and
   then the short form fails only there.

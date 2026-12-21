@@ -4,27 +4,62 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminController;
 import io.tanio.common.admin.AdminStatus;
+import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.data.JobRunner;
+import io.tanio.common.data.PurgeJob;
+import io.tanio.common.data.PurgeRules;
+import io.tanio.common.data.Transactions;
 import java.time.Clock;
+import javax.persistence.EntityManagerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.task.TaskSchedulerBuilder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.util.ClassUtils;
 
-/** Every service with a database imports this: timed jobs, the admin history and the status page. */
+/** Every service with a database imports this: transactions, timed jobs, events, the admin history and the status page. */
 @Configuration
 @EnableScheduling
-@Import(AdminController.class)
+@Import({TanioEvents.class, AdminController.class})
+@EnableConfigurationProperties(PurgeRules.class)
 public class TanioData {
+
+    @Bean
+    Transactions transactions(PlatformTransactionManager manager) {
+        return new Transactions(manager);
+    }
+
+    /** Used by services with the table "idempotent_request": player, lobby. */
+    @Bean
+    IdempotentRequests idempotentRequests(JdbcTemplate jdbc, ObjectMapper json, Transactions transactions, Clock clock) {
+        return new IdempotentRequests(jdbc, json, transactions, clock);
+    }
+
+    /**
+     * The threads of all timed jobs (settings: spring.task.scheduling in tanio-common.yml). It needs the database on
+     * purpose: so Spring closes the database only after the running jobs are finished.
+     */
+    @Bean
+    ThreadPoolTaskScheduler taskScheduler(TaskSchedulerBuilder settings, EntityManagerFactory closedAfterTheJobs) {
+        return settings.build();
+    }
 
     @Bean
     JobRunner jobRunner(JdbcTemplate jdbc, Clock clock) {
         return new JobRunner(jdbc, clock);
+    }
+
+    @Bean
+    PurgeJob purgeJob(PurgeRules rules, JdbcTemplate jdbc, JobRunner jobs, Clock clock) {
+        return new PurgeJob(rules, jdbc, jobs, clock);
     }
 
     @Bean

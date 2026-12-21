@@ -1,5 +1,6 @@
 package io.tanio.identity.account.application;
 
+import io.tanio.common.data.LikePattern;
 import io.tanio.common.error.ApiException;
 import io.tanio.common.web.PageResponse;
 import io.tanio.identity.account.domain.Account;
@@ -39,6 +40,7 @@ public class AccountService {
     private final AuthSessionRepository sessions;
     private final BanRepository bans;
     private final LoginHistoryRepository logins;
+    private final AccountEvents events;
     private final PasswordEncoder passwords;
     private final Clock clock;
 
@@ -46,8 +48,8 @@ public class AccountService {
 
     /** @param username the beginning of the name, or null; status may be null too */
     public PageResponse<AccountInfo> search(String username, String status, Long cursor, int limit) {
-        String pattern = username == null ? "%" : username.trim().toLowerCase().replaceAll("([!%_])", "!$1") + "%";
-        List<AccountInfo> rows = accounts.search(pattern, status == null ? null : statusOf(status),
+        String name = LikePattern.startingWith(username == null ? null : username.toLowerCase());
+        List<AccountInfo> rows = accounts.search(name, status == null ? null : statusOf(status),
                 cursor == null ? Long.MAX_VALUE : cursor, PageRequest.of(0, limit + 1)).stream()
                 .map(AccountInfo::of)
                 .collect(Collectors.toList());
@@ -74,13 +76,16 @@ public class AccountService {
         }
         Account account = lockForAdmin(accountId, AccountStatus.ACTIVE);
         account.ban();
+        events.statusChanged(account);
         bans.save(Ban.create(accountId, reason, until, adminId, now));
         sessions.revokeAll(accountId, NO_SESSION, RevokeReason.BAN, now);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void unban(Long accountId, Long adminId) {
-        lockForAdmin(accountId, AccountStatus.BANNED).unban();
+        Account account = lockForAdmin(accountId, AccountStatus.BANNED);
+        account.unban();
+        events.statusChanged(account);
         bans.findFirstByAccountIdAndLiftedAtIsNullOrderByIdDesc(accountId).ifPresent(ban -> ban.lift(adminId, clock.instant()));
     }
 
@@ -117,6 +122,7 @@ public class AccountService {
             Ban ban = bans.findFirstByAccountIdAndLiftedAtIsNullOrderByIdDesc(accountId).orElse(null);
             if (account.isBanned() && ban != null && ban.isExpired(now)) {
                 account.unban();
+                events.statusChanged(account);
                 ban.lift(null, now);
                 ended++;
             }

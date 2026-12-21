@@ -1,6 +1,6 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v4.2**. Implements D3, D21, D66–D73 and D92. Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
+Status: **DESIGN v4.3**. Implements D3, D21, D66–D73, D92, D95 and D96. Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
 
 | Doc | Content |
 |---|---|
@@ -176,8 +176,9 @@ dev there's only one user for all four schemas (`tanio_dev` on the dev server, `
 3. **Always the same order**, so that two transactions can't block each other: contest → guilds by ascending id →
    everything else. Never lock two players in one transaction.
 
-If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), `tanio-common` repeats the whole
-transaction up to 3 times. No HTTP call is made inside a transaction.
+If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), the class `Transactions` in `tanio-common` repeats
+the whole transaction up to 3 times. Every request with an `Idempotency-Key` and every event runs through it. No HTTP call is made
+inside a transaction.
 
 **Main transactions**
 
@@ -185,8 +186,8 @@ transaction up to 3 times. No HTTP call is made inside a transaction.
 |---|---|---|
 | Life or match result | ranking | insert `life_result` (exists → done) · stats · boards · outbox to player, and to lobby if the player has a guild |
 | Reward for a result | player | **lock player** · inbox · exp and level · pickup limit (`player_daily`) · wallet + ledger · quests · used equipment · outbox |
-| Purchase | player | **lock player** · same key already answered? · offer, level, limit, price · wallet + ledger · item · `purchase` · VIP points · store the answer |
-| Convert, feature upgrade, class choice | player | **lock player** · key · check · wallet + ledger · change · VIP points (feature upgrade) · store the answer |
+| Purchase | player | key · **lock player** · offer, level, limit, price · wallet + ledger · item · `purchase` · VIP points · store the answer |
+| Convert, feature upgrade, class choice | player | key · **lock player** · check · wallet + ledger · change · VIP points (feature upgrade) · store the answer |
 | Claim a quest or box | player | **lock player** · not claimed yet? · reward · `claimed_at` |
 | Payment credited | player | **lock player** · order still `CREATED` or `EXPIRED`? · order `PAID` · wallet + ledger · `payment_event` |
 | Join, leave, kick | social | **lock guild** · member limit · member row · cooldown · outbox |
@@ -194,7 +195,10 @@ transaction up to 3 times. No HTTP call is made inside a transaction.
 | Guild match finished | social | (contest) · **lock guilds by id** · inbox · match, sides, players · rating · points · daily limit · treasury + ledger · bracket · outbox |
 | Refresh token | identity | lock the session row · compare the hash · write the new one |
 
-**Balance**: the account row is locked, so the service reads the balance, checks it, and writes the new balance and
+"Key" = the row in `idempotent_request`. It's the only thing written before the lock. A second request with the same key waits
+there until the first one is finished, and then gets its answer. Requests with different keys never meet in this table.
+
+**Balance**: the player row is locked, so the service reads the balance, checks it, and writes the new balance and
 the ledger row with `balance_after`.
 
 **Guild creation** needs two services (fee in player, guild in lobby). To never lose gems:
@@ -209,7 +213,7 @@ A job repeats step 2 for guilds that are still `CREATING` after 2 min, for examp
 
 | Danger | Protection |
 |---|---|
-| The player taps twice, or the phone repeats a request | `idempotent_request`: the same key returns the stored answer |
+| The phone repeats a request, or the player taps twice | `idempotent_request`: the same key returns the stored answer. A second tap with a new key: `expectedPrice` stops it, because the next level costs more |
 | An event arrives twice | `processed_event`, written in the same transaction as the effect |
 | A result is sent again from the spool | primary key `life_id` / `match_id` |
 | A mistake in the code books something twice | unique business key in the ledgers (`reason` + `ref_id`) |
@@ -223,17 +227,32 @@ A job repeats step 2 for guilds that are still `CREATING` after 2 min, for examp
 ```
 business transaction ── writes ──▶ outbox: one row per event AND receiver
 relay (one instance, holds job_lock "outbox:<receiver>") every 0.5 s:
-   read up to 200 PENDING rows by id → POST as one list to the receiver's /internal/events
-   receiver: one transaction per event (inbox + effect) → answers with the ids that failed
-   ok → SENT     refused → try later, next events of the same aggregate wait     receiver down → everything waits
+   WAITING rows whose time has come → PENDING again
+   read up to 100 PENDING rows by id, without accounts that have a WAITING row
+   POST them as one list to the receiver's /internal/events
+   receiver: one transaction per event (inbox + effect) → answers which ones are done and which ones it refused
+   done → SENT     refused → WAITING, later events of the same account wait too     receiver down → everything waits
 ```
 
+**This is in the code** (`tanio-common`, package `events`). Today identity sends `AccountRegistered` and `AccountStatusChanged` to
+player. Lobby and ranking are added as receivers in the class `AccountEvents` when these services exist.
+
 - **One row per receiver**: if lobby is down, player still gets its events.
-- "Receiver down" isn't counted as a failed attempt. An event that is **refused** 20 times becomes `DEAD`: error in
-  the log, number in `/internal/status`, and an admin can set it back to `PENDING`.
+- **The addresses** are in `application.yml` or `tanio.properties`, for example
+  `tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121`. If the first instance doesn't answer, the next one gets the list.
+- **Receiver down** isn't counted as a failed attempt. The relay tries again every 5 s, and the status page shows it.
+- **Refused** (the receiver answers, but can't handle this event): next try after 2 s, 4 s, 8 s … at most 5 min. After 20 refusals,
+  about 70 min, it becomes `DEAD`: an ERROR in the log and a number on the status page. When the reason is repaired, an admin sends
+  it again (`administration.md` §4.1).
+- **Crash**: if the sending instance is killed in the middle, its lock ends after at most 1 min and the other instance goes on. The
+  receiver skips what it already has. After a normal stop the other instance goes on at once.
+- **Only our own services** may call `/internal/**`: nginx blocks the path, and every call needs the header `X-Internal-Token`
+  (`tanio.internal-token`, the same in all services). Without this setting a service doesn't start.
 - The order is guaranteed only for the same aggregate and the same sender. Events from different senders can arrive in
   any order. So copies (`player_card`, `guild_card`) are written with "insert or update, only if the version is
-  newer", and a missing row is never an error.
+  newer", and a missing row is never an error. The ban of a player has no version, there the time decides
+  (`player.status_changed_at`).
+- **Speed**: about 78 new players per second on the dev server, about 10 times what we expect at the launch.
 - The inbox is kept for 14 days. Nobody may resend an event that is older than that.
 
 **New account**: the event `AccountRegistered` can arrive later than the first request of the new player. So
@@ -263,7 +282,8 @@ numbers marked ~ are estimates.
 - **No partitions** (D66). MySQL wants the partition column in every unique key, which would break our protection
   against duplicates. They aren't needed either: a nightly job deletes one day of results (300,000 rows) in 27 s.
 - **Purge job**: every night at 04:00 UTC, one per schema, in steps of 1,000 rows with a commit after each step. Each
-  kept-for-a-while table has an index on its time column. Which table, which column and how many days: config.
+  kept-for-a-while table has an index on its time column. Which table, which column and how many days: `tanio.purge.rules` in the
+  YAML files, for example `outbox: {table: outbox, time: created_at, days: 3, only: "status = 'SENT'"}`. A new rule needs no code.
 - Why 35 days for results: a season has 28 days, so a season board can be recalculated completely.
 - **Binlog**: about 2 GB per day (4.3 KB per result measured, plus the rest), 28 GB for 14 days. **Full backup**:
   about 4 GB, 60 GB for 14 days. Together with the copied binlog that's about 90 GB on the app host, so it needs 200
@@ -383,8 +403,9 @@ repairs anything by itself.
 | # | Task |
 |---|---|
 | 1 | ✔ done 2026-12-15: `schema.sql` and `seed.sql` per service |
-| 2 | `tanio-common`: outbox relay, inbox, `idempotent_request`, purge job, retry after a deadlock, UUID v7. ✔ done: `job_lock` (`JobRunner`) |
+| 2 | ✔ done 2026-12-21: `tanio-common` with `job_lock`, outbox relay, inbox, `idempotent_request`, purge job, repeat after a deadlock, UUID v7 |
 | 3 | ✔ done 2026-12-21: `DevTool` with `reset`, `apply` and `check` (§3) |
 | 4 | `env/mysql-dev.sh`: same isolation level, lock timeout and binlog as production |
-| 5 | nginx: `/api/v1/players/{id}/stats` must go to ranking-service. Today it goes to player-service |
-| 6 | Production (Phase 3, with the release scripts): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 |
+| 5 | the nightly checks of §11, first the one for the wallets |
+| 6 | nginx: `/api/v1/players/{id}/stats` must go to ranking-service. Today it goes to player-service |
+| 7 | Production (Phase 3, with the release scripts): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 |

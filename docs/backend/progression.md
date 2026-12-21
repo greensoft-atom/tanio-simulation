@@ -187,8 +187,9 @@ The original client already had this: 4 gem-bought tiers per stat
 | Bonus per feature level | +2 % of the stat (class base + skill points) before buffs, formula in §4.2 (level 10 = +20 %) |
 | Reset | none in v1; levels and features are never lost (D54). A paid "respec" item can be added to the catalog later |
 
-The upgrade is one transaction in player-service: check the point, grade and price, debit the
-wallet, raise the level, write the ledger row. It counts from the next time the player joins a room.
+The upgrade (`POST /me/features/{feature}/upgrade`, in the code) is one transaction in player-service: check the grade, point and
+price, debit the wallet, write the ledger row, add the VIP points, raise the level. It counts from the next time the player
+joins a room.
 
 **Free points aren't stored**, they're always calculated: points of all reached levels (`player_level_rule`) − upgrades used
 (sum of the 8 feature levels), but never below 0. The free class choices work the same way. So after a change of the rule table, the

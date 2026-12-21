@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.tanio.common.data.JobRunner;
-import io.tanio.identity.account.application.AccountService;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -18,8 +17,6 @@ class AdminApiTest extends ApiTest {
 
     private static final String REASON = "{'reason': 'ticket 1234'}";
 
-    @Autowired
-    private AccountService accounts;
     @Autowired
     private JobRunner jobs;
 
@@ -190,6 +187,7 @@ class AdminApiTest extends ApiTest {
         jobs.run("test-broken", Duration.ofMinutes(5), () -> {
             throw new IllegalStateException("no space left");
         });
+        db.update("DELETE FROM outbox"); // events of the other tests
         db.update("INSERT INTO outbox (event_id, destination, type, aggregate_id, payload, status, created_at) VALUES"
                 + " (UUID_TO_BIN(UUID()), 'player', 'Test', 1, '{}', 'PENDING', NOW(3)), (UUID_TO_BIN(UUID()), 'player', 'Test', 1, '{}', 'DEAD', NOW(3)),"
                 + " (UUID_TO_BIN(UUID()), 'lobby', 'Test', 1, '{}', 'SENT', NOW(3))");

@@ -42,7 +42,18 @@ The ZIP contains all Maven libraries, Lombok and the code.
 | use the token | open `http://localhost:8120/swagger-ui.html`, click *Authorize*, paste the token, call `GET /api/v1/me` |
 | run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3). The `…ApiTest` classes need MySQL. They use their own databases `tanio_test_…`, not your dev data |
 | try the admin endpoints | register an account, for example `admin_1`. In MySQL: `UPDATE tanio_identity.account SET role = 'ADMIN' WHERE username = 'admin_1'`. Log in again and use the new token in the Swagger page, groups *admin* |
-| get new code | pull. If a `pom.xml` changed: select all projects, **Alt+F5** (*Maven → Update Project*) |
+| try upgrades and gems | the steps below the table |
+| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences: `db reset player` or `db reset identity` |
+
+**Try upgrades and gems** (Swagger page of `player-service`):
+
+1. Login as the player once and call `GET /api/v1/me`. The answer has your `accountId`.
+2. There's no exp yet. So set a level in MySQL: `UPDATE tanio_player.player SET level = 20 WHERE account_id = …`.
+3. Authorize with the token of the admin (row "try the admin endpoints") and give gems: `POST /api/v1/admin/player/players/{id}/gems`
+   with `{"currency": "BLUE", "amount": 5000, "reason": "test"}`. `Idempotency-Key` is any new text with 8 or more letters or digits.
+4. Authorize with the token of the player again: `GET /api/v1/me/features` shows the prices. Upgrade with
+   `POST /api/v1/me/features/0/upgrade` and `{"currency": "BLUE", "expectedPrice": 100}`.
+5. Send exactly the same again: the same answer, nothing is paid twice. With a new key the price is 200 now.
 
 nginx isn't needed on Windows. A change in `tanio-common` is visible in all services at once, without a build.
 
@@ -73,7 +84,7 @@ first try on Red Hat 9 looks like this:
 
 ```bash
 sudo mkdir -p /etc/tanio                       # this server's settings, the same files as in backend/local
-#   tanio.properties  (database user and password, tanio.swagger=false, tanio.db.ssl-mode=REQUIRED)
+#   tanio.properties  (database user and password, tanio.internal-token, tanio.swagger=false, tanio.db.ssl-mode=REQUIRED)
 #   jwt-private.pem   (only identity-service needs it)      jwt-public.pem
 mysql -u root -p -e "CREATE DATABASE tanio_player CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
 mysql -u root -p --default-character-set=utf8mb4 tanio_player < schema.sql     # then seed.sql; the same for tanio_identity
@@ -91,6 +102,8 @@ The same JAR runs on Windows and Linux. Never copy the keys of your PC to produc
 | `No compiler is provided in this environment` | Eclipse uses a JRE. Add the JDK in *Installed JREs* |
 | `Cannot access central … in offline mode` | a library is missing. Is `.m2\repository` in the right folder? Was a new library added? Then make the ZIP again |
 | `Config data resource … tanio.properties … does not exist` | run `1 setup` |
+| `tanio.internal-token is missing` | run `1 setup` again. It adds the new setting and keeps the others |
+| `Receiver player doesn't take events` | `player-service` isn't running. No problem: the events wait, and are sent when it's back |
 | `Access denied for user` | wrong password in `backend\local\tanio.properties`. Write a backslash in the password twice: `\\` |
 | `Unknown database` or `Schema-validation: missing table` | run `2 db reset all` |
 | `Port 8110 was already in use` | the service is still running. Stop it in the *Console* or *Debug* view |

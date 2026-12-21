@@ -1,0 +1,121 @@
+package io.tanio.player;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+
+/** How events of other services arrive. */
+@EnabledIf("io.tanio.player.TestDatabase#isAvailable")
+class EventsTest extends ApiTest {
+
+    private static final Instant NOON = Instant.parse("2026-12-21T12:00:00Z");
+
+    @Test
+    void onlyWithTheInternalToken() throws Exception {
+        assertThat(send(internal(), "{'events': []}").errorCode()).isEqualTo("AUTH_REQUIRED");
+        assertThat(send(internal().header("X-Internal-Token", "wrong"), "{'events': []}").getStatus()).isEqualTo(401);
+        assertThat(events().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void aNewAccountGetsAPlayer() throws Exception {
+        assertThat(events(registered(201), registered(202)).getBody().get("done")).hasSize(2);
+        assertThat(count("player WHERE account_id IN (201, 202)")).isEqualTo(2);
+        assertThat(count("wallet WHERE account_id = 201")).isEqualTo(2);
+        assertThat(events(registered(201)).getBody().get("done")).as("another event for the same account changes nothing").hasSize(1);
+        assertThat(get(201, "/me").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void theEventAndTheFirstRequestAtTheSameMoment() throws Exception {
+        for (int account = 210; account < 230; account++) {
+            int id = account;
+            List<Answer> answers = parallel(4, i -> i % 2 == 0 ? () -> events(registered(id)) : () -> get(id, "/me"));
+            assertThat(answers).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo(200));
+            assertThat(answers.get(0).getBody().get("refused")).isEmpty();
+            assertThat(count("player WHERE account_id = ?", account)).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void aBannedPlayerCanLookButNotChange() throws Exception {
+        long account = newPlayer(2, 1000, 1000);
+        events(status(account, "BANNED", NOON));
+        assertThat(post(account, "/me/features/0/upgrade", "{'currency': 'BLUE', 'expectedPrice': 100}").errorCode()).isEqualTo("AUTH_BANNED");
+        assertThat(post(account, "/me/wallet/convert", "{'redAmount': 1, 'expectedBlue': 10}").errorCode()).isEqualTo("AUTH_BANNED");
+        assertThat(get(account, "/me").getStatus()).isEqualTo(200);
+        assertThat(wallet(account)).isEqualTo("[1000, 1000]");
+        events(status(account, "ACTIVE", NOON.plusSeconds(60)));
+        assertThat(post(account, "/me/features/0/upgrade", "{'currency': 'BLUE', 'expectedPrice': 100}").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void anOldBanThatArrivesLateIsIgnored() throws Exception {
+        long account = newPlayer(1, 0, 0);
+        events(status(account, "ACTIVE", NOON.plusSeconds(60)));
+        assertThat(events(status(account, "BANNED", NOON)).getBody().get("done")).hasSize(1);
+        assertThat(statusOf(account)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void aBanBeforeTheFirstRequestCounts() throws Exception {
+        events(status(240, "BANNED", NOON));
+        assertThat(get(240, "/me").getStatus()).isEqualTo(200);
+        assertThat(statusOf(240)).isEqualTo("BANNED");
+    }
+
+    @Test
+    void theSameEventTwiceCountsOnce() throws Exception {
+        long account = newPlayer(1, 0, 0);
+        String ban = status(account, "BANNED", NOON);
+        events(ban);
+        db.update("UPDATE player SET status = 'ACTIVE' WHERE account_id = ?", account);
+        assertThat(events(ban, ban).getBody().get("done")).hasSize(2);
+        assertThat(statusOf(account)).as("the repeat had no effect").isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void aBadEventIsRefusedAndStopsOnlyItsOwnAccount() throws Exception {
+        long a = newPlayer(1, 0, 0);
+        long b = newPlayer(1, 0, 0);
+        Answer answer = events(event(a, "SomethingNew", "{}", NOON), status(a, "BANNED", NOON), status(b, "BANNED", NOON),
+                status(b, "NO_SUCH_STATUS", NOON.plusSeconds(1)));
+        assertThat(answer.getBody().get("done")).hasSize(1);
+        assertThat(answer.getBody().get("refused")).hasSize(2);
+        assertThat(answer.text("refused.0.reason")).contains("no handler for SomethingNew");
+        assertThat(statusOf(a)).isEqualTo("ACTIVE");
+        assertThat(statusOf(b)).isEqualTo("BANNED");
+        assertThat(count("processed_event WHERE type = 'SomethingNew'")).as("so it can come again").isZero();
+    }
+
+    private Answer events(String... events) throws Exception {
+        return send(internal().header("X-Internal-Token", "test-token"), "{'events': [" + String.join(",", events) + "]}");
+    }
+
+    private static MockHttpServletRequestBuilder internal() {
+        return MockMvcRequestBuilders.post("/internal/events");
+    }
+
+    private static String registered(long account) {
+        return event(account, "AccountRegistered", "{}", NOON);
+    }
+
+    private static String status(long account, String status, Instant at) {
+        return event(account, "AccountStatusChanged", "{'status': '" + status + "'}", at);
+    }
+
+    private static String event(long account, String type, String payload, Instant at) {
+        return "{'eventId': '" + UUID.randomUUID() + "', 'type': '" + type + "', 'aggregateId': " + account
+                + ", 'occurredAt': '" + at + "', 'payload': " + payload + "}";
+    }
+
+    private String statusOf(long account) {
+        return db.queryForObject("SELECT status FROM player WHERE account_id = ?", String.class, account);
+    }
+}

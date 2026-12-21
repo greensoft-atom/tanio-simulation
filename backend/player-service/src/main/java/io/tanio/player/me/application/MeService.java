@@ -19,11 +19,16 @@ public class MeService {
     private final WalletService wallets;
     private final LoadoutService loadouts;
 
+    /** For events: a new player normally exists before the first request. */
+    public void createIfMissing(Long accountId) {
+        creator.createIfMissing(accountId);
+    }
+
     /** The own profile. Creates the player if this is the first request of the account. */
     public MyProfile myProfile(Long accountId) {
         Player player = profiles.find(accountId).orElseGet(() -> {
             creator.createIfMissing(accountId);
-            return profiles.find(accountId).orElseThrow(IllegalStateException::new);
+            return profiles.get(accountId);
         });
         return new MyProfile(player, progression.info(accountId, player.getLevel()),
                 wallets.info(accountId), loadouts.info(accountId));

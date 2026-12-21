@@ -28,6 +28,7 @@ public class Player extends AssignedIdEntity<Long> {
     private Instant nicknameChangedAt;
     @Enumerated(EnumType.STRING)
     private PlayerStatus status;
+    private Instant statusChangedAt;
     private Integer level;
     /** Exp inside the current level. */
     private Long exp;
@@ -56,6 +57,41 @@ public class Player extends AssignedIdEntity<Long> {
         player.createdAt = now;
         player.updatedAt = now;
         return player;
+    }
+
+    /** Always 4 digits. The client shows nickname#tag. */
+    public String tagText() {
+        return String.format("%04d", tag);
+    }
+
+    public boolean isActive() {
+        return status == PlayerStatus.ACTIVE;
+    }
+
+    /**
+     * Copies the status from identity-service.
+     *
+     * @param changedAt the time of the change there
+     * @return false if a newer change is already known, then nothing happens
+     */
+    public boolean changeStatus(PlayerStatus newStatus, Instant changedAt, Instant now) {
+        if (statusChangedAt != null && changedAt.isBefore(statusChangedAt)) {
+            return false;
+        }
+        status = newStatus;
+        statusChangedAt = changedAt;
+        updatedAt = now;
+        return true;
+    }
+
+    /** @param levelForPoints the VIP level for the new number of points. A level that was reached once is never lost */
+    public void addVipPoints(long points, int levelForPoints, Instant now) {
+        vipPoints += points;
+        updatedAt = now;
+        if (levelForPoints > vipLevel) {
+            vipLevel = levelForPoints;
+            profileVersion++; // others see the VIP badge
+        }
     }
 
     @Override

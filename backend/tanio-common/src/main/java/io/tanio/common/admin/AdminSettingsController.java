@@ -34,8 +34,7 @@ public class AdminSettingsController {
     @PutMapping("/{name}")
     SettingInfo change(@CurrentAccount Long adminId, @PathVariable("name") String name,
             @Valid @RequestBody ChangeSettingRequest request, HttpServletRequest http) {
-        SettingInfo result = adminSettings.change(
-                new AdminCall(adminId, http.getRemoteAddr(), request.getReason()), name, request.getValue());
+        SettingInfo result = adminSettings.change(AdminCall.of(adminId, http, request), name, request.getValue());
         settings.readAgain();
         return result;
     }

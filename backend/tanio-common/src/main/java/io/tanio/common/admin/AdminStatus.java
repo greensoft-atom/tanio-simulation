@@ -29,8 +29,9 @@ public class AdminStatus {
         List<ServiceStatus.Job> jobs = jdbc.query("SELECT name, last_run_at, last_result FROM job_lock ORDER BY name",
                 (rs, i) -> new ServiceStatus.Job(rs.getString(1), instant(rs, 2), rs.getString(3)));
         // All receivers are listed, because the index starts with the receiver. Without it MySQL would read the whole table.
-        List<ServiceStatus.Events> events = jdbc.query("SELECT destination, SUM(status = 'PENDING'), SUM(status = 'DEAD'), MIN(created_at)"
-                + " FROM outbox WHERE destination IN ('identity', 'player', 'ranking', 'lobby') AND status IN ('PENDING', 'DEAD')"
+        List<ServiceStatus.Events> events = jdbc.query(
+                "SELECT destination, SUM(status IN ('PENDING', 'WAITING')), SUM(status = 'DEAD'), MIN(created_at)"
+                + " FROM outbox WHERE destination IN ('identity', 'player', 'ranking', 'lobby') AND status IN ('PENDING', 'WAITING', 'DEAD')"
                 + " GROUP BY destination ORDER BY destination",
                 (rs, i) -> new ServiceStatus.Events(rs.getString(1), rs.getLong(2), rs.getLong(3), instant(rs, 4)));
         return new ServiceStatus(service, version, startedAt, clock.instant(), jobs, events);

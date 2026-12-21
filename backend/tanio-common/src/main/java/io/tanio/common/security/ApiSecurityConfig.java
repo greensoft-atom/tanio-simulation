@@ -3,12 +3,18 @@ package io.tanio.common.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.error.ErrorResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import javax.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -29,7 +35,38 @@ public class ApiSecurityConfig {
         "/error", "/actuator/health/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
     };
 
+    private static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
+
     private final ObjectMapper json;
+
+    /**
+     * Calls between our own services: no player token, but a secret that only our servers know (tanio.properties).
+     * nginx never forwards this path from outside.
+     */
+    @Bean
+    @Order(1)
+    SecurityFilterChain internalSecurity(HttpSecurity http, @Value("${tanio.internal-token:}") String token) throws Exception {
+        if (token.isEmpty()) {
+            throw new IllegalStateException("tanio.internal-token is missing in tanio.properties. Run \"1 setup\" in Eclipse or env/db.sh setup");
+        }
+        byte[] expected = token.getBytes(StandardCharsets.UTF_8);
+        return http
+                .antMatcher("/internal/**")
+                .csrf(c -> c.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a.anyRequest().access((user, context) -> {
+                    String sent = context.getRequest().getHeader(INTERNAL_TOKEN_HEADER);
+                    return new AuthorizationDecision(sent != null && MessageDigest.isEqual(expected, sent.getBytes(StandardCharsets.UTF_8)));
+                }))
+                .exceptionHandling(e -> e.authenticationEntryPoint((request, response, denied) ->
+                        write(response, HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", INTERNAL_TOKEN_HEADER + " is missing or wrong")))
+                .build();
+    }
+
+    /** For the client that calls another service. */
+    public static RestTemplateBuilder withInternalToken(RestTemplateBuilder builder, String token) {
+        return builder.defaultHeader(INTERNAL_TOKEN_HEADER, token);
+    }
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, PublicPaths publicPaths) throws Exception {

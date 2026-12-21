@@ -1,6 +1,6 @@
 # HTTP API
 
-Status: **DESIGN v3.5 (draft), first endpoints exist**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **DESIGN v3.6 (draft), part of it exists**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -10,15 +10,17 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
   - Access JWT: RS256, signed by identity-service. Claims: `sub` (accountId), `sid` (login session
     id), `roles`, `iat`, `exp` (30 min). Every service verifies it with the public key, so
     no call to identity is needed.
-  - Refresh token: `<session id>.<random>`, stored hashed, rotated on every use, 30 days. The token before the current one is still accepted
-    for 60 s, because a phone can lose the answer. After that, using it again revokes the session (theft detection).
+  - Refresh token: `<session id>.<random>`, stored hashed, rotated on every use, 30 days. The token before the current one is
+    still accepted for 60 s, because a phone can lose the answer. After that, using it again revokes the session (theft detection).
   - Logout or ban revokes the session. Access tokens are short-lived, and the lobby disconnects
     banned or revoked sessions immediately through the `AccountStatusChanged` event. player-service
     also stores the status, so a banned player can't change anything with a token that is still valid.
 - **Errors**: HTTP status + `{ "error": { "code": "SHOP_INSUFFICIENT_FUNDS", "message": "...", "requestId": "..." } }`.
   The client switches on `code`.
-- **Idempotency-Key** header (client UUID) is required on every request that changes state.
-  Repeats return the first result.
+- **`Idempotency-Key`** header (a new UUID from the client) is required on every request that spends or gives something: upgrade,
+  convert, purchase, claim (D96). A repeat with the same key returns the first answer. Rules for the client: below.
+- **`expectedPrice`**: the client sends the price that the player saw. If it changed in the meantime, the answer is
+  409 `SHOP_PRICE_CHANGED` and nothing is paid. Then load the page again.
 - Integers for currency. ISO-8601 UTC times. Cursor pagination (`limit`, `cursor`).
 - Unity 2019 can use either `JsonUtility` or Newtonsoft JSON. Payloads avoid top-level arrays.
 - Rate limits: nginx `limit_req` per IP (stricter on `/auth/**`) and per account in services.
@@ -26,28 +28,51 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Implemented so far
 
-All of `/auth` except the two session endpoints, login history and account deletion; `GET /me` (without the guild summary, which comes
-with the guild); the admin endpoints marked in `administration.md` §4. Everything else in this
-file is the plan. The exact fields are on the Swagger page of each service: `http://localhost:8110/swagger-ui.html` (identity),
-`:8120` (player).
+| Part | State |
+|---|---|
+| `/auth` | register, login, refresh, logout, password. Not yet: the two session endpoints, login history, account deletion |
+| `/me` | `GET /me`, without the guild summary (it comes with the guild) |
+| cannon | `GET /me/features`, `POST /me/features/{feature}/upgrade` |
+| wallet | `GET /me/wallet`, `GET /me/wallet/history`, `POST /me/wallet/convert` |
+| admin | the endpoints marked in `administration.md` §4 |
+
+Everything else in this file is the plan. The exact fields are on the Swagger page of each service:
+`http://localhost:8110/swagger-ui.html` (identity), `:8120` (player).
 
 | Error code | HTTP | Meaning |
 |---|---|---|
-| `VALIDATION_FAILED` | 400 | a field is missing or wrong; the message names it |
-| `BAD_REQUEST` | 400 | the body isn't valid JSON |
+| `VALIDATION_FAILED` | 400 | a field or a header is missing or wrong; the message names it |
+| `BAD_REQUEST` | 400 | the body isn't valid JSON, or a field has the wrong type, for example an unknown currency |
 | `AUTH_REQUIRED` | 401 | no access token, or it's wrong or expired |
 | `AUTH_REFRESH_INVALID` | 401 | the refresh token is wrong, used or expired, or the session was ended. Show the login page |
 | `AUTH_WRONG_LOGIN` | 401 | wrong username or password. The same answer for both, so nobody can find out which names exist |
 | `FORBIDDEN` | 403 | logged in, but not allowed |
-| `AUTH_BANNED` | 403 | right password, but the account is banned |
+| `AUTH_BANNED` | 403 | the account is banned: at the login with the right password, and at every request that changes something |
 | `AUTH_WRONG_PASSWORD` | 403 | password change: the old password is wrong. Counts like a wrong login |
 | `AUTH_USERNAME_TAKEN` | 409 | |
 | `AUTH_LOCKED` | 423 | 10 wrong passwords within 15 min; locked for 15 min |
 | `AUTH_TOO_MANY_ATTEMPTS` | 429 | 50 wrong logins from one IP within 15 min |
-| `ACCOUNT_NOT_FOUND`, `SETTING_NOT_FOUND` | 404 | only admin endpoints |
+| `FEATURE_NOT_FOUND` | 404 | the features are 0–7 |
+| `FEATURE_MAX_LEVEL` | 409 | this feature has level 10 already |
+| `FEATURE_GRADE_TOO_LOW` | 409 | the next level opens at a higher grade |
+| `FEATURE_NO_POINT` | 409 | no free feature point |
+| `SHOP_INSUFFICIENT_FUNDS` | 409 | not enough gems |
+| `SHOP_PRICE_CHANGED` | 409 | the price or the exchange rate isn't what the player saw |
+| `WALLET_CONVERT_OFF` | 409 | converting is switched off at the moment |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | mistake in the client: the same key with another request |
+| `ACCOUNT_NOT_FOUND`, `PLAYER_NOT_FOUND`, `EVENT_NOT_FOUND`, `SETTING_NOT_FOUND` | 404 | only admin endpoints |
 | `ACCOUNT_WRONG_STATUS`, `ACCOUNT_IS_ADMIN` | 409 | only admin endpoints: for example the account is banned already |
 | `SETTING_WRONG_TYPE` | 400 | only admin endpoints |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
+
+**Rules for the client: requests that cost something**
+
+1. Make a new UUID when the player presses the button, and send it as `Idempotency-Key`. Switch the button off until the answer
+   is here.
+2. No answer because of a bad connection? Send the **same request with the same key** again. The player pays once, and you get the
+   first answer. This works for 2 days.
+3. A refusal (4xx) isn't stored and costs nothing.
+4. The answer already has the new gems and levels, so no second request is needed.
 
 ## identity-service: `/api/v1/auth`
 
@@ -79,12 +104,12 @@ file is the plan. The exact fields are on the Swagger page of each service: `htt
 | | `PATCH /me` | nickname (2–16 characters, profanity filter, first change free, then once per 30 days **(default)**), birthday `{month, day}` (once) |
 | | `GET /players/{id}` | public profile card: nickname#tag, avatar, level, grade, cannon level and stars, VIP badge, guild tag |
 | Progression | `GET /progression/rules` | player level table (exp, grade, points, class choices, gem gift), feature rules (required grade, prices, bonus), class tree with unlock rules, value and daily limit of an arena gem (ETag) |
-| | `GET /me/features` | the 8 cannon features: level, bonus, next level's requirements and price |
-| | `POST /me/features/{feature}/upgrade` | `{currency: BLUE\|RED, expectedPrice}` → check feature point + grade + price → debit → level +1 (one transaction) |
+| | `GET /me/features` | `{level, stars, grade, freeFeaturePoints, features: [{feature, level, bonusPct, next: {level, requiredGrade, priceBlue, priceRed, bonusPct}}]}`. `next` is empty at level 10 |
+| | `POST /me/features/{feature}/upgrade` | `{currency: BLUE\|RED, expectedPrice}` → check grade, feature point, price, gems → debit + VIP points + level +1 in one transaction → `{cannon, wallet, vipLevel}` |
 | | `GET /me/tank-classes` | unlocked classes, choices available, unlockable now |
 | | `POST /me/tank-classes/{classId}/unlock` | spend a class choice (parent must be unlocked) |
-| Wallet | `GET /me/wallet` · `GET /me/wallet/history?cursor=` | balances (blue, red) and ledger |
-| | `POST /me/wallet/convert` | `{redAmount}` → red −n, blue +n × rate (D29) |
+| Wallet | `GET /me/wallet` · `GET /me/wallet/history?cursor=&limit=` | `{blue, red, bluePerRed}` · every gem movement with its reason, newest first |
+| | `POST /me/wallet/convert` | `{redAmount, expectedBlue}` → red −n, blue +n × rate (D29) → `{blue, red}`. `expectedBlue` = `redAmount` × `bluePerRed`, as the player saw it |
 | Payment | `GET /payments/products` | gem packs: id, gems, color, real price |
 | | `POST /payments/orders` | `{productId}` → `{orderId, amount, currency, paymentUrl}` |
 | | `POST /payments/orders/{orderId}/confirm` | after the payment page: asks the payment API if there was no callback yet (stub: success) → credits once → `{status, wallet}` |

@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.identity.account.application.AccountService;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.Value;
@@ -28,7 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * Base of the tests that send real requests through the whole service: security, controller, service, MySQL. Every
  * test class needs its own {@code @EnabledIf}, because JUnit doesn't take it from the base class.
  */
-@SpringBootTest(properties = "spring.main.banner-mode=off")
+@SpringBootTest(properties = {"spring.main.banner-mode=off", "tanio.internal-token=test-token", "tanio.events.every=1h"})
 @Import(ApiTest.Config.class)
 @AutoConfigureMockMvc
 abstract class ApiTest {
@@ -44,6 +45,8 @@ abstract class ApiTest {
     JdbcTemplate db;
     @Autowired
     TestClock clock;
+    @Autowired
+    AccountService accounts;
 
     @TestConfiguration
     static class Config {
@@ -57,6 +60,8 @@ abstract class ApiTest {
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry settings) throws Exception {
         TestDatabase.createFor(settings);
+        // Nobody listens on port 1, so the second address is used: that's how two instances of a service work.
+        settings.add("tanio.events.receivers.player", () -> "http://127.0.0.1:1," + TestReceiver.INSTANCE.address());
     }
 
     /** One answer: HTTP status and JSON body. */

@@ -25,6 +25,18 @@ public class PlayerFeature {
     private Integer feature;
     private Integer level;
 
+    public static PlayerFeature level0(Long accountId, int feature) {
+        PlayerFeature result = new PlayerFeature();
+        result.accountId = accountId;
+        result.feature = feature;
+        result.level = 0;
+        return result;
+    }
+
+    public void levelUp() {
+        level++;
+    }
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

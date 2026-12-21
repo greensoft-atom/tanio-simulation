@@ -1,0 +1,65 @@
+package io.tanio.player.admin.api;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.tanio.common.admin.AdminCall;
+import io.tanio.common.data.IdempotentRequests;
+import io.tanio.common.security.CurrentAccount;
+import io.tanio.common.web.PageResponse;
+import io.tanio.player.admin.application.AdminPlayerService;
+import io.tanio.player.admin.application.PlayerDetails;
+import io.tanio.player.profile.application.PlayerInfo;
+import io.tanio.player.wallet.application.WalletEntry;
+import javax.servlet.http.HttpServletRequest;
+import javax.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** docs/backend/administration.md, section 4.3. The role ADMIN is checked in ApiSecurityConfig for all admin paths. */
+@Tag(name = "admin: players")
+@RestController
+@RequestMapping("/api/v1/admin/player/players")
+@RequiredArgsConstructor
+public class AdminPlayerController {
+
+    private final AdminPlayerService players;
+    private final IdempotentRequests requests;
+
+    @Operation(summary = "Search players, newest first. The beginning of the nickname, or a complete name like Tank48213#0042")
+    @GetMapping
+    PageResponse<PlayerInfo> search(
+            @RequestParam(name = "nickname", required = false) String nickname,
+            @RequestParam(name = "cursor", required = false) Long cursor,
+            @RequestParam(name = "limit", required = false) Integer limit) {
+        return players.search(nickname, cursor, PageResponse.limit(limit));
+    }
+
+    @Operation(summary = "One player: name, level, cannon, gems, VIP, loadout. The id is the account id")
+    @GetMapping("/{id}")
+    PlayerDetails details(@PathVariable("id") Long id) {
+        return players.details(id);
+    }
+
+    @Operation(summary = "Every gem movement of the player, newest first")
+    @GetMapping("/{id}/wallet-history")
+    PageResponse<WalletEntry> walletHistory(@PathVariable("id") Long id,
+            @RequestParam(name = "cursor", required = false) Long cursor,
+            @RequestParam(name = "limit", required = false) Integer limit) {
+        return players.walletHistory(id, cursor, PageResponse.limit(limit));
+    }
+
+    @Operation(summary = "Give or take gems, for corrections. The balance can't go below 0")
+    @PostMapping("/{id}/gems")
+    PlayerDetails changeGems(@CurrentAccount Long adminId, @PathVariable("id") Long id,
+            @RequestHeader(IdempotentRequests.HEADER) String key, @Valid @RequestBody ChangeGemsRequest request, HttpServletRequest http) {
+        return requests.once(adminId, key, "POST /admin/player/players/" + id + "/gems", request, PlayerDetails.class,
+                () -> players.changeGems(AdminCall.of(adminId, http, request), id, request.getCurrency(), request.getAmount()));
+    }
+}

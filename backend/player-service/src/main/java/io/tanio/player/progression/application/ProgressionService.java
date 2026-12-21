@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ProgressionService {
 
+    private static final int MAX_STARS = 5;
+
     private final LevelTableCache levelTable;
     private final PlayerFeatureRepository features;
     private final PlayerTankClassRepository tankClasses;
@@ -28,6 +30,12 @@ public class ProgressionService {
                 Math.max(0, table.featurePointsUpTo(level) - cannonLevel),
                 Math.max(0, table.classChoicesUpTo(level) - usedChoices),
                 cannonLevel,
-                cannonLevel / settings.getInt("cannon.levels-per-star"));
+                stars(cannonLevel));
+    }
+
+    /** 0-5 stars, only for show. The setting 0 = no stars. */
+    private int stars(int cannonLevel) {
+        int levelsPerStar = settings.getInt("cannon.levels-per-star");
+        return levelsPerStar == 0 ? 0 : Math.min(MAX_STARS, cannonLevel / levelsPerStar);
     }
 }

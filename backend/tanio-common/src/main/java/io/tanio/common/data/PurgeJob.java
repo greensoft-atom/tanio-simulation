@@ -1,0 +1,58 @@
+package io.tanio.common.data;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+
+/** Deletes old rows every night (docs/backend/database.md, section 7). */
+@Slf4j
+@RequiredArgsConstructor
+public class PurgeJob {
+
+    /** A commit after every step, so the job never blocks the game for long. */
+    private static final int ROWS_PER_STEP = 1_000;
+
+    private final PurgeRules rules;
+    private final JdbcTemplate jdbc;
+    private final JobRunner jobs;
+    private final Clock clock;
+
+    @Scheduled(cron = "0 0 4 * * *", zone = "UTC")
+    public void run() {
+        jobs.run("purge", Duration.ofHours(2), this::purgeAll);
+    }
+
+    /** A mistake in one rule doesn't stop the others. */
+    String purgeAll() {
+        List<String> deleted = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+        rules.getRules().forEach((name, rule) -> {
+            try {
+                deleted.add(name + " " + purge(rule));
+            } catch (RuntimeException e) {
+                log.error("Purge of {} failed", name, e);
+                failed.add(name);
+            }
+        });
+        return (failed.isEmpty() ? "" : "FAILED: " + failed + ". ") + "Deleted rows: " + String.join(", ", deleted);
+    }
+
+    private long purge(PurgeRules.Rule rule) {
+        String sql = "DELETE FROM " + rule.getTable() + " WHERE " + rule.getTime() + " < ?"
+                + (rule.getOnly() == null ? "" : " AND " + rule.getOnly()) + " LIMIT " + ROWS_PER_STEP;
+        Timestamp oldest = Timestamp.from(clock.instant().minus(Duration.ofDays(rule.getDays())));
+        long sum = 0;
+        int step;
+        do {
+            step = jdbc.update(sql, oldest);
+            sum += step;
+        } while (step == ROWS_PER_STEP);
+        return sum;
+    }
+}

@@ -1,5 +1,6 @@
 package io.tanio.identity.account.application;
 
+import io.tanio.common.data.Transactions;
 import io.tanio.common.error.ApiException;
 import io.tanio.identity.account.domain.Account;
 import io.tanio.identity.account.domain.AccountRepository;
@@ -24,6 +25,8 @@ public class AuthService {
     private final AccountRepository accounts;
     private final LoginHistoryRepository history;
     private final LoginRecorder recorder;
+    private final AccountEvents events;
+    private final Transactions transactions;
     private final PasswordChanger passwordChanger;
     private final AccessTokens accessTokens;
     private final PasswordEncoder passwords;
@@ -32,10 +35,13 @@ public class AuthService {
     private final String hashForUnknownUser;
 
     public AuthService(AccountRepository accounts, LoginHistoryRepository history, LoginRecorder recorder,
-            PasswordChanger passwordChanger, AccessTokens accessTokens, PasswordEncoder passwords, AuthProperties properties, Clock clock) {
+            AccountEvents events, Transactions transactions, PasswordChanger passwordChanger,
+            AccessTokens accessTokens, PasswordEncoder passwords, AuthProperties properties, Clock clock) {
         this.accounts = accounts;
         this.history = history;
         this.recorder = recorder;
+        this.events = events;
+        this.transactions = transactions;
         this.passwordChanger = passwordChanger;
         this.accessTokens = accessTokens;
         this.passwords = passwords;
@@ -48,8 +54,13 @@ public class AuthService {
         if (accounts.existsByUsername(username)) {
             throw usernameTaken();
         }
+        String hash = passwords.encode(password);
         try {
-            return accounts.saveAndFlush(Account.register(username, passwords.encode(password), clock.instant())).getId();
+            return transactions.run(() -> {
+                Account account = accounts.saveAndFlush(Account.register(username, hash, clock.instant()));
+                events.registered(account);
+                return account.getId();
+            });
         } catch (DataIntegrityViolationException e) {
             throw usernameTaken(); // two requests with the same name at the same moment: the unique key decides
         }

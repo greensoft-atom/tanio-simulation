@@ -2,16 +2,19 @@ package io.tanio.common.dev;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -116,6 +119,7 @@ public final class DevTool {
             onlyForMe(settingsFile);
             System.out.println("Created " + settingsFile);
         }
+        addInternalToken();
         Path privateKey = local.resolve("jwt-private.pem");
         Path publicKey = local.resolve("jwt-public.pem");
         if (!Files.exists(privateKey) || !Files.exists(publicKey)) {
@@ -132,6 +136,16 @@ public final class DevTool {
         } catch (SQLException e) {
             throw new Problem("MySQL doesn't accept the login: " + e.getMessage()
                     + "\nOpen " + settingsFile + ", enter user and password, save it and run setup again.");
+        }
+    }
+
+    /** The secret for calls between our services. Files of an older version get it added. */
+    private void addInternalToken() throws IOException {
+        if (settings().getProperty("tanio.internal-token", "").isEmpty()) {
+            String token = new BigInteger(256, new SecureRandom()).toString(36);
+            Files.write(settingsFile, ("\n# The secret for calls between our own services. The same value for all of them.\n"
+                    + "tanio.internal-token=" + token + "\n").getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
+            System.out.println("Added tanio.internal-token to " + settingsFile);
         }
     }
 

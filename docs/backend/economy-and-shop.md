@@ -1,6 +1,7 @@
 # Economy: Gems, Wallet, Payment, Shop, Equipment, VIP
 
-Status: **DESIGN v1.2**. Implements D29–D32, D36, D38, D54–D56, D58, D77 and D80–D82 (requirements R7, R12, R15, R16).
+Status: **DESIGN v1.3**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82 and D97 (requirements R7, R12, R15, R16).
+**In the code**: wallet, ledger, converting and VIP points (§1, §2, §7). The rest is the plan.
 Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `wallet`, `shop` and `payment`, schema
 `tanio_player`. Numbers marked **(default)** are starting values in seed data; they can be changed without code changes.
 
@@ -17,6 +18,8 @@ Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`,
   nullable, at least one set). When both are set, the client sends the chosen currency.
 - The server never converts on its own during a purchase. If a player has only red gems for a
   blue-only item, they convert first: that's an explicit request with its own ledger rows.
+- The rate is the setting `convert.red-to-blue`; 0 switches converting off. The client sends the blue amount that the player saw
+  (`expectedBlue`). If an admin changed the rate in the meantime, nothing happens and the page shows the new rate.
 
 ## 2. Wallet and ledger
 
@@ -161,7 +164,7 @@ After about 200 days this free player owns everything that costs blue gems. So *
 
 ## 7. VIP (high gem spenders get bonuses, R7)
 
-- `vip_points` += gems **spent** (not bought): 1 per blue gem, 10 per red gem **(default)**.
+- `vip_points` += gems **spent** (not bought): 1 per blue gem, 10 per red gem **(default**, setting `vip.points-per-red`**)**.
   Converting doesn't count, which prevents double counting.
 - `vip_rule(vip_level, min_points, daily_reward_pct, stat_bonus_pct, extra_daily_quests, badge)`
   **(default)**:

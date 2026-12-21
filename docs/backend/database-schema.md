@@ -40,9 +40,9 @@ In: identity, player, ranking, social. One event for one receiver. An event with
 | type | CODE(40) | for example `ResultRecorded` |
 | aggregate_id | BIGINT | account or guild. Events of the same aggregate are sent in order |
 | payload | JSON | |
-| status | CODE(8) DEFAULT 'PENDING' | `PENDING`, `SENT`, `DEAD` (refused 20 times, needs a person) |
+| status | CODE(8) DEFAULT 'PENDING' | `PENDING`, `WAITING` (refused, tried again later), `SENT`, `DEAD` (refused 20 times, needs a person) |
 | attempts | INT DEFAULT 0 | refused by the receiver. "Receiver not reachable" isn't counted |
-| next_attempt_at | DATETIME(3) NULL | waiting time after a refusal |
+| next_attempt_at | DATETIME(3) NULL | only `WAITING`: the time of the next attempt |
 | last_error | VARCHAR(255) NULL | |
 | created_at | DATETIME(3) | |
 | sent_at | DATETIME(3) NULL | |
@@ -67,8 +67,8 @@ In: player, social. The answer to a client request with an `Idempotency-Key`, so
 |---|---|---|
 | account_id | BIGINT | |
 | idem_key | CODE(64) | the header value |
-| endpoint | CODE(80) | |
-| request_hash | CODE(64) | SHA-256 of the body. Same key with another body → error 409 |
+| endpoint | CODE(80) | for example `POST /me/features/3/upgrade` |
+| request_hash | CODE(64) | SHA-256 of endpoint and body. Same key with another body → error 409 |
 | status_code | INT | only successful answers are stored |
 | response | JSON NULL | |
 | created_at | DATETIME(3) | |
@@ -82,7 +82,7 @@ In: identity, player, ranking, social. Every admin action. Kept: forever.
 |---|---|---|
 | id | BIGINT AUTO_INCREMENT | |
 | admin_account_id | BIGINT | |
-| action | CODE(60) | for example `WALLET_ADJUST` |
+| action | CODE(60) | for example `GEMS_CHANGE` |
 | target_type | CODE(24) NULL | `ACCOUNT`, `GUILD`, `OFFER`, … |
 | target_id | CODE(64) NULL | |
 | reason | VARCHAR(200) NULL | |
@@ -107,7 +107,7 @@ Keys: PK `(name)`
 | Schema | Settings |
 |---|---|
 | identity | `client.min-version`, `maintenance`, `gamedata.version` |
-| player | `convert.red-to-blue` (10), `pickup.blue-per-gem` (5), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit) |
+| player | `convert.red-to-blue` (10), `pickup.blue-per-gem` (5), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit), `vip.points-per-red` (10) |
 | social | `modes.enabled`, `bots.enabled`, `guild-war.open-hours` |
 
 #### `job_lock`
@@ -236,6 +236,7 @@ The main row of a player. **Every transaction that changes something of a player
 | tag | INT | 0–9999, shown with 4 digits: `nickname#0042` |
 | nickname_changed_at | DATETIME(3) NULL | for the waiting time between changes. The first change is free |
 | status | CODE(16) DEFAULT 'ACTIVE' | copy from identity. A banned player can't change anything, even with a JWT that is still valid |
+| status_changed_at | DATETIME(3) NULL | when identity changed it. An older event that arrives late is ignored |
 | level | INT DEFAULT 1 | 1–100 |
 | exp | BIGINT DEFAULT 0 | exp **inside the current level**. So a later change of the level table never takes a level away |
 | total_exp | BIGINT DEFAULT 0 | all exp ever earned, for the level board |
@@ -1228,4 +1229,4 @@ Keys: PK `(contest_id, guild_id)` · FK `contest_id → contest(id)`
 | `daily_login_rule` | 7 | `liveops.md` §3 |
 | `guild_level_rule` | 20 | `guild.md` §1–3. Exp to the next level: 1,000 × level |
 | `chat_phrase`, `emoticon`, `guild_command` | about 20, 12, 8 | not yet, to be written in Phase 3 |
-| `setting` | 12 | §2 |
+| `setting` | 13 | §2 |

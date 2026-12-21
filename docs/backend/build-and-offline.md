@@ -55,7 +55,7 @@ Daily use:
 . env/env.sh                 # java 1.8.0_292, mvn 3.9.9, offline by default
 env/mysql-dev.sh start       # 127.0.0.1:3306, utf8mb4, UTC
 env/nginx-dev.sh start       # :8080 http, :8443 https (self-signed)
-env/db.sh setup              # only once: dev database user, backend/local, login keys
+env/db.sh setup              # once, and after new code: dev database user, backend/local, login keys. Keeps what exists
 env/db.sh reset all          # create the four databases again from the SQL files
 env/build-all.sh             # offline build of everything → backend/dist/*.jar
 (cd backend/player-service && java -Xmx256m -Duser.timezone=UTC -jar ../dist/player-service.jar)

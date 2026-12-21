@@ -363,3 +363,16 @@ yes, I agree detailed and enough admin design, please go ahead
 
 Result: D93 confirmed, D94. Coded: token refresh, logout, password change; in every service status, admin history and settings; for
 accounts search, details, ban, unban, logout and password reset. Automatic tests of the whole services with a real MySQL.
+
+## R26 · 2026-12-21 12:00 UTC: go ahead with events, cannon upgrades and wallet
+
+Answer to the proposal "events between the services, the cannon upgrades and the wallet, including their admin endpoints".
+
+```text
+yes, please go ahead as your thought, but be correct and detailed and concrete and clean
+```
+
+Result: D95–D97. Coded: events between services (outbox and inbox), so a ban works in `player-service` within a second; wallet with
+history and converting; VIP points; upgrades of the 8 cannon features; repeated requests are answered once; repeat after a deadlock;
+nightly deletion of old rows. For admins: player search, player page, gem history, give or take gems, dead events. 86 automatic
+tests, plus a live test with two instances of each service, hard stops and a receiver that was down.

@@ -17,7 +17,8 @@ Stack: Java 1.8.0_292 · MySQL 8.0.28 · nginx 1.18 (http only) · RHEL 9 · Mav
 How the code is built: [docs/backend/code-guide.md](docs/backend/code-guide.md) · Administration:
 [docs/backend/administration.md](docs/backend/administration.md)
 
-Code so far: `backend/` with register, login, token refresh, logout, the own profile and the first admin endpoints. Next steps: `docs/backend/architecture.md` §7.
+Code so far in `backend/`: register, login, token refresh, logout; own profile, gems with history, VIP points, cannon upgrades; events
+between the services; admin endpoints for accounts, players and gems. Next steps: `docs/backend/architecture.md` §7.
 
 ## Dev quick start on the dev server (fully offline)
 
@@ -25,7 +26,7 @@ Code so far: `backend/` with register, login, token refresh, logout, the own pro
 . env/env.sh              # JDK 1.8.0_292 + Maven 3.9.9 from tools/, offline .m2repo
 env/mysql-dev.sh start    # MySQL 8.0.28 on 127.0.0.1:3306 (data in var/mysql)
 env/nginx-dev.sh start    # nginx 1.18.0 on :8080 (http) / :8443 (https, self-signed)
-env/db.sh setup           # only once: settings and keys in backend/local
+env/db.sh setup           # once, and after new code: settings and keys in backend/local
 env/db.sh reset all       # create the four dev databases (deletes their data)
 env/db.sh check all       # compare them with the schema.sql files
 env/build-all.sh          # offline build of all backend projects -> backend/dist

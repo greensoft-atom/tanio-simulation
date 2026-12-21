@@ -1,86 +1,106 @@
 package io.tanio.player;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
+import io.tanio.common.data.PurgeJob;
 import io.tanio.common.data.Settings;
-import java.util.ArrayList;
+import io.tanio.common.data.Transactions;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.http.HttpMethod;
 
-/** Real requests through the whole service: security, controller, services, MySQL. */
-@SpringBootTest(properties = "spring.main.banner-mode=off")
-@AutoConfigureMockMvc
+/** The own profile, and what tanio-common does for this service. */
 @EnabledIf("io.tanio.player.TestDatabase#isAvailable")
-class PlayerApiTest {
+class PlayerApiTest extends ApiTest {
 
-    @Autowired
-    private MockMvc mvc;
-    @Autowired
-    private JdbcTemplate db;
     @Autowired
     private Settings settings;
-
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry settings) throws Exception {
-        TestDatabase.createFor(settings);
-    }
+    @Autowired
+    private Transactions transactions;
+    @Autowired
+    private PurgeJob purge;
 
     @Test
     void theFirstRequestCreatesThePlayerOnce() throws Exception {
-        ExecutorService pool = Executors.newFixedThreadPool(8);
-        List<Future<String>> answers = new ArrayList<>();
-        for (int i = 0; i < 8; i++) {
-            answers.add(pool.submit(() -> mvc.perform(get("/api/v1/me").with(player(1))).andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString()));
-        }
-        String first = answers.get(0).get();
+        List<Answer> answers = parallel(8, i -> () -> get(1, "/me"));
+        String first = answers.get(0).getBody().toString();
         assertThat(first).contains("\"accountId\":1,\"nickname\":\"Tank").contains("\"wallet\":{\"blue\":0,\"red\":0}").contains("\"freeClassChoices\":1");
-        for (Future<String> answer : answers) {
-            assertThat(answer.get()).isEqualTo(first);
+        for (Answer answer : answers) {
+            assertThat(answer.getBody().toString()).isEqualTo(first);
         }
-        pool.shutdown();
         for (String table : new String[] {"player", "loadout", "player_login_calendar"}) {
-            assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE account_id = 1", Integer.class)).as(table).isEqualTo(1);
+            assertThat(count(table + " WHERE account_id = 1")).as(table).isEqualTo(1);
         }
     }
 
     @Test
     void adminEndpointsOfThisService() throws Exception {
-        mvc.perform(get("/api/v1/me")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/v1/admin/player/status").with(player(1))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/admin/player/status").with(admin())).andExpect(status().isOk()).andExpect(jsonPath("$.service").value("player"));
+        assertThat(send(request(HttpMethod.GET, "/api/v1/me"), null).errorCode()).isEqualTo("AUTH_REQUIRED");
+        assertThat(get(1, "/admin/player/status").errorCode()).isEqualTo("FORBIDDEN");
+        assertThat(get(ADMIN, "/admin/player/status").text("service")).isEqualTo("player");
         assertThat(settings.getInt("bonus.cap-pct")).isEqualTo(25);
-        mvc.perform(put("/api/v1/admin/player/settings/bonus.cap-pct").with(admin()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"value\": 30, \"reason\": \"balance test\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.updatedBy").value(99));
+        assertThat(send(HttpMethod.PUT, ADMIN, "/admin/player/settings/bonus.cap-pct", null, "{'value': 30, 'reason': 'balance test'}").text("updatedBy"))
+                .isEqualTo(String.valueOf(ADMIN));
         assertThat(settings.getInt("bonus.cap-pct")).as("works at once, without waiting for the cache").isEqualTo(30);
-        mvc.perform(get("/api/v1/admin/player/audit").with(admin())).andExpect(jsonPath("$.items[0].details.old").value(25))
-                .andExpect(jsonPath("$.items[0].reason").value("balance test"));
+        Answer audit = get(ADMIN, "/admin/player/audit?targetType=SETTING&targetId=bonus.cap-pct");
+        assertThat(audit.text("items.0.details.old")).isEqualTo("25");
+        assertThat(audit.text("items.0.reason")).isEqualTo("balance test");
     }
 
-    private static RequestPostProcessor player(long accountId) {
-        return jwt().jwt(t -> t.subject(String.valueOf(accountId))).authorities(new SimpleGrantedAuthority("ROLE_PLAYER"));
+    /** Two transactions lock the same two rows in the opposite order: MySQL ends one of them, and it runs again. */
+    @Test
+    void aDeadlockIsRepeated() throws Exception {
+        long a = newPlayer(1, 0, 0);
+        long b = newPlayer(1, 0, 0);
+        CyclicBarrier bothHaveOne = new CyclicBarrier(2);
+        AtomicInteger runs = new AtomicInteger();
+        parallel(2, i -> () -> {
+            AtomicInteger attempt = new AtomicInteger();
+            transactions.run(() -> {
+                runs.incrementAndGet();
+                addExp(i == 0 ? a : b);
+                if (attempt.incrementAndGet() == 1) {
+                    await(bothHaveOne);
+                }
+                addExp(i == 0 ? b : a);
+            });
+            return null;
+        });
+        assertThat(runs).hasValue(3);
+        assertThat(db.queryForObject("SELECT SUM(total_exp) FROM player WHERE account_id IN (?, ?)", Long.class, a, b)).isEqualTo(4);
     }
 
-    private static RequestPostProcessor admin() {
-        return jwt().jwt(t -> t.subject("99")).authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    @Test
+    void oldRowsAreDeletedAtNight() {
+        db.update("INSERT INTO wallet_tx (account_id, currency, delta, balance_after, reason, ref_id, created_at) VALUES"
+                + " (5, 'BLUE', 5, 5, 'MATCH_PICKUP', 'old', NOW(3) - INTERVAL 36 DAY), (5, 'BLUE', 5, 5, 'MATCH_PICKUP', 'new', NOW(3) - INTERVAL 34 DAY),"
+                + " (5, 'BLUE', 5, 5, 'PURCHASE', 'old', NOW(3) - INTERVAL 401 DAY), (5, 'BLUE', 5, 5, 'PURCHASE', 'new', NOW(3) - INTERVAL 399 DAY),"
+                + " (5, 'BLUE', 5, 5, 'PAYMENT', 'old', NOW(3) - INTERVAL 4000 DAY), (5, 'BLUE', 5, 5, 'ADMIN', 'old', NOW(3) - INTERVAL 4000 DAY)");
+        db.update("INSERT INTO processed_event (event_id, type, processed_at) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900)"
+                + " SELECT UUID_TO_BIN(UUID()), 'Old', NOW(3) - INTERVAL 15 DAY FROM n");
+        db.update("INSERT INTO processed_event (event_id, type, processed_at) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900)"
+                + " SELECT UUID_TO_BIN(UUID()), 'Old', NOW(3) - INTERVAL 15 DAY FROM n");
+        purge.run();
+        assertThat(db.queryForList("SELECT CONCAT(reason, ' ', ref_id) FROM wallet_tx WHERE account_id = 5 ORDER BY id", String.class))
+                .containsExactly("MATCH_PICKUP new", "PURCHASE new", "PAYMENT old", "ADMIN old");
+        assertThat(db.queryForObject("SELECT last_result FROM job_lock WHERE name = 'purge'", String.class))
+                .isEqualTo("Deleted rows: inbox 1800, outbox 0, repeated-requests 0, wallet-others 1, wallet-pickups 1");
+    }
+
+    private void addExp(long account) {
+        db.update("UPDATE player SET total_exp = total_exp + 1 WHERE account_id = ?", account);
+    }
+
+    private static void await(CyclicBarrier barrier) {
+        try {
+            barrier.await();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

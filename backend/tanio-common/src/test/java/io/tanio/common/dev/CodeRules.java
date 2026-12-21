@@ -20,8 +20,9 @@ final class CodeRules {
      * A new module must be added here at its place.
      */
     static final Map<String, List<String>> MODULES = new HashMap<>();
-    /** Domain classes that other modules may use too. Everything else stays inside its module. */
-    private static final List<String> SHARED = Collections.singletonList("io.tanio.player.profile.domain.Player");
+    /** Domain classes that other modules may use too: the player row and simple lists of words. Everything else stays inside its module. */
+    private static final List<String> SHARED = Arrays.asList("io.tanio.player.profile.domain.Player",
+            "io.tanio.player.profile.domain.PlayerStatus", "io.tanio.player.wallet.domain.Currency", "io.tanio.player.wallet.domain.WalletReason");
     /** What each layer may use inside its own module. */
     private static final Map<String, List<String>> LAYERS = new HashMap<>();
     /** Never used in this project, see code-guide.md 5.3. */

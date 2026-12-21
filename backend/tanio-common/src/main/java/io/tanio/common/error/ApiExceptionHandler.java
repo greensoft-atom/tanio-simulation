@@ -1,7 +1,9 @@
 package io.tanio.common.error;
 
 import java.util.stream.Collectors;
+import javax.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -9,6 +11,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -22,6 +25,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Object> refused(ApiException e) {
         return ResponseEntity.status(e.getStatus()).body(ErrorResponse.of(e.getCode(), e.getMessage()));
+    }
+
+    /** The phone hung up before it got the whole answer. That's normal, and nobody is there for an error message. */
+    @ExceptionHandler(ClientAbortException.class)
+    void clientIsGone(ClientAbortException e, HttpServletResponse response) {
+        log.debug("The client hung up: {}", e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
@@ -48,6 +57,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException e, HttpHeaders headers, HttpStatus status, WebRequest request) {
         return ResponseEntity.status(status).body(ErrorResponse.of("BAD_REQUEST", "The request body isn't valid JSON, or a field has the wrong type"));
+    }
+
+    /** For example the header Idempotency-Key is missing. The message names it. */
+    @Override
+    protected ResponseEntity<Object> handleServletRequestBindingException(
+            ServletRequestBindingException e, HttpHeaders headers, HttpStatus status, WebRequest request) {
+        return ResponseEntity.status(status).body(ErrorResponse.of("VALIDATION_FAILED", e.getMessage()));
     }
 
     /** All other errors that Spring MVC finds itself, for example a wrong HTTP method. */

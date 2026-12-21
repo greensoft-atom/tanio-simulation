@@ -1,6 +1,6 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.1** (2026-12-21, R24, R25, D93, D94). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
+Status: **v1.2** (2026-12-21, R24–R26, D93–D97). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
 How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -43,7 +43,7 @@ One class in `tanio-common` does each of these things, so they're the same in al
 | 3 | Every change needs a **reason** (3–200 characters) | missing → 400 |
 | 4 | Every change is written to `admin_audit`: who, when, from which IP, why, old and new value | in the **same transaction**. No audit row, no change |
 | 5 | The same rules as for players: lock the player, read, check, write | the admin code calls the normal services, never a repository |
-| 6 | Adding gems, items or boxes needs an `Idempotency-Key` | a double click gives the gems once |
+| 6 | Adding gems, items or boxes needs an `Idempotency-Key` | a repeated request gives the gems once |
 | 7 | Nothing is deleted. Offers, quests and campaigns get `enabled = false`, news goes back to `DRAFT` | old purchases and boxes still point to them |
 | 8 | Mistakes are corrected with an opposite action (+500, then −500) | the history always stays complete |
 | 9 | Lists: `?cursor=&limit=` (50, at most 100), newest first | the same as for players |
@@ -78,8 +78,8 @@ All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game
 | ✔ `GET /audit?targetType=&targetId=&adminId=` | what admins did |
 | ✔ `GET /settings` | all switches with their values (identity, player, lobby) |
 | ✔ `PUT /settings/{name}` | `{value, reason}`. Refused: an unknown name, another type (text instead of a number), a negative number |
-| `GET /events?status=DEAD` | events that another service refused 20 times |
-| `POST /events/{id}/retry` | `{reason}`: send it again |
+| ✔ `GET /events?status=DEAD` | events that another service refused 20 times, with the reason. Also `WAITING`, `PENDING`, `SENT` |
+| ✔ `POST /events/{id}/retry` | `{reason}`: send a dead event again, after the cause is repaired |
 
 The switches: maintenance and lowest client version (identity), exchange rate, limits and bonus cap (player), open modes, bots, guild
 war hours (lobby). The list is in `database-schema.md` §2. A change works after at most 60 seconds, without a restart.
@@ -92,23 +92,23 @@ The endpoints exist; what a switch does comes with its feature. For example, `ma
 |---|---|
 | `GET /accounts?username=&status=` | search |
 | `GET /accounts/{id}` | status, created, last login, devices, bans, the last 20 logins |
-| `POST /accounts/{id}/ban` | `{reason, until?}`. Ends all sessions. A ban with an end is lifted by a job within a minute. Later also an event to the other services: lobby disconnects, boards hide the player |
+| `POST /accounts/{id}/ban` | `{reason, until?}`. Ends all sessions. A ban with an end is lifted by a job within a minute. The other services get an event: `player-service` refuses every change from then on; later lobby disconnects and the boards hide the player |
 | `POST /accounts/{id}/unban` | `{reason}` |
 | `POST /accounts/{id}/logout` | `{reason}`: ends all sessions, for example after a stolen phone |
 | `POST /accounts/{id}/password` | `{reason}` → a new random password, shown **once**. We have no e-mail address of a player, so this is the only help for a forgotten password. It also ends the lock after too many wrong passwords. The password is never in the audit. The player should change it with `POST /auth/password` |
 
-**Until the events between services exist** (step 2 in §8), a banned player can still use `player-service` for up to 30 minutes, until
-the access token ends. There's no new token after the ban.
+**How fast is a ban?** No new token from the same moment. `player-service` knows it within about a second (in the test 0.3 s) and
+refuses every change. Only reading, for example the own profile, still works until the access token ends, at most 30 minutes.
 
 ### 4.3 player: players, payments, content
 
 | Method and path | What it does |
 |---|---|
-| `GET /players?nickname=` | search, also `Name#0042` |
-| `GET /players/{id}` | everything on one page: name, level, cannon, gems, VIP, items, loadout |
-| `GET /players/{id}/wallet-history` | every gem movement with its reason |
+| ✔ `GET /players?nickname=` | search: the beginning of the name, or the complete name `Name#0042` |
+| ✔ `GET /players/{id}` | everything on one page: name, status, level, cannon, gems, VIP, loadout; items with the shop. The id is the account id |
+| ✔ `GET /players/{id}/wallet-history` | every gem movement with its reason |
 | `GET /players/{id}/purchases` | what the player bought |
-| `POST /players/{id}/gems` | `{currency, amount, reason}`, amount + or −. For corrections. The balance can't go below 0 |
+| ✔ `POST /players/{id}/gems` | `{currency, amount, reason}`, amount + or −, at most 1,000,000. For corrections, also for a banned player. The balance can't go below 0. Needs an `Idempotency-Key` |
 | `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or − |
 | `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and items. The player opens it. This is the normal way to say sorry |
 | `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`; the next change is free |
@@ -153,12 +153,14 @@ The server checks the content before saving: prices above 0, end after start, re
 |---|---|
 | A player forgot the password | `GET /identity/accounts?username=` → check that it's really the owner (creation date, devices) → `POST …/password` |
 | A player paid but got no gems | `GET /player/payments/orders?accountId=` → `REVIEW`: accept or refuse. No paid order there: ask the payment provider |
+| A player says that gems are missing | `GET /player/players?nickname=` → `GET /player/players/{id}/wallet-history`: every gem has a reason there. Really our mistake → `POST …/gems` |
 | A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` |
 | Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION`: everybody gets a box at the next login |
 | A sale at the weekend | `PUT /player/offers/{id}`: new price, start, end |
 | Close the servers for 10 minutes | news and a notice 30 minutes before → `PUT /identity/settings/maintenance` → work → switch it off |
 | Change the price of the cannon upgrades | SQL file with an `UPDATE feature_rule …`, first on dev, then in production |
-| See if everything is healthy | `GET /status` of each service |
+| See if everything is healthy | `GET /status` of each service: job results without `FAILED`, no dead events |
+| The status page shows a dead event | `GET /events?status=DEAD`: `lastError` says why. Repair the cause → `POST /events/{id}/retry` |
 
 ## 6. In the code
 
@@ -167,31 +169,31 @@ the rules stay in the modules that own them.
 
 ```
  io.tanio.common.admin            AdminCall (who, from where, why) · AdminAudit · status, audit, settings, events
- io.tanio.player.admin.api            AdminPlayerController, AdminContentController …, requests and responses
- io.tanio.player.admin.application    AdminPlayerService …
+ io.tanio.player.admin.api            AdminPlayerController; later AdminContentController …, and their requests
+ io.tanio.player.admin.application    AdminPlayerService, PlayerDetails
 ```
 
-How it looks in the code today (`AdminAccountService`):
+Two examples from the code. A ban (`AdminAccountService`):
 
 ```java
 @Transactional
 public AccountDetails ban(AdminCall by, Long accountId, Instant until) {
-    accounts.ban(accountId, by.getReason(), until, by.getAdminId());            // service of the module account: lock, check, write
+    accounts.ban(accountId, by.getReason(), until, by.getAdminId());            // module account: lock, check, write, event
     audit.write(by, "ACCOUNT_BAN", "ACCOUNT", accountId, "until", until);       // the row in the admin history
     return accounts.details(accountId);                                         // the new state
 }
 ```
 
-And later for gems:
+Gems (`AdminPlayerService`):
 
 ```java
-/** POST /api/v1/admin/player/players/{id}/gems */
 @Transactional
-public WalletInfo changeGems(AdminCall by, Long accountId, Currency currency, long amount) {
+public PlayerDetails changeGems(AdminCall by, Long accountId, Currency currency, long amount) {
     profiles.lock(accountId);                                                   // the same lock as every player request
-    WalletInfo before = wallets.info(accountId);
-    long auditId = audit.write(by, "GEMS_CHANGE", "ACCOUNT", accountId, before, currency, amount);
-    return wallets.change(accountId, currency, amount, WalletReason.ADMIN, auditId);   // balance + history row
+    long auditId = audit.write(by, "GEMS_CHANGE", "ACCOUNT", accountId,
+            "currency", currency, "amount", amount, "before", wallets.info(accountId));
+    wallets.change(accountId, currency, amount, WalletReason.ADMIN, String.valueOf(auditId));   // balance + history row
+    return details(accountId);                                                  // the new state
 }
 ```
 
@@ -213,9 +215,9 @@ accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, 
 | Step | Together with | Admin part |
 |---|---|---|
 | ✔ 1 | token refresh, logout, password change | common part (audit, status, settings), accounts: search, ban, logout, password |
-| 2 | events between services; cannon upgrades, wallet | a ban works in all services at once; player page, history, gems |
+| ✔ 2 | events between services; cannon upgrades, wallet | a ban works in all services at once; player page, history, gems; dead events |
 | 3 | shop, payment | items, offers, purchases, orders |
-| 4 | ranking, lobby, guilds | boards, online, kick, notices, guilds; dead events |
+| 4 | ranking, lobby, guilds | boards, online, kick, notices, guilds |
 | 5 | quests, reward boxes, news | boxes, quests, campaigns, news; web page |
 | 6 | contests | contests |
 

@@ -131,9 +131,9 @@ In every phase, the admin endpoints are built together with their feature (`admi
 
 0. **Foundations**: offline toolchain ✔, dev MySQL ✔, main POM + shared library ✔, schema and start data of all databases ✔,
    Eclipse on Windows ✔ (`windows-eclipse.md`), game data extracted from client assets.
-1. **Identity + Player** (in progress): register ✔, login ✔, own profile ✔, refresh/logout ✔, first admin endpoints ✔; events
-   between services, progression (level, grade, features, class
-   unlocks), wallet (blue/red), payment orders (stub gateway), catalog, shop, inventory, loadout.
+1. **Identity + Player** (in progress): register ✔, login ✔, own profile ✔, refresh/logout ✔, events between services ✔, wallet and
+   VIP points ✔, cannon upgrades ✔, admin endpoints for all of these ✔; exp and level-up, class unlocks, payment orders (stub
+   gateway), catalog, shop, inventory, loadout.
 2. **Realtime core**: protocol, game-server, FFA mode, bots, tickets, results → ranking → rewards; load test
    at 2,000 CCU.
 3. **Lobby + Guild, first public test**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,

@@ -11,3 +11,10 @@ spring:
     password: ${tanio.db.password}
 
 server.port: 8120
+
+# wallet_tx: payments and admin changes are kept for ever, so they aren't in this list
+tanio.purge.rules:
+  inbox: {table: processed_event, time: processed_at, days: 14}
+  repeated-requests: {table: idempotent_request, time: created_at, days: 2}
+  wallet-pickups: {table: wallet_tx, time: created_at, days: 35, only: "reason = 'MATCH_PICKUP'"}
+  wallet-others: {table: wallet_tx, time: created_at, days: 400, only: "reason IN ('PURCHASE', 'CONVERT', 'FEATURE_UPGRADE', 'QUEST', 'REWARD', 'LEVEL_REWARD', 'GUILD_PAYOUT', 'GUILD_CREATE')"}

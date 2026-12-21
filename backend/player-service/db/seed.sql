@@ -2,12 +2,13 @@
 -- changed rules and prices after at most 60 seconds. This file contains Korean text: always save it as UTF-8.
 
 INSERT INTO setting (name, value, updated_at) VALUES
-  ('convert.red-to-blue',    '10',  NOW(3)),   -- 1 red gem = 10 blue gems
+  ('convert.red-to-blue',    '10',  NOW(3)),   -- 1 red gem = 10 blue gems. 0 = converting is switched off
   ('pickup.blue-per-gem',    '5',   NOW(3)),   -- value of one gem in the arena
   ('pickup.daily-cap-blue',  '300', NOW(3)),   -- highest income from arena gems per game day
   ('bonus.cap-pct',          '25',  NOW(3)),   -- highest bonus per stat, features and VIP together
-  ('cannon.levels-per-star', '16',  NOW(3)),
-  ('exp-box.daily-limit',    '0',   NOW(3));   -- 0 = no limit
+  ('cannon.levels-per-star', '16',  NOW(3)),   -- 0 = no stars
+  ('exp-box.daily-limit',    '0',   NOW(3)),   -- 0 = no limit
+  ('vip.points-per-red',     '10',  NOW(3));   -- VIP points for one red gem that is spent. A blue gem always gives 1
 
 -- 100 player levels (docs/backend/progression.md 3): a new grade every 5 levels with a gift of 50 x grade blue gems,
 -- 1 feature point at every other level-up, 1 class choice at the levels 1, 15, 30, 45, 60, 75 and 90.

@@ -1,0 +1,18 @@
+package io.tanio.player.admin.application;
+
+import io.tanio.player.profile.application.PlayerInfo;
+import io.tanio.player.progression.application.CannonInfo;
+import io.tanio.player.progression.application.ProgressionInfo;
+import io.tanio.player.shop.application.LoadoutInfo;
+import io.tanio.player.wallet.application.WalletInfo;
+import lombok.Value;
+
+/** Everything about one player on one page, read-only. */
+@Value
+public class PlayerDetails {
+    PlayerInfo player;
+    ProgressionInfo progression;
+    CannonInfo cannon;
+    WalletInfo wallet;
+    LoadoutInfo loadout;
+}

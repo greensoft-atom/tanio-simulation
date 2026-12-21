@@ -2,6 +2,7 @@ package io.tanio.player.wallet.domain;
 
 import io.tanio.common.data.AssignedIdEntity;
 import java.io.Serializable;
+import java.time.Instant;
 import javax.persistence.Entity;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
@@ -35,6 +36,21 @@ public class Wallet extends AssignedIdEntity<Wallet.Key> {
         wallet.currency = currency;
         wallet.balance = 0L;
         return wallet;
+    }
+
+    /** Too few gems: nobody can spend more than they have. A negative balance is only possible after a refund. */
+    public boolean canPay(long amount) {
+        return balance >= amount;
+    }
+
+    /**
+     * Changes the balance. Every change has a history row, so this is the only way.
+     *
+     * @param delta + or −
+     */
+    public WalletTx change(long delta, WalletReason reason, String refId, Instant now) {
+        balance = Math.addExact(balance, delta);
+        return WalletTx.of(this, delta, reason, refId, now);
     }
 
     @Override

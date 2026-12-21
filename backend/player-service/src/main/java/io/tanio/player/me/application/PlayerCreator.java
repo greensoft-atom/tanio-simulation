@@ -8,9 +8,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Creates the player at the first request after registration: all rows of a new player in one transaction (D73). */
+/**
+ * Creates the player at the event AccountRegistered or at the first request, whichever comes first (D73).
+ * All rows of a new player are one transaction.
+ */
 @Slf4j
 @Component
 class PlayerCreator {
@@ -30,6 +34,8 @@ class PlayerCreator {
         this.loadouts = loadouts;
         this.calendars = calendars;
         this.transaction = new TransactionTemplate(transactions);
+        // An own transaction, also inside the transaction of an event: after a refused insert it can't be used any more.
+        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**

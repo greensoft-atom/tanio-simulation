@@ -17,6 +17,7 @@ CREATE TABLE player (
   tag                 INT NOT NULL,                                             -- 0-9999, shown with 4 digits: nickname#0042
   nickname_changed_at DATETIME(3) NULL,                                         -- for the waiting time between changes. The first change is free
   status              VARCHAR(16) COLLATE ascii_bin NOT NULL DEFAULT 'ACTIVE',  -- copy from identity. A banned player can't change anything, even with a JWT that is still valid
+  status_changed_at   DATETIME(3) NULL,                                         -- when identity changed it. An older event that arrives late is ignored
   level               INT NOT NULL DEFAULT 1,                                   -- 1-100
   exp                 BIGINT NOT NULL DEFAULT 0,                                -- exp inside the current level. So a later change of the level table never takes a level away
   total_exp           BIGINT NOT NULL DEFAULT 0,                                -- all exp ever earned, for the level board
@@ -369,9 +370,9 @@ CREATE TABLE outbox (
   type            VARCHAR(40) COLLATE ascii_bin NOT NULL,                   -- for example ResultRecorded
   aggregate_id    BIGINT NOT NULL,                                          -- account or guild. Events of the same aggregate are sent in order
   payload         JSON NOT NULL,
-  status          VARCHAR(8) COLLATE ascii_bin NOT NULL DEFAULT 'PENDING',  -- PENDING, SENT, DEAD (refused 20 times, needs a person)
+  status          VARCHAR(8) COLLATE ascii_bin NOT NULL DEFAULT 'PENDING',  -- PENDING, WAITING (refused, tried again later), SENT, DEAD (refused 20 times, needs a person)
   attempts        INT NOT NULL DEFAULT 0,                                   -- refused by the receiver. "Receiver not reachable" isn't counted
-  next_attempt_at DATETIME(3) NULL,                                         -- waiting time after a refusal
+  next_attempt_at DATETIME(3) NULL,                                         -- only WAITING: the time of the next attempt
   last_error      VARCHAR(255) NULL,
   created_at      DATETIME(3) NOT NULL,
   sent_at         DATETIME(3) NULL,
