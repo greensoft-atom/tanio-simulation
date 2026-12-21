@@ -17,7 +17,7 @@ Stack: Java 1.8.0_292 · MySQL 8.0.28 · nginx 1.18 (http only) · RHEL 9 · Mav
 How the code is built: [docs/backend/code-guide.md](docs/backend/code-guide.md) · Administration:
 [docs/backend/administration.md](docs/backend/administration.md)
 
-Code so far: `backend/` with register, login and the own profile. Next steps: `docs/backend/architecture.md` §7.
+Code so far: `backend/` with register, login, token refresh, logout, the own profile and the first admin endpoints. Next steps: `docs/backend/architecture.md` §7.
 
 ## Dev quick start on the dev server (fully offline)
 

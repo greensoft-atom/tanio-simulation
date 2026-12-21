@@ -35,7 +35,7 @@ class LoginRecorder {
         Long accountId;
         Role role;
         Long sessionId;
-        String refreshToken;
+        String refreshSecret;
     }
 
     @Transactional
@@ -50,10 +50,10 @@ class LoginRecorder {
             return new Outcome(result, accountId, null, null, null);
         }
         account.loginSucceeded(now);
-        String secret = RefreshSecret.create();
+        String secret = RefreshToken.newSecret();
         AuthSession session = sessions.save(AuthSession.start(
-                accountId, RefreshSecret.hash(secret), client, now, properties.getRefreshTokenTime()));
-        return new Outcome(result, accountId, account.getRole(), session.getId(), session.getId() + "." + secret);
+                accountId, RefreshToken.hash(secret), client, now, properties.getRefreshTokenTime()));
+        return new Outcome(result, accountId, account.getRole(), session.getId(), secret);
     }
 
     private static LoginResult decide(Account account, boolean passwordOk, Instant now) {

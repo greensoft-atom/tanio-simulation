@@ -1,3 +1,5 @@
+tanio.service: player   # the name in admin paths: /api/v1/admin/player
+
 spring:
   application.name: player-service
   config.import:

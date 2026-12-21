@@ -55,6 +55,26 @@ public class Account {
         return status == AccountStatus.BANNED;
     }
 
+    public boolean isAdmin() {
+        return role == Role.ADMIN;
+    }
+
+    public void ban() {
+        status = AccountStatus.BANNED;
+    }
+
+    public void unban() {
+        status = AccountStatus.ACTIVE;
+    }
+
+    /** Also ends the lock after too many wrong passwords. */
+    public void changePassword(String newPasswordHash) {
+        passwordHash = newPasswordHash;
+        failedLogins = 0;
+        failedSince = null;
+        lockedUntil = null;
+    }
+
     /** Counts wrong passwords inside one time window. Too many of them lock the login for the same time. */
     public void loginFailed(Instant now, int maxFailures, Duration window) {
         if (failedSince == null || !now.isBefore(failedSince.plus(window))) {

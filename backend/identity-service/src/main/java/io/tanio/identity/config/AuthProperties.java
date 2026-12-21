@@ -15,6 +15,7 @@ public class AuthProperties {
     private Resource privateKey;
     private Duration accessTokenTime;
     private Duration refreshTokenTime;
+    private Duration refreshRepeatTime;
     private int maxFailedLogins;
     private int maxFailedLoginsPerIp;
     private Duration lockTime;

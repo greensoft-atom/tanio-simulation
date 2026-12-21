@@ -24,7 +24,7 @@ public class IdentityConfig {
 
     @Bean
     PublicPaths publicPaths() {
-        return new PublicPaths("/api/v1/auth/register", "/api/v1/auth/login");
+        return new PublicPaths("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh");
     }
 
     @Bean

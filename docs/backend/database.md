@@ -383,7 +383,7 @@ repairs anything by itself.
 | # | Task |
 |---|---|
 | 1 | ✔ done 2026-12-15: `schema.sql` and `seed.sql` per service |
-| 2 | `tanio-common`: outbox relay, inbox, `idempotent_request`, `job_lock`, purge job, retry after a deadlock, UUID v7 |
+| 2 | `tanio-common`: outbox relay, inbox, `idempotent_request`, purge job, retry after a deadlock, UUID v7. ✔ done: `job_lock` (`JobRunner`) |
 | 3 | ✔ done 2026-12-21: `DevTool` with `reset`, `apply` and `check` (§3) |
 | 4 | `env/mysql-dev.sh`: same isolation level, lock timeout and binlog as production |
 | 5 | nginx: `/api/v1/players/{id}/stats` must go to ranking-service. Today it goes to player-service |

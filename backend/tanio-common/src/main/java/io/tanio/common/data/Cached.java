@@ -22,6 +22,11 @@ public class Cached<T> {
     private volatile T value;
     private volatile long readAgainAt;
 
+    /** The next get() reads the database again. Call it after the transaction that changed the table. */
+    public void readAgain() {
+        readAgainAt = 0;
+    }
+
     public T get() {
         T old = value;
         long now = clock.millis();

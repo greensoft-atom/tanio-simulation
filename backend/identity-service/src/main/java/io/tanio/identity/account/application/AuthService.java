@@ -15,7 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-/** Register and login. Checking a password is slow on purpose (BCrypt), so it's never done inside a transaction. */
+/** Register, login and password change. Checking a password is slow on purpose (BCrypt), so it's never done inside a transaction. */
 @Service
 public class AuthService {
 
@@ -24,6 +24,7 @@ public class AuthService {
     private final AccountRepository accounts;
     private final LoginHistoryRepository history;
     private final LoginRecorder recorder;
+    private final PasswordChanger passwordChanger;
     private final AccessTokens accessTokens;
     private final PasswordEncoder passwords;
     private final AuthProperties properties;
@@ -31,10 +32,11 @@ public class AuthService {
     private final String hashForUnknownUser;
 
     public AuthService(AccountRepository accounts, LoginHistoryRepository history, LoginRecorder recorder,
-            AccessTokens accessTokens, PasswordEncoder passwords, AuthProperties properties, Clock clock) {
+            PasswordChanger passwordChanger, AccessTokens accessTokens, PasswordEncoder passwords, AuthProperties properties, Clock clock) {
         this.accounts = accounts;
         this.history = history;
         this.recorder = recorder;
+        this.passwordChanger = passwordChanger;
         this.accessTokens = accessTokens;
         this.passwords = passwords;
         this.properties = properties;
@@ -66,18 +68,32 @@ public class AuthService {
         LoginRecorder.Outcome outcome = recorder.record(account == null ? null : account.getId(), passwordOk, client, now);
         switch (outcome.getResult()) {
             case OK:
-                return new LoginTokens(
-                        accessTokens.create(outcome.getAccountId(), outcome.getSessionId(), outcome.getRole(), now),
-                        outcome.getRefreshToken(),
-                        properties.getAccessTokenTime().getSeconds(),
-                        outcome.getAccountId());
+                return accessTokens.create(
+                        outcome.getAccountId(), outcome.getRole(), outcome.getSessionId(), outcome.getRefreshSecret(), now);
             case LOCKED:
-                throw new ApiException(HttpStatus.LOCKED, "AUTH_LOCKED", "Too many wrong passwords. Try again later");
+                throw locked();
             case BANNED:
                 throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_BANNED", "This account is banned");
             default:
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_WRONG_LOGIN", "Wrong username or password");
         }
+    }
+
+    /** All other devices are logged out, this one stays logged in. */
+    public void changePassword(Long accountId, Long sessionId, String oldPassword, String newPassword) {
+        String stored = accounts.findById(accountId).orElseThrow(IllegalStateException::new).getPasswordHash();
+        String newHash = passwords.matches(oldPassword, stored) ? passwords.encode(newPassword) : null;
+        PasswordChanger.Result result = passwordChanger.change(accountId, sessionId, stored, newHash, clock.instant());
+        if (result == PasswordChanger.Result.LOCKED) {
+            throw locked();
+        }
+        if (result == PasswordChanger.Result.WRONG_PASSWORD) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_WRONG_PASSWORD", "The old password is wrong");
+        }
+    }
+
+    private static ApiException locked() {
+        return new ApiException(HttpStatus.LOCKED, "AUTH_LOCKED", "Too many wrong passwords. Try again later");
     }
 
     private static ApiException usernameTaken() {

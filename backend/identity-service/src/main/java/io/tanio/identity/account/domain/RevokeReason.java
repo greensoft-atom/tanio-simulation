@@ -1,0 +1,14 @@
+package io.tanio.identity.account.domain;
+
+/** Why a login session ended before its time. */
+public enum RevokeReason {
+    /** The player logged out on this device. */
+    LOGOUT,
+    /** The password was changed or reset. */
+    PASSWORD,
+    BAN,
+    /** An old refresh token was used again: probably it was stolen. */
+    REUSE,
+    /** An admin logged the player out. */
+    ADMIN
+}

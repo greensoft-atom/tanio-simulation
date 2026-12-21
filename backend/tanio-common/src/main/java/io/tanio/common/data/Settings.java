@@ -23,6 +23,11 @@ public class Settings {
         return Integer.parseInt(value);
     }
 
+    /** After a change by this instance. The other instances see it after at most 60 seconds. */
+    public void readAgain() {
+        values.readAgain();
+    }
+
     private static Map<String, String> readAll(JdbcTemplate jdbc) {
         Map<String, String> result = new HashMap<>();
         jdbc.query("SELECT name, value FROM setting", rs -> {

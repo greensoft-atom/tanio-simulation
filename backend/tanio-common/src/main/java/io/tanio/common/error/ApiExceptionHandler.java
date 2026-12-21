@@ -47,7 +47,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException e, HttpHeaders headers, HttpStatus status, WebRequest request) {
-        return ResponseEntity.status(status).body(ErrorResponse.of("BAD_REQUEST", "The request body isn't valid JSON"));
+        return ResponseEntity.status(status).body(ErrorResponse.of("BAD_REQUEST", "The request body isn't valid JSON, or a field has the wrong type"));
     }
 
     /** All other errors that Spring MVC finds itself, for example a wrong HTTP method. */

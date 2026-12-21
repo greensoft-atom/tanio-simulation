@@ -3,6 +3,8 @@ package io.tanio.identity.account.domain;
 import java.time.Duration;
 import java.time.Instant;
 import javax.persistence.Entity;
+import javax.persistence.EnumType;
+import javax.persistence.Enumerated;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
@@ -27,7 +29,8 @@ public class AuthSession {
     private Instant rotatedAt;
     private Instant expiresAt;
     private Instant revokedAt;
-    private String revokeReason;
+    @Enumerated(EnumType.STRING)
+    private RevokeReason revokeReason;
     private String clientVersion;
     private String device;
     private String ip;
@@ -44,5 +47,41 @@ public class AuthSession {
         session.ip = client.getIp();
         session.createdAt = now;
         return session;
+    }
+
+    public boolean isActive(Instant now) {
+        return revokedAt == null && now.isBefore(expiresAt);
+    }
+
+    /**
+     * Exchanges the refresh token for a new one. Every token works once, with one exception: a phone can lose the answer
+     * and ask again, so the token before the current one is accepted for a short time. If it comes later, somebody
+     * else has a copy of it, and the session ends for both.
+     *
+     * @return true if the token was accepted
+     */
+    public boolean refresh(String usedHash, String newHash, Instant now, Duration repeatTime, Duration lifetime) {
+        if (!isActive(now)) {
+            return false;
+        }
+        if (usedHash.equals(tokenHash)) {
+            prevTokenHash = tokenHash;
+            rotatedAt = now;
+        } else if (!usedHash.equals(prevTokenHash)) {
+            return false; // a wrong token. It doesn't end the session, or everybody could log out others by guessing ids
+        } else if (!now.isBefore(rotatedAt.plus(repeatTime))) {
+            revoke(RevokeReason.REUSE, now);
+            return false;
+        } // else: the same token again. rotatedAt stays, so the repeat time can't be made longer
+        tokenHash = newHash;
+        expiresAt = now.plus(lifetime);
+        return true;
+    }
+
+    public void revoke(RevokeReason reason, Instant now) {
+        if (revokedAt == null) {
+            revokedAt = now;
+            revokeReason = reason;
+        }
     }
 }

@@ -2,8 +2,10 @@ package io.tanio.identity.account.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.tanio.common.security.CurrentAccount;
+import io.tanio.common.security.CurrentSession;
 import io.tanio.identity.account.application.AuthService;
-import io.tanio.identity.account.application.LoginTokens;
+import io.tanio.identity.account.application.SessionService;
 import io.tanio.identity.account.domain.ClientInfo;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService auth;
+    private final SessionService sessions;
 
     @Operation(summary = "Create an account. Then log in with the same username and password.")
     @SecurityRequirements
@@ -34,8 +37,28 @@ public class AuthController {
     @SecurityRequirements
     @PostMapping("/login")
     LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        LoginTokens tokens = auth.login(request.getUsername(), request.getPassword(),
-                new ClientInfo(request.getClientVersion(), request.getDeviceInfo(), http.getRemoteAddr()));
-        return new LoginResponse(tokens.getAccessToken(), tokens.getRefreshToken(), tokens.getExpiresIn(), tokens.getAccountId());
+        return LoginResponse.of(auth.login(request.getUsername(), request.getPassword(),
+                new ClientInfo(request.getClientVersion(), request.getDeviceInfo(), http.getRemoteAddr())));
+    }
+
+    @Operation(summary = "Get a new access token before the old one ends. Every refresh token works once: store the new one")
+    @SecurityRequirements
+    @PostMapping("/refresh")
+    LoginResponse refresh(@Valid @RequestBody RefreshRequest request) {
+        return LoginResponse.of(sessions.refresh(request.getRefreshToken()));
+    }
+
+    @Operation(summary = "Log out on this device. Then forget both tokens")
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout(@CurrentSession Long sessionId) {
+        sessions.logout(sessionId);
+    }
+
+    @Operation(summary = "Change the own password. All other devices are logged out")
+    @PostMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changePassword(@CurrentAccount Long accountId, @CurrentSession Long sessionId, @Valid @RequestBody ChangePasswordRequest request) {
+        auth.changePassword(accountId, sessionId, request.getOldPassword(), request.getNewPassword());
     }
 }

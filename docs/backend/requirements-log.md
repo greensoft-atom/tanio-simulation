@@ -354,3 +354,12 @@ modules first, coding works is not urguent for me, but I want to stable and easy
 
 Result: D91 and D92 are done: new module order in `player-service`, automatic check of the structure rules, the database command
 `check`. D93 is a proposal: `administration.md`, only designed, not coded.
+
+## R25 · 2026-12-21 10:15 UTC: go ahead with the administration design
+
+```text
+yes, I agree detailed and enough admin design, please go ahead
+```
+
+Result: D93 confirmed, D94. Coded: token refresh, logout, password change; in every service status, admin history and settings; for
+accounts search, details, ban, unban, logout and password reset. Automatic tests of the whole services with a real MySQL.

@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2** (2026-12-21, R23, R24). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.1** (2026-12-21, R23–R25). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -87,7 +87,7 @@ There's one exception, the entity `Player`: every change of a player starts with
 
 - Because all modules are in one service and one database, one transaction can change all of them. Example: buying an upgrade
   changes gems and the feature level together.
-- `identity-service` is small and has one module, `account`.
+- `identity-service` is small and has two modules: `admin` above `account`.
 - The test `CodeRulesTest` checks the order and the layers in every build. If somebody breaks a rule, the build stops and says:
   `WalletService.java: io.tanio.player.shop.application.LoadoutService: the module wallet may only use modules below it`.
 
@@ -144,6 +144,9 @@ There's one exception, the entity `Player`: every change of a player starts with
 | **Filter and central error handler** | `RequestIdFilter`, `ApiExceptionHandler` | controllers have no `try/catch`; every error has the same format |
 | **Stateless login (JWT)** | `ApiSecurityConfig`, `AccessTokens` | any instance can answer any request |
 | **Injected clock** | `Clock` instead of `Instant.now()` | tests can set the time |
+| **Rotating refresh token** | `AuthSession.refresh`, `SessionService` | every token works once, so a stolen one is noticed |
+| **Job lock** (table `job_lock`) | `JobRunner`, used by `BanExpiryJob` | a timed job runs on one instance only, and its result is on the status page |
+| **Audit log** | `AdminAudit`, `AdminCall` | no admin change without a reason and a history row, in one transaction |
 
 ### 5.2 Planned
 
@@ -152,7 +155,6 @@ There's one exception, the entity `Player`: every change of a player starts with
 | **Idempotency key** (table `idempotent_request`) | the phone sends "buy" twice after a bad connection, but the player pays once |
 | **Outbox and inbox** (tables `outbox`, `processed_event`) | events between services: none is lost, none counts twice |
 | **Ports and adapters**: interface + implementations | only where a part is really exchanged: `PaymentGateway` (test version now, real provider later) |
-| **Job lock** (table `job_lock`) | a timed job runs on one instance only |
 | **Game loop, spatial grid, one thread per room** | game-server (§8) |
 
 ### 5.3 Not used on purpose
@@ -215,6 +217,8 @@ them. Rules for transactions:
 3. `@Transactional` is on the service method, never in `api`. A method called by the same class ignores the annotation, so the
    transaction part gets its own class (`LoginRecorder`).
 4. A helper that must run inside a foreign transaction says so: `Propagation.MANDATORY` (`WalletService.open`).
+5. An `ApiException` undoes everything. If something must be saved although the request is refused, return a result and throw later
+   (`LoginRecorder`), or write `noRollbackFor` (`SessionService.refresh`: a stolen token ends the session).
 
 ## 8. game-server (planned)
 
@@ -238,11 +242,14 @@ Details: `realtime-and-rooms.md` §5.
 
 | Topic | Class | Result |
 |---|---|---|
-| Login check | `ApiSecurityConfig`, `PublicPaths`, `@CurrentAccount` | everything needs a token except the listed paths; `/api/v1/admin/**` needs the role ADMIN |
+| Login check | `ApiSecurityConfig`, `PublicPaths`, `@CurrentAccount` | everything needs a token except the listed paths; `/api/v1/admin/**` needs the role ADMIN. `@CurrentSession` = the device |
 | Errors | `ApiException`, `ApiExceptionHandler` | `{"error": {"code", "message", "requestId"}}` |
 | Request id | `RequestIdFilter` | the same id in nginx log, service log and error answer |
 | Settings | `Settings`, `tanio-common.yml` | table `setting`; common Spring settings |
 | Rule tables in memory | `Cached` | read again after 60 s; broken rows are refused |
+| Administration | `AdminController`, `AdminSettingsController`, `AdminAudit` | status, history and settings in every service (`administration.md` §4.1) |
+| Timed jobs | `JobRunner` | one instance only, result on the status page |
+| Long lists | `PageResponse` | `{items, nextCursor}` |
 | Database | `AssignedIdEntity` | no extra SELECT before an insert when we set the id ourselves |
 
 At the start, Hibernate compares the entities with the tables (`ddl-auto: validate`). If a column is missing, the service stops with a
@@ -255,8 +262,11 @@ clear message.
 | Rules, without Spring and database (milliseconds) | `AccountTest`, `LevelTableTest`, `RegisterRequestTest`, `CachedTest` | in use; for every rule |
 | Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
-| Whole service with a real MySQL | register → login → profile, parallel requests | done by hand so far; automatic tests are planned |
+| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `PlayerApiTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
 | Load test with 2,000 test players | game-server | planned (Phase 2) |
+
+The tests with MySQL use their own databases (`tanio_test_identity`, `tanio_test_player`), made new at every start. So your dev data
+stays. If MySQL isn't running, these tests are skipped and the build says so.
 
 ## 11. Known weak points
 
@@ -267,4 +277,5 @@ clear message.
 | 3 | Nothing checked the layer rules | ✔ solved 2026-12-21: `CodeRulesTest` |
 | 4 | A mistake in a rule table would have broken every request after 60 seconds | ✔ solved 2026-12-21: `Cached` keeps the old values |
 | 5 | The repeat after a deadlock (`database.md` §5) isn't written yet | comes with the first feature that spends gems |
-| 6 | No automatic test of a whole service with a real MySQL | comes with the next feature |
+| 6 | No automatic test of a whole service with a real MySQL | ✔ solved 2026-12-21 (§10) |
+| 7 | A ban isn't sent to the other services yet: for up to 30 minutes the old access token still works there | comes with the events between services (outbox), the next step |

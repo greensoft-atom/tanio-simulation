@@ -1,6 +1,6 @@
 # Administration: Admin API, Database, Server
 
-Status: **DESIGN v1** (2026-12-21, R24, D93). Nothing of the admin API is coded yet. The database commands of §2 exist.
+Status: **v1.1** (2026-12-21, R24, R25, D93, D94). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
 How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -57,7 +57,11 @@ One class in `tanio-common` does each of these things, so they're the same in al
 UPDATE account SET role = 'ADMIN' WHERE username = 'admin_1';      -- in tanio_identity; then log in again
 ```
 
-So a stolen admin login can't create more admins. Use an own account for administration, not the one you play with.
+So a stolen admin login can't create more admins. For the same reason an admin account can't be banned and gets no new password
+through the API (`ACCOUNT_IS_ADMIN`). Use an own account for administration, not the one you play with.
+
+**When an admin leaves**: set the role back to `PLAYER` and log the account out (`POST …/logout`). An access token that already exists
+still works for up to 30 minutes.
 
 **No fixed IP at home or in the office?** Leave the allow-list empty and use an SSH tunnel to the service port, for example
 `ssh -L 8120:127.0.0.1:8120 user@server`. Then the admin API isn't reachable from the internet at all.
@@ -70,26 +74,31 @@ All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game
 
 | Method and path | What it does |
 |---|---|
-| `GET /status` | version, start time, last result of every job, waiting and dead events |
-| `GET /audit?targetType=&targetId=&adminId=` | what admins did |
-| `GET /settings` | all switches with their values (identity, player, lobby) |
-| `PUT /settings/{name}` | `{value, reason}`. An unknown name or another type (text instead of a number) is refused |
+| ✔ `GET /status` | version, start time, last result of every job, waiting and dead events |
+| ✔ `GET /audit?targetType=&targetId=&adminId=` | what admins did |
+| ✔ `GET /settings` | all switches with their values (identity, player, lobby) |
+| ✔ `PUT /settings/{name}` | `{value, reason}`. Refused: an unknown name, another type (text instead of a number), a negative number |
 | `GET /events?status=DEAD` | events that another service refused 20 times |
 | `POST /events/{id}/retry` | `{reason}`: send it again |
 
 The switches: maintenance and lowest client version (identity), exchange rate, limits and bonus cap (player), open modes, bots, guild
 war hours (lobby). The list is in `database-schema.md` §2. A change works after at most 60 seconds, without a restart.
 
-### 4.2 identity: accounts
+The endpoints exist; what a switch does comes with its feature. For example, `maintenance` works when `GET /config` exists.
+
+### 4.2 identity: accounts ✔
 
 | Method and path | What it does |
 |---|---|
 | `GET /accounts?username=&status=` | search |
 | `GET /accounts/{id}` | status, created, last login, devices, bans, the last 20 logins |
-| `POST /accounts/{id}/ban` | `{reason, until?}`. Ends all sessions; the other services get the event: lobby disconnects, boards hide the player |
+| `POST /accounts/{id}/ban` | `{reason, until?}`. Ends all sessions. A ban with an end is lifted by a job within a minute. Later also an event to the other services: lobby disconnects, boards hide the player |
 | `POST /accounts/{id}/unban` | `{reason}` |
 | `POST /accounts/{id}/logout` | `{reason}`: ends all sessions, for example after a stolen phone |
-| `POST /accounts/{id}/password` | `{reason}` → a new random password, shown **once**. We have no e-mail address of a player, so this is the only help for a forgotten password. The password is never in the audit |
+| `POST /accounts/{id}/password` | `{reason}` → a new random password, shown **once**. We have no e-mail address of a player, so this is the only help for a forgotten password. It also ends the lock after too many wrong passwords. The password is never in the audit. The player should change it with `POST /auth/password` |
+
+**Until the events between services exist** (step 2 in §8), a banned player can still use `player-service` for up to 30 minutes, until
+the access token ends. There's no new token after the ban.
 
 ### 4.3 player: players, payments, content
 
@@ -162,6 +171,19 @@ the rules stay in the modules that own them.
  io.tanio.player.admin.application    AdminPlayerService …
 ```
 
+How it looks in the code today (`AdminAccountService`):
+
+```java
+@Transactional
+public AccountDetails ban(AdminCall by, Long accountId, Instant until) {
+    accounts.ban(accountId, by.getReason(), until, by.getAdminId());            // service of the module account: lock, check, write
+    audit.write(by, "ACCOUNT_BAN", "ACCOUNT", accountId, "until", until);       // the row in the admin history
+    return accounts.details(accountId);                                         // the new state
+}
+```
+
+And later for gems:
+
 ```java
 /** POST /api/v1/admin/player/players/{id}/gems */
 @Transactional
@@ -175,6 +197,8 @@ public WalletInfo changeGems(AdminCall by, Long accountId, Currency currency, lo
 
 - `AdminCall` is always the first parameter. It can't be created without a reason, so no method can forget it.
 - The history row of the wallet points to the audit row: from a gem movement you find the admin, and from the admin all movements.
+- Admin endpoints return the read-only `…Info` and `…Details` objects directly, without extra response classes: only our own page
+  uses them.
 - `audit.write` works only inside a transaction (`Propagation.MANDATORY`). If the change fails, there's no audit row, and the other
   way round.
 
@@ -188,11 +212,11 @@ accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, 
 
 | Step | Together with | Admin part |
 |---|---|---|
-| 1 | token refresh, logout | common part (audit, status, settings), accounts: search, ban, logout, password |
-| 2 | cannon upgrades, wallet | player page, history, gems, boxes |
+| ✔ 1 | token refresh, logout, password change | common part (audit, status, settings), accounts: search, ban, logout, password |
+| 2 | events between services; cannon upgrades, wallet | a ban works in all services at once; player page, history, gems |
 | 3 | shop, payment | items, offers, purchases, orders |
 | 4 | ranking, lobby, guilds | boards, online, kick, notices, guilds; dead events |
-| 5 | quests, news | quests, campaigns, news; web page |
+| 5 | quests, reward boxes, news | boxes, quests, campaigns, news; web page |
 | 6 | contests | contests |
 
 ## 9. Not planned on purpose

@@ -40,7 +40,8 @@ The ZIP contains all Maven libraries, Lombok and the code.
 | start one service | *Debug* → `identity-service` (port 8110) or `player-service` (port 8120). Breakpoints work |
 | try a request | open `http://localhost:8110/swagger-ui.html`: register, then login. Copy the `accessToken` |
 | use the token | open `http://localhost:8120/swagger-ui.html`, click *Authorize*, paste the token, call `GET /api/v1/me` |
-| run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3) |
+| run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3). The `…ApiTest` classes need MySQL. They use their own databases `tanio_test_…`, not your dev data |
+| try the admin endpoints | register an account, for example `admin_1`. In MySQL: `UPDATE tanio_identity.account SET role = 'ADMIN' WHERE username = 'admin_1'`. Log in again and use the new token in the Swagger page, groups *admin* |
 | get new code | pull. If a `pom.xml` changed: select all projects, **Alt+F5** (*Maven → Update Project*) |
 
 nginx isn't needed on Windows. A change in `tanio-common` is visible in all services at once, without a build.

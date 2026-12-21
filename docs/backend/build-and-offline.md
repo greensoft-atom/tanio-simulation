@@ -72,6 +72,7 @@ in its own project folder, as Eclipse does.
 - The four schemas `tanio_identity`, `tanio_player`, `tanio_ranking` and `tanio_social` are created by `env/db.sh reset all`.
   All services use one dev user, `tanio_dev`; its password is in `backend/local/tanio.properties`. In production each service
   has its own user (`database.md` §4). The root password is in `var/mysql/root.password`.
+- The automatic tests make their own databases `tanio_test_…` at every run (`code-guide.md` §10).
 - The server isn't started at boot. Run `env/mysql-dev.sh start` after a reboot.
 
 ## 3b. Dev nginx

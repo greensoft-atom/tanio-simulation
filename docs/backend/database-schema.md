@@ -173,7 +173,7 @@ One logged-in device. The refresh token is `<session id>.<random>`; only its has
 | rotated_at | DATETIME(3) | |
 | expires_at | DATETIME(3) | 30 days after the last use |
 | revoked_at | DATETIME(3) NULL | |
-| revoke_reason | CODE(24) NULL | `LOGOUT`, `PASSWORD`, `BAN`, `REUSE`, `USER` |
+| revoke_reason | CODE(24) NULL | `LOGOUT`, `PASSWORD`, `BAN`, `REUSE`, `ADMIN`, `USER` (ended from another device, later) |
 | client_version | CODE(20) | |
 | device | VARCHAR(100) NULL | |
 | ip | CODE(45) | |

@@ -1,3 +1,5 @@
+tanio.service: identity   # the name in admin paths: /api/v1/admin/identity
+
 spring:
   application.name: identity-service
   config.import:
@@ -13,7 +15,8 @@ server.port: 8110
 tanio.auth:
   private-key: file:${TANIO_CONFIG_DIR:../local}/jwt-private.pem   # only identity-service has this key
   access-token-time: 30m
-  refresh-token-time: 30d
+  refresh-token-time: 30d       # after the last use
+  refresh-repeat-time: 60s      # a phone can lose the answer and send the same refresh token again
   max-failed-logins: 10         # then the account is locked for lock-time
   max-failed-logins-per-ip: 50  # many phones can share one IP, so this is higher
   lock-time: 15m

@@ -29,7 +29,7 @@ final class CodeRules {
             "javax.persistence.OneToMany", "javax.persistence.ManyToOne", "javax.persistence.OneToOne", "javax.persistence.ManyToMany");
 
     static {
-        MODULES.put("identity", Collections.singletonList("account"));
+        MODULES.put("identity", Arrays.asList("admin", "account"));
         MODULES.put("player", Arrays.asList(
                 "events", "admin", "me", "liveops", "payment", "shop", "progression", "wallet", "profile"));
         LAYERS.put("api", Arrays.asList("api", "application", "domain"));
