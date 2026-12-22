@@ -8,7 +8,7 @@ import lombok.Value;
 public interface ResultSender {
 
     /**
-     * @param body a JSON array of at most 500 results
+     * @param body a JSON array of at most {@link ResultSpool#MAX_PER_FILE} results (ranking takes up to 500)
      * @throws IOException       when no ranking-service answered with 200: the results stay in the spool and are sent again
      * @throws RejectedException when ranking-service refused the whole body (400, 413, 422): sending it again can't help
      */

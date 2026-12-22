@@ -107,7 +107,7 @@ backend/
   lobby-service/      Spring Boot app, port 8140      db/…                        → tanio_social
   game-server/        Phase 2: Spring Boot without web (settings, logs) + Netty (WebSocket and /internal), ports 9101, 9102.
                       Uses tanio-game, not tanio-common: no Tomcat, no Spring Security
-  loadtest/           Phase 2: up to 2,000 test players over the real protocol (not deployed)
+  loadtest/           Phase 2: 2,000 test players over the real protocol, not deployed (`load-test.md`)
   eclipse/            run configurations for Eclipse (`windows-eclipse.md`)
   local/   (not in git)  settings and keys of this computer
   dist/    (not in git)  the fat JARs of the last build

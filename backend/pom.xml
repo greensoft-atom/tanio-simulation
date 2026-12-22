@@ -31,6 +31,7 @@
     <module>game-server</module>
     <module>lobby-service</module>
     <module>ranking-service</module>
+    <module>loadtest</module>
     <!-- later: ranking-service, lobby-service, loadtest -->
   </modules>
 

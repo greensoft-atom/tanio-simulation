@@ -1,8 +1,8 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.4** (2026-12-22, R31–R33, D113–D115, D120, D125, D128, D130), protocol version **1**, built in `tanio-game` (step 2a) and
-served by the game-server (step 2b). This is the
-contract between the game-server and the client: the client team builds against this page. How the server works inside:
+Status: **v1.5** (2026-12-22, R31–R33, D113–D115, D120, D125, D128, D130, D135), protocol version **1**, built in `tanio-game`
+(step 2a) and served by the game-server (step 2b). This is the contract between the game-server and the client: the client team
+builds against this page. How the server works inside:
 `realtime-and-rooms.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`.
 The old SFS2X protocol (`client-protocol.md`) is only a reference for game rules.
 
@@ -366,7 +366,9 @@ The server's own send buffer isn't a good measure: the operating system and ngin
 Every ending of a life saves its exp and gems (`realtime-and-rooms.md` §9).
 
 After `Refused` the server closes with the WebSocket status **4000 + code**, after `Kick` with **4100 + reason**, after `Leave` with
-1000. A client that missed the message can use the status.
+1000. A client that missed the message can use the status. The client answers the server's Close frame with its own and closes the
+connection (as WebSocket libraries do); the server waits up to 3 s for that and then closes it itself. So the inputs that are still on
+the way don't make the server's system answer with a TCP reset, which could delete the `Kick` before the client reads it (D135).
 
 `LifeEnd.reason`: 1 `KILLED`, 2 `LEFT`, 3 `DISCONNECTED` (30 s passed), 4 `KICKED`, 5 `DRAIN` (server stop), 6 `ROOM_ERROR`. The same
 names are in the results (`realtime-and-rooms.md` §9).

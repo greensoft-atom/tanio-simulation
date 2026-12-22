@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -29,6 +30,8 @@ public final class RoomKit {
 
     public static final String SECRET = "the-ticket-secret-of-the-tests-0123456789";
     public static final int NODE = 1;
+    /** The seeds of the rooms come from this one, so a failed test runs the same world again. */
+    public static final long SEED = 20261222L;
 
     public final TestClock clock = new TestClock(Instant.parse("2026-12-22T10:00:00Z"));
     public final TicketCodec codec = new TicketCodec(SECRET);
@@ -43,6 +46,7 @@ public final class RoomKit {
     public RoomKit(int maxRooms) {
         manager = new RoomManager(NodeSettings.builder().node(NODE).workers(1).maxRooms(maxRooms).drainMinutes(15).protocolMinVersion(1)
                 .slowTickNanos(Long.MAX_VALUE).build(), SimKit.DATA, codec, clock, results::add);
+        manager.seeds(new SplittableRandom(SEED)::nextLong); // the same rooms in every run
         bots(false, GameSwitches.DEFAULT_FILL_TO); // a test of rooms sees only its own players; bot tests switch them on
     }
 

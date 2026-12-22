@@ -17,6 +17,8 @@ public class GameServerProperties {
     /** WebSocket and /internal/**. */
     private int port = 9101;
     private int ioThreads = 2;
+    /** Netty's epoll on Linux; false: Java's NIO, as on Windows (load-test.md §5). */
+    private boolean nativeTransport = true;
     private int workers = 2;
     private int maxRooms = 72;
     /** The longest a drain waits for the rooms to empty. */

@@ -30,6 +30,8 @@ import org.springframework.stereotype.Service;
  *
  * <ol>
  * <li>at most one call per account in 2 s, and one at a time; the mode exists; the account isn't banned (as the lobby heard)</li>
+ * <li>an account without a place: the mode is open and some room or node has a seat, else the answer comes without asking
+ *     player-service. When every room is full, each waiting phone asks again every few seconds (load-test.md §5, D135)</li>
  * <li>the battle profile from player-service: a banned account holds no seat, and its level is needed for the room choice</li>
  * <li>the account has a tank, or a ticket of the last 40 s → the same room, if its node is up and has the client's game data;
  *     also when the mode was closed or the node drains since then. If that room can't take it, the old place is kicked first</li>
@@ -83,6 +85,9 @@ public class PlayService {
         if (nodes.isBlocked(accountId)) {
             throw banned();
         }
+        if (!nodes.place(accountId).isPresent()) {
+            targets(mode, gameDataVersion, 0); // throws when there is no seat for anybody: the level only orders the rooms
+        }
         BattleProfile profile = profiles.get(accountId);
         Stats bonus = checkedBonus(profile);
 
@@ -90,21 +95,7 @@ public class PlayService {
         if (back != null) {
             return back;
         }
-        if (!switches.isOpen(mode) || !gameData.modes().contains(mode)) {
-            throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is closed now");
-        }
-
-        ModeRules rules = gameData.mode(mode);
-        RoomChooser.Choice choice = RoomChooser.choose(nodes.nodes(), mode.name(), Math.min(rules.getSoftCap(), rules.getSeats()),
-                gameDataVersion, profile.getLevel(), holds, clock.instant());
-        if (choice.getProblem() == RoomChooser.Problem.NO_NODE) {
-            throw noRoom("No game-server answers at the moment");
-        }
-        if (choice.getProblem() == RoomChooser.Problem.GAME_DATA_MISMATCH) {
-            throw new ApiException(HttpStatus.CONFLICT, "PLAY_GAME_DATA_MISMATCH",
-                    "No game-server has game data version " + gameDataVersion + ": update the game, or try again in a few minutes");
-        }
-        List<RoomChooser.Target> targets = choice.getTargets();
+        List<RoomChooser.Target> targets = targets(mode, gameDataVersion, profile.getLevel());
         for (int i = 0; i < targets.size() && i < MAX_TRIES; i++) {
             RoomChooser.Target target = targets.get(i);
             NodeApi.Reservation seat = nodes.reserve(target.getNode(), mode.name(), target.getRoomId(), accountId);
@@ -116,6 +107,31 @@ public class PlayService {
                     target.getRoomId() == null ? "a new room" : "room " + target.getRoomId(), target.getNode().getId(), seat.getRefusal());
         }
         throw noRoom("No room has a free seat at the moment");
+    }
+
+    /**
+     * The rooms to try for a new player, best first: rooms with a free seat, then new rooms on nodes that may open one.
+     *
+     * @throws ApiException PLAY_MODE_CLOSED, PLAY_NO_ROOM (no node answers, or no seat anywhere), PLAY_GAME_DATA_MISMATCH
+     */
+    private List<RoomChooser.Target> targets(Mode mode, int gameDataVersion, int level) {
+        if (!switches.isOpen(mode) || !gameData.modes().contains(mode)) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is closed now");
+        }
+        ModeRules rules = gameData.mode(mode);
+        RoomChooser.Choice choice = RoomChooser.choose(nodes.nodes(), mode.name(), Math.min(rules.getSoftCap(), rules.getSeats()),
+                gameDataVersion, level, holds, clock.instant());
+        if (choice.getProblem() == RoomChooser.Problem.NO_NODE) {
+            throw noRoom("No game-server answers at the moment");
+        }
+        if (choice.getProblem() == RoomChooser.Problem.GAME_DATA_MISMATCH) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAY_GAME_DATA_MISMATCH",
+                    "No game-server has game data version " + gameDataVersion + ": update the game, or try again in a few minutes");
+        }
+        if (choice.getTargets().isEmpty()) {
+            throw noRoom("No room has a free seat at the moment");
+        }
+        return choice.getTargets();
     }
 
     /**

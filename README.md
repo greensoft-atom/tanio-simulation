@@ -22,9 +22,9 @@ tank classes, shop, inventory, loadout; buying gems with a test payment; nightly
 with maintenance and lowest client version; own devices and logins, deleting the account; nickname, birthday, public card, rules for
 the client; admin endpoints for accounts, players, gems, items, offers, payment orders and nicknames. That is Phase 1.
 
-Phase 2, the realtime core, is designed: the protocol for the client ([game-protocol.md](docs/backend/game-protocol.md)), the
+Phase 2, the realtime core: the protocol for the client ([game-protocol.md](docs/backend/game-protocol.md)), the
 game-server ([realtime-and-rooms.md](docs/backend/realtime-and-rooms.md)), results and leaderboards
-([ranking.md](docs/backend/ranking.md)); steps and targets in `docs/backend/architecture.md` §7. Steps 2a to 2e are built:
+([ranking.md](docs/backend/ranking.md)); steps and targets in `docs/backend/architecture.md` §7. All six steps are built:
 
 | Step | What |
 |---|---|
@@ -32,8 +32,9 @@ game-server ([realtime-and-rooms.md](docs/backend/realtime-and-rooms.md)), resul
 | 2b, 2c | `backend/game-server`: rooms, the tick, FFA, bots, the internal API, results in spool files |
 | 2d | `backend/lobby-service`: `POST /api/v1/play` chooses a room and signs the ticket; players online, kick, switches |
 | 2e | `backend/ranking-service`: results, statistics, leaderboards; player-service gives exp and gems for every life |
+| 2f | `backend/loadtest`: 2,000 test players against the real services, and the tuning it showed ([load-test.md](docs/backend/load-test.md)) |
 
-Next: the load test with 2,000 players (step 2f).
+Next: Phase 3, lobby and guilds, and the deployment on RHEL 9 (`docs/backend/architecture.md` §7).
 
 ## Dev quick start on the dev server (fully offline)
 

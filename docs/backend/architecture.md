@@ -1,7 +1,7 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v4.0** (2026-12-22), after decisions D1–D134 (`decisions.md`; owner's words in `requirements-log.md`). Phase 1 is
-done, Phase 2 is designed and steps 2a to 2e are built (§7). `open-questions.md` lists the few facts that are still missing.
+Status: **DESIGN v4.1** (2026-12-22), after decisions D1–D135 (`decisions.md`; owner's words in `requirements-log.md`). Phases 1
+and 2 are done (§7); the load test of Phase 2 is in `load-test.md`. `open-questions.md` lists the few facts that are still missing.
 
 | Topic | Doc |
 |---|---|
@@ -102,7 +102,7 @@ done, Phase 2 is designed and steps 2a to 2e are built (§7). `open-questions.md
 | `tanio-lobby.service` | 8140 | 1 |
 | `tanio-game@.service` | 9101, 9102 (WS + /internal) | 2 |
 
-- JVM (Java 8): G1GC, `-XX:MaxGCPauseMillis=50` (game-server 20, `realtime-and-rooms.md` §5.8), `-Xms` equal to `-Xmx`
+- JVM (Java 8): G1GC, `-XX:MaxGCPauseMillis=50` (game-server 10, `realtime-and-rooms.md` §5.8), `-Xms` equal to `-Xmx`
   (stateless services 512 MB–1 GB, lobby 1 GB, game-server 2 GB), GC logs, heap dump on OOM.
 - nginx routes paths to upstreams, blocks `/internal/**` and `/actuator/**` publicly, and doesn't
   log query strings on WS locations. RHEL: firewalld opens only 80/443; SELinux
@@ -149,7 +149,7 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | 2c ✔ | bots (`realtime-and-rooms.md` §8) | switches `bots.enabled`, `bots.fill-to`; `tanio bots` until the lobby runs | a room with one test player fills up to 8 tanks; bots farm, hunt and flee. Done 2026-12-22 (D129) |
    | 2d ✔ | lobby-service with matchmaking only (`lobby.md` §4.1–§4.4), battle profile in player-service, nginx routes | players online, rooms, player place, kick, `mode.<MODE>.enabled`, players per minute | login → `/play` → play through nginx; a second connection takes the tank over. Done 2026-12-22 (D131) |
    | 2e ✔ | ranking-service (`ranking.md`), events `ResultRecorded`, `ProfileChanged`, `AccountStatusChanged` to ranking and lobby, rewards in player-service | results of a player, clear boards, `season.first-day`, `battle.*` | a life gives exp and gems within 2 s and shows on the boards; ranking down for a minute loses nothing. Done 2026-12-22 (D133, D134) |
-   | 2f | load test (`realtime-and-rooms.md` §12), tuning | | the targets below are met |
+   | 2f ✔ | load test (`load-test.md`, the program `backend/loadtest`), tuning | `env/loadtest.sh` | the targets below are met. Done 2026-12-22 (D135): met where a node has cores of its own, as on the production host; the test runs again on that host before the public test |
 
    **Targets of the load test** (D119), 2,000 simulated players for 30 minutes, about 100 FFA rooms:
 

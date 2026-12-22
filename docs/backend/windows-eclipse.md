@@ -25,9 +25,10 @@ The ZIP contains all Maven libraries, Lombok and the code.
 4. **Eclipse → Window → Preferences**:
    - *Java → Installed JREs*: add the JDK 1.8.0_292 and tick it.
    - *General → Workspace → Text file encoding*: **UTF-8**. The start data contains Korean text.
-5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Seven
+5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Ten
    projects appear: `tanio-backend`, `tanio-game`, `tanio-common`, `tanio-test`, `identity-service`, `player-service`,
-   `game-server`. Finish.
+   `game-server`, `lobby-service`, `ranking-service`, `loadtest`. Finish. (`loadtest` runs only on the dev server,
+   `load-test.md`.)
 6. **MySQL like production** (D110): add these lines to `C:\ProgramData\MySQL\MySQL Server 8.0\my.ini` under `[mysqld]`, then
    restart the service *MySQL80* (*Services* in Windows):
    ```ini
@@ -53,7 +54,7 @@ The ZIP contains all Maven libraries, Lombok and the code.
 | run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3). The `…ApiTest` classes need MySQL. They use their own databases `tanio_test_…`, not your dev data |
 | try the admin endpoints | register an account, for example `admin_1`. In MySQL: `UPDATE tanio_identity.account SET role = 'ADMIN' WHERE username = 'admin_1'`. Log in again and use the new token in the Swagger page, groups *admin* |
 | try upgrades, gems and the shop | the steps below the table |
-| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences, for example a change file that wasn't applied: `db reset player` or `db reset identity`. On 2026-12-22 also add the four lines of §2, step 6 to `my.ini`. **A new project** (on 2026-12-21: `tanio-test`) must be imported once: §2, step 5 again, Eclipse offers only the missing ones |
+| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences, for example a change file that wasn't applied: `db reset player` or `db reset identity`. On 2026-12-22 also add the four lines of §2, step 6 to `my.ini`. **A new project** (on 2026-12-21: `tanio-test`; on 2026-12-22: `lobby-service`, `ranking-service`, `loadtest`) must be imported once: §2, step 5 again, Eclipse offers only the missing ones |
 
 **Try upgrades and gems** (Swagger page of `player-service`):
 

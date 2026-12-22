@@ -13,6 +13,7 @@ tanio.game:
   node: 1                               # part of the WebSocket path /ws/game/<node> and of the room ids <node>-<number>
   port: 9101                            # WebSocket and /internal/**
   io-threads: 2                         # Netty: read, check and decode frames, write packets
+  native-transport: true                # Netty's epoll on Linux (less CPU per packet); false or not Linux: Java's NIO
   workers: 2                            # threads that run the ticks of their rooms
   max-rooms: 72
   drain-minutes: 15                     # the longest a drain waits for the rooms to empty

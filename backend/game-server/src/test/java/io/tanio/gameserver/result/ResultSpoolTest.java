@@ -56,14 +56,14 @@ class ResultSpoolTest {
     }
 
     @Test
-    void aFileHoldsAtMost500Results() {
+    void aFileHoldsAtMost100Results() {
         ResultSpool spool = spool();
-        results(1200).forEach(spool::add);
+        results(250).forEach(spool::add);
 
         spool.runOnce();
 
         assertThat(ranking.calls).isEqualTo(3);
-        assertThat(ranking.sizes).containsExactly(500, 500, 200);
+        assertThat(ranking.sizes).containsExactly(100, 100, 50);
     }
 
     @Test

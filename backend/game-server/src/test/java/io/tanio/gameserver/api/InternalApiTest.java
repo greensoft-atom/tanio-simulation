@@ -42,7 +42,7 @@ class InternalApiTest {
         ResultSender none = body -> new ResultSender.Answer(0, 0, Collections.emptyList());
         ResultSpool spool = new ResultSpool(spoolDir, none, JSON, kit.clock);
         spool.open();
-        api = new InternalApi(kit.manager, spool, JSON, timer, 15);
+        api = new InternalApi(kit.manager, spool, JSON, timer, () -> 0.0, 15);
     }
 
     @AfterEach
@@ -102,6 +102,9 @@ class InternalApiTest {
         assertThat(status.at("/switches/modes")).isEmpty();
         assertThat(status.at("/switches/botsEnabled").asBoolean()).isFalse();
         assertThat(status.at("/playable").toString()).as("what the node can run, also while the switch is off").isEqualTo("[\"FFA\"]");
+        assertThat(status.at("/maxRooms").asInt()).as("tanio.game.max-rooms of the kit: the lobby opens no room on a node that has them all")
+                .isEqualTo(4);
+        assertThat(status.at("/ioDelayMs").isNumber()).as("the lobby places no new players on a node whose I/O is behind").isTrue();
         assertError(api.handle("POST", "/internal/reservations", body("{\"mode\":\"FFA\",\"accountIds\":[1]}"), "r12"), 409,
                 "MODE_CLOSED");
     }

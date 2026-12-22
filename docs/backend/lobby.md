@@ -1,8 +1,8 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v3.6** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
-D111, D115, D116, D131, D132. Phase 2 builds only the matchmaking of §4.1–§4.4 and the list of §5: **built in step 2d** (D131, D132).
-The rest comes in Phase 3.
+Status: **DESIGN v3.7** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
+D111, D115, D116, D131, D132, D135. Phase 2 builds only the matchmaking of §4.1–§4.4 and the list of §5: **built in step 2d** (D131,
+D132), changed after the load test (D135). The rest comes in Phase 3.
 
 ## 1. What the lobby does
 
@@ -96,6 +96,7 @@ enough. The lobby socket, parties and the queues of match modes come in Phase 3 
 | # | Step | Refused with |
 |---|---|---|
 | 1 | body `{mode, gameDataVersion}`. At most one call per 2 s per account, and never two at the same time (a call may take longer than 2 s); the mode is a known mode; the lobby hasn't heard of a ban (§4.4) | 429 `PLAY_TOO_OFTEN`, 400 `VALIDATION_FAILED`, 403 `AUTH_BANNED` |
+| 1a | an account without a place (step 3) needs steps 4 and 5 to find at least one target, already here, without asking player-service: when every room is full, each waiting phone asks again every few seconds, and the load test showed that these calls kept player-service and MySQL busy (D135). The level only orders the rooms, so the answer is the same for every level | 409 `PLAY_MODE_CLOSED`, 503 `PLAY_NO_ROOM`, 409 `PLAY_GAME_DATA_MISMATCH` |
 | 2 | `GET <player>/internal/players/{id}/battle-profile` (§4.2). The player is created if it doesn't exist yet. First, so a banned account gets nothing, not even its own room. A profile without a nickname or without 8 bonus values is a bug: logged, no ticket | 403 `AUTH_BANNED`, 503 `PLAY_UNAVAILABLE` |
 | 3 | the account has a tank in a game (§5), or a ticket of the last 40 s → a reservation in that room, if its node is up. The node needs no free seat for it and takes it also while draining or with the mode switched off. Another game data version, a refusal or a failed call → first `POST /internal/kick` with `DUPLICATE` on that node (the old tank ends, its tickets are void), then step 4 | 503 `PLAY_UNAVAILABLE` (the kick failed) |
 | 4 | the mode is switched on (`mode.<MODE>.enabled`) | 409 `PLAY_MODE_CLOSED` |
@@ -157,8 +158,8 @@ A ticket is about 600 bytes.
   as 20) are numbers in this service's `setting` table, changed by the admin API. The status of a node contains the switches it has
   (D124); if they differ, the lobby sends them (`PUT /internal/switches`). A new or restarted node gets them within a second.
 - **Players online**: one row per node that is up and minute in `ccu_history`, from the status, kept 400 days.
-- A node that is draining, whose workers are all slow (tick p99 above 40 ms), or that doesn't list the mode in `playable` (the modes
-  it can run) gets no new players.
+- A node that is draining, whose workers are all slow (tick p99 above 40 ms), whose I/O is more than 200 ms behind (D135), or that
+  doesn't list the mode in `playable` (the modes it can run) gets no new players.
 - **Game data version**: the status shows it. During a release the nodes are updated one after the other, so old and new clients
   each find a node with their version (`realtime-and-rooms.md` §7).
 
@@ -166,10 +167,10 @@ A ticket is about 600 bytes.
 
 | Rule | Detail |
 |---|---|
-| Nodes | up, the client's game data version, `OPEN`, the mode in `playable`, at least one worker at or below 40 ms |
+| Nodes | up, the client's game data version, `OPEN`, the mode in `playable`, at least one worker at or below 40 ms, the I/O at most 200 ms behind (`ioDelayMs` in the status, `realtime-and-rooms.md` §5.2; 0 from an older node, D135) |
 | Taken seats of a room | humans + held seats (status) + reservations of this lobby in the last 3 s (the status shows them up to 2 s later). Only rooms below the soft cap |
 | Order of rooms | below 12 taken: the fullest first. Then the rooms with 12 or more: the nearest average level first. Ties: node id, room id |
-| New rooms | after the rooms, on every usable node: the fewest players (plus recent reservations) first, then the fewest rooms |
+| New rooms | after the rooms, on every usable node that hasn't opened all its rooms (`maxRooms` in the status; 0 from an older node: it may): the fewest players (plus recent reservations) first, then the fewest rooms. A node with all its rooms would only refuse (D135) |
 | Tries | at most 3 reservations; a refusal (`ROOM_FULL`, `ROOM_GONE`, …) or a failed call tries the next target |
 | Ban | identity sends `AccountStatusChanged` to the lobby too (D132). `BANNED` → the lobby remembers the account (memory only) and sends `POST /internal/kick` with `BANNED` to every node that is up; `DELETED` the same with `ADMIN`. A kick also voids the account's tickets for that node. From then on `/play` answers 403 at once, also before player-service has the ban, and every poll kicks the account wherever a node lists it, so a node that didn't answer kicks it a second later. `ACTIVE` (the ban ended) → forgotten. After a lobby restart player-service refuses the battle profile |
 | Kick by an admin | also asks every node that is up; written into the audit (`PLAYER_KICK`) |

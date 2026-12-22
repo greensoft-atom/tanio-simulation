@@ -267,6 +267,28 @@ class PlayApiTest extends ApiTest {
     }
 
     @Test
+    void fullServersAnswerWithoutAskingPlayerService() throws Exception {
+        nodes.node(1).maxRooms = 1;
+        nodes.node(1).room("1-1", 18, 0, 31);
+        nodes.node(2).maxRooms = 1;
+        nodes.node(2).room("2-1", 17, 1, 31);
+        poll();
+        long account = newAccount();
+        Answer answer = play(account);
+        assertThat(answer.getStatus()).isEqualTo(503);
+        assertThat(answer.errorCode()).isEqualTo("PLAY_NO_ROOM");
+        assertThat(profiles.asked).as("no profile for a player who can't get a seat").doesNotContain(account);
+        assertThat(nodes.node(1).reservations).as("no room may open there").isEmpty();
+        assertThat(nodes.node(2).reservations).isEmpty();
+
+        nodes.node(2).maxRooms = 2;
+        poll();
+        clock.goForward(Duration.ofSeconds(2));
+        assertThat(roomOf(play(account))).as("node 2 may open a room again").isNotNull();
+        assertThat(profiles.asked).contains(account);
+    }
+
+    @Test
     void withoutNodesThereIsNoRoom() throws Exception {
         nodes.node(1).down = true;
         nodes.node(2).down = true;

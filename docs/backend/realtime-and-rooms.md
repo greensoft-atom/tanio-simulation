@@ -1,10 +1,10 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5.5** (2026-12-22, R31–R33, D111–D132): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
+Status: **v5.6** (2026-12-22, R31–R33, D111–D135): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
 game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), the bots (step 2c, D129, D130), and
-the lobby that places players (step 2d, D131, D132). The wire protocol is in
-`game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
-is a starting value in a settings file or in game data; the load test and playtests tune them.
+the lobby that places players (step 2d, D131, D132). Load-tested with 2,000 players in step 2f (`load-test.md`, D135). The wire
+protocol is in `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2,
+`game-modes.md`. Every number here is a starting value in a settings file or in game data; the load test and playtests tune them.
 
 **In one sentence**: one Java process per game-server node; each room is a small world that one thread moves 20 times per second;
 players talk to it over one WebSocket; results leave through a file on disk to ranking-service.
@@ -129,6 +129,17 @@ io.tanio.gameserver                 (packages from top to bottom; each uses only
 queues: the room inbox (I/O → worker), the result queue (worker → results). A new room goes to the worker with the fewest tanks
 and stays there.
 
+**Cores** (load test, D135): a tick that waits for a core comes late. With 2 I/O threads and 2 workers on 2 cores the tick of a room
+was p99 6.3 ms, with 1 + 1 on the same cores 3.25 ms. So each busy thread of a node needs a core: on the production host (8 cores,
+about 4.5 of them busy at 2,000 players) the defaults fit; a node pinned to cores of its own (`CPUAffinity`) gets no more I/O
+threads and workers together than it has cores. One I/O thread with epoll was 69 % busy with 1,000 players (`load-test.md` §5).
+
+**I/O delay** (D135): a worker hands each packet to the I/O thread of its connection as a task. When that thread can't keep up, the
+tasks wait in its queue and every player of the node gets old packets, though still 50 ms apart. Once a second a probe goes into the
+queue of each I/O thread (`IoDelay`); the status shows the longest wait as `ioDelayMs`, and the lobby places no new players on a node
+whose I/O is more than 200 ms behind (`lobby.md` §4.4). In the load test one I/O thread with 1,300 players on a full server fell up
+to 8 s behind; so a node keeps 2 I/O threads (the default).
+
 ### 5.3 The tick
 
 Each worker wakes up every 50 ms and runs `tick()` for each of its rooms. The steps are always in this order, so a room with the same
@@ -201,7 +212,9 @@ Shared by all rooms and never changed: the game data (§7).
 
 - No new objects in the tick loop for bullets, contacts or packets: arrays and pooled buffers are reused.
 - No locks, no logging per tick, no I/O in a worker thread.
-- JVM: 2 GB heap (`-Xms` = `-Xmx`), G1 with `MaxGCPauseMillis=20`. A GC pause under 20 ms is shorter than half a tick.
+- JVM: 2 GB heap (`-Xms` = `-Xmx`), G1 with `MaxGCPauseMillis=10`. G1 takes it as a goal it meets on average, so the goal is
+  half the target of 20 ms (D119): with a goal of 20 ms the pauses of the load test were 20–21 ms (D135). A GC pause under 20 ms
+  is shorter than half a tick.
 
 ## 6. Server authority and anti-cheat (D5)
 
@@ -301,7 +314,7 @@ result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
 
 ```
 1 take the new results from the queue → write them into a new file  spool/results-<time>.jsonl  → flush to disk
-2 send the files, oldest first, to ranking: POST /internal/results (at most 500 results per call)
+2 send the files, oldest first, to ranking: POST /internal/results (at most 100 results per call, D135; ranking takes 500)
      200 → results that ranking refused go into spool/refused/results-<time>.jsonl, then the file is deleted
      400, 413, 422 → ranking refuses the whole file: it goes into spool/refused/, the next file is sent (D128)
      other error or no answer → stop here, try again after 1, 2, 4 … 60 s
@@ -327,7 +340,7 @@ Every call needs the header `X-Internal-Token` (`services.md` §2). nginx never 
 | Method and path | Caller | What it does |
 |---|---|---|
 | `POST /internal/reservations` | lobby | `{mode, roomId?, accountIds}` → `{roomId, expiresAt}`. Without `roomId` a new room is made. An account that has a tank or a held seat in the room needs no new seat and is taken also while draining or with the mode switched off; the room's worker decides that (D131, D132). 409 `ROOM_FULL`, `ROOM_GONE` (the room is closed), `NODE_DRAINING`, `ROOM_LIMIT`, `MODE_CLOSED` |
-| `GET /internal/status` | lobby every second, `tanio status` | node, state, game data version, players, bots, `playable` (the modes this node can run), per room: mode, humans, bots, held seats, average player level, tick p99; per worker: rooms, tanks, tick p99; spool (files waiting, oldest, refused); the switches (D124) |
+| `GET /internal/status` | lobby every second, `tanio status` | node, state, game data version, players, bots, `maxRooms`, `ioDelayMs` (how far the I/O threads are behind, §5.2) (D135), `playable` (the modes this node can run), per room: mode, humans, bots, held seats, average player level, tick p99; per worker: rooms, tanks, tick p99; spool (files waiting, oldest, refused); the switches (D124) |
 | `PUT /internal/switches` | lobby | `{modes, botsEnabled, botsFillTo}`, sent when the switches in the status differ (D116, D124) |
 | `GET /internal/sessions` | lobby every second (D131) | every account with a tank: room, mode, connected or waiting |
 | `POST /internal/kick` | lobby (admin, ban, second tank) | `{accountId, reason}` (`ADMIN`, `BANNED` or `DUPLICATE`): the life ends with `KICKED` (`LEFT` for `DUPLICATE`), the player gets `Kick` with the reason. The account's tickets for this node issued up to this second are void from now on, so an unused ticket or a held seat can't bring it back (D132). Answer `{found}` |
@@ -345,8 +358,9 @@ The lobby isn't called: it asks for `status` and `sessions` every second (D131),
 Example status (shortened):
 
 ```json
-{"node":1,"state":"OPEN","gameDataVersion":7,"players":312,"bots":41,"playable":["FFA"],"rooms":[{"id":"1-17","mode":"FFA","humans":14,"bots":0,
- "held":1,"avgLevel":23,"tickP99Ms":0.4}],"workers":[{"number":1,"rooms":9,"tanks":120,"tickP99Ms":3.1}],
+{"node":1,"state":"OPEN","gameDataVersion":7,"players":312,"bots":41,"maxRooms":72,"ioDelayMs":0.2,"playable":["FFA"],
+ "rooms":[{"id":"1-17","mode":"FFA","humans":14,"bots":0,"held":1,"avgLevel":23,"tickP99Ms":0.4}],
+ "workers":[{"number":1,"rooms":9,"tanks":120,"tickP99Ms":3.1}],
  "spool":{"files":0,"oldestSec":0,"refused":0},"switches":{"modes":["FFA"],"botsEnabled":true,"botsFillTo":8}}
 ```
 
@@ -359,6 +373,7 @@ Example status (shortened):
 | `tanio.game.node` | 1 | node number, part of the WebSocket path and the room ids |
 | `tanio.game.port` | 9101 | WebSocket and `/internal/**` |
 | `tanio.game.io-threads`, `tanio.game.workers` | 2, 2 | §5.2 |
+| `tanio.game.native-transport` | true | Netty's epoll on Linux, Java's NIO elsewhere (Windows). false: always NIO. Measured in `load-test.md` §5 (D135) |
 | `tanio.game.max-rooms` | 72 | |
 | `tanio.game.drain-minutes` | 15 | |
 | `tanio.game.protocol.min-version` | 1 | oldest protocol version accepted (`game-protocol.md` §3.6) |
@@ -400,15 +415,6 @@ Example status (shortened):
 | Drain | lives end with `DRAIN`, results arrive |
 | End to end, through nginx | login → `/play` → play → die → exp and gems in player-service, the life on the boards |
 
-**Load test** (step 2f, project `backend/loadtest`, never deployed):
-
-- A Java program with Netty that plays like many phones: login, `/play`, WebSocket, an `Input` every 50 ms (move, aim at the nearest
-  tank, fire), respawn after 3–10 s, leave after 2–15 min and come back. Test accounts are made by `DevTool` (no rate limit, one
-  password hash for all).
-- It reports every 10 s: players connected, packets and bytes per second and player, protocol errors, time between packets (p99). At
-  the end it compares the lives it saw end with the rows in `life_result`: **no result may be missing or double**.
-- The game-server's status gives the tick times, the GC log the pauses.
-- The dev server has 4 cores and runs the test players too. So 2,000 players are tested directly on the game-server port, and a smaller
-  run (500) through nginx shows nginx's cost per player. The numbers per player are written into this section; the final test on the
-  production host is part of the RHEL 9 rehearsal (Phase 3, D45).
-- **Targets** (D119): see `architecture.md` §7.
+**Load test** (step 2f, project `backend/loadtest`, never deployed): `load-test.md` (D135). A Java program with Netty plays like
+2,000 phones (login, `/play`, WebSocket, an `Input` every 50 ms, respawn, leave and come back), reads the status of both nodes, and
+at the end checks every life against `life_result`. Targets: D119, `architecture.md` §7.

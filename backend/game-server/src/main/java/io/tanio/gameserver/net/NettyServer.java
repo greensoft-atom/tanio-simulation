@@ -7,7 +7,11 @@ import io.netty.channel.ChannelOption;
 import io.netty.channel.ChannelPipeline;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.WriteBufferWaterMark;
+import io.netty.channel.epoll.Epoll;
+import io.netty.channel.epoll.EpollEventLoopGroup;
+import io.netty.channel.epoll.EpollServerSocketChannel;
 import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.channel.socket.ServerSocketChannel;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
 import io.netty.handler.codec.http.HttpObjectAggregator;
@@ -27,7 +31,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * One port for the WebSocket of the players (/ws/game/(node)) and for /internal/** (realtime-and-rooms.md §1, §5.2). Pipeline per
- * connection: HTTP → 10 s read timeout → WebSocket (frames up to 4 KB) → {@link Session}, or {@link InternalHttpHandler}.
+ * connection: HTTP → 10 s read timeout → WebSocket (frames up to 4 KB) → {@link Session}, or {@link InternalHttpHandler}. On Linux
+ * the sockets use Netty's epoll (less CPU per packet than Java's NIO, load-test.md §5), elsewhere NIO.
  */
 public final class NettyServer {
 
@@ -41,24 +46,36 @@ public final class NettyServer {
 
     private final int port;
     private final int ioThreads;
+    private final boolean nativeTransport;
     private final String webSocketPath;
     private final RoomManager rooms;
     private final InternalHttpHandler internal;
+    private final IoDelay ioDelay;
     private EventLoopGroup acceptGroup;
     private EventLoopGroup ioGroup;
     private Channel serverChannel;
 
-    public NettyServer(int port, int ioThreads, RoomManager rooms, InternalApi api, String internalToken) {
+    /** @param nativeTransport epoll when the system has it (Linux); false: always NIO */
+    public NettyServer(int port, int ioThreads, boolean nativeTransport, RoomManager rooms, InternalApi api, IoDelay ioDelay,
+            String internalToken) {
         this.port = port;
         this.ioThreads = ioThreads;
+        this.nativeTransport = nativeTransport;
         this.webSocketPath = "/ws/game/" + rooms.node();
         this.rooms = rooms;
         this.internal = new InternalHttpHandler(api, internalToken);
+        this.ioDelay = ioDelay;
     }
 
     public void start() throws InterruptedException {
-        acceptGroup = new NioEventLoopGroup(1, new DefaultThreadFactory("netty-accept"));
-        ioGroup = new NioEventLoopGroup(ioThreads, new DefaultThreadFactory("netty-io"));
+        boolean epoll = nativeTransport && Epoll.isAvailable();
+        Class<? extends ServerSocketChannel> channel = epoll ? EpollServerSocketChannel.class : NioServerSocketChannel.class;
+        acceptGroup = epoll ? new EpollEventLoopGroup(1, new DefaultThreadFactory("netty-accept"))
+                : new NioEventLoopGroup(1, new DefaultThreadFactory("netty-accept"));
+        ioGroup = epoll ? new EpollEventLoopGroup(ioThreads, new DefaultThreadFactory("netty-io"))
+                : new NioEventLoopGroup(ioThreads, new DefaultThreadFactory("netty-io"));
+        ioDelay.watch(ioGroup);
+        acceptGroup.scheduleAtFixedRate(ioDelay::probe, 1, 1, TimeUnit.SECONDS);
         WebSocketServerProtocolConfig webSocket = WebSocketServerProtocolConfig.newBuilder()
                 .websocketPath(webSocketPath)
                 .maxFramePayloadLength(Protocol.MAX_FIRST_PACKET)
@@ -68,7 +85,7 @@ public final class NettyServer {
                 .build();
         ServerBootstrap bootstrap = new ServerBootstrap()
                 .group(acceptGroup, ioGroup)
-                .channel(NioServerSocketChannel.class)
+                .channel(channel)
                 .option(ChannelOption.SO_BACKLOG, 1024)
                 .childOption(ChannelOption.TCP_NODELAY, true)
                 .childOption(ChannelOption.WRITE_BUFFER_WATER_MARK, new WriteBufferWaterMark(WRITE_LOW_MARK, WRITE_HIGH_MARK))
@@ -85,7 +102,8 @@ public final class NettyServer {
                     }
                 });
         serverChannel = bootstrap.bind(port).sync().channel();
-        log.info("Listening on port {}: WebSocket {} and /internal/**", port(), webSocketPath);
+        log.info("Listening on port {}: WebSocket {} and /internal/**, sockets with {}", port(), webSocketPath, epoll ? "epoll"
+                : nativeTransport ? "NIO (no epoll here: " + Epoll.unavailabilityCause() + ")" : "NIO");
     }
 
     /** The port in use; with port 0 (tests) the one the system chose. */

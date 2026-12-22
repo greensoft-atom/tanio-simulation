@@ -50,7 +50,10 @@ class RoomChooserTest {
         noFfa = new NodeView(noFfa.getNode(), true, 0, NOW, status(3, "OPEN", 1, 2.0, Collections.singletonList("TEAMS2")), null);
         NodeView down = new NodeView(node(4, "OPEN", 1, 2.0).getNode(), false, 3, NOW, node(4, "OPEN", 1, 2.0).getStatus(), null);
         NodeView good = node(5, "OPEN", 1, 40.0);
-        assertThat(targets(choose(Arrays.asList(draining, slow, noFfa, down, good), 10))).containsExactly("5/new");
+        NodeView ioBehind = node(6, "OPEN", 1, 2.0, 72, 201.0, room("6-1", 5, 0, 10));
+        NodeView ioJustInTime = node(7, "OPEN", 1, 2.0, 72, 200.0);
+        assertThat(targets(choose(Arrays.asList(draining, slow, noFfa, down, good, ioBehind, ioJustInTime), 10)))
+                .as("node 6: its players get packets 201 ms late").containsExactly("5/new", "7/new");
     }
 
     @Test
@@ -65,6 +68,16 @@ class RoomChooserTest {
         assertThat(none.getTargets()).isEmpty();
     }
 
+    @Test
+    void aNodeWithAllItsRoomsOpensNoNewOne() {
+        NodeView full = node(1, 2, room("1-1", 18, 0, 10), room("1-2", 18, 0, 10));
+        NodeView space = node(2, 2, room("2-1", 18, 0, 10));
+        NodeView older = node(3, 0, room("3-1", 18, 0, 10), room("3-2", 18, 0, 10));
+        assertThat(targets(choose(Arrays.asList(full, space), 10))).containsExactly("2/new");
+        assertThat(targets(choose(Collections.singletonList(full), 10))).as("every seat taken, no room left: no target").isEmpty();
+        assertThat(targets(choose(Collections.singletonList(older), 10))).as("a node that doesn't say may open one").containsExactly("3/new");
+    }
+
     private RoomChooser.Choice choose(List<NodeView> nodes, int level) {
         return RoomChooser.choose(nodes, "FFA", CAP, 1, level, holds, NOW);
     }
@@ -77,13 +90,26 @@ class RoomChooserTest {
     }
 
     private static NodeView node(int id, String state, int version, double workerMs, NodeStatus.RoomRow... rooms) {
-        NodeStatus status = new NodeStatus(id, state, version, sum(rooms), 0, Collections.singletonList("FFA"), Arrays.asList(rooms),
-                Collections.singletonList(new NodeStatus.WorkerRow(1, rooms.length, 0, workerMs)), switches());
+        return node(id, state, version, workerMs, 72, rooms);
+    }
+
+    private static NodeView node(int id, int maxRooms, NodeStatus.RoomRow... rooms) {
+        return node(id, "OPEN", 1, 2.0, maxRooms, rooms);
+    }
+
+    private static NodeView node(int id, String state, int version, double workerMs, int maxRooms, NodeStatus.RoomRow... rooms) {
+        return node(id, state, version, workerMs, maxRooms, 0, rooms);
+    }
+
+    private static NodeView node(int id, String state, int version, double workerMs, int maxRooms, double ioDelayMs,
+            NodeStatus.RoomRow... rooms) {
+        NodeStatus status = new NodeStatus(id, state, version, sum(rooms), 0, maxRooms, ioDelayMs, Collections.singletonList("FFA"),
+                Arrays.asList(rooms), Collections.singletonList(new NodeStatus.WorkerRow(1, rooms.length, 0, workerMs)), switches());
         return new NodeView(new GameNode(id, "http://node-" + id), true, 0, NOW, status, null);
     }
 
     private static NodeStatus status(int id, String state, int version, double workerMs, List<String> playable) {
-        return new NodeStatus(id, state, version, 0, 0, playable, new ArrayList<>(),
+        return new NodeStatus(id, state, version, 0, 0, 72, 0, playable, new ArrayList<>(),
                 Collections.singletonList(new NodeStatus.WorkerRow(1, 0, 0, workerMs)), switches());
     }
 

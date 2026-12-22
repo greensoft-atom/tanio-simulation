@@ -11,8 +11,8 @@ import lombok.Value;
 
 /**
  * Step 3 of /play (lobby.md §4, D44, D131): the rooms that may take one more player, best first, then a new room on the nodes with
- * the fewest players. Only nodes that are up and open, that have the client's game data and can run the mode, and that have a
- * worker below 40 ms. Plain logic: it reads only what it gets.
+ * the fewest players. Only nodes that are up and open, that have the client's game data and can run the mode, that have a
+ * worker below 40 ms and whose I/O is at most 200 ms behind. Plain logic: it reads only what it gets.
  */
 final class RoomChooser {
 
@@ -20,6 +20,8 @@ final class RoomChooser {
     static final int FILL_FIRST_BELOW = 12;
     /** A node whose workers are all slower gets no new players: its rooms already run late. */
     static final double SLOW_WORKER_MS = 40;
+    /** A node whose I/O threads are further behind gets no new players: its players already get old packets (D135). */
+    static final double SLOW_IO_MS = 200;
 
     enum Problem {
         /** No node is up. */
@@ -62,7 +64,7 @@ final class RoomChooser {
                 continue;
             }
             anyVersion = true;
-            if (status.isOpen() && status.canPlay(mode) && hasFastWorker(status)) {
+            if (status.isOpen() && status.canPlay(mode) && hasFastWorker(status) && status.getIoDelayMs() <= SLOW_IO_MS) {
                 usable.add(view);
             }
         }
@@ -98,7 +100,9 @@ final class RoomChooser {
                 .thenComparing(v -> v.getStatus().getRooms().size())
                 .thenComparing(v -> v.getNode().getId()));
         for (NodeView view : usable) {
-            targets.add(new Target(view.getNode(), null));
+            if (view.getStatus().canOpenRoom()) {
+                targets.add(new Target(view.getNode(), null));
+            }
         }
         return new Choice(null, targets);
     }

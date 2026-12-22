@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.game.data.GameData;
 import io.tanio.game.ticket.TicketCodec;
 import io.tanio.gameserver.api.InternalApi;
+import io.tanio.gameserver.net.IoDelay;
 import io.tanio.gameserver.net.NettyServer;
 import io.tanio.gameserver.result.HttpResultSender;
 import io.tanio.gameserver.result.ResultSpool;
@@ -72,13 +73,20 @@ public class GameServerConfig {
     }
 
     @Bean
-    InternalApi internalApi(RoomManager roomManager, ResultSpool resultSpool, ObjectMapper gameJson, NodeTimers nodeTimers) {
-        return new InternalApi(roomManager, resultSpool, gameJson, nodeTimers.node(), properties.getDrainMinutes());
+    IoDelay ioDelay() {
+        return new IoDelay();
     }
 
     @Bean
-    NettyServer nettyServer(RoomManager roomManager, InternalApi internalApi) {
-        return new NettyServer(properties.getPort(), properties.getIoThreads(), roomManager, internalApi, internalToken);
+    InternalApi internalApi(RoomManager roomManager, ResultSpool resultSpool, ObjectMapper gameJson, NodeTimers nodeTimers,
+            IoDelay ioDelay) {
+        return new InternalApi(roomManager, resultSpool, gameJson, nodeTimers.node(), ioDelay::millis, properties.getDrainMinutes());
+    }
+
+    @Bean
+    NettyServer nettyServer(RoomManager roomManager, InternalApi internalApi, IoDelay ioDelay) {
+        return new NettyServer(properties.getPort(), properties.getIoThreads(), properties.isNativeTransport(), roomManager, internalApi,
+                ioDelay, internalToken);
     }
 
     @Bean

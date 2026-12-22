@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.tanio.game.protocol.Codes;
 import io.tanio.game.protocol.Values;
+import io.tanio.gameserver.world.Bullets;
 import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
 import java.util.HashSet;
@@ -87,6 +88,12 @@ class BotRoomTest {
             RoomTest.place(room, bot, 0, 12); // in the line of fire, whatever its brain wants
             bot.protectedNow = false;
             bot.health = 1;
+            human.health = human.maxHealth; // the bot shoots back
+            Bullets bullets = room.world().bullets;
+            for (int b = 0; b < bullets.size(); b++) {
+                bullets.ended[b] = bullets.ownerId[b] == bot.id; // its bullets would meet ours and wear them down
+            }
+            bullets.removeEnded();
             kit.input(room, c, 42, 0, 0, Values.ang16(0), true);
             kit.ticks(1);
         }

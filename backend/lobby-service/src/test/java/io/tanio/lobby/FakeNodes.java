@@ -35,6 +35,8 @@ public class FakeNodes implements NodeApi {
         public Switches switches = new Switches(Collections.singletonList("FFA"), true, 8);
         public final List<NodeStatus.RoomRow> rooms = new ArrayList<>();
         public double workerP99 = 2;
+        public int maxRooms = 72;
+        public double ioDelayMs;
         /** Not null: the node answers with this id, as a node at a wrong address would. */
         public Integer answersAs;
         public final List<Session> sessions = new ArrayList<>();
@@ -79,7 +81,8 @@ public class FakeNodes implements NodeApi {
             players += room.getHumans();
             bots += room.getBots();
         }
-        NodeStatus status = new NodeStatus(n.answersAs == null ? n.id : n.answersAs, n.state, n.version, players, bots, new ArrayList<>(n.playable), new ArrayList<>(n.rooms),
+        NodeStatus status = new NodeStatus(n.answersAs == null ? n.id : n.answersAs, n.state, n.version, players, bots, n.maxRooms,
+                n.ioDelayMs, new ArrayList<>(n.playable), new ArrayList<>(n.rooms),
                 Collections.singletonList(new NodeStatus.WorkerRow(1, n.rooms.size(), players + bots, n.workerP99)), n.switches);
         return new StatusReply(status, json.valueToTree(status));
     }

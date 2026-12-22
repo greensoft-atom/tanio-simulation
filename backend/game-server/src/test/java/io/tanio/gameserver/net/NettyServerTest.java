@@ -64,7 +64,8 @@ class NettyServerTest {
         ResultSender none = body -> new ResultSender.Answer(0, 0, Collections.emptyList());
         ResultSpool spool = new ResultSpool(spoolDir, none, JSON, Clock.systemUTC());
         spool.open();
-        server = new NettyServer(0, 1, rooms, new InternalApi(rooms, spool, JSON, timer, 15), TOKEN);
+        IoDelay ioDelay = new IoDelay();
+        server = new NettyServer(0, 1, true, rooms, new InternalApi(rooms, spool, JSON, timer, ioDelay::millis, 15), ioDelay, TOKEN);
         server.start();
     }
 
@@ -108,6 +109,18 @@ class NettyServerTest {
             assertThat(answer.get(0)).isInstanceOf(RoomMessages.Refused.class);
             assertThat(((RoomMessages.Refused) answer.get(0)).getCode()).isEqualTo(Codes.Refuse.TICKET_INVALID.code());
             assertThat(socket.closeStatus(2000)).isEqualTo(Codes.Refuse.TICKET_INVALID.closeStatus());
+        }
+    }
+
+    @Test
+    void afterItsCloseFrameTheServerWaitsForTheClient() throws Exception {
+        try (TestSocket socket = new TestSocket(server.port(), "/ws/game/1", false)) {
+            socket.send(new ClientMessage.Hello(Protocol.VERSION, "not.a.ticket", "test"));
+            assertThat(socket.closeStatus(2000)).isEqualTo(Codes.Refuse.TICKET_INVALID.closeStatus());
+            socket.send(new ClientMessage.Ping(1)); // still on the way when the Close frame came
+            Thread.sleep(300);
+            assertThat(socket.isOpen()).as("no close at once: it would answer the ping with a TCP reset").isTrue();
+            assertThat(socket.goneWithin(Session.CLOSE_WAIT_MILLIS + 2000)).as("a client that never closes is closed").isTrue();
         }
     }
 

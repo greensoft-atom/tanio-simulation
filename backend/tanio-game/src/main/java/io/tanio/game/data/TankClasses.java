@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * The 31 tank classes of gamedata/classes.json and their tree (tank-classes.md §3). The file is checked when it's loaded,
@@ -22,6 +21,8 @@ public final class TankClasses {
 
     private final List<TankClass> byIndex;
     private final Map<String, TankClass> byId = new LinkedHashMap<>();
+    /** The children of each class, in index order; made once, as the game-server asks for every player in every tick. */
+    private final Map<String, List<TankClass>> childrenById = new LinkedHashMap<>();
 
     public static TankClasses load() {
         return new TankClasses(Arrays.asList(GameFiles.read(FILE, TankClass[].class)));
@@ -34,6 +35,12 @@ public final class TankClasses {
         problems.throwIfAny();
         byIndex = Collections.unmodifiableList(new ArrayList<>(rows));
         rows.forEach(row -> byId.put(row.getId(), row));
+        for (TankClass row : rows) {
+            if (row.getParent() != null) {
+                childrenById.computeIfAbsent(row.getParent(), parent -> new ArrayList<>()).add(row);
+            }
+        }
+        childrenById.replaceAll((parent, children) -> Collections.unmodifiableList(children));
     }
 
     /** In index order, which is also the order of the tree. */
@@ -55,8 +62,9 @@ public final class TankClasses {
         return byIndex.get(0);
     }
 
+    /** In index order; not to be changed. */
     public List<TankClass> children(TankClass parent) {
-        return byIndex.stream().filter(c -> parent.getId().equals(c.getParent())).collect(Collectors.toList());
+        return childrenById.getOrDefault(parent.getId(), Collections.emptyList());
     }
 
     private static void check(List<TankClass> rows, Problems problems) {

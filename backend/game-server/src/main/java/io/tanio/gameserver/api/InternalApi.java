@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.DoubleSupplier;
 import lombok.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,13 +42,17 @@ public final class InternalApi {
     private final ResultSpool spool;
     private final ObjectMapper json;
     private final ScheduledExecutorService timer;
+    /** How far the I/O threads are behind, in ms (net.IoDelay). */
+    private final DoubleSupplier ioDelayMs;
     private final int drainMinutes;
 
-    public InternalApi(RoomManager rooms, ResultSpool spool, ObjectMapper json, ScheduledExecutorService timer, int drainMinutes) {
+    public InternalApi(RoomManager rooms, ResultSpool spool, ObjectMapper json, ScheduledExecutorService timer, DoubleSupplier ioDelayMs,
+            int drainMinutes) {
         this.rooms = rooms;
         this.spool = spool;
         this.json = json;
         this.timer = timer;
+        this.ioDelayMs = ioDelayMs;
         this.drainMinutes = drainMinutes;
     }
 
@@ -143,8 +148,8 @@ public final class InternalApi {
         for (Mode mode : rooms.playable()) {
             playable.add(mode.name());
         }
-        return new NodeStatus(rooms.node(), rooms.state().name(), rooms.drainEndsAt(), rooms.gameDataVersion(), players, bots, playable,
-                rows, rooms.workerStatuses(), spool.status(), switchesView(rooms.switches()));
+        return new NodeStatus(rooms.node(), rooms.state().name(), rooms.drainEndsAt(), rooms.gameDataVersion(), players, bots,
+                rooms.maxRooms(), ioDelayMs.getAsDouble(), playable, rows, rooms.workerStatuses(), spool.status(), switchesView(rooms.switches()));
     }
 
     private SwitchesView switches(SwitchesRequest request) {
@@ -340,6 +345,10 @@ public final class InternalApi {
         int gameDataVersion;
         int players;
         int bots;
+        /** The most rooms this node opens (tanio.game.max-rooms): with all of them open, the lobby asks for no new room (D135). */
+        int maxRooms;
+        /** How long the last probe waited in the queue of the slowest I/O thread: its players get packets this much late (D135). */
+        double ioDelayMs;
         /** The modes this node can run: a game data file and the code. The lobby places players only there. */
         List<String> playable;
         List<RoomRow> rooms;

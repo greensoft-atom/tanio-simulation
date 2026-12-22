@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Every life result goes through files (realtime-and-rooms.md §9, D117). Once per second, on one thread, {@link #runOnce()}:
  * <ol>
- * <li>takes the new results from the queue and writes them into new files of at most 500 results: results-(time).jsonl, written as
+ * <li>takes the new results from the queue and writes them into new files of at most 100 results: results-(time).jsonl, written as
  * .tmp, flushed to disk, then renamed;</li>
  * <li>sends the files, oldest first, one call per file. On 200 the results that ranking refused go to refused/(same name), then
  * the file is deleted. On an error it stops and tries again after 1, 2, 4 … 60 s.</li>
@@ -46,7 +46,8 @@ public final class ResultSpool {
 
     private static final Logger log = LoggerFactory.getLogger(ResultSpool.class);
 
-    public static final int MAX_PER_FILE = 500;
+    /** One call to ranking. On a busy server 500 lives once took ranking longer than the read timeout of 10 s; 100 about 2 s (D135). */
+    public static final int MAX_PER_FILE = 100;
     static final String PREFIX = "results-";
     static final String SUFFIX = ".jsonl";
     static final String TMP = ".tmp";

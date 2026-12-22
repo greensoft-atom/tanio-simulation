@@ -31,6 +31,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /** A WebSocket client for the tests, written with Netty like the load test will be. */
 final class TestSocket implements AutoCloseable {
@@ -38,9 +39,15 @@ final class TestSocket implements AutoCloseable {
     private final EventLoopGroup group = new NioEventLoopGroup(1);
     private final BlockingQueue<List<ServerMessage>> packets = new LinkedBlockingQueue<>();
     private final CompletableFuture<Integer> closed = new CompletableFuture<>();
+    private final CompletableFuture<Void> gone = new CompletableFuture<>();
     private final Channel channel;
 
     TestSocket(int port, String path) throws Exception {
+        this(port, path, true);
+    }
+
+    /** @param answerClose false: a client that doesn't close after the server's Close frame */
+    TestSocket(int port, String path, boolean answerClose) throws Exception {
         URI uri = new URI("ws://127.0.0.1:" + port + path);
         CompletableFuture<Void> handshake = new CompletableFuture<>();
         channel = new Bootstrap().group(group).channel(NioSocketChannel.class).handler(new ChannelInitializer<SocketChannel>() {
@@ -64,13 +71,16 @@ final class TestSocket implements AutoCloseable {
                                     packets.add(FakeConnection.decode(bytes, bytes.length));
                                 } else if (frame instanceof CloseWebSocketFrame) {
                                     closed.complete(((CloseWebSocketFrame) frame).statusCode());
-                                    ctx.close();
+                                    if (answerClose) {
+                                        ctx.close();
+                                    }
                                 }
                             }
 
                             @Override
                             public void channelInactive(ChannelHandlerContext ctx) {
                                 closed.complete(-1);
+                                gone.complete(null);
                             }
                         });
             }
@@ -102,6 +112,20 @@ final class TestSocket implements AutoCloseable {
     /** The close status the server sent; −1 if it closed without one. */
     int closeStatus(long millis) throws Exception {
         return closed.get(millis, TimeUnit.MILLISECONDS);
+    }
+
+    boolean isOpen() {
+        return channel.isActive();
+    }
+
+    /** Whether the connection is closed within the time. */
+    boolean goneWithin(long millis) throws Exception {
+        try {
+            gone.get(millis, TimeUnit.MILLISECONDS);
+            return true;
+        } catch (TimeoutException e) {
+            return false;
+        }
     }
 
     @Override

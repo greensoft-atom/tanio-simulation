@@ -43,6 +43,12 @@ final class Session extends ChannelInboundHandlerAdapter implements Connection {
     private static final Logger log = LoggerFactory.getLogger(Session.class);
     private static final AtomicInteger NUMBERS = new AtomicInteger();
     static final long HELLO_TIMEOUT_SECONDS = 5;
+    /**
+     * After our Close frame the client answers with its own and closes; until then its last inputs are read and dropped. Closing at
+     * once would answer those inputs with a TCP reset, and a reset can wipe the Kick before the client reads it (load-test.md §5).
+     * A phone on a slow network may need more than a second; the client never waits for this.
+     */
+    static final long CLOSE_WAIT_MILLIS = 3000;
 
     private final RoomManager rooms;
     private final int number = NUMBERS.incrementAndGet();
@@ -86,7 +92,13 @@ final class Session extends ChannelInboundHandlerAdapter implements Connection {
             channel.close();
             return;
         }
-        channel.writeAndFlush(new CloseWebSocketFrame(status, reason)).addListener(ChannelFutureListener.CLOSE);
+        channel.writeAndFlush(new CloseWebSocketFrame(status, reason)).addListener((ChannelFutureListener) sent -> {
+            if (sent.isSuccess()) {
+                channel.eventLoop().schedule(() -> channel.close(), CLOSE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            } else {
+                channel.close();
+            }
+        });
     }
 
     @Override

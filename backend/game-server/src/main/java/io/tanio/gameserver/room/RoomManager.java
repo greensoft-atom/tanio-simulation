@@ -26,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongSupplier;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +72,8 @@ public final class RoomManager {
     /** Account → when it was last kicked; its tickets issued up to then are refused (D132). */
     private final Map<Long, Instant> kickedAt = new ConcurrentHashMap<>();
     private final AtomicInteger roomNumbers = new AtomicInteger();
+    /** The seed of each new room; the tests set a fixed sequence, so a failed test runs the same world again. */
+    private volatile LongSupplier seeds = () -> ThreadLocalRandom.current().nextLong();
     private final Object roomCreation = new Object();
 
     private volatile State state = State.OPEN;
@@ -164,8 +167,7 @@ public final class RoomManager {
                 if (rooms.size() >= settings.getMaxRooms()) {
                     return done(Reservation.Problem.ROOM_LIMIT);
                 }
-                room = new Room(settings.getNode() + "-" + roomNumbers.incrementAndGet(), mode, ThreadLocalRandom.current().nextLong(),
-                        this, clock);
+                room = new Room(settings.getNode() + "-" + roomNumbers.incrementAndGet(), mode, seeds.getAsLong(), this, clock);
                 rooms.put(room.id(), room);
                 RoomWorker worker = chooseWorker();
                 worker.add(room);
@@ -372,6 +374,16 @@ public final class RoomManager {
 
     public GameSwitches switches() {
         return switches;
+    }
+
+    /** For the tests: the seeds of the next rooms. */
+    void seeds(LongSupplier seeds) {
+        this.seeds = seeds;
+    }
+
+    /** tanio.game.max-rooms: the lobby offers no new room on a node that has them all. */
+    public int maxRooms() {
+        return settings.getMaxRooms();
     }
 
     public int node() {

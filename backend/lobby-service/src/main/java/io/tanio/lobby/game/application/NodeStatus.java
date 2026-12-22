@@ -20,6 +20,10 @@ public class NodeStatus {
     /** Humans with a tank on the node. */
     int players;
     int bots;
+    /** The most rooms the node opens; 0: a game-server older than D135 that doesn't say. */
+    int maxRooms;
+    /** How far the node's I/O threads are behind, in ms: its players get packets this much late (0 from an older node, D135). */
+    double ioDelayMs;
     /** The modes the node can run. */
     List<String> playable;
     List<RoomRow> rooms;
@@ -28,6 +32,11 @@ public class NodeStatus {
 
     public boolean isOpen() {
         return OPEN.equals(state);
+    }
+
+    /** Whether a reservation for a new room may succeed: the node hasn't opened all its rooms (as it said a second ago). */
+    public boolean canOpenRoom() {
+        return maxRooms == 0 || getRooms().size() < maxRooms;
     }
 
     public boolean canPlay(String mode) {

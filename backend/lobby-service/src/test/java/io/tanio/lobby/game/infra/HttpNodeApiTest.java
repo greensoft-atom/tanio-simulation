@@ -26,7 +26,7 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 class HttpNodeApiTest {
 
     private static final String STATUS = "{'node': 1, 'state': 'OPEN', 'drainEndsAt': null, 'gameDataVersion': 3, 'players': 5, 'bots': 7,"
-            + " 'playable': ['FFA'], 'rooms': [{'id': '1-1', 'mode': 'FFA', 'humans': 5, 'bots': 7, 'held': 1, 'avgLevel': 22,"
+            + " 'maxRooms': 72, 'ioDelayMs': 3.5, 'playable': ['FFA'], 'rooms': [{'id': '1-1', 'mode': 'FFA', 'humans': 5, 'bots': 7, 'held': 1, 'avgLevel': 22,"
             + " 'tickP99Ms': 1.5}], 'workers': [{'number': 1, 'rooms': 1, 'tanks': 12, 'tickP99Ms': 1.5}],"
             + " 'spool': {'files': 0, 'oldest': null}, 'switches': {'modes': ['FFA'], 'botsEnabled': true, 'botsFillTo': 8}}";
 
@@ -58,6 +58,8 @@ class HttpNodeApiTest {
         assertThat(status.getGameDataVersion()).isEqualTo(3);
         assertThat(status.isOpen()).isTrue();
         assertThat(status.canPlay("FFA")).isTrue();
+        assertThat(status.getMaxRooms()).as("a renamed field would read as 0: 'may open rooms'").isEqualTo(72);
+        assertThat(status.getIoDelayMs()).isEqualTo(3.5);
         assertThat(status.getRooms().get(0).getHeld()).isEqualTo(1);
         assertThat(status.getWorkers().get(0).getTickP99Ms()).isEqualTo(1.5);
         assertThat(status.getSwitches()).isEqualTo(new Switches(Arrays.asList("FFA"), true, 8));
