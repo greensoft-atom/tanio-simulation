@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TankClassService {
 
     /** Simple and the 4 classes above it belong to everybody. They aren't stored. */
-    private static final int HIGHEST_FREE_TIER = 1;
+    static final int HIGHEST_FREE_TIER = 1;
 
     private final TankClasses tree;
     private final PlayerTankClassRepository unlocks;

@@ -20,6 +20,10 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, Long> 
     @Query("select s from AuthSession s where s.accountId = :accountId and s.revokedAt is null and s.expiresAt > :now order by s.id desc")
     List<AuthSession> findActive(@Param("accountId") Long accountId, @Param("now") Instant now);
 
+    @Modifying
+    @Query("delete from AuthSession s where s.accountId = :accountId")
+    int deleteAllOf(@Param("accountId") Long accountId);
+
     /** @return how many sessions were still active */
     @Modifying
     @Query("update AuthSession s set s.revokedAt = :now, s.revokeReason = :reason"

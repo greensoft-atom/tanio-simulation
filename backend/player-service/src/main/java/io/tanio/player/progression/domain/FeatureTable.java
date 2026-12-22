@@ -1,5 +1,7 @@
 package io.tanio.player.progression.domain;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +35,13 @@ public class FeatureTable {
         if (maxLevel == 0 || rows.size() != maxLevel * FEATURES) {
             throw new IllegalStateException("feature_rule must have the same levels for the features 0-7. Was seed.sql loaded?");
         }
+    }
+
+    /** All rules: feature 0 level 1, feature 0 level 2, …, feature 7 at the highest level. */
+    public List<FeatureRule> all() {
+        List<FeatureRule> all = new ArrayList<>(rules.values());
+        all.sort(Comparator.comparing(FeatureRule::getFeature).thenComparing(FeatureRule::getLevel));
+        return all;
     }
 
     public boolean hasFeature(int feature) {

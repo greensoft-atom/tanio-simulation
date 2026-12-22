@@ -52,8 +52,8 @@ The same table in several schemas. The library `tanio-common` works with them, s
 
 | Schema | Settings |
 |---|---|
-| identity | `client.min-version`, `maintenance`, `gamedata.version` |
-| player | `convert.red-to-blue` (10), `pickup.blue-per-gem` (5), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit), `vip.points-per-red` (10), `payment.enabled` (1) |
+| identity | `client.min-version` ("1.0.0"), `maintenance` (0 or 1), `gamedata.version` (1) |
+| player | `convert.red-to-blue` (10), `pickup.blue-per-gem` (5), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit), `vip.points-per-red` (10), `payment.enabled` (1), `nickname.change-days` (30) |
 | social | `modes.enabled`, `bots.enabled`, `guild-war.open-hours` |
 
 ## 3. `tanio_identity` (identity-service)
@@ -80,7 +80,7 @@ player 1 ─┬─ n player_feature · player_tank_class · player_daily        
           ├─ n inventory · purchase,  1 loadout                        shop
           ├─ n payment_order ─ n payment_event                         payment
           └─ n player_quest · reward_box,  1 player_login_calendar      liveops
-rules:   player_level_rule · feature_rule · vip_rule · item_def ─ n shop_offer · payment_product
+rules:   player_level_rule · feature_rule · vip_rule · item_def ─ n shop_offer · payment_product · blocked_word
          quest_def · daily_login_rule · reward_campaign · news
 + guild_card · outbox · processed_event · idempotent_request · admin_audit · setting · job_lock · schema_change
 ```
@@ -94,6 +94,7 @@ rules:   player_level_rule · feature_rule · vip_rule · item_def ─ n shop_of
 | `player_feature` | the 8 cannon features of a player with their levels |
 | `player_tank_class` | the classes a player chose or bought |
 | `player_level_rule` · `feature_rule` | rules: 100 player levels, 8 × 10 feature levels |
+| `blocked_word` | words that a nickname must not contain (D108). Changed with SQL |
 | `guild_card` | copy of guild names, filled by events |
 
 **Not stored, because it's always calculated** (D78). So a change of a rule table is right for old and new players at once:

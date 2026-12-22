@@ -1,24 +1,31 @@
 package io.tanio.common.data;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Reads the table "setting". A change in the table is seen after at most 60 seconds. */
 public class Settings {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     /** The names that the code asked for. They're checked every time the table is read. */
     private final Set<String> numbers = ConcurrentHashMap.newKeySet();
+    private final Set<String> texts = ConcurrentHashMap.newKeySet();
     private final Cached<Map<String, String>> values;
 
     public Settings(JdbcTemplate jdbc, Clock clock) {
         values = new Cached<>("setting", clock, () -> {
             Map<String, String> rows = readAll(jdbc);
             numbers.forEach(name -> number(rows, name));
+            texts.forEach(name -> text(rows, name));
             return rows;
         });
     }
@@ -35,21 +42,45 @@ public class Settings {
         return () -> number(values.get(), name);
     }
 
+    /** A text of the table, in the table as a JSON string: "1.0.0". Ask for it in the constructor, like a number. */
+    public Supplier<String> text(String name) {
+        text(values.get(), name);
+        texts.add(name);
+        return () -> text(values.get(), name);
+    }
+
     /** After a change by this instance. The other instances see it after at most 60 seconds. */
     public void readAgain() {
         values.readAgain();
     }
 
     private static int number(Map<String, String> rows, String name) {
-        String value = rows.get(name);
-        if (value == null) {
-            throw new IllegalStateException("Table setting has no row '" + name + "'. Was seed.sql loaded?");
-        }
+        String value = value(rows, name);
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
             throw new IllegalStateException("Table setting: '" + name + "' must be a whole number, not " + value);
         }
+    }
+
+    private static String text(Map<String, String> rows, String name) {
+        String value = value(rows, name);
+        try {
+            if (value.startsWith("\"")) {
+                return JSON.readValue(value, String.class);
+            }
+        } catch (JsonProcessingException e) {
+            // the message below says what is wrong
+        }
+        throw new IllegalStateException("Table setting: '" + name + "' must be a text in quotes, like \"1.0.0\", not " + value);
+    }
+
+    private static String value(Map<String, String> rows, String name) {
+        String value = rows.get(name);
+        if (value == null) {
+            throw new IllegalStateException("Table setting has no row '" + name + "'. Was seed.sql loaded?");
+        }
+        return value;
     }
 
     private static Map<String, String> readAll(JdbcTemplate jdbc) {

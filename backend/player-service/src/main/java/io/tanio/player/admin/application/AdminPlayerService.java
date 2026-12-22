@@ -2,8 +2,10 @@ package io.tanio.player.admin.application;
 
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminCall;
+import io.tanio.common.data.Transactions;
 import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
+import io.tanio.player.profile.application.NameService;
 import io.tanio.player.profile.application.PlayerInfo;
 import io.tanio.player.profile.application.ProfileService;
 import io.tanio.player.profile.domain.Player;
@@ -38,7 +40,9 @@ public class AdminPlayerService {
     private final RewardService rewards;
     private final ShopService shop;
     private final LoadoutService loadouts;
+    private final NameService names;
     private final AdminAudit audit;
+    private final Transactions transactions;
 
     public PageResponse<PlayerInfo> search(String name, PageQuery page) {
         return profiles.search(name, page);
@@ -86,6 +90,16 @@ public class AdminPlayerService {
             rewards.takeItem(player, itemId, -quantity);
         }
         return details(player);
+    }
+
+    /** A bad name becomes Tank + 5 digits (D108). The player can choose a new one at once. */
+    public PlayerDetails resetNickname(AdminCall by, Long accountId) {
+        return transactions.run(() -> {
+            Player player = profiles.lock(accountId);
+            audit.write(by, "NICKNAME_RESET", "ACCOUNT", accountId, "old", player.getNickname() + "#" + player.tagText());
+            names.resetNickname(player);
+            return details(player);
+        });
     }
 
     private PlayerDetails details(Player player) {

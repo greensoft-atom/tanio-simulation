@@ -30,6 +30,7 @@ class LoginRecorder {
     private final AuthSessionRepository sessions;
     private final LoginHistoryRepository history;
     private final AuthProperties properties;
+    private final AccessGate gate;
 
     @Value
     @ToString(exclude = "refreshSecret")
@@ -45,6 +46,9 @@ class LoginRecorder {
     public Outcome record(Long accountId, boolean passwordOk, ClientInfo client, Instant now) {
         Account account = accountId == null ? null : accounts.lockById(accountId).orElse(null);
         LoginResult result = decide(account, passwordOk, now);
+        if (result == LoginResult.OK && !gate.isOpenFor(account.getRole())) {
+            result = LoginResult.MAINTENANCE;
+        }
         history.save(LoginHistory.of(accountId, result, client, now));
         if (result == LoginResult.BAD_PASSWORD) {
             account.loginFailed(now, properties.getMaxFailedLogins(), properties.getLockTime());

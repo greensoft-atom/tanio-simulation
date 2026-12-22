@@ -5,6 +5,7 @@ import io.tanio.common.error.ApiException;
 import io.tanio.common.events.AccountStatus;
 import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
+import io.tanio.player.profile.domain.Nickname;
 import io.tanio.player.profile.domain.Player;
 import io.tanio.player.profile.domain.PlayerRepository;
 import java.time.Clock;
@@ -81,6 +82,11 @@ public class ProfileService {
         return players.findById(accountId).orElseThrow(ProfileService::notFound);
     }
 
+    /** A player that others may see: not deleted (D109). */
+    public Player getShown(Long accountId) {
+        return players.findById(accountId).filter(player -> !player.isDeleted()).orElseThrow(ProfileService::notFound);
+    }
+
     /** @param name the beginning of the nickname, or a complete name like Tank48213#0042, or null */
     public PageResponse<PlayerInfo> search(String name, PageQuery page) {
         Matcher complete = COMPLETE_NAME.matcher(name == null ? "" : name.trim());
@@ -90,7 +96,7 @@ public class ProfileService {
         return page.answer(players.search(nickname, tag, page.beforeId(), page.rows()), PlayerInfo::of, Player::getAccountId);
     }
 
-    /** The account was banned or unbanned in identity-service. */
+    /** The account was banned, unbanned or deleted in identity-service. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void changeStatus(Long accountId, AccountStatus status, Instant changedAt) {
         boolean changed = lock(accountId).changeStatus(status, changedAt, clock.instant());
@@ -103,9 +109,7 @@ public class ProfileService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void create(Long accountId) {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        String nickname = "Tank" + random.nextInt(10_000, 100_000);
-        players.saveAndFlush(Player.create(accountId, nickname, random.nextInt(10_000), clock.instant()));
+        players.saveAndFlush(Player.create(accountId, Nickname.random(), ThreadLocalRandom.current().nextInt(10_000), clock.instant()));
     }
 
     private static ApiException notFound() {

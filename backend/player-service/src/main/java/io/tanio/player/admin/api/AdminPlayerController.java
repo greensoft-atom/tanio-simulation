@@ -3,6 +3,7 @@ package io.tanio.player.admin.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.tanio.common.admin.AdminCall;
+import io.tanio.common.admin.ReasonRequest;
 import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.security.CurrentAccount;
 import io.tanio.common.web.PageQuery;
@@ -65,6 +66,13 @@ public class AdminPlayerController {
             @RequestHeader(IdempotentRequests.HEADER) String key, @Valid @RequestBody ChangeGemsRequest request, HttpServletRequest http) {
         return requests.once(adminId, key, "POST /admin/player/players/" + id + "/gems", request, PlayerDetails.class,
                 () -> players.changeGems(AdminCall.of(adminId, http, request), id, request.getCurrency(), request.getAmount()));
+    }
+
+    @Operation(summary = "Replace a bad nickname with Tank + 5 digits. The player can choose a new one at once")
+    @PostMapping("/{id}/nickname-reset")
+    PlayerDetails resetNickname(@CurrentAccount Long adminId, @PathVariable("id") Long id, @Valid @RequestBody ReasonRequest request,
+            HttpServletRequest http) {
+        return players.resetNickname(AdminCall.of(adminId, http, request), id);
     }
 
     @Operation(summary = "Give or take items, also exp boxes, packages and tank classes. The required level doesn't matter here")

@@ -10,5 +10,7 @@ public enum RevokeReason {
     /** An old refresh token was used again: probably it was stolen. */
     REUSE,
     /** An admin logged the player out. */
-    ADMIN
+    ADMIN,
+    /** The player ended it from another device, or from this one in the list of devices. */
+    USER
 }

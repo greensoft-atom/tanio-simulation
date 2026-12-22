@@ -9,7 +9,7 @@ ROOTPW_FILE="$VAR/root.password"
 MYSQLD="$MYSQL_HOME/usr/sbin/mysqld"; MYSQL="$MYSQL_HOME/usr/bin/mysql"; MYSQLADMIN="$MYSQL_HOME/usr/bin/mysqladmin"
 
 write_cnf() {
-  mkdir -p "$VAR/files" && chmod 700 "$VAR/files"
+  mkdir -p "$VAR/files" "$VAR/binlog" && chmod 700 "$VAR/files" "$VAR/binlog"
   cat > "$CNF" <<CNF
 [mysqld]
 basedir=$MYSQL_HOME/usr
@@ -27,7 +27,15 @@ collation-server=utf8mb4_0900_ai_ci
 default-time-zone='+00:00'
 max_connections=300
 innodb_buffer_pool_size=1G
-disable-log-bin
+# the same lock behaviour as production (docs/backend/database.md section 9, D110)
+transaction-isolation=READ-COMMITTED
+innodb_lock_wait_timeout=5
+innodb_rollback_on_timeout=ON
+innodb_print_all_deadlocks=ON
+# binlog, to practise a restore to a point in time. Kept 3 days on dev (production: 14)
+server-id=1
+log-bin=$VAR/binlog/binlog
+binlog_expire_logs_seconds=259200
 slow_query_log=ON
 slow_query_log_file=$VAR/slow.log
 long_query_time=0.2

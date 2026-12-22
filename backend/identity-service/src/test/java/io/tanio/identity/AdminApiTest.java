@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpMethod;
 
 /** The admin endpoints of docs/backend/administration.md, sections 4.1 and 4.2. */
 class AdminApiTest extends ApiTest {
@@ -161,8 +160,9 @@ class AdminApiTest extends ApiTest {
     void settings() throws Exception {
         User admin = newAdmin();
         assertThat(get("/admin/identity/settings", admin.getAccessToken()).getBody().get("items")).hasSize(3);
-        assertThat(setting(admin, "maintenance", "true").getStatus()).isEqualTo(200);
-        assertThat(db.queryForObject("SELECT value FROM setting WHERE name = 'maintenance'", String.class)).isEqualTo("true");
+        assertThat(setting(admin, "client.min-version", "'0.9.0'").getStatus()).isEqualTo(200);
+        assertThat(db.queryForObject("SELECT value FROM setting WHERE name = 'client.min-version'", String.class)).isEqualTo("\"0.9.0\"");
+        assertThat(setting(admin, "client.min-version", "2").errorCode()).isEqualTo("SETTING_WRONG_TYPE");
         assertThat(setting(admin, "maintenance", "'yes'").errorCode()).isEqualTo("SETTING_WRONG_TYPE");
         assertThat(setting(admin, "gamedata.version", "2").getStatus()).isEqualTo(200);
         for (String wrong : new String[] {"2.5", "-1", "3000000000", "'2'", "[2]"}) {
@@ -170,8 +170,9 @@ class AdminApiTest extends ApiTest {
         }
         assertThat(setting(admin, "gamedata.version", "null").errorCode()).isEqualTo("SETTING_WRONG_TYPE");
         assertThat(setting(admin, "no.such.setting", "1").errorCode()).isEqualTo("SETTING_NOT_FOUND");
-        JsonNode history = get("/admin/identity/audit?targetType=SETTING&targetId=maintenance", admin.getAccessToken()).getBody().get("items");
-        assertThat(history.at("/0/details").toString()).isEqualTo("{\"new\":true,\"old\":false}");
+        JsonNode history = get("/admin/identity/audit?targetType=SETTING&targetId=client.min-version", admin.getAccessToken()).getBody().get("items");
+        assertThat(history.at("/0/details").toString()).isEqualTo("{\"new\":\"0.9.0\",\"old\":\"1.0.0\"}");
+        assertThat(setting(admin, "client.min-version", "'1.0.0'").getStatus()).isEqualTo(200);
     }
 
     @Test
@@ -197,10 +198,6 @@ class AdminApiTest extends ApiTest {
         assertThat(status.text("undeliveredEvents.0.waiting")).isEqualTo("1");
         assertThat(status.text("undeliveredEvents.0.dead")).isEqualTo("1");
         db.update("DELETE FROM outbox");
-    }
-
-    private Answer setting(User admin, String name, String value) throws Exception {
-        return send(HttpMethod.PUT, "/admin/identity/settings/" + name, admin.getAccessToken(), "{'value': " + value + ", 'reason': 'ticket 1234'}");
     }
 
     private JsonNode audit(User admin, User target) throws Exception {

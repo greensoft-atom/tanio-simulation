@@ -55,6 +55,19 @@ class EventsTest extends ApiTest {
     }
 
     @Test
+    void aDeletedAccountLosesItsName() throws Exception {
+        long account = newPlayer(3, 100, 0);
+        assertThat(put(account, "/me/birthday", "{'month': 5, 'day': 1}").getStatus()).isEqualTo(200);
+        events(status(account, "DELETED", NOON));
+        assertThat(db.queryForMap("SELECT nickname, birth_month, status FROM player WHERE account_id = ?", account))
+                .containsEntry("nickname", "~" + account).containsEntry("birth_month", null).containsEntry("status", "DELETED");
+        assertThat(get(newPlayer(1, 0, 0), "/players/" + account).errorCode()).isEqualTo("PLAYER_NOT_FOUND");
+        assertThat(wallet(account)).as("the history stays").isEqualTo("[100, 0]");
+        events(status(account, "ACTIVE", NOON.plusSeconds(60)));
+        assertThat(statusOf(account)).as("deleted is final").isEqualTo("DELETED");
+    }
+
+    @Test
     void anOldBanThatArrivesLateIsIgnored() throws Exception {
         long account = newPlayer(1, 0, 0);
         events(status(account, "ACTIVE", NOON.plusSeconds(60)));

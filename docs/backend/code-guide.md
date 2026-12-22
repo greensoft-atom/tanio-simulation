@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.6** (2026-12-22, R23–R29). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.7** (2026-12-22, R23–R30). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -72,13 +72,13 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 |---|---|---|---|
 | `events` | handles events of other services: account created, banned; later "life finished" | | **started** |
 | `admin` | everything an admin can do (`administration.md`) | | **started** |
-| `me` | answers that need several modules: own profile, later the public card. Creates a new player | | **started** |
+| `me` | answers that need several modules: own profile, public card. Creates a new player | | **exists** |
 | `liveops` | login calendar, quests, reward boxes, news | `player_login_calendar`, `daily_login_rule`, `quest_def`, `player_quest`, `reward_campaign`, `reward_box`, `news` | **started** |
 | `payment` | orders for real money, the messages of the payment API | `payment_product`, `payment_order`, `payment_event` | **exists** |
 | `shop` | offers, purchases, inventory, loadout; giving rewards (`RewardService`) | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory` | **exists** |
 | `progression` | cannon features, exp and level-up, tank classes, daily limits | `player_level_rule`, `player_feature`, `player_tank_class`, `feature_rule`, `player_daily` | **exists** |
 | `wallet` | gems, history, converting, VIP | `wallet`, `wallet_tx`, `vip_rule` | **exists** |
-| `profile` | the player row (name, level, status), the lock | `player`, `guild_card` | **started** |
+| `profile` | the player row (name, level, status), the lock; nickname and birthday | `player`, `blocked_word`, `guild_card` | **exists** |
 
 `events`, `admin` and `me` only combine: they call the services of the modules below and contain no game rules.
 
@@ -343,10 +343,10 @@ clear message.
 
 | Kind | Tests | State |
 |---|---|---|
-| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `CatalogTest`, `RewardTest`, `TankClassesTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest`, `PaymentOrderTest`, `NightlyChecksTest`, `Sha256Test` | in use; for every rule |
+| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `CatalogTest`, `RewardTest`, `TankClassesTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest`, `PaymentOrderTest`, `NightlyChecksTest`, `Sha256Test`, `ClientVersionTest`, `NicknameTest` | in use; for every rule |
 | Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports, unclear transactions, `@Data` in requests. It also notices a service that isn't in the lists |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
-| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, `PaymentApiTest`, `AdminPaymentApiTest`, `NightlyCheckTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
+| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, `PaymentApiTest`, `AdminPaymentApiTest`, `NightlyCheckTest`, `AccessApiTest`, `MyAccountApiTest`, `ProfileApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
 | Load test with 2,000 test players | game-server | planned (Phase 2) |
 
 **Test tools for all services** are in the project `tanio-test`: `ServiceTest` (starts the service, sends requests, also many at the

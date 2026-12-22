@@ -82,6 +82,11 @@ public class AuthSession {
         return RefreshResult.OK;
     }
 
+    /** The client was updated since the login. */
+    public void useClientVersion(String version) {
+        clientVersion = version;
+    }
+
     public void revoke(RevokeReason reason, Instant now) {
         if (revokedAt == null) {
             revokedAt = now;

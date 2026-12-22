@@ -1,6 +1,6 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.4** (2026-12-22, R24–R29, D93–D105). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
+Status: **v1.5** (2026-12-22, R24–R30, D93–D110). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
 How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -85,7 +85,7 @@ All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game
 The switches: maintenance and lowest client version (identity), exchange rate, limits and bonus cap (player), open modes, bots, guild
 war hours (lobby). The list is in `database-schema.md` §2. A change works after at most 60 seconds, without a restart.
 
-The endpoints exist; what a switch does comes with its feature. For example, `maintenance` works when `GET /config` exists.
+`maintenance` (0 or 1) and `client.min-version` work since 2026-12-22 (D106); the switches of lobby work when lobby exists.
 
 ### 4.2 identity: accounts ✔
 
@@ -112,7 +112,7 @@ refuses every change. Only reading, for example the own profile, still works unt
 | ✔ `POST /players/{id}/gems` | `{currency, amount, reason}`, amount + or −, at most 1,000,000. For corrections, also for a banned player. The balance can't go below 0. Needs an `Idempotency-Key` |
 | ✔ `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or −, at most 1,000. For corrections. Every item of the shop, without its required level. Needs an `Idempotency-Key`. Details below the table |
 | `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and items. The player opens it. This is the normal way to say sorry |
-| `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`; the next change is free |
+| ✔ `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`, the old name is in the audit. The player can choose a new name at once |
 | ✔ `GET /payments/orders?accountId=&status=` | orders, newest first. For example all in `REVIEW`, or all of one player |
 | ✔ `GET /payments/orders/{id}` | the order and every message of the payment API about it, as it arrived. The proof in a dispute |
 | ✔ `POST /payments/orders/{id}/accept` | `{reason}`: an order in `REVIEW` (another amount was paid) gets its gems after all. Needs an `Idempotency-Key` |
@@ -184,7 +184,10 @@ The server checks the content before saving: prices above 0, end after start, re
 | Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION`: everybody gets a box at the next login |
 | A sale at the weekend | `POST /player/offers`: a second offer for the same item with the lower price, `discountPct`, `startsAt` and `endsAt`. It appears and ends by itself; the normal offer stays as it is |
 | A player bought the wrong thing | `GET /player/players/{id}/purchases` → `POST …/items` with −1 → `POST …/gems` with the price |
-| Close the servers for 10 minutes | news and a notice 30 minutes before → `PUT /identity/settings/maintenance` → work → switch it off |
+| Close the servers for 10 minutes | news and a notice 30 minutes before → `PUT /identity/settings/maintenance` with `{value: 1, reason}`: from now on only admins can log in or refresh. Players who are inside keep their access token up to 30 min, so for work on the servers stop the services → work → start them → test as an admin → `{value: 0}` |
+| A new version of the game must be used | when it's in the stores: `PUT /identity/settings/client.min-version` with `{value: "1.2.0", reason}`. Older clients get `CLIENT_TOO_OLD` at the next login or refresh |
+| A rude nickname | `GET /player/players?nickname=` → `POST /player/players/{id}/nickname-reset`. Then add the word to the filter: `INSERT INTO blocked_word (word, whole_name, created_at) VALUES ('word', FALSE, NOW(3))` in `tanio_player`, lower case without `_`; it works within 60 s. `whole_name = TRUE` for short words that are part of normal words |
+| A player wants the account deleted | the player does it in the game (`POST /auth/account/delete`, with the password). Without the password: reset the password first (row "forgot the password") |
 | Change the price of the cannon upgrades | SQL file with an `UPDATE feature_rule …`, first on dev, then in production |
 | See if everything is healthy | `GET /status` of each service: job results without `FAILED`, no dead events |
 | The status page shows a dead event | `GET /events?status=DEAD`: `lastError` says why. Repair the cause → `POST /events/{id}/retry` |
@@ -246,6 +249,7 @@ accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, 
 | ✔ 2 | events between services; cannon upgrades, wallet | a ban works in all services at once; player page, history, gems; dead events |
 | ✔ 3a | shop, exp and levels, tank classes | items, offers, purchases |
 | ✔ 3b | payment, nightly checks | orders: list, details, accept, refuse; the switch `payment.enabled` |
+| ✔ 3c | config, maintenance, own devices, deleting the account, nickname | the switches `maintenance` and `client.min-version`; nickname reset |
 | 4 | ranking, lobby, guilds | boards, online, kick, notices, guilds |
 | 5 | quests, reward boxes, news | boxes, quests, campaigns, news; web page |
 | 6 | contests | contests |

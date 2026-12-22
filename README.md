@@ -18,8 +18,9 @@ How the code is built: [docs/backend/code-guide.md](docs/backend/code-guide.md) 
 [docs/backend/administration.md](docs/backend/administration.md)
 
 Code so far in `backend/`: register, login, token refresh, logout; own profile, gems with history, VIP points, cannon upgrades, levels,
-tank classes, shop, inventory, loadout; buying gems with a test payment; nightly checks; events between the services; admin endpoints
-for accounts, players, gems, items, offers and payment orders. Next steps: `docs/backend/architecture.md` §7.
+tank classes, shop, inventory, loadout; buying gems with a test payment; nightly checks; events between the services; start config
+with maintenance and lowest client version; own devices and logins, deleting the account; nickname, birthday, public card, rules for
+the client; admin endpoints for accounts, players, gems, items, offers, payment orders and nicknames. Next steps: `docs/backend/architecture.md` §7.
 
 ## Dev quick start on the dev server (fully offline)
 

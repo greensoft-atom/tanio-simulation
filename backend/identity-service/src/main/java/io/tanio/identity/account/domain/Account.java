@@ -76,6 +76,20 @@ public class Account {
         lockedUntil = null;
     }
 
+    /**
+     * Deleted by the player (D107): final. The username is free again, and no password fits any more. The row stays,
+     * because the account id is used in all services.
+     */
+    public void delete(Instant now) {
+        username = "~" + id;
+        passwordHash = "-";
+        status = AccountStatus.DELETED;
+        deletedAt = now;
+        failedLogins = 0;
+        failedSince = null;
+        lockedUntil = null;
+    }
+
     /** Counts wrong passwords inside one time window. Too many of them lock the login for the same time. */
     public void loginFailed(Instant now, int maxFailures, Duration window) {
         if (failedSince == null || !now.isBefore(failedSince.plus(window))) {

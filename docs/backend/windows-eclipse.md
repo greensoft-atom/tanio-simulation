@@ -27,10 +27,18 @@ The ZIP contains all Maven libraries, Lombok and the code.
    - *General → Workspace → Text file encoding*: **UTF-8**. The start data contains Korean text.
 5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Five
    projects appear: `tanio-backend`, `tanio-common`, `tanio-test`, `identity-service`, `player-service`. Finish.
-6. **Run → Run Configurations → Java Application → `1 setup`**. It creates `backend\local\tanio.properties` and the login keys,
+6. **MySQL like production** (D110): add these lines to `C:\ProgramData\MySQL\MySQL Server 8.0\my.ini` under `[mysqld]`, then
+   restart the service *MySQL80* (*Services* in Windows):
+   ```ini
+   transaction-isolation      = READ-COMMITTED
+   innodb_lock_wait_timeout   = 5
+   innodb_rollback_on_timeout = ON
+   innodb_print_all_deadlocks = ON
+   ```
+7. **Run → Run Configurations → Java Application → `1 setup`**. It creates `backend\local\tanio.properties` and the login keys,
    and then says that MySQL doesn't accept the login. That's normal the first time: open the file, enter your MySQL password,
    save it and run `1 setup` again.
-7. Run **`2 db reset all`**. It creates the four databases.
+8. Run **`2 db reset all`**. It creates the four databases.
 
 ## 3. Every day
 
@@ -43,7 +51,7 @@ The ZIP contains all Maven libraries, Lombok and the code.
 | run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3). The `…ApiTest` classes need MySQL. They use their own databases `tanio_test_…`, not your dev data |
 | try the admin endpoints | register an account, for example `admin_1`. In MySQL: `UPDATE tanio_identity.account SET role = 'ADMIN' WHERE username = 'admin_1'`. Log in again and use the new token in the Swagger page, groups *admin* |
 | try upgrades, gems and the shop | the steps below the table |
-| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences: `db reset player` or `db reset identity`. **A new project** (on 2026-12-21: `tanio-test`) must be imported once: §2, step 5 again, Eclipse offers only the missing ones |
+| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences, for example a change file that wasn't applied: `db reset player` or `db reset identity`. On 2026-12-22 also add the four lines of §2, step 6 to `my.ini`. **A new project** (on 2026-12-21: `tanio-test`) must be imported once: §2, step 5 again, Eclipse offers only the missing ones |
 
 **Try upgrades and gems** (Swagger page of `player-service`):
 
@@ -64,6 +72,15 @@ The ZIP contains all Maven libraries, Lombok and the code.
 2. `GET /api/v1/me/inventory` shows both. Wear them: `PUT /api/v1/me/loadout` with `{"cannonShapeId": 2, "slots": [141, null, null, null]}`.
 3. `GET /api/v1/me/tank-classes`: one free choice. `POST /api/v1/me/tank-classes/Hunter/unlock` uses it.
 4. As the admin: `GET /api/v1/admin/player/offers`, then `PUT …/offers/{id}` with another price. The old price is refused from now on.
+
+**Try the start of the game and the name**:
+
+1. `GET http://localhost:8110/api/v1/config` in the browser, without a login.
+2. As the admin in identity: `PUT /api/v1/admin/identity/settings/maintenance` with `{"value": 1, "reason": "test"}`. A player's login
+   now gets `MAINTENANCE`, the admin's login works. Switch it back with `0`.
+3. As the player in player-service: `PUT /api/v1/me/nickname` with `{"nickname": "TankHero"}`, then `PUT /api/v1/me/birthday` with
+   `{"month": 7, "day": 21}`. `GET /api/v1/me` shows both. Another player sees you with `GET /api/v1/players/{id}`.
+4. As the player in identity: `GET /api/v1/auth/sessions` and `GET /api/v1/auth/login-history`.
 
 **Try buying gems** with the test payment (it pays every order at once; it only works because `1 setup` wrote
 `tanio.environment=dev` into your local file):

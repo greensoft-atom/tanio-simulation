@@ -411,3 +411,16 @@ Result: D103–D105. Gem packs, orders, the test payment, the signed message of 
 admin endpoints for orders (list, details, accept, refuse) and the switch `payment.enabled`. Every night the job `nightly-checks`
 compares all gem balances with their history and looks for payments and events that need a person (`economy-and-shop.md` §3,
 `database.md` §11).
+
+## R30 · 2026-12-22: the other items of phase 1
+
+Answer to the question "Next, I suggest the small items left in phase 1: the config the client loads at start (`GET /config`), the
+level rules for the client, changing the nickname, and the route for a player's public stats. Shall I do these next?".
+
+```text
+yes, please go ahead with items in phase 1
+```
+
+Result: D106–D110, phase 1 is complete. `GET /config` with the switches for maintenance and the lowest client version; the own
+devices, the own logins and deleting the account; nickname with a word filter, birthday, the public card, the rules for the client;
+the admin nickname reset. nginx sends the stats of a player to ranking-service, and the dev MySQL locks like production.

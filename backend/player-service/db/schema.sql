@@ -14,9 +14,9 @@
 -- (database.md section 5).
 CREATE TABLE player (
   account_id          BIGINT NOT NULL,                                          -- from identity
-  nickname            VARCHAR(32) NOT NULL,                                     -- 2-16 characters. First value Tank + 5 random digits. After account deletion ~<id>
+  nickname            VARCHAR(32) NOT NULL,                                     -- 2-16 characters (D108). First value Tank + 5 random digits. After account deletion ~<id>
   tag                 INT NOT NULL,                                             -- 0-9999, shown with 4 digits: nickname#0042
-  nickname_changed_at DATETIME(3) NULL,                                         -- for the waiting time between changes. The first change is free
+  nickname_changed_at DATETIME(3) NULL,                                         -- for the waiting time between changes. Empty: the next change can be made at once
   status              VARCHAR(16) COLLATE ascii_bin NOT NULL DEFAULT 'ACTIVE',  -- copy from identity. A banned player can't change anything, even with a JWT that is still valid
   status_changed_at   DATETIME(3) NULL,                                         -- when identity changed it. An older event that arrives late is ignored
   level               INT NOT NULL DEFAULT 1,                                   -- 1-100
@@ -32,6 +32,16 @@ CREATE TABLE player (
   updated_at          DATETIME(3) NOT NULL,
   PRIMARY KEY (account_id),
   UNIQUE KEY uq_nickname_tag (nickname, tag)
+);
+
+-- Words that a nickname must not contain (D108): bad words, and names like admin. Lower case, without _. A word with
+-- whole_name = TRUE is refused only as the complete name, for short words: gm, but not Dogma. Changed with SQL, seen
+-- after at most 60 seconds. Kept: forever.
+CREATE TABLE blocked_word (
+  word       VARCHAR(32) NOT NULL,
+  whole_name BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (word)
 );
 
 -- Counters of one player and one game day. Kept: 60 days.

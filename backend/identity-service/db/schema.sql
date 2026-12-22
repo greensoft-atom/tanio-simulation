@@ -24,7 +24,7 @@ CREATE TABLE account (
 );
 
 -- One logged-in device. The refresh token is <session id>.<random>; only its hash is stored. Kept: 30 days after
--- the end.
+-- the end. Deleted at once when the player deletes the account.
 CREATE TABLE auth_session (
   id              BIGINT NOT NULL AUTO_INCREMENT,          -- sid in the JWT
   account_id      BIGINT NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE auth_session (
   rotated_at      DATETIME(3) NOT NULL,
   expires_at      DATETIME(3) NOT NULL,                    -- 30 days after the last use
   revoked_at      DATETIME(3) NULL,
-  revoke_reason   VARCHAR(24) COLLATE ascii_bin NULL,      -- LOGOUT, PASSWORD, BAN, REUSE, ADMIN, USER (ended from another device, later)
+  revoke_reason   VARCHAR(24) COLLATE ascii_bin NULL,      -- LOGOUT, PASSWORD, BAN, REUSE, ADMIN, USER (ended in the list of devices)
   client_version  VARCHAR(20) COLLATE ascii_bin NOT NULL,
   device          VARCHAR(100) NULL,
   ip              VARCHAR(45) COLLATE ascii_bin NOT NULL,
@@ -43,12 +43,12 @@ CREATE TABLE auth_session (
   KEY ix_expires_at (expires_at)
 );
 
--- Every login attempt. Kept: 90 days.
+-- Every login attempt. Kept: 90 days. Deleted at once when the player deletes the account.
 CREATE TABLE login_history (
   id             BIGINT NOT NULL AUTO_INCREMENT,
   account_id     BIGINT NULL,                             -- empty if the username doesn't exist. The typed name is not stored: people sometimes type their password there
   ip             VARCHAR(45) COLLATE ascii_bin NOT NULL,
-  result         VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- OK, BAD_PASSWORD, UNKNOWN_USER, LOCKED, BANNED
+  result         VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- OK, BAD_PASSWORD, UNKNOWN_USER, LOCKED, BANNED, MAINTENANCE
   client_version VARCHAR(20) COLLATE ascii_bin NOT NULL,
   created_at     DATETIME(3) NOT NULL,
   PRIMARY KEY (id),

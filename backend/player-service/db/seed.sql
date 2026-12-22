@@ -9,7 +9,19 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('cannon.levels-per-star', '16',  NOW(3)),   -- 0 = no stars
   ('exp-box.daily-limit',    '0',   NOW(3)),   -- 0 = no limit
   ('vip.points-per-red',     '10',  NOW(3)),   -- VIP points for one red gem that is spent. A blue gem always gives 1
-  ('payment.enabled',        '1',   NOW(3));   -- 0 = nobody can order gem packs. Payments that arrive are still booked
+  ('payment.enabled',        '1',   NOW(3)),   -- 0 = nobody can order gem packs. Payments that arrive are still booked
+  ('nickname.change-days',   '30',  NOW(3));   -- days between two nickname changes. The first one can be made at once
+
+-- A start for the nickname filter (D108). Add more with INSERT; they work after at most 60 seconds.
+INSERT INTO blocked_word (word, whole_name, created_at) VALUES
+  ('admin', FALSE, NOW(3)), ('administrator', FALSE, NOW(3)), ('moderator', FALSE, NOW(3)), ('gamemaster', FALSE, NOW(3)),
+  ('system', FALSE, NOW(3)), ('tanio', FALSE, NOW(3)), ('gm', TRUE, NOW(3)), ('운영자', FALSE, NOW(3)), ('관리자', FALSE, NOW(3)),
+  ('운영진', FALSE, NOW(3)),
+  ('fuck', FALSE, NOW(3)), ('shit', FALSE, NOW(3)), ('bitch', FALSE, NOW(3)), ('cunt', FALSE, NOW(3)), ('asshole', FALSE, NOW(3)),
+  ('nigger', FALSE, NOW(3)), ('faggot', FALSE, NOW(3)), ('whore', FALSE, NOW(3)), ('rape', FALSE, NOW(3)), ('hitler', FALSE, NOW(3)),
+  ('nazi', FALSE, NOW(3)), ('ass', TRUE, NOW(3)), ('dick', TRUE, NOW(3)),
+  ('시발', FALSE, NOW(3)), ('씨발', FALSE, NOW(3)), ('씨빨', FALSE, NOW(3)), ('병신', FALSE, NOW(3)), ('개새끼', FALSE, NOW(3)),
+  ('좆', FALSE, NOW(3)), ('존나', FALSE, NOW(3)), ('지랄', FALSE, NOW(3)), ('니미', FALSE, NOW(3)), ('애미', FALSE, NOW(3));
 
 -- 100 player levels (docs/backend/progression.md 3): a new grade every 5 levels with a gift of 50 x grade blue gems,
 -- 1 feature point at every other level-up, 1 class choice at the levels 1, 15, 30, 45, 60, 75 and 90.

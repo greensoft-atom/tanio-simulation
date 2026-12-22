@@ -20,4 +20,8 @@ public interface PlayerRepository extends JpaRepository<Player, Long> {
     @Query("select p from Player p where p.nickname like :nickname escape '!' and (:tag is null or p.tag = :tag)"
             + " and p.accountId < :beforeId order by p.accountId desc")
     List<Player> search(@Param("nickname") String nickname, @Param("tag") Integer tag, @Param("beforeId") Long beforeId, Pageable limit);
+
+    /** The tags that other players with this nickname have. Upper and lower case don't matter, like in the unique key. */
+    @Query("select p.tag from Player p where p.nickname = :nickname and p.accountId <> :accountId")
+    List<Integer> tagsOf(@Param("nickname") String nickname, @Param("accountId") Long accountId);
 }

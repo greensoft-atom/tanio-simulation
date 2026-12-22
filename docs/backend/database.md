@@ -77,6 +77,10 @@ backend/<service>/db/
 (entity → repository → DTO → service) → reset the dev database and start the service. A new table also gets one line in
 `database-schema.md`; columns aren't repeated there.
 
+**Test a change file** on a database with the old state before production: the build creates its test databases from `schema.sql`,
+so it never runs a change file. One trap: `setting.value` is JSON, so compare it as JSON: `value = CAST('false' AS JSON)`, not
+`value = 'false'` (found on 2026-12-22 with `2026-12-22_maintenance_number.sql`).
+
 **Three commands** (only for a MySQL on the same computer, so they can never delete production data):
 
 | Command | Eclipse on Windows | Dev server |
@@ -290,7 +294,8 @@ numbers marked ~ are estimates.
 - **Binlog**: about 2 GB per day (4.3 KB per result measured, plus the rest), 28 GB for 14 days. **Full backup**:
   about 4 GB, 60 GB for 14 days. Together with the copied binlog that's about 90 GB on the app host, so it needs 200
   GB instead of 100 GB.
-- IP addresses are personal data. They're deleted after 90 days together with the login and presence rows.
+- IP addresses are personal data. They're deleted after 90 days together with the login and presence rows, and at once when the
+  player deletes the account (D107).
 
 ## 8. Reading fast
 
@@ -333,6 +338,10 @@ binlog_expire_logs_seconds = 1209600     # 14 days
 slow_query_log             = ON
 long_query_time            = 0.2
 ```
+
+**Dev** (D110): `env/mysql-dev.sh` uses the lines from `transaction-isolation` to `innodb_print_all_deadlocks`, and a binlog
+that is kept 3 days. On a Windows PC, put the same four lines into `my.ini` under `[mysqld]` (`windows-eclipse.md`). So a test on dev
+waits for a lock as long as production does.
 
 JDBC URL of every service:
 
@@ -413,7 +422,7 @@ reads the unique key of `wallet_tx` only, so the time grows with the rows per pl
 | 1 | ✔ done 2026-12-15: `schema.sql` and `seed.sql` per service |
 | 2 | ✔ done 2026-12-21: `tanio-common` with `job_lock`, outbox relay, inbox, `idempotent_request`, purge job, repeat after a deadlock, UUID v7 |
 | 3 | ✔ done 2026-12-21: `DevTool` with `reset`, `apply` and `check` (§3) |
-| 4 | `env/mysql-dev.sh`: same isolation level, lock timeout and binlog as production |
+| 4 | ✔ done 2026-12-22: `env/mysql-dev.sh` has the isolation level, lock timeout and binlog of production (D110) |
 | 5 | ✔ done 2026-12-22: the nightly checks of §11 for wallets, payments and events |
-| 6 | nginx: `/api/v1/players/{id}/stats` must go to ranking-service. Today it goes to player-service |
+| 6 | ✔ done 2026-12-22: nginx sends `/api/v1/players/{id}/stats` to ranking-service |
 | 7 | Production (Phase 3, with the release scripts): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 |

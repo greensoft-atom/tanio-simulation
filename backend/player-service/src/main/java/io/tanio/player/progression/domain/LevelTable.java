@@ -3,6 +3,7 @@ package io.tanio.player.progression.domain;
 import io.tanio.common.data.Json;
 import io.tanio.common.gamedata.Reward;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import lombok.Value;
@@ -50,6 +51,11 @@ public class LevelTable {
             throw new IllegalStateException("player_level_rule: the reward of level " + rule.getLevel() + " can only be gems");
         }
         return gift;
+    }
+
+    /** All levels, lowest first. */
+    public List<PlayerLevelRule> rules() {
+        return Collections.unmodifiableList(rules);
     }
 
     public int maxLevel() {

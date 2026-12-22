@@ -1,6 +1,6 @@
 # HTTP API
 
-Status: **DESIGN v3.8 (draft), part of it exists**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **DESIGN v3.9 (draft), part of it exists**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -30,8 +30,10 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 | Part | State |
 |---|---|
-| `/auth` | register, login, refresh, logout, password. Not yet: the two session endpoints, login history, account deletion |
-| `/me` | `GET /me`, without the guild summary (it comes with the guild) |
+| `/auth` | register, login, refresh, logout, password, own devices, own logins, deleting the account. `GET /config` |
+| `/me` | `GET /me` (without the guild summary: it comes with the guild), `PUT /me/nickname`, `PUT /me/birthday` |
+| players | `GET /players/{id}`: the public card |
+| rules | `GET /progression/rules` |
 | cannon | `GET /me/features`, `POST /me/features/{feature}/upgrade` |
 | wallet | `GET /me/wallet`, `GET /me/wallet/history`, `POST /me/wallet/convert` |
 | shop | `GET /shop/catalog`, `POST /shop/purchase` |
@@ -52,8 +54,15 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `AUTH_WRONG_LOGIN` | 401 | wrong username or password. The same answer for both, so nobody can find out which names exist |
 | `FORBIDDEN` | 403 | logged in, but not allowed |
 | `AUTH_BANNED` | 403 | the account is banned: at the login with the right password, and at every request that changes something |
-| `AUTH_WRONG_PASSWORD` | 403 | password change: the old password is wrong. Counts like a wrong login |
+| `AUTH_WRONG_PASSWORD` | 403 | password change or deleting the account: the password is wrong. Counts like a wrong login |
 | `AUTH_USERNAME_TAKEN` | 409 | |
+| `AUTH_SESSION_NOT_FOUND` | 404 | ending a device: no session with this id in the own account |
+| `CLIENT_TOO_OLD` | 426 | login or refresh: the game must be updated first. `GET /config` says the lowest version |
+| `MAINTENANCE` | 503 | register, login, refresh during maintenance. Show the news; ask `GET /config` again later |
+| `NICKNAME_INVALID` | 400 | 2–16 characters: A–Z, a–z, Korean syllables, digits and `_`, at least one letter. The message says what is wrong |
+| `NICKNAME_NOT_ALLOWED` | 400 | the name contains a blocked word |
+| `NICKNAME_TOO_SOON` | 409 | the last change was less than 30 days ago. `GET /me` says when it's possible again |
+| `NICKNAME_FULL`, `BIRTHDAY_ALREADY_SET` | 409 | 10,000 players have this name already · the birthday can be set only once |
 | `PAYMENT_BAD_SIGNATURE` | 401 | only the payment callback: wrong signature, or the timestamp is more than 5 min away |
 | `AUTH_LOCKED` | 423 | 10 wrong passwords within 15 min; locked for 15 min |
 | `AUTH_TOO_MANY_ATTEMPTS` | 429 | 50 wrong logins from one IP within 15 min |
@@ -82,9 +91,9 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `LOADOUT_WRONG_ITEM` | 400 | for example a skin as avatar, or the same equipment in two slots |
 | `WALLET_CONVERT_OFF` | 409 | converting is switched off at the moment |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | mistake in the client: the same key with another request |
-| `PLAYER_NOT_FOUND` | 404 | there's no player yet, or an admin asked for a wrong id. The client calls `GET /me` first after every login: that creates the player |
+| `PLAYER_NOT_FOUND` | 404 | there's no player yet, or an admin asked for a wrong id, or the account was deleted (public card). The client calls `GET /me` first after every login: that creates the player |
 | `ACCOUNT_NOT_FOUND`, `EVENT_NOT_FOUND`, `SETTING_NOT_FOUND`, `ITEM_NOT_FOUND` | 404 | only admin endpoints |
-| `ACCOUNT_WRONG_STATUS`, `ACCOUNT_IS_ADMIN` | 409 | only admin endpoints: for example the account is banned already |
+| `ACCOUNT_WRONG_STATUS`, `ACCOUNT_IS_ADMIN` | 409 | admin endpoints: for example the account is banned already. `ACCOUNT_IS_ADMIN` also when an admin tries to delete the own account |
 | `SETTING_WRONG_TYPE`, `SHOP_OFFER_INVALID` | 400 | only admin endpoints. The message says what is wrong |
 | `PAYMENT_WRONG_STATUS` | 409 | only admin endpoints: only an order in `REVIEW` can be accepted or refused |
 | `ITEM_CANT_BE_TAKEN`, `CLASS_HAS_CHILDREN` | 409 | only admin endpoints: an exp box was opened already; another unlocked class needs this one |
@@ -126,13 +135,21 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 |---|---|
 | `POST /auth/register` | `{username, password}`. Username: 4–20 characters `[a-z0-9_]`, unique. Password: 8–64 characters and at most 72 bytes in UTF-8 (BCrypt ignores the rest; a Korean character has 3 bytes). Stored as BCrypt (cost 10). Answer 201 `{accountId}`; then log in. The nickname is chosen later with `PATCH /me` |
 | `POST /auth/login` | `{username, password, clientVersion, deviceInfo}` → `{accessToken, refreshToken, expiresIn, accountId}`; records `login_history`; locks the account for 15 min after 10 failures within 15 min. An IP is blocked after 50 failures, because many phones can share one IP |
-| `POST /auth/refresh` | `{refreshToken}` → new pair, the same answer as login. Rules for the client below |
+| `POST /auth/refresh` | `{refreshToken, clientVersion?}` → new pair, the same answer as login. Send `clientVersion` after an update of the game. Rules for the client below |
 | `POST /auth/logout` | revoke the current session → 204. Then the client forgets both tokens |
 | `POST /auth/password` | `{oldPassword, newPassword}` → 204; revokes the other sessions |
-| `GET /auth/sessions` / `DELETE /auth/sessions/{sid}` | list and revoke login sessions |
-| `GET /auth/login-history` | the player's own recent logins (time, IP, result) |
-| `DELETE /auth/account` | account deletion (soft delete + anonymization job) |
-| `GET /config` | min client version, maintenance flag, game-data version (no auth). The enabled modes come from lobby in `hello` |
+| `GET /auth/sessions` | `{currentSessionId, sessions: [{id, device, clientVersion, ip, createdAt, lastUsedAt}]}`: the devices where the player is logged in |
+| `DELETE /auth/sessions/{sid}` | log out one device, for example a lost phone → 204 |
+| `GET /auth/login-history?cursor=&limit=` | the own logins of 90 days, newest first: `{items: [{at, result, ip, clientVersion}], nextCursor}`. Also the wrong passwords |
+| `POST /auth/account/delete` | `{password}` → 204. At once and final (D107): the username is free again, the nickname becomes `~<id>`, gems and items are lost |
+| `GET /config` | no login: `{minClientVersion, maintenance, gameDataVersion, serverTime}` (D106). The enabled modes come from lobby in `hello` |
+
+**Rules for the client: start of the game**
+
+1. `GET /config` first. `maintenance: true`: show the news and ask again every minute. `minClientVersion` newer than the game: show
+   "please update" with a link to the store.
+2. Then log in or refresh. `CLIENT_TOO_OLD` and `MAINTENANCE` can come here too, if a switch changed in the meantime.
+3. A new `gameDataVersion`: load `GET /progression/rules` and `GET /shop/catalog` again (both with their ETag).
 
 **Rules for the client: refresh token**
 
@@ -146,10 +163,11 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 
 | Area | Method & path | Purpose |
 |---|---|---|
-| Profile | `GET /me` | nickname#tag, avatar, cannon shape, level, grade, exp / exp to next, free feature points, class choices left, cannon level and stars, wallet (blue, red), VIP level, guild summary, loadout |
-| | `PATCH /me` | nickname (2–16 characters, profanity filter, first change free, then once per 30 days **(default)**), birthday `{month, day}` (once) |
-| | `GET /players/{id}` | public profile card: nickname#tag, avatar, level, grade, cannon level and stars, VIP badge, guild tag |
-| Progression | `GET /progression/rules` | player level table (exp, grade, points, class choices, gem gift), feature rules (required grade, prices, bonus), class tree with unlock rules, value and daily limit of an arena gem (ETag) |
+| Profile | `GET /me` | nickname#tag, `nextNicknameChange` (empty = now), `birthday` (empty until set), level, grade, exp / exp to next, free feature points, class choices left, cannon level and stars, wallet (blue, red), VIP level, loadout. Later: guild summary |
+| | `PUT /me/nickname` | `{nickname}` → `{nickname, tag, nextNicknameChange}`. Rules: D108. The first change at once, then every 30 days. The tag stays if it's free for the new name. The same name again changes nothing |
+| | `PUT /me/birthday` | `{month, day}` → `{month, day}`. Once; the same date again changes nothing. 29 February is possible |
+| | `GET /players/{id}` | public card: `{accountId, nickname, tag, level, grade, cannon: {level, stars}, vipLevel, look: {avatarId, cannonShapeId, skinId}}`. Deleted accounts: 404. Later: guild tag |
+| Progression | `GET /progression/rules` | `{levels: [{level, grade, expToNext, featurePoints, classChoices, giftBlue, giftRed}], features: [{feature, level, requiredGrade, priceBlue, priceRed, bonusPct}], tankClasses: [{id, name, tier, parent, free}], arenaGem: {bluePerGem, dailyCapBlue}}`, with ETag |
 | | `GET /me/features` | `{level, stars, grade, freeFeaturePoints, features: [{feature, level, bonusPct, next: {level, requiredGrade, priceBlue, priceRed, bonusPct}}]}`. `next` is empty at level 10 |
 | | `POST /me/features/{feature}/upgrade` | `{currency: BLUE\|RED, expectedPrice}` → check grade, feature point, price, gems → debit + VIP points + level +1 in one transaction → `{cannon, wallet, vipLevel}` |
 | | `GET /me/tank-classes` | `{freeChoices, unlocked: [ids], available: [ids]}`. `available` = the parent is unlocked, so it can be chosen or bought now |
@@ -177,7 +195,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 |---|---|
 | `GET /leaderboards/{board}?mode=&period=daily\|weekly\|season\|alltime&limit=` | top N + my rank. Boards: `score`, `kills`, `level`, `wins` (match modes), `guild` (guild points), `guild_rating` (guild wars) |
 | `GET /me/matches?cursor=` | recent life/match results |
-| `GET /me/stats` · `GET /players/{id}/stats` (needs its own nginx rule, `database.md` §12) | totals per mode (games, kills, deaths, best score, wins, play time) |
+| `GET /me/stats` · `GET /players/{id}/stats` (nginx sends both to ranking-service) | totals per mode (games, kills, deaths, best score, wins, play time) |
 
 ## lobby-service: REST part (live features are on `/ws/lobby`, see `lobby.md`)
 

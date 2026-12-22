@@ -2,7 +2,9 @@ package io.tanio.player.profile.domain;
 
 import io.tanio.common.data.AssignedIdEntity;
 import io.tanio.common.events.AccountStatus;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import javax.persistence.Entity;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
@@ -70,19 +72,67 @@ public class Player extends AssignedIdEntity<Long> {
         return status == AccountStatus.ACTIVE;
     }
 
+    public boolean isDeleted() {
+        return status == AccountStatus.DELETED;
+    }
+
+    /** @return when the nickname can be changed again, or empty if it can be changed now */
+    public Optional<Instant> nextNicknameChange(Duration waitingTime, Instant now) {
+        return Optional.ofNullable(nicknameChangedAt).map(changed -> changed.plus(waitingTime)).filter(now::isBefore);
+    }
+
+    /** The player chose a new name. The waiting time for the next change starts now. */
+    public void rename(String newNickname, int newTag, Instant now) {
+        nickname = newNickname;
+        tag = newTag;
+        nicknameChangedAt = now;
+        profileVersion++;
+        updatedAt = now;
+    }
+
+    /** An admin replaced a bad name. The player can choose a new one at once. */
+    public void resetNickname(String newNickname, int newTag, Instant now) {
+        nickname = newNickname;
+        tag = newTag;
+        nicknameChangedAt = null;
+        profileVersion++;
+        updatedAt = now;
+    }
+
+    public boolean hasBirthday() {
+        return birthMonth != null;
+    }
+
+    /** Only once (D59). The date is checked before. */
+    public void setBirthday(int month, int day, Instant now) {
+        if (hasBirthday()) {
+            throw new IllegalStateException("Player " + accountId + " has a birthday already");
+        }
+        birthMonth = month;
+        birthDay = day;
+        updatedAt = now;
+    }
+
     /**
-     * Copies the status from identity-service.
+     * Copies the status from identity-service. A deleted account is final (D107): the name and the birthday are removed.
+     * The row stays, because the history of gems and purchases points to it.
      *
      * @param changedAt the time of the change there
-     * @return false if a newer change is already known, then nothing happens
+     * @return false if a newer change is already known, or the account is deleted; then nothing happens
      */
     public boolean changeStatus(AccountStatus newStatus, Instant changedAt, Instant now) {
-        if (statusChangedAt != null && changedAt.isBefore(statusChangedAt)) {
+        if (isDeleted() || statusChangedAt != null && changedAt.isBefore(statusChangedAt)) {
             return false;
         }
         status = newStatus;
         statusChangedAt = changedAt;
         updatedAt = now;
+        if (newStatus == AccountStatus.DELETED) {
+            nickname = "~" + accountId;
+            birthMonth = null;
+            birthDay = null;
+            profileVersion++;
+        }
         return true;
     }
 

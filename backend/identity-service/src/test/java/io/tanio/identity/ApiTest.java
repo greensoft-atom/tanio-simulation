@@ -75,10 +75,28 @@ abstract class ApiTest extends ServiceTest {
     }
 
     Answer login(String name, String password) throws Exception {
-        return post("/auth/login", null, "{'username': '" + name + "', 'password': '" + password + "', 'clientVersion': '1.0.0'}");
+        return loginWith(name, password, "1.0.0");
+    }
+
+    Answer loginWith(String name, String password, String clientVersion) throws Exception {
+        return post("/auth/login", null, "{'username': '" + name + "', 'password': '" + password + "', 'clientVersion': '" + clientVersion + "'}");
     }
 
     Answer refresh(String refreshToken) throws Exception {
         return post("/auth/refresh", null, "{'refreshToken': '" + refreshToken + "'}");
+    }
+
+    Answer refreshWith(String refreshToken, String clientVersion) throws Exception {
+        return post("/auth/refresh", null, "{'refreshToken': '" + refreshToken + "', 'clientVersion': '" + clientVersion + "'}");
+    }
+
+    /** Through the admin API. @param value JSON, for example 1 or '1.0.0' */
+    Answer setting(User admin, String name, String value) throws Exception {
+        return send(HttpMethod.PUT, "/admin/identity/settings/" + name, admin.getAccessToken(), "{'value': " + value + ", 'reason': 'ticket 1234'}");
+    }
+
+    /** The session id is the first part of the refresh token. */
+    static long sessionOf(User user) {
+        return Long.parseLong(user.getRefreshToken().substring(0, user.getRefreshToken().indexOf('.')));
     }
 }
