@@ -51,12 +51,13 @@ class InGameDirectoryTest {
     }
 
     @Test
-    void onTwoNodesTheConnectedTankWins() {
-        directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", false)), T0);
-        directory.nodeSessions(2, sessions(new Session(5, "2-3", "FFA", true)), T0);
+    void onTwoNodesTheConnectedTankWinsAndTheOtherIsToBeKicked() {
+        assertThat(directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", false)), T0)).isEmpty();
+        assertThat(directory.nodeSessions(2, sessions(new Session(5, "2-3", "FFA", true)), T0)).isEmpty();
         assertThat(place(5, T0).getNode()).isEqualTo(2);
-        directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", false)), T0.plusSeconds(1));
-        assertThat(place(5, T0.plusSeconds(1)).getNode()).as("the waiting old tank doesn't win back").isEqualTo(2);
+        assertThat(directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", false)), T0.plusSeconds(1)))
+                .as("the waiting old tank doesn't win back; it is a second tank").containsExactly(5L);
+        assertThat(place(5, T0.plusSeconds(1)).getNode()).isEqualTo(2);
 
         directory.nodeSessions(2, sessions(), T0.plusSeconds(2));
         assertThat(directory.find(5, T0.plusSeconds(2))).isEmpty();
@@ -65,12 +66,20 @@ class InGameDirectoryTest {
     }
 
     @Test
+    void bothConnectedTheTankKnownFirstWins() {
+        directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", true)), T0);
+        assertThat(directory.nodeSessions(2, sessions(new Session(5, "2-3", "FFA", true)), T0)).containsExactly(5L);
+        assertThat(place(5, T0).getNode()).isEqualTo(1);
+    }
+
+    @Test
     void aFreshTicketToAnotherNodeWins() {
         directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", true)), T0);
         directory.ticketSigned(5, 2, "2-1", "FFA", T0.plusSeconds(1));
-        directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", true)), T0.plusSeconds(2));
+        assertThat(directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", true)), T0.plusSeconds(2)))
+                .as("its tank on node 1 is to be kicked").containsExactly(5L);
         assertThat(place(5, T0.plusSeconds(2)).getNode()).as("on the way to node 2").isEqualTo(2);
-        directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", true)), T0.plusSeconds(41));
+        assertThat(directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", true)), T0.plusSeconds(41))).isEmpty();
         assertThat(place(5, T0.plusSeconds(41)).getNode()).as("the ticket wasn't used").isEqualTo(1);
     }
 
@@ -81,6 +90,30 @@ class InGameDirectoryTest {
         Place p = place(5, T0.plusSeconds(5));
         assertThat(p.isTicket()).isFalse();
         assertThat(p.getSince()).isEqualTo(T0);
+        assertThat(p.getTicketAt()).isEqualTo(T0.plusSeconds(5));
+    }
+
+    @Test
+    void whenTheTankLeavesTheTicketForItsRoomKeepsTheAccountThere() {
+        directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", false), new Session(6, "1-1", "FFA", true)), T0);
+        directory.ticketSigned(5, 1, "1-1", "FFA", T0.plusSeconds(5));
+
+        directory.nodeSessions(1, sessions(), T0.plusSeconds(10));
+
+        Place p = place(5, T0.plusSeconds(10));
+        assertThat(p.isTicket()).as("the ticket of 5 s ago may still be used").isTrue();
+        assertThat(p.getRoomId()).isEqualTo("1-1");
+        assertThat(directory.find(5, T0.plusSeconds(45))).isEmpty();
+        assertThat(directory.find(6, T0.plusSeconds(10))).as("no ticket: gone").isEmpty();
+    }
+
+    @Test
+    void aTicketThatWasUsedStaysWithTheTank() {
+        directory.ticketSigned(5, 1, "1-1", "FFA", T0);
+        directory.nodeSessions(1, sessions(new Session(5, "1-1", "FFA", true)), T0.plusSeconds(2));
+        assertThat(place(5, T0.plusSeconds(2)).getTicketAt()).isEqualTo(T0);
+        directory.nodeSessions(1, sessions(), T0.plusSeconds(50));
+        assertThat(directory.find(5, T0.plusSeconds(50))).isEmpty();
     }
 
     @Test

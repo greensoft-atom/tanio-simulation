@@ -1,8 +1,8 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v3.5** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
-D111, D115, D116, D131. Phase 2 builds only the matchmaking of §4.1–§4.4 and the list of §5: **built in step 2d** (D131). The rest
-comes in Phase 3.
+Status: **DESIGN v3.6** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
+D111, D115, D116, D131, D132. Phase 2 builds only the matchmaking of §4.1–§4.4 and the list of §5: **built in step 2d** (D131, D132).
+The rest comes in Phase 3.
 
 ## 1. What the lobby does
 
@@ -95,17 +95,18 @@ enough. The lobby socket, parties and the queues of match modes come in Phase 3 
 
 | # | Step | Refused with |
 |---|---|---|
-| 1 | body `{mode, gameDataVersion}`. At most one call per 2 s per account; the mode is a known mode | 429 `PLAY_TOO_OFTEN`, 400 `VALIDATION_FAILED` |
-| 2 | `GET <player>/internal/players/{id}/battle-profile` (§4.2). The player is created if it doesn't exist yet. First, so a banned account gets nothing, not even its own room | 403 `AUTH_BANNED`, 503 `PLAY_UNAVAILABLE` |
-| 3 | the account has a tank in a game (§5), or a ticket of the last 40 s that wasn't used yet → a reservation in that room, if its node is up and has the client's version. The node needs no free seat for it and takes it also while draining or with the mode switched off. Refused or failed → step 4 | |
+| 1 | body `{mode, gameDataVersion}`. At most one call per 2 s per account, and never two at the same time (a call may take longer than 2 s); the mode is a known mode; the lobby hasn't heard of a ban (§4.4) | 429 `PLAY_TOO_OFTEN`, 400 `VALIDATION_FAILED`, 403 `AUTH_BANNED` |
+| 2 | `GET <player>/internal/players/{id}/battle-profile` (§4.2). The player is created if it doesn't exist yet. First, so a banned account gets nothing, not even its own room. A profile without a nickname or without 8 bonus values is a bug: logged, no ticket | 403 `AUTH_BANNED`, 503 `PLAY_UNAVAILABLE` |
+| 3 | the account has a tank in a game (§5), or a ticket of the last 40 s → a reservation in that room, if its node is up. The node needs no free seat for it and takes it also while draining or with the mode switched off. Another game data version, a refusal or a failed call → first `POST /internal/kick` with `DUPLICATE` on that node (the old tank ends, its tickets are void), then step 4 | 503 `PLAY_UNAVAILABLE` (the kick failed) |
 | 4 | the mode is switched on (`mode.<MODE>.enabled`) | 409 `PLAY_MODE_CLOSED` |
 | 5 | choose rooms by the rules above (in detail: §4.4) from the node status (§4.3) plus the seats this lobby reserved in the last 3 s. Then a new room on the node with the fewest players | 503 `PLAY_NO_ROOM` (no node is up), 409 `PLAY_GAME_DATA_MISMATCH` (no node has this version) |
 | 6 | `POST /internal/reservations`. Any refusal or failed call → the next room of step 5, at most 3 tries | 503 `PLAY_NO_ROOM` |
 | 7 | sign the ticket. Remember account → node and room until the node lists the account (§5), at most 40 s | |
 
-Step 2 is what makes "one tank per account" hold across nodes: the game-server only sees its own tanks, and presence comes up to a
-second late, so without the remembered tickets two quick calls could get tickets for two nodes. The lobby runs as one instance
-(`architecture.md` §5), so this memory is enough.
+Steps 3 and 7 make "one tank per account" hold across nodes (D132): the game-server only sees its own tanks, and the list of §5 is
+up to a second late. So the lobby remembers the tickets it signed, a player goes back to its own room, and a player who can't go
+back loses the old place before it gets a new one. One call at a time per account keeps two calls from racing past each other. The
+polls of §5 kick what still slips through. The lobby runs as one instance (`architecture.md` §5), so this memory is enough.
 
 Answer 200:
 
@@ -170,7 +171,7 @@ A ticket is about 600 bytes.
 | Order of rooms | below 12 taken: the fullest first. Then the rooms with 12 or more: the nearest average level first. Ties: node id, room id |
 | New rooms | after the rooms, on every usable node: the fewest players (plus recent reservations) first, then the fewest rooms |
 | Tries | at most 3 reservations; a refusal (`ROOM_FULL`, `ROOM_GONE`, …) or a failed call tries the next target |
-| Ban | identity sends `AccountStatusChanged` to the lobby too. `BANNED` → `POST /internal/kick` with `BANNED` on every node that is up, `DELETED` → `ADMIN`. A node that didn't answer while no node had the account: the event fails and comes again |
+| Ban | identity sends `AccountStatusChanged` to the lobby too (D132). `BANNED` → the lobby remembers the account (memory only) and sends `POST /internal/kick` with `BANNED` to every node that is up; `DELETED` the same with `ADMIN`. A kick also voids the account's tickets for that node. From then on `/play` answers 403 at once, also before player-service has the ban, and every poll kicks the account wherever a node lists it, so a node that didn't answer kicks it a second later. `ACTIVE` (the ban ended) → forgotten. After a lobby restart player-service refuses the battle profile |
 | Kick by an admin | also asks every node that is up; written into the audit (`PLAYER_KICK`) |
 
 ## 5. Presence while in a game
@@ -179,9 +180,12 @@ The lobby asks every node for its sessions every second (§4.3; D131: the game-s
 (`InGameDirectory`): who has a tank where, connected or waiting for its player.
 
 - A node's newest list replaces its old one. If two nodes list one account (its old tank waits on one, it plays on the other), a
-  fresh ticket for another node wins (the player is on the way there), otherwise the connected tank.
+  fresh ticket for another node wins (the player is on the way there), otherwise the connected tank, otherwise the one seen first.
+  The poll of the losing node kicks its tank there with `DUPLICATE` (D132).
+- A ticket for the room where the account has its tank is noted on its row. If the tank leaves while that ticket is valid, the row
+  becomes a ticket row, so the next `/play` doesn't send the player elsewhere while the old ticket could still be used.
 - Phase 2 uses the list, together with the tickets not used yet (§4.1, step 7), for "one tank per account" and for the admin's list
-  of players online.
+  of players online. Each poll also kicks every account it lists that is banned or deleted (§4.4).
 - From Phase 3 it also sets presence: IN_GAME, then back to ONLINE (if the lobby socket is still connected) or OFFLINE. The client
   keeps the lobby socket open during matches so it can still receive friend and party messages.
 - After a lobby restart the first poll fills the list again. A node that is down has no players.

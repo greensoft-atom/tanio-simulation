@@ -1,8 +1,8 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5.4** (2026-12-22, R31–R33, D111–D131): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
+Status: **v5.5** (2026-12-22, R31–R33, D111–D132): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
 game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), the bots (step 2c, D129, D130), and
-the lobby that places players (step 2d, D131). The wire protocol is in
+the lobby that places players (step 2d, D131, D132). The wire protocol is in
 `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
 is a starting value in a settings file or in game data; the load test and playtests tune them.
 
@@ -326,11 +326,11 @@ Every call needs the header `X-Internal-Token` (`services.md` §2). nginx never 
 
 | Method and path | Caller | What it does |
 |---|---|---|
-| `POST /internal/reservations` | lobby | `{mode, roomId?, accountIds}` → `{roomId, expiresAt}`. Without `roomId` a new room is made. An account that has a tank in the room needs no seat and is taken also while draining or with the mode switched off (D131). 409 `ROOM_FULL`, `ROOM_GONE` (the room is closed), `NODE_DRAINING`, `ROOM_LIMIT`, `MODE_CLOSED` |
+| `POST /internal/reservations` | lobby | `{mode, roomId?, accountIds}` → `{roomId, expiresAt}`. Without `roomId` a new room is made. An account that has a tank or a held seat in the room needs no new seat and is taken also while draining or with the mode switched off; the room's worker decides that (D131, D132). 409 `ROOM_FULL`, `ROOM_GONE` (the room is closed), `NODE_DRAINING`, `ROOM_LIMIT`, `MODE_CLOSED` |
 | `GET /internal/status` | lobby every second, `tanio status` | node, state, game data version, players, bots, `playable` (the modes this node can run), per room: mode, humans, bots, held seats, average player level, tick p99; per worker: rooms, tanks, tick p99; spool (files waiting, oldest, refused); the switches (D124) |
 | `PUT /internal/switches` | lobby | `{modes, botsEnabled, botsFillTo}`, sent when the switches in the status differ (D116, D124) |
 | `GET /internal/sessions` | lobby every second (D131) | every account with a tank: room, mode, connected or waiting |
-| `POST /internal/kick` | lobby (admin, ban) | `{accountId, reason}` (`ADMIN` or `BANNED`): the life ends with `KICKED`, the player gets `Kick ADMIN` or `BANNED`. Answer `{found}` |
+| `POST /internal/kick` | lobby (admin, ban, second tank) | `{accountId, reason}` (`ADMIN`, `BANNED` or `DUPLICATE`): the life ends with `KICKED` (`LEFT` for `DUPLICATE`), the player gets `Kick` with the reason. The account's tickets for this node issued up to this second are void from now on, so an unused ticket or a held seat can't bring it back (D132). Answer `{found}` |
 | `POST /internal/drain` | `tanio drain <node>` | `{minutes?}` (default `drain-minutes`; a second call only shortens it): stop taking players (§4). Answer `{state, endsAt}` |
 | `GET /internal/health` | systemd checks, scripts | 200 `{status: UP, state}` while every room worker ran in the last 5 s, else 503 (D123) |
 
@@ -345,7 +345,7 @@ The lobby isn't called: it asks for `status` and `sessions` every second (D131),
 Example status (shortened):
 
 ```json
-{"node":1,"state":"OPEN","gameDataVersion":7,"players":312,"bots":41,"rooms":[{"id":"1-17","mode":"FFA","humans":14,"bots":0,
+{"node":1,"state":"OPEN","gameDataVersion":7,"players":312,"bots":41,"playable":["FFA"],"rooms":[{"id":"1-17","mode":"FFA","humans":14,"bots":0,
  "held":1,"avgLevel":23,"tickP99Ms":0.4}],"workers":[{"number":1,"rooms":9,"tanks":120,"tickP99Ms":3.1}],
  "spool":{"files":0,"oldestSec":0,"refused":0},"switches":{"modes":["FFA"],"botsEnabled":true,"botsFillTo":8}}
 ```

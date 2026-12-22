@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -22,6 +23,9 @@ import org.springframework.stereotype.Component;
  * each by its own thread, so a node that hangs doesn't hold up the others. After each answer the node gets the switches if it shows
  * others, and {@link InGameDirectory} gets its sessions. After {@code down-after} failed polls the node counts as down: nobody is
  * placed there, and its players count as gone.
+ *
+ * <p>The poll also kicks what must not play (D132): a second tank of an account that plays on another node (DUPLICATE), and a
+ * banned or deleted account (BANNED, ADMIN). So a kick that failed, or came a moment too early, is repeated until it holds.
  */
 @Slf4j
 @Component
@@ -37,6 +41,11 @@ public class GameNodes {
     private final InGameDirectory directory = new InGameDirectory();
     /** By node id, in the order of the settings. Fixed after the start. */
     private final Map<Integer, NodeState> states = new LinkedHashMap<>();
+    /**
+     * Banned or deleted accounts → the kick reason, from AccountStatusChanged. Memory only: after a restart player-service refuses
+     * their battle profile, so they get no ticket anyway (D132).
+     */
+    private final Map<Long, String> blocked = new ConcurrentHashMap<>();
     private ScheduledExecutorService poller;
 
     public GameNodes(GameNodeSettings settings, NodeApi api, GameSwitchSettings switches, Clock clock) {
@@ -95,6 +104,9 @@ public class GameNodes {
         List<Session> sessions;
         try {
             reply = api.status(node);
+            if (reply.getStatus().getNode() != node.getId()) {
+                throw new NodeCallException("it answers as node " + reply.getStatus().getNode() + "; check tanio.game.nodes");
+            }
             sessions = api.sessions(node);
         } catch (NodeCallException e) {
             NodeView before = state.view;
@@ -113,7 +125,18 @@ public class GameNodes {
             log.info("Node {} answers: {}, game data {}, {} players", node.getId(), status.getState(), status.getGameDataVersion(),
                     status.getPlayers());
         }
-        directory.nodeSessions(node.getId(), sessions, now);
+        List<Long> elsewhere = directory.nodeSessions(node.getId(), sessions, now);
+        for (Long accountId : elsewhere) {
+            log.info("Node {}: account {} plays on another node; its tank here is kicked", node.getId(), accountId);
+            kickOn(node, accountId, "DUPLICATE");
+        }
+        for (Session s : sessions) {
+            String reason = blocked.get(s.getAccountId());
+            if (reason != null) {
+                log.info("Node {}: account {} is blocked ({}); kicked", node.getId(), s.getAccountId(), reason);
+                kickOn(node, s.getAccountId(), reason);
+            }
+        }
         sendSwitches(state, status.getSwitches(), now);
     }
 
@@ -171,6 +194,42 @@ public class GameNodes {
             log.warn("Node {}: reservation for account {} failed: {}", node.getId(), accountId, e.getMessage());
             return NodeApi.Reservation.refused("NODE_FAILED");
         }
+    }
+
+    /**
+     * Ends the life of the account on one node, and voids its older tickets for that node (realtime-and-rooms.md §10).
+     *
+     * @param reason ADMIN, BANNED or DUPLICATE
+     * @return false if the node didn't answer
+     */
+    public boolean kickOn(GameNode node, long accountId, String reason) {
+        try {
+            api.kick(node, accountId, reason);
+            return true;
+        } catch (NodeCallException e) {
+            log.warn("Node {}: kick of account {} ({}) failed: {}", node.getId(), accountId, reason, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * The account was banned or deleted: from now on it gets no ticket, every node that is up kicks it now, and the polls kick it
+     * again wherever it still shows up.
+     *
+     * @param reason BANNED, or ADMIN for a deleted account
+     */
+    public KickResult block(long accountId, String reason) {
+        blocked.put(accountId, reason);
+        return kick(accountId, reason);
+    }
+
+    /** The ban ended. */
+    public void unblock(long accountId) {
+        blocked.remove(accountId);
+    }
+
+    public boolean isBlocked(long accountId) {
+        return blocked.containsKey(accountId);
     }
 
     /**

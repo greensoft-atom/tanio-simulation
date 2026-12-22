@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/** POST /api/v1/play (lobby.md §4.1, D131). */
+/** POST /api/v1/play (lobby.md §4.1, D131, D132). */
 class PlayApiTest extends ApiTest {
 
     private final TicketCodec codec = new TicketCodec(TICKET_SECRET);
@@ -74,6 +74,79 @@ class PlayApiTest extends ApiTest {
         clock.goForward(Duration.ofSeconds(60));
         poll();
         assertThat(roomOf(play(account))).as("its tank waits there").isEqualTo("2-7");
+
+        nodes.node(2).sessions.clear(); // the tank's time is over, but the ticket of just now is valid
+        poll();
+        clock.goForward(Duration.ofSeconds(3));
+        assertThat(roomOf(play(account))).as("still the ticket's room, not a second one elsewhere").isEqualTo("2-7");
+        assertThat(nodes.node(1).reservations).isEmpty();
+    }
+
+    @Test
+    void whenTheOwnRoomCantTakeThePlayerTheOldPlaceIsKickedFirst() throws Exception {
+        long account = newAccount();
+        nodes.node(1).version = 2; // updated while the player was away; the client still has version 1
+        nodes.node(1).room("1-5", 6, 0, 31);
+        nodes.node(1).session(account, "1-5", false);
+        poll();
+
+        Answer answer = play(account);
+
+        assertThat(answer.text("wsPath")).isEqualTo("/ws/game/2");
+        assertThat(nodes.node(1).reservations).isEmpty();
+        assertThat(nodes.node(1).kicks).containsExactly(account + ":DUPLICATE");
+    }
+
+    @Test
+    void ifTheOldPlaceCantBeKickedThereIsNoSecondTicket() throws Exception {
+        long account = newAccount();
+        nodes.node(1).room("1-5", 6, 0, 31);
+        nodes.node(1).session(account, "1-5", false);
+        poll();
+        nodes.node(1).down = true; // after the poll: the lobby still counts it as up
+
+        Answer answer = play(account);
+
+        assertThat(answer.getStatus()).isEqualTo(503);
+        assertThat(answer.errorCode()).isEqualTo("PLAY_UNAVAILABLE");
+        assertThat(nodes.node(2).reservations).isEmpty();
+    }
+
+    @Test
+    void aSecondTankOnAnotherNodeIsKickedByThePoll() throws Exception {
+        long account = newAccount();
+        nodes.node(1).session(account, "1-5", false); // the old tank waits
+        nodes.node(2).session(account, "2-1", true); // the player plays here
+        poll();
+        assertThat(nodes.node(2).kicks).as("node 2 has the connected tank").isEmpty();
+        poll();
+        assertThat(nodes.node(1).kicks).containsExactly(account + ":DUPLICATE");
+        assertThat(gameNodes.place(account).get().getNode()).isEqualTo(2);
+    }
+
+    @Test
+    void aBadProfileGivesNoTicket() throws Exception {
+        long account = newAccount();
+        profiles.broken.add(account);
+        Answer answer = play(account);
+        assertThat(answer.getStatus()).isEqualTo(503);
+        assertThat(answer.errorCode()).isEqualTo("PLAY_UNAVAILABLE");
+        assertThat(nodes.node(1).reservations).isEmpty();
+        assertThat(nodes.node(2).reservations).isEmpty();
+    }
+
+    @Test
+    void aNodeThatAnswersWithAnotherIdIsDown() throws Exception {
+        nodes.node(1).answersAs = 3; // a wrong address in tanio.game.nodes
+        for (int i = 0; i < 3; i++) {
+            poll();
+        }
+        assertThat(gameNodes.node(1).get().isUp()).isFalse();
+        assertThat(play(newAccount()).text("wsPath")).isEqualTo("/ws/game/2");
+
+        nodes.node(1).answersAs = null;
+        poll();
+        assertThat(gameNodes.node(1).get().isUp()).isTrue();
     }
 
     @Test
@@ -103,6 +176,7 @@ class PlayApiTest extends ApiTest {
         String room = roomOf(play(account));
         assertThat(room).isNotEqualTo("1-3");
         assertThat(nodes.node(1).reservations.get(1)).isEqualTo("1-3:" + account);
+        assertThat(nodes.node(1).kicks).as("its old ticket is void").containsExactly(account + ":DUPLICATE");
         assertThat(nodes.node(2).reservations).as("a new room on the emptier node").containsExactly("new:" + account);
     }
 
@@ -199,9 +273,12 @@ class PlayApiTest extends ApiTest {
         for (int i = 0; i < 3; i++) {
             poll();
         }
-        Answer answer = play(newAccount());
+        long account = newAccount();
+        Answer answer = play(account);
         assertThat(answer.getStatus()).isEqualTo(503);
         assertThat(answer.errorCode()).isEqualTo("PLAY_NO_ROOM");
+        clock.goForward(Duration.ofSeconds(2));
+        assertThat(play(account).errorCode()).as("a failed call doesn't stay running").isEqualTo("PLAY_NO_ROOM");
     }
 
     @Test

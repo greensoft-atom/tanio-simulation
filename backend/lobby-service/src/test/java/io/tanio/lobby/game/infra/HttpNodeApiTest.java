@@ -96,6 +96,10 @@ class HttpNodeApiTest {
         assertThatThrownBy(() -> api.reserve(node, "FFA", null, 5)).isInstanceOf(NodeCallException.class).hasMessageContaining("500");
         stub.answer("POST", "/internal/reservations", 409, "{}");
         assertThatThrownBy(() -> api.reserve(node, "FFA", null, 5)).as("no code").isInstanceOf(NodeCallException.class);
+        stub.answer("POST", "/internal/reservations", 200, "{'expiresAt': '2026-12-22T12:00:30Z'}");
+        assertThatThrownBy(() -> api.reserve(node, "FFA", null, 5)).as("no room").isInstanceOf(NodeCallException.class);
+        stub.answer("POST", "/internal/reservations", 200, "{'roomId': '1-7', 'expiresAt': 'soon'}");
+        assertThatThrownBy(() -> api.reserve(node, "FFA", null, 5)).as("no time").isInstanceOf(NodeCallException.class);
         stub.answer("GET", "/internal/status", 200, "<html>proxy error</html>");
         assertThatThrownBy(() -> api.status(node)).isInstanceOf(NodeCallException.class).hasMessageContaining("no JSON");
         stub.answer("GET", "/internal/status", 401, "{'error': {'code': 'AUTH_REQUIRED'}}");

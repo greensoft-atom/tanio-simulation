@@ -11,8 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * identity → lobby: a banned or deleted account leaves its game at once (administration.md §5, "A player cheats"). If a node that is
- * up doesn't answer and the account wasn't found elsewhere, the event fails and comes again a little later.
+ * identity → lobby: a banned or deleted account leaves its game at once and gets no new ticket (administration.md §5, "A player
+ * cheats"; D132). A node that doesn't answer the kick now kicks the account at its next poll, so this never fails.
  */
 @Slf4j
 @Component
@@ -28,16 +28,13 @@ class AccountStatusChangedHandler implements EventHandler<AccountStatusChanged> 
 
     @Override
     public void handle(Event event, AccountStatusChanged data) {
-        if (data.getStatus() == AccountStatus.ACTIVE) {
-            return; // the end of a ban: nothing to do here, the next /play works again
-        }
         long accountId = event.getAggregateId();
-        KickResult result = nodes.kick(accountId, data.getStatus() == AccountStatus.BANNED ? "BANNED" : "ADMIN");
-        if (result.isFound()) {
-            log.info("Account {} is {}: kicked on node {}", accountId, data.getStatus(), result.getFoundOn());
-        } else if (!result.getFailedOn().isEmpty()) {
-            throw new IllegalStateException("account " + accountId + " is " + data.getStatus() + ", but nodes " + result.getFailedOn()
-                    + " didn't answer the kick");
+        if (data.getStatus() == AccountStatus.ACTIVE) {
+            nodes.unblock(accountId); // the end of a ban: the next /play works again
+            return;
         }
+        KickResult result = nodes.block(accountId, data.getStatus() == AccountStatus.BANNED ? "BANNED" : "ADMIN");
+        log.info("Account {} is {}: kicked on nodes {}{}", accountId, data.getStatus(), result.getFoundOn(),
+                result.getFailedOn().isEmpty() ? "" : "; nodes " + result.getFailedOn() + " didn't answer, their polls kick it");
     }
 }

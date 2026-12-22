@@ -121,6 +121,9 @@ class InternalApiTest {
         kit.ticks(1);
         assertThat(c.closeStatus).isEqualTo(Codes.Kick.BANNED.closeStatus());
         assertThat(kit.resultsOf(42)).extracting(LifeResult::getEndReason).containsExactly("KICKED");
+        assertThat(json(api.handle("POST", "/internal/kick", body("{\"accountId\":42,\"reason\":\"DUPLICATE\"}"), "r15b").join())
+                .get("found").asBoolean()).as("the tank is gone already").isFalse();
+        assertError(api.handle("POST", "/internal/kick", body("{\"accountId\":42,\"reason\":\"IDLE\"}"), "r15c"), 400, "VALIDATION_FAILED");
 
         JsonNode drain = json(api.handle("POST", "/internal/drain", new byte[0], "r16").join());
         assertThat(drain.get("state").asText()).isEqualTo("DRAINING");

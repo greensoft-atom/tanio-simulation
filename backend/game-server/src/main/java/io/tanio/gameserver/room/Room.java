@@ -133,11 +133,16 @@ public final class Room {
 
     // ---------------------------------------------------------------- called from other threads: into the inbox
 
-    /** Holds a seat for 30 s for each account that has no tank here (POST /internal/reservations). */
-    void reserve(List<Long> accounts, CompletableFuture<Reservation> answer) {
+    /**
+     * Holds a seat for 30 s for each account that has no tank here (POST /internal/reservations).
+     *
+     * @param onlyReturning not null while draining or with the mode closed: then every account needs a tank or a held seat here,
+     *                      otherwise this is the answer
+     */
+    void reserve(List<Long> accounts, Reservation.Problem onlyReturning, CompletableFuture<Reservation> answer) {
         inbox.add(() -> {
             if (!answer.isDone()) { // the caller gave up (ROOM_BUSY): hold nothing
-                answer.complete(handleReserve(accounts));
+                answer.complete(handleReserve(accounts, onlyReturning));
             }
         });
     }
@@ -365,11 +370,18 @@ public final class Room {
 
     // ---------------------------------------------------------------- inbox handlers (worker thread)
 
-    private Reservation handleReserve(List<Long> accounts) {
+    private Reservation handleReserve(List<Long> accounts, Reservation.Problem onlyReturning) {
         if (closed) {
             return Reservation.refused(Reservation.Problem.ROOM_GONE);
         }
         held.values().removeIf(until -> until <= world.tick);
+        if (onlyReturning != null) {
+            for (Long account : accounts) {
+                if (!players.containsKey(account) && !held.containsKey(account)) {
+                    return Reservation.refused(onlyReturning);
+                }
+            }
+        }
         int needed = 0;
         for (Long account : accounts) {
             if (!players.containsKey(account) && !held.containsKey(account)) {
@@ -533,15 +545,18 @@ public final class Room {
         remove(p, "joined another room");
     }
 
+    /** An admin kick or a ban ends the life with KICKED; DUPLICATE (the account plays on another node) ends it with LEFT. */
     private void handleKick(long account, Codes.Kick reason) {
         held.remove(account);
         Player p = players.get(account);
         if (p == null) {
             return;
         }
-        sim.lives().end(p.tank, EndReason.KICKED, Codes.KILLER_NONE, null);
+        boolean duplicate = reason == Codes.Kick.DUPLICATE;
+        sim.lives().end(p.tank, duplicate ? EndReason.LEFT : EndReason.KICKED, Codes.KILLER_NONE, null);
         if (p.connection != null) {
-            sendKick(p.connection, reason, reason == Codes.Kick.BANNED ? "the account is banned" : "removed by an admin");
+            sendKick(p.connection, reason, duplicate ? "the account plays elsewhere"
+                    : reason == Codes.Kick.BANNED ? "the account is banned" : "removed by an admin");
         }
         remove(p, "kicked: " + reason);
     }

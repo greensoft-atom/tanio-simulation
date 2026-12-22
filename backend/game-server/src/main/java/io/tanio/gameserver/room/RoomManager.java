@@ -15,6 +15,7 @@ import io.tanio.gameserver.mode.GameMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -52,6 +53,8 @@ public final class RoomManager {
     private static final long WORKER_STOP_MILLIS = 1000;
     /** A used ticket id is kept this long after the ticket expired; it can't be used after it anyway. */
     private static final Duration USED_TICKET_KEEP = Duration.ofMinutes(1);
+    /** A kick is kept until every ticket issued before it expired, with the same margin. */
+    private static final Duration KICK_KEEP = JoinTicket.LIFETIME.plus(USED_TICKET_KEEP);
     private static final int NOTICE_EARLY_SECONDS = 5 * 60;
     private static final int NOTICE_LATE_SECONDS = 60;
 
@@ -65,6 +68,8 @@ public final class RoomManager {
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final Map<Long, Room> accountRooms = new ConcurrentHashMap<>();
     private final Map<String, Instant> usedTickets = new ConcurrentHashMap<>();
+    /** Account → when it was last kicked; its tickets issued up to then are refused (D132). */
+    private final Map<Long, Instant> kickedAt = new ConcurrentHashMap<>();
     private final AtomicInteger roomNumbers = new AtomicInteger();
     private final Object roomCreation = new Object();
 
@@ -139,15 +144,19 @@ public final class RoomManager {
      * a tick; the caller should give up after a few seconds.
      */
     public CompletableFuture<Reservation> reserve(Mode mode, String roomId, List<Long> accountIds) {
-        boolean returning = haveTanksIn(roomId, accountIds);
-        if (state != State.OPEN && !(state == State.DRAINING && returning)) {
+        State now = state;
+        if (now == State.STOPPED) {
             return done(Reservation.Problem.NODE_DRAINING);
         }
-        if (!returning && (!playable.contains(mode) || !switches.isOpen(mode))) {
-            return done(Reservation.Problem.MODE_CLOSED);
-        }
+        // While draining or with the mode closed, only accounts with a tank or a held seat in the room may come back (D131, D132).
+        // The room's worker decides that: only it knows its players and holds for sure.
+        Reservation.Problem onlyReturning = now != State.OPEN ? Reservation.Problem.NODE_DRAINING
+                : !playable.contains(mode) || !switches.isOpen(mode) ? Reservation.Problem.MODE_CLOSED : null;
         Room room;
         if (roomId == null) {
+            if (onlyReturning != null) {
+                return done(onlyReturning);
+            }
             synchronized (roomCreation) {
                 if (state != State.OPEN) { // the stop may have come since the check above
                     return done(Reservation.Problem.NODE_DRAINING);
@@ -169,22 +178,8 @@ public final class RoomManager {
             }
         }
         CompletableFuture<Reservation> answer = new CompletableFuture<>();
-        room.reserve(new ArrayList<>(accountIds), answer);
+        room.reserve(new ArrayList<>(accountIds), onlyReturning, answer);
         return answer;
-    }
-
-    /** A player whose connection was lost may come back to its tank, also while draining or when the mode was closed (D131). */
-    private boolean haveTanksIn(String roomId, List<Long> accountIds) {
-        if (roomId == null) {
-            return false;
-        }
-        Room room = rooms.get(roomId);
-        for (Long account : accountIds) {
-            if (room == null || accountRooms.get(account) != room) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static CompletableFuture<Reservation> done(Reservation.Problem problem) {
@@ -210,11 +205,13 @@ public final class RoomManager {
     }
 
     /**
-     * Ends the account's life with KICKED and sends Kick (ADMIN or BANNED).
+     * Ends the account's life and sends Kick (ADMIN, BANNED or DUPLICATE). The account's tickets for this node that were issued
+     * up to this second are void from now on, so an unused ticket or a held seat can't bring it back (D132).
      *
      * @return false if the account has no tank on this node
      */
     public boolean kick(long accountId, Codes.Kick reason) {
+        kickedAt.put(accountId, clock.instant());
         Room room = accountRooms.get(accountId);
         if (room == null) {
             return false;
@@ -270,6 +267,11 @@ public final class RoomManager {
         if (ticket.getNode() != settings.getNode()) {
             return Admission.refused(Codes.Refuse.WRONG_NODE, "the ticket is for node " + ticket.getNode());
         }
+        Instant kicked = kickedAt.get(ticket.getAccountId());
+        // the ticket's time has whole seconds: a ticket of the kick's second is refused too, as it may be older than the kick
+        if (kicked != null && !ticket.getIssuedAt().isAfter(kicked.truncatedTo(ChronoUnit.SECONDS))) {
+            return Admission.refused(Codes.Refuse.TICKET_INVALID, "the ticket is older than a kick");
+        }
         if (usedTickets.putIfAbsent(ticket.getId(), ticket.getExpiresAt()) != null) {
             return Admission.refused(Codes.Refuse.TICKET_USED, "the ticket was used");
         }
@@ -295,11 +297,13 @@ public final class RoomManager {
 
     // ---------------------------------------------------------------- the node timer, once per second
 
-    /** Forgets old ticket ids, sends the drain notices and ends the drain. */
+    /** Forgets old ticket ids and kicks, sends the drain notices and ends the drain. */
     public void everySecond() {
         Instant now = clock.instant();
         Instant forgetBefore = now.minus(USED_TICKET_KEEP);
         usedTickets.values().removeIf(expires -> expires.isBefore(forgetBefore));
+        Instant kicksBefore = now.minus(KICK_KEEP);
+        kickedAt.values().removeIf(kicked -> kicked.isBefore(kicksBefore));
         if (state != State.DRAINING) {
             return;
         }

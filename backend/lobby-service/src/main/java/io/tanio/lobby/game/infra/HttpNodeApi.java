@@ -12,6 +12,7 @@ import io.tanio.lobby.game.application.NodeStatus;
 import io.tanio.lobby.game.application.Session;
 import io.tanio.lobby.game.application.Switches;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -91,7 +92,15 @@ class HttpNodeApi implements NodeApi {
             }
         }
         JsonNode held = ok(answer, node, "reservations");
-        return Reservation.held(held.path("roomId").asText(), Instant.parse(held.path("expiresAt").asText()));
+        String room = held.path("roomId").asText("");
+        if (room.isEmpty()) {
+            throw new NodeCallException("reservations: no roomId in " + shorten(answer.getBody()));
+        }
+        try {
+            return Reservation.held(room, Instant.parse(held.path("expiresAt").asText()));
+        } catch (DateTimeParseException e) {
+            throw new NodeCallException("reservations: no expiresAt in " + shorten(answer.getBody()), e);
+        }
     }
 
     @Override

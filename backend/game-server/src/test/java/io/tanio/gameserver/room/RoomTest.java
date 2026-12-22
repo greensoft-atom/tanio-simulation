@@ -11,6 +11,7 @@ import io.tanio.game.protocol.RoomMessages;
 import io.tanio.game.protocol.SelfMessages;
 import io.tanio.game.result.EndReason;
 import io.tanio.game.result.LifeResult;
+import io.tanio.game.ticket.JoinTicket;
 import io.tanio.gameserver.lobby.GameSwitches;
 import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
@@ -321,17 +322,67 @@ class RoomTest {
     }
 
     @Test
-    void aPlayerWithATankMayComeBackWhileDrainingOrWithTheModeClosed() {
+    void aPlayerWithATankOrAHeldSeatMayComeBackWhileDrainingOrWithTheModeClosed() {
         Room room = kit.newRoom(1L, 2L);
         kit.join(1, room);
         kit.manager.setSwitches(new GameSwitches(EnumSet.noneOf(Mode.class), true, 8));
         assertThat(kit.reserve(room.id(), 1L).isHeld()).as("back to the own tank").isTrue();
-        assertThat(kit.reserve(room.id(), 2L).getProblem()).as("a held seat isn't a tank").isEqualTo(Reservation.Problem.MODE_CLOSED);
+        assertThat(kit.reserve(room.id(), 2L).isHeld()).as("back to the own held seat").isTrue();
+        assertThat(kit.reserve(room.id(), 2L, 3L).getProblem()).as("one of them is new").isEqualTo(Reservation.Problem.MODE_CLOSED);
 
         kit.manager.drain(15);
         assertThat(kit.reserve(room.id(), 1L).isHeld()).isTrue();
+        assertThat(kit.reserve(room.id(), 2L).isHeld()).isTrue();
         assertThat(kit.reserve(room.id(), 3L).getProblem()).isEqualTo(Reservation.Problem.NODE_DRAINING);
         assertThat(kit.reserve(null, 1L).getProblem()).as("not in a new room").isEqualTo(Reservation.Problem.NODE_DRAINING);
+
+        FakeConnection back = kit.join(2, room);
+        assertThat(back.closeStatus).as("the held seat takes the player while draining").isEqualTo(-1);
+        kit.seconds(31);
+        assertThat(kit.reserve(room.id(), 3L, 4L).getProblem()).isEqualTo(Reservation.Problem.NODE_DRAINING);
+    }
+
+    @Test
+    void aTankMayBeTakenOverWhileDraining() {
+        Room room = kit.newRoom(1L);
+        FakeConnection first = kit.join(1, room);
+        kit.manager.drain(15);
+
+        FakeConnection again = kit.join(1, room);
+
+        assertThat(first.closeStatus).isEqualTo(Codes.Kick.DUPLICATE.closeStatus());
+        assertThat(again.closeStatus).isEqualTo(-1);
+        assertThat(kit.tankOf(room, 1)).isNotNull();
+    }
+
+    @Test
+    void aKickVoidsTheTicketsThatTheAccountGotBeforeIt() {
+        Room room = kit.newRoom(1L, 2L);
+        JoinTicket before = kit.ticket(1, room).build();
+        kit.ticks(5); // later in the same second
+
+        assertThat(kit.manager.kick(1, Codes.Kick.BANNED)).as("no tank yet, only a held seat").isFalse();
+        JoinTicket sameSecond = kit.ticket(1, room).build();
+
+        assertThat(refusal(kit.hello(new FakeConnection("old"), before))).isEqualTo(Codes.Refuse.TICKET_INVALID);
+        assertThat(refusal(kit.hello(new FakeConnection("same"), sameSecond))).as("it may be older than the kick")
+                .isEqualTo(Codes.Refuse.TICKET_INVALID);
+        kit.clock.advance(Duration.ofSeconds(1));
+        assertThat(kit.hello(new FakeConnection("new"), kit.ticket(1, room).build()).isTaken()).isTrue();
+        assertThat(kit.hello(new FakeConnection("other"), kit.ticket(2, room).build()).isTaken()).as("other accounts").isTrue();
+    }
+
+    @Test
+    void aDuplicateKickEndsTheLifeAsLeft() {
+        Room room = kit.newRoom(1L);
+        FakeConnection c = kit.join(1, room);
+
+        assertThat(kit.manager.kick(1, Codes.Kick.DUPLICATE)).isTrue();
+        kit.ticks(1);
+
+        assertThat(c.closeStatus).isEqualTo(Codes.Kick.DUPLICATE.closeStatus());
+        assertThat(kit.resultsOf(1)).extracting(LifeResult::getEndReason).containsExactly("LEFT");
+        assertThat(kit.manager.roomOf(1)).isNull();
     }
 
     @Test
@@ -496,7 +547,7 @@ class RoomTest {
         Room room = kit.newRoom(42L);
         CompletableFuture<Reservation> answer = new CompletableFuture<>();
         answer.complete(Reservation.refused(Reservation.Problem.ROOM_GONE)); // as if the 3 s were over
-        room.reserve(Collections.singletonList(43L), answer);
+        room.reserve(Collections.singletonList(43L), null, answer);
 
         kit.seconds(1);
 

@@ -186,8 +186,10 @@ public final class InternalApi {
             reason = Codes.Kick.ADMIN;
         } else if ("BANNED".equals(request.getReason())) {
             reason = Codes.Kick.BANNED;
+        } else if ("DUPLICATE".equals(request.getReason())) {
+            reason = Codes.Kick.DUPLICATE;
         } else {
-            throw new BadRequest("reason: ADMIN or BANNED");
+            throw new BadRequest("reason: ADMIN, BANNED or DUPLICATE");
         }
         boolean found = rooms.kick(request.getAccountId(), reason);
         if (found) {

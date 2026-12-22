@@ -21,12 +21,15 @@ public class FakeProfiles implements BattleProfiles {
     public static final List<Double> BONUS = Arrays.asList(6.0, 0.0, 2.0, 4.0, 6.0, 4.0, 2.0, 0.0);
 
     public final Set<Long> banned = ConcurrentHashMap.newKeySet();
+    /** Accounts whose profile has 7 bonus values, as a bug of player-service would send. */
+    public final Set<Long> broken = ConcurrentHashMap.newKeySet();
     public final Map<Long, Integer> levels = new ConcurrentHashMap<>();
     public final List<Long> asked = new CopyOnWriteArrayList<>();
     public volatile boolean down;
 
     public void reset() {
         banned.clear();
+        broken.clear();
         levels.clear();
         asked.clear();
         down = false;
@@ -41,7 +44,8 @@ public class FakeProfiles implements BattleProfiles {
         if (banned.contains(accountId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_BANNED", "This account is banned");
         }
-        return new BattleProfile(accountId, "Hero" + accountId, 1234, levels.getOrDefault(accountId, 31), 1, 2, BONUS,
+        return new BattleProfile(accountId, "Hero" + accountId, 1234, levels.getOrDefault(accountId, 31), 1, 2,
+                broken.contains(accountId) ? BONUS.subList(0, 7) : BONUS,
                 Arrays.asList("SimpleCanon", "DoubleCanon", "TripleCanon", "NoSuchClass"),
                 new BattleProfile.Look("", "", "SKIN_Tiger"), 17);
     }
