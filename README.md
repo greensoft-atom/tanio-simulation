@@ -20,7 +20,11 @@ How the code is built: [docs/backend/code-guide.md](docs/backend/code-guide.md) 
 Code so far in `backend/`: register, login, token refresh, logout; own profile, gems with history, VIP points, cannon upgrades, levels,
 tank classes, shop, inventory, loadout; buying gems with a test payment; nightly checks; events between the services; start config
 with maintenance and lowest client version; own devices and logins, deleting the account; nickname, birthday, public card, rules for
-the client; admin endpoints for accounts, players, gems, items, offers, payment orders and nicknames. Next steps: `docs/backend/architecture.md` §7.
+the client; admin endpoints for accounts, players, gems, items, offers, payment orders and nicknames. That is Phase 1.
+
+Phase 2, the realtime core, is designed: the protocol for the client ([game-protocol.md](docs/backend/game-protocol.md)), the
+game-server ([realtime-and-rooms.md](docs/backend/realtime-and-rooms.md)), results and leaderboards
+([ranking.md](docs/backend/ranking.md)); steps and targets in `docs/backend/architecture.md` §7.
 
 ## Dev quick start on the dev server (fully offline)
 

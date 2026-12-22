@@ -304,7 +304,8 @@ It has no layers like the web services, because it has other problems: it must b
 - The rules are plain Java without Spring and without database, so they can be tested directly.
 - Results leave over HTTP to `ranking-service`. If it's down, they wait in a file.
 
-Details: `realtime-and-rooms.md` §5.
+Details, packages and the shared library `tanio-game` (game data, protocol, ticket): `realtime-and-rooms.md` §5. The protocol:
+`game-protocol.md`.
 
 ## 9. What `tanio-common` does for every service
 

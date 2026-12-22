@@ -424,3 +424,22 @@ yes, please go ahead with items in phase 1
 Result: D106–D110, phase 1 is complete. `GET /config` with the switches for maintenance and the lowest client version; the own
 devices, the own logins and deleting the account; nickname with a word filter, birthday, the public card, the rules for the client;
 the admin nickname reset. nginx sends the stats of a player to ranking-service, and the dev MySQL locks like production.
+
+## R31 · 2026-12-22: design of phase 2
+
+Answer to the end of the message about R30: "Please confirm decisions D106–D110 … Next is phase 2, the realtime core: the network
+protocol, the game server, the free-for-all mode, bots, and match results going to ranking and rewards. It's a big new area, so I'd
+write its design first, as we did before. Shall I start with that design?".
+
+```text
+okay, agree, but be carefull and be intelligent and be clean and clear and concrete and please be professional expertise level.
+```
+
+Result: D106–D110 are confirmed. The design of Phase 2: D111–D119, the new `game-protocol.md` (the contract for the client) and
+`ranking.md` (results, statistics, boards, rewards per life), `realtime-and-rooms.md` v4.0 (the game-server), the matchmaking of
+Phase 2 in `lobby.md` §4.1–§4.3, the six steps and the targets in `architecture.md` §7. No code was changed.
+
+An independent review of the design found 3 blockers, 7 important and 8 small points; all were checked and fixed before the commit.
+The biggest changes: `Volley` carries class and level; a reconnect is `/play` and a takeover (no resume message); input numbers
+start again on every connection; slow players are found by the tick in `Input`; the lobby remembers unused tickets, so one account
+can't have tanks on two nodes; no fixed player exp per kill (kill farming); `ProfileChanged` carries `hidden` (D113–D118).

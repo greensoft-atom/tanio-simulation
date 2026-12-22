@@ -1,6 +1,7 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.5** (2026-12-22, R24–R30, D93–D110). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
+Status: **v1.6** (2026-12-22, R24–R31, D93–D119). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+§8). ✔ = coded and tested; the rest is the plan (§8).
 How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -151,19 +152,26 @@ The server checks the content before saving: prices above 0, end after start, re
   gets `SHOP_PRICE_CHANGED` and pays nothing.
 - Items themselves (name, required level, contents of a package) are changed with an SQL file (D101).
 
-### 4.4 ranking: boards
+### 4.4 ranking: boards (Phase 2)
 
 | Method and path | What it does |
 |---|---|
-| `GET /players/{id}/results` | the last lives and matches, to judge a suspicion of cheating |
-| `POST /players/{id}/clear-boards` | `{reason}`: removes the player's entries from all boards. A banned player is hidden anyway |
+| `GET /players/{id}/results?cursor=` | the last lives and matches with node, room, killer and arrival time, to judge a suspicion of cheating |
+| `POST /players/{id}/clear-boards` | `{reason}`: removes the player's entries from all boards and periods. A banned player is hidden anyway |
 
-### 4.5 lobby: online players, guilds, contests
+Settings: `season.first-day` (ranking, `ranking.md` §5.2); the exp per life `battle.score-per-exp`, `battle.exp-per-minute`,
+`battle.exp-cap` (player, `ranking.md` §7).
+
+### 4.5 lobby: game-servers, online players, guilds, contests
+
+Phase 2 builds the first four rows and the switches; the rest comes with the lobby socket and the guilds.
 
 | Method and path | What it does |
 |---|---|
 | `GET /online` | players online, per mode and per game-server |
-| `POST /players/{id}/kick` | `{reason}`: ends the connection. The player may come back (to stop that: ban) |
+| `GET /rooms` | every room of every game-server: mode, humans, bots, seats held, average level, tick time; per node: state, game data version, spool (waiting, refused) |
+| `GET /ccu?days=7` | players online per node and minute, from `ccu_history` |
+| `POST /players/{id}/kick` | `{reason}`: ends the connection; in a game the life ends with `KICKED` and is saved. The player may come back (to stop that: ban) |
 | `POST /notices` | `{text, reason}`: a message to everybody online |
 | `GET /guilds?name=` · `GET /guilds/{id}` | search · members, treasury, history |
 | `PUT /guilds/{id}/name` | `{name, tag, reason}` for a bad name |
@@ -180,7 +188,11 @@ The server checks the content before saving: prices above 0, end after start, re
 | The nightly check reports payments | `PAID_TWICE`: pay the second payment back in the payment system. `TX_ID_USED` or `UNKNOWN_ORDER`: `GET …/orders/{id}` and ask the payment provider |
 | The nightly check reports a wallet | somebody changed `wallet` by hand, or a bug. The line names the player and both numbers. Correct it with `POST …/gems`, so the history explains it |
 | A player says that gems are missing | `GET /player/players?nickname=` → `GET /player/players/{id}/wallet-history`: every gem has a reason there. Really our mistake → `POST …/gems` |
-| A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` |
+| A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` (the player leaves the game at once) → if the values must go for good: `POST /ranking/players/{id}/clear-boards` |
+| Too many or too few bots | `PUT /lobby/settings/bots.fill-to` with `{value: 6, reason}`; `bots.enabled` 0 switches them off. The game-servers get it within a second; bots leave at their next death |
+| Update a game-server | on the server: `tanio drain <node>`, wait until `GET /lobby/rooms` shows it empty (at most 15 min), stop, start the new version. Then the next node |
+| Close a mode | `PUT /lobby/settings/mode.FFA.enabled` with `{value: 0, reason}`: no new players; running rooms play on |
+| Ranking refused results (`GET /lobby/rooms` shows `refused` > 0 for a node) | read the ERROR in ranking's log, fix the cause (for example update ranking for a new mode), then on the game-server host move the files from `spool/refused/` back to `spool/`. They're sent within a second; results that arrived already are skipped |
 | Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION`: everybody gets a box at the next login |
 | A sale at the weekend | `POST /player/offers`: a second offer for the same item with the lower price, `discountPct`, `startsAt` and `endsAt`. It appears and ends by itself; the normal offer stays as it is |
 | A player bought the wrong thing | `GET /player/players/{id}/purchases` → `POST …/items` with −1 → `POST …/gems` with the price |
@@ -250,7 +262,8 @@ accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, 
 | ✔ 3a | shop, exp and levels, tank classes | items, offers, purchases |
 | ✔ 3b | payment, nightly checks | orders: list, details, accept, refuse; the switch `payment.enabled` |
 | ✔ 3c | config, maintenance, own devices, deleting the account, nickname | the switches `maintenance` and `client.min-version`; nickname reset |
-| 4 | ranking, lobby, guilds | boards, online, kick, notices, guilds |
+| 4a | Phase 2: game-server, bots, `/play`, results, boards | rooms, online, players per minute, kick; switches `mode.FFA.enabled`, `bots.enabled`, `bots.fill-to`; results of a player, clear boards; `season.first-day`, `battle.*` |
+| 4b | Phase 3: lobby socket, guilds | notices, guilds |
 | 5 | quests, reward boxes, news | boxes, quests, campaigns, news; web page |
 | 6 | contests | contests |
 

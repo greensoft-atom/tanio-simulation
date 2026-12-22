@@ -52,7 +52,7 @@ The same table in several schemas. The library `tanio-common` works with them, s
 
 | Schema | Settings |
 |---|---|
-| identity | `client.min-version` ("1.0.0"), `maintenance` (0 or 1), `gamedata.version` (1) |
+| identity | `client.min-version` ("1.0.0"), `maintenance` (0 or 1), `gamedata.version` (1; from Phase 2 the version comes from the game data files, D112) |
 | player | `convert.red-to-blue` (10), `pickup.blue-per-gem` (5), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit), `vip.points-per-red` (10), `payment.enabled` (1), `nickname.change-days` (30) |
 | social | `modes.enabled`, `bots.enabled`, `guild-war.open-hours` |
 

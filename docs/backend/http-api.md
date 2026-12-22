@@ -1,6 +1,7 @@
 # HTTP API
 
-Status: **DESIGN v3.9 (draft), part of it exists**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **DESIGN v4.0 (draft), part of it exists**. v4.0 adds the endpoints of Phase 2 (R31): `POST /play`, boards and statistics.
+JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -97,6 +98,11 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `SETTING_WRONG_TYPE`, `SHOP_OFFER_INVALID` | 400 | only admin endpoints. The message says what is wrong |
 | `PAYMENT_WRONG_STATUS` | 409 | only admin endpoints: only an order in `REVIEW` can be accepted or refused |
 | `ITEM_CANT_BE_TAKEN`, `CLASS_HAS_CHILDREN` | 409 | only admin endpoints: an exp box was opened already; another unlocked class needs this one |
+| `PLAY_GAME_DATA_MISMATCH` | 409 | `POST /play`: no game-server has the game data version of this client. An old client must be updated |
+| `PLAY_MODE_CLOSED` | 409 | `POST /play`: an admin switched this mode off |
+| `PLAY_TOO_OFTEN` | 429 | `POST /play`: at most one call per 2 s |
+| `PLAY_NO_ROOM` | 503 | `POST /play`: no game-server takes players at the moment. Try again in a few seconds |
+| `PLAY_UNAVAILABLE` | 503 | `POST /play`: a service that the lobby needs doesn't answer. Try again in a few seconds |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
 
 **Rules for the client: requests that cost something**
@@ -133,7 +139,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 
 | Method & path | Purpose |
 |---|---|
-| `POST /auth/register` | `{username, password}`. Username: 4–20 characters `[a-z0-9_]`, unique. Password: 8–64 characters and at most 72 bytes in UTF-8 (BCrypt ignores the rest; a Korean character has 3 bytes). Stored as BCrypt (cost 10). Answer 201 `{accountId}`; then log in. The nickname is chosen later with `PATCH /me` |
+| `POST /auth/register` | `{username, password}`. Username: 4–20 characters `[a-z0-9_]`, unique. Password: 8–64 characters and at most 72 bytes in UTF-8 (BCrypt ignores the rest; a Korean character has 3 bytes). Stored as BCrypt (cost 10). Answer 201 `{accountId}`; then log in. The nickname is chosen later with `PUT /me/nickname` |
 | `POST /auth/login` | `{username, password, clientVersion, deviceInfo}` → `{accessToken, refreshToken, expiresIn, accountId}`; records `login_history`; locks the account for 15 min after 10 failures within 15 min. An IP is blocked after 50 failures, because many phones can share one IP |
 | `POST /auth/refresh` | `{refreshToken, clientVersion?}` → new pair, the same answer as login. Send `clientVersion` after an update of the game. Rules for the client below |
 | `POST /auth/logout` | revoke the current session → 204. Then the client forgets both tokens |
@@ -142,7 +148,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `DELETE /auth/sessions/{sid}` | log out one device, for example a lost phone → 204 |
 | `GET /auth/login-history?cursor=&limit=` | the own logins of 90 days, newest first: `{items: [{at, result, ip, clientVersion}], nextCursor}`. Also the wrong passwords |
 | `POST /auth/account/delete` | `{password}` → 204. At once and final (D107): the username is free again, the nickname becomes `~<id>`, gems and items are lost |
-| `GET /config` | no login: `{minClientVersion, maintenance, gameDataVersion, serverTime}` (D106). The enabled modes come from lobby in `hello` |
+| `GET /config` | no login: `{minClientVersion, maintenance, gameDataVersion, serverTime}` (D106; from Phase 2 `gameDataVersion` is the version of the game data files, D112). The enabled modes come from lobby in `hello` |
 
 **Rules for the client: start of the game**
 
@@ -191,13 +197,21 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 
 ## ranking-service: results, stats, leaderboards
 
+Built in Phase 2 (`ranking.md`). Unknown board, mode or period: 400 `VALIDATION_FAILED`.
+
 | Method & path | Purpose |
 |---|---|
-| `GET /leaderboards/{board}?mode=&period=daily\|weekly\|season\|alltime&limit=` | top N + my rank. Boards: `score`, `kills`, `level`, `wins` (match modes), `guild` (guild points), `guild_rating` (guild wars) |
-| `GET /me/matches?cursor=` | recent life/match results |
-| `GET /me/stats` · `GET /players/{id}/stats` (nginx sends both to ranking-service) | totals per mode (games, kills, deaths, best score, wins, play time) |
+| `GET /leaderboards/{board}?mode=&period=day\|week\|season\|all&limit=` | top N (50, at most 100) + my entry and rank (`ranking.md` §5.4). Boards: `score`, `kills` (per mode), `level`; later `wins` (match modes), `guild`, `guild_rating` |
+| `GET /me/matches?cursor=&limit=` | own lives of the last 35 days, newest first |
+| `GET /me/stats` · `GET /players/{id}/stats` (nginx sends both to ranking-service) | totals per mode and in all: games, kills, deaths, best score, play time; later wins |
 
 ## lobby-service: REST part (live features are on `/ws/lobby`, see `lobby.md`)
+
+| Method & path | Purpose |
+|---|---|
+| `POST /play` | `{mode, gameDataVersion}` → `{mode, wsPath, ticket, expiresAt}`: a seat in a room and the ticket for the game-server (Phase 2, `lobby.md` §4.1). Then `game-protocol.md` §2 |
+
+Phase 3:
 
 | Method & path | Purpose |
 |---|---|
@@ -223,8 +237,8 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 
 ## Internal endpoints (`/internal/**`, blocked by nginx, `X-Internal-Token`)
 
-Listed in `services.md` §2: battle profile, room reserve, status, results, presence, news posting
-by the system (`POST /internal/news`), and `/internal/events` for outbox delivery.
+Listed in `services.md` §2: battle profile, reservations, status, switches, sessions, kick, results, presence, news posting by the
+system (`POST /internal/news`), and `/internal/events` for outbox delivery. The game-server's endpoints: `realtime-and-rooms.md` §10.
 
 ## Admin endpoints (`/api/v1/admin/<service>/**`)
 

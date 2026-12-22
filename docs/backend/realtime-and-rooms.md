@@ -1,205 +1,380 @@
-# Realtime Server, Rooms and World
+# Realtime: Game Server and Rooms
 
-Status: **DESIGN v3.2** (adds closed rooms for guild matches). The numbers below are starting values: every one of them is in config, and
-they'll be tuned with the load test and playtests. Modes: `game-modes.md`. Tickets and placement:
-`lobby.md` §4.
+Status: **DESIGN v4.0** (2026-12-22, R31, D111–D119): the game-server of Phase 2, ready to be built. The wire protocol is in
+`game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
+is a starting value in a settings file or in game data; the load test and playtests tune them.
+
+**In one sentence**: one Java process per game-server node; each room is a small world that one thread moves 20 times per second;
+players talk to it over one WebSocket; results leave through a file on disk to ranking-service.
 
 ## 1. Transport
 
-- **WebSocket over nginx's http module** (D6). Binary frames only. One frame per server tick per
-  player carries the snapshot plus all events for that tick.
-- Client → server: inputs at 20 Hz plus occasional commands. Server → client: 20 Hz.
-- `ws://` (D15, D16). The realtime channel carries no secrets: the join ticket is short-lived,
-  single-use and bound to a node. `wss://` can be enabled later in config (the client will be on Unity
-  2019 / .NET 4.x, which supports TLS 1.2).
-- nginx: `proxy_http_version 1.1`, `Upgrade`/`Connection` headers, `proxy_read_timeout 60s`, and
-  `proxy_buffering off` for `/ws/`. The app pings every 10 s.
+- **WebSocket over nginx's http module** (D6), binary frames only. One packet per tick per player (`game-protocol.md` §1).
+- **One port per game-server node** (9101, 9102, …) for the WebSocket (`/ws/game/<node>`) and for `/internal/**`. Both are served by
+  Netty; there's no Tomcat in the game-server (D112).
+- `ws://` (D15, D16). The channel carries no secret: the ticket is valid 30 s, works once and only on its node. `wss://` can be
+  switched on later in nginx without a change in the game-server.
+- **nginx**: one `location = /ws/game/<n>` per node in the environment file, with `proxy_http_version 1.1`, the `Upgrade` and
+  `Connection` headers, `proxy_read_timeout 60s` and `proxy_buffering off`. No query strings are logged.
+- **TCP_NODELAY** on every player socket, so a small packet leaves at once and doesn't wait for the next one.
 
-## 2. Protocol (summary; the full spec is a Phase 1 deliverable)
+## 2. Protocol
 
-### Traffic optimization (D17)
-
-The original SFS2X protocol sent one message per event per recipient, with string keys inside every
-message. A position update was about **100 bytes** (`"CLIENT.UPDATE_PLAYER_POSITION"`, `"POSX"`,
-`"POSZ"`, `"ROTY"`, type tags, and so on), sent 10 times a second for each pair of players.
-
-Our protocol:
+The full contract is **`game-protocol.md`**: messages, bytes, order, prediction, limits. The ideas behind it (D17):
 
 | Technique | Effect |
 |---|---|
-| Binary, numeric message types, no field names | ~100 B → ~9 B per tank update |
-| **One frame per tick per player** (snapshot + all events batched) | one WebSocket/TCP frame instead of dozens |
-| **Delta snapshots** against the last snapshot sent to that player (TCP guarantees order, so no ack is needed): only changed entities and fields, with a per-entity bitmask | an idle or straight-moving world costs almost nothing |
-| Quantization: position int16 (~0.006 u), small deltas as int8, angle u8, HP u8 % | half the bytes or less |
-| AOI: only entities inside the camera's view box + hysteresis | sends 10–15 tanks instead of 20–24 |
-| Bullets as spawn/end events; the client simulates the flight | no per-tick bullet data |
-| Drones as a bit mask of the living ones; the client moves them (D90) | no per-tick drone data; 14 positions would be about 1.7 KB/s per visible tank |
-| Static things (shapes, gems, walls) sent only when they enter the view or change | |
-| Client inputs sent **only when changed** (plus a 5 Hz keepalive) | uplink ~0.3–1 KB/s |
+| Binary messages with a type and a length, no field names | the old SFS2X protocol sent about 100 bytes for one tank position, ours 6 |
+| One packet per tick and player, all messages inside | one WebSocket frame instead of dozens |
+| Deltas against what this player received last; TCP loses nothing, so no acknowledgements | a quiet world costs almost nothing |
+| Positions in 1/64 u (i16), small moves as i8, turret as u8, health as u8 | half the bytes or less |
+| View box like the camera, roster once per room | 10–15 tanks instead of 20 |
+| Bullets as one `Volley` per shot; the client flies them | no bytes per bullet and tick |
+| Drones as a mask of the living ones; the client moves them (D90) | no bytes per drone and tick |
+| Shapes and gems only when they come into view or change | 400 shapes cost nothing while they stand still |
 
-Estimate: **2–4 KB/s downlink per player** in a busy fight, so 2,000 CCU ≈ 4–8 MB/s egress. That's
-about 5–10× less than a naive per-event protocol. Full snapshots are sent on join and resume, and
-every 5 s as a safety resync.
+Result: about 2.8 KB/s down and 0.3 KB/s up per player in a busy room (`game-protocol.md` §11).
 
-Encoding: a hand-written compact binary codec, little-endian (cheap for both Java and C#), with no
-codegen and no dependencies on either side.
-Frame = `u8 msgType` + body. A server frame bundles several messages: `u8 count` + messages.
-
-Positions are quantized to int16 over the map range (±200 → step ≈ 0.006). Angles are u8 or u16.
-HP is u8 (percent). Entity ids are u16, assigned by the server and unique within a room.
-
-| Direction | Message | Content |
-|---|---|---|
-| C→S | `Hello` | protocolVersion, ticket |
-| C→S | `Resume` | resumeToken, lastAckTick |
-| C→S | `Input` (20 Hz) | seq, moveX, moveZ (i8 each), aimAngle (u16), buttons (fire, autoFire) |
-| C→S | `ChooseUpgrade` | tank class id (validated against the class tree and level) |
-| C→S | `AddStatPoint` | stat type (0–7, `UpgradeType`) |
-| C→S | `ChooseBuff` | buff id |
-| C→S | `Respawn` | — |
-| C→S | `Ping` | clientTime |
-| C→S | `QuickChat` / `Emote` | channel (room/team), phraseId / emoteId (rate-limited) |
-| C→S | `UseItem` | loadout slot (0–3); the server checks count, cooldown and per-life limits (`economy-and-shop.md` §4.1) |
-| C→S | `GuildCommand` | commandId, optional ping x/z; only leader/vice (from the ticket), 1 per 3 s (`guild.md` §4) |
-| S→C | `Welcome` | yourEntityId, roomId, tick, map size, resumeToken, server time |
-| S→C | `Snapshot` (20 Hz) | tick, lastProcessedInputSeq, own full state, visible tanks [id, x, z, rot, hp%, flags (one of them: firing)] |
-| S→C | `DroneState` | tank id, alive drones (one bit per place on the ring, 10 or 14), Bullet Speed. Sent only on change; with `EntityEnter` once also the current drone positions. The client moves the drones itself from aim and firing (`movement-and-physics.md` §10); the server decides the hits (D90) |
-| S→C | `EntityEnter` / `EntityLeave` | full descriptor (name, skin, class, stars, team, bot flag, …) for AOI enter / id |
-| S→C | `Volley` / `BulletEnd` | owner, first bullet id, x, z, aim angle, bullet speed / id. One message for all barrels of a shot: the client derives each bullet from the class's barrel data (`tank-classes.md` §8). The client simulates the straight flight itself; the server is authoritative for hits |
-| S→C | `ShapeState` | id, type, x, z, hp%; sent on AOI enter and on change |
-| S→C | `GemState` | id, x, z; on AOI enter and on change |
-| S→C | `Damage` | target, source, amount, knockback direction (for hit effects) |
-| S→C | `Death` | victim, killer, score; for the victim also a life summary (score, kills, gems, time) |
-| S→C | `ProgressUpdate` | exp, level, unspent stat points, available classes (children of the current class that are **unlocked on the account**), buffs |
-| S→C | `Leaderboard` (1 Hz) | top 10 in the room: name, score |
-| S→C | `QuickChat` / `Emote` | from entityId, channel, id |
-| S→C | `ModeState` | mode-specific: team scores, dominator owners, Tag team sizes, match timer; guild modes: guild name and tag per side, kills or points, warm-up and overtime |
-| S→C | `ItemState` | your slots: counts left, cooldowns, active effects (camouflage, scope) with time left |
-| S→C | `MineState` | id, owner, x, z, armed / exploded; sent **only** to the owner, teammates and players with an active scope in range |
-| S→C | `GuildCommand` | from entityId, commandId, ping x/z (only to same-guild players on the same team) |
-| S→C | `Pong` / `Kick` / `Error` | |
-
-**Visibility filter (D38)**: before AOI, each viewer gets only the entities it may see. A
-camouflaged enemy tank and enemy mines are skipped unless the viewer has an active Detection Scope
-within range. If something becomes hidden, an `EntityLeave` is sent. The data is never sent and
-then hidden by the client, so a modified client can't reveal it.
-
-Client model: predict your own tank's movement from inputs and reconcile using
-`lastProcessedInputSeq`. Interpolate other entities about 100 ms behind. Show bullets from
-`Volley` with local straight-line flight.
-
-## 3. Room sizing for 2,000 CCU (FFA reference; per-mode sizes in `game-modes.md`)
+## 3. Room sizing for 2,000 CCU (FFA; other modes in `game-modes.md`)
 
 | Parameter | Value | Reasoning |
 |---|---|---|
-| Map | 400 × 400 (±200) | the client's multiplayer arena (`floorSize 400`); walls and art already exist |
-| **Max players per room** | **20** | about 8,000 u² per player keeps fights frequent on a phone screen. O(n²) interaction cost stays small; the leaderboard stays meaningful |
-| Matchmaking soft cap | 18 | leaves slots for reconnects |
-| **Shapes per room** | **400**: 240 cubes, 100 pyramids, 60 icospheres (60/25/15 %) | the original single-player has 1 per 250 u² (1,000 on 500 × 500). 400 is 1 per 400 u²: about 11 on the screen instead of 18, so there's competition but no starvation. They stand still and cost almost no traffic (D63) |
-| Shape respawn | instantly, at a random free position ≥ 3 u from other entities and ≥ 15 u from any tank | no pop-ins on top of players |
-| **Gems (diamonds) per room** | **12** | each one is worth **5 blue gems** in the wallet (D29, D82). With up to 18 players that's about 1 gem per minute and player (estimate), so about 300 blue per hour |
-| Gem respawn | 10–20 s after pickup, random free position | |
-| Per-account gem cap | 300 blue (60 gems) per game day from pickups **(default)** | protects the economy from farming. player-service applies it, the room doesn't know it |
-| **Rooms at peak** | about **118 rooms** for the mode mix in `game-modes.md` §3; capacity **144 rooms** | 2 game-server processes × 72 rooms max |
-| Tick rate | 20 Hz (50 ms) | enough for this pace of game; snapshots are sent every tick |
-| AOI (view area) | a box around the tank: left/right ±66 u, ahead 34 u, behind 25 u; removed 6 u farther out | matches the client camera on a 19.5:9 phone; about half the area of a circle with the same corners. Sniper classes ×1.08 / 1.17 / 1.37 (`movement-and-physics.md` §8, §10) |
+| Map | 400 × 400 (±200) | the client's multiplayer arena (`floorSize 400`) |
+| **Players per room** | **20** humans | about 8,000 u² per player keeps fights frequent on a phone screen |
+| Matchmaking soft cap | 18 | the lobby places players up to 18 (`lobby.md` §4); the last 2 seats are for joining a friend (Phase 3). A player who comes back to its own tank needs no seat |
+| Bots | a room with at least one human is filled up to **8 tanks** (`game-modes.md` §5). Bots never take a seat from a human | |
+| **Shapes per room** | **400**: 240 cubes, 100 pyramids, 60 icospheres (60/25/15 %) | about 11 on the screen; they stand still and cost no traffic (D63) |
+| Shape respawn | at once, at a random free place ≥ 3 u from other things and ≥ 15 u from any tank | no pop-ins on top of players |
+| **Gems per room** | **12**, worth 5 blue each in the wallet (D82) | about 1 gem per minute and player |
+| Gem respawn | 10–20 s after pickup, random free place | |
+| Tank spawn | a random place with no shape or gem within 5 u and no tank within 30 u; after 50 tries the 30 u become 15 u | no spawn inside a fight |
+| Daily gem limit | 300 blue per game day from pickups. player-service applies it; the room doesn't know it | |
+| **Rooms at peak** | about **118 rooms** for the full mode mix (`game-modes.md` §3) | 2 game-server processes × at most 72 rooms |
+| Tick | 20 per second (50 ms) | enough for this pace; one packet per tick |
+| View box | left/right ±66 u, ahead 34 u, behind 25 u, removed 6 u farther out; snipers ×1.08 / 1.17 / 1.37 | the camera of a 19.5:9 phone (`movement-and-physics.md` §8, §10) |
 
-Bandwidth: see the traffic optimization table in §2 (≈2–4 KB/s per player downlink).
-CPU: about 118 rooms × 20 ticks/s, each tick an estimated 0.1–0.3 ms with spatial hashing, which is
-under one core for simulation. Netty I/O and encoding take most of the rest. A host with 4–8 cores
-has a lot of headroom.
+**CPU**: a room tick with 20 tanks and a few hundred bullets takes an estimated 0.1–0.3 ms; the worst room (20 Ultra Guards with full
+Reload, about 3,600 bullets, `tank-classes.md` §8) a few ms. Encoding and network take more than the simulation. The load test (§12)
+measures the real numbers.
 
 ## 4. Room lifecycle and placement
 
 ```
-CREATED → OPEN (accepting) → FULL ⇄ OPEN → DRAINING (no joins) → CLOSED
+created by a reservation ──▶ OPEN ⇄ FULL ──▶ (no human for 60 s) ──▶ CLOSED
+                               └──────────── drain: DRAINING (no new seats) ──▶ CLOSED
 ```
 
-- **Placement** is decided by the lobby matchmaker (`lobby.md` §4) through `POST /internal/rooms/reserve`.
-  The game-server only checks capacity and team rules, holds the seats for 30 s, and creates rooms on
-  request. Keep 1 pre-warmed empty room per enabled mode per process (not for guild modes: their rooms are created on demand).
-- A room that has been empty for 60 s closes; the pre-warm rule then applies.
-- **Closed rooms** (guild matches): the reserve call carries the guildMatchId, rule set, both squads, start
-  level and stat policy. Only listed accounts may join, their seats are held until the match ends, and
-  the room closes after one match (`guild-battles.md` §7).
-- **Connection lost (default)**: the tank stays in the room for 30 s, stands still, doesn't fire and can be hit. `Resume`
-  within that time continues the life. After it, or when the player leaves by choice, the life ends with reason `LEFT`, and
-  its exp and gems are saved like after a death. The original lost them (`client-code-flows.md` §4).
-- **Drain** (deploy or admin): the process stops accepting tickets. Rooms play on until empty or for
-  up to 15 min. Then remaining lives are ended and their rewards are written.
-- Room ids are unique per process (`nodeId-seq`). Room state lives only in its game-server.
+| Rule | Detail |
+|---|---|
+| **Placement** | the lobby decides (`lobby.md` §4) and calls `POST /internal/reservations`. The game-server only checks the seats |
+| **New rooms** | created when a reservation asks for one (no `roomId`). Creating a room takes less than 1 ms (400 shapes, 12 gems), so there are no rooms kept ready in advance (D116) |
+| **Seats** | a reservation holds a seat for 30 s; the ticket (30 s) uses it once. A seat that isn't used is freed. A reservation for an account that has a tank in the room needs no seat |
+| **Join** | `Hello` with a valid ticket → the tank appears at a spawn place, protected for 10 s |
+| **One tank per account** (D115) | the game-server keeps an index account → tank. A new connection of the same account (a new ticket for the same room) takes over the tank, alive or dead; the old connection gets `Kick DUPLICATE`. A ticket for another room ends the old life first (`LEFT`). Across nodes the lobby makes sure of it (`lobby.md` §4.1) |
+| **Lost connection** | the tank stays 30 s: it stands still, doesn't fire, can be hit. A new ticket from `/play` within this time continues the life (a takeover). After it the life ends with `DISCONNECTED`, and exp and gems are saved like after a death |
+| **`Leave` in a fight** | if the tank took damage from a tank in the last 10 s, it stays like after a lost connection until 10 s pass without damage, then the life ends with `LEFT` (`game-protocol.md` §2) |
+| **Empty room** | when the last human leaves, the bots leave too. The room closes after 60 s without a human, so a quick return finds it |
+| **Drain** (deploy, `tanio drain`) | no new reservations. Running rooms play on until they're empty, at most `drain-minutes` (15). Players get `Notice` 5 min and 1 min before the end, then the lives end with `DRAIN` and the results are written |
+| **Closed rooms** (guild matches, Phase 4) | the reservation carries the guild match, both squads and the rules. Only listed accounts may join; the room closes after one match (`guild-battles.md` §7) |
+| **Room id** | `<node>-<number>`, for example `1-17`. Room state lives only in its game-server (D3) |
 
 ## 5. Room implementation
 
+### 5.1 Projects and packages
+
+| Project | Content |
+|---|---|
+| `tanio-game` (library, plain Java 8 + Jackson, D112) | `data`: game data files and their checks (§7) · `protocol`: message types, `PacketReader`, `PacketWriter`, the game values of `game-protocol.md` §3 · `ticket`: the join ticket (sign, check) · `result`: the life result that game-server writes and ranking reads |
+| `game-server` (Spring Boot without web + Netty) | the packages below |
+
 ```
-Netty event loops (I/O only)
-  WebSocket frame → decode → validate shape/size → session.rateLimiter → room.inbox.offer(cmd)
-
-RoomWorker threads (count = CPU cores, each pinned to a fixed set of rooms)
-  every 50 ms, for each room it owns:
-    room.tick():
-      1 drain inbox (bounded, max K commands per session per tick)
-      2 apply inputs → tank intents
-      3 systems in fixed order:
-          Movement (accel, friction, wall clamp, knockback)
-          Weapons (reload timers, spawn bullets/drones from class definitions)
-          Projectiles (advance, lifetime, penetration)
-          Collision (spatial hash, 16 u cells): bullet↔tank/shape/bullet/drone, tank↔tank/shape/gem
-          Damage & Death (HP, regen, protection, kill credit, score)
-          Items (Level Up, mines arm/trigger, camouflage/scope timers)
-          Progression (exp → level → stat points / class unlocks / buffs)
-          Spawner (shape & gem respawn)
-      4 AOI + build per-session outbound frame
-      5 channel.write(frame) (skip the snapshot if the channel isn't writable; events stay queued up
-        to a limit, after which the session is disconnected)
-      6 emit LifeResults → RewardWriter queue
+io.tanio.gameserver
+  GameServerApplication
+  net/      NettyServer, GameSocketHandler (WebSocket ↔ messages), InternalHttpHandler (/internal/**), Session, RateLimits
+  room/     RoomManager (rooms of this node), Room (one world + its sessions), RoomWorker (the 50 ms loop), Reservations
+  world/    World, Tank, Bullets, Shapes, Gems, Drones, SpatialGrid, Contacts
+  sim/      TankStats (stat formula), Motion, WeaponSystem, MovementSystem, ProjectileSystem, CollisionSystem, DamageSystem,
+            HealthSystem, ProgressionSystem, SpawnSystem
+  mode/     GameMode, FfaMode
+  bot/      BotBrain (decisions), BotFill (how many bots), BotNames
+  view/     ViewBox, ViewState (what one player knows), PacketBuilder
+  result/   LifeResults (builds a result), ResultSpool (file + sending)
+  lobby/    PresenceReporter, GameSwitches (set by the lobby)
+  config/   GameServerProperties, wiring
 ```
 
-Classes: `RoomManager`, `Room`, `RoomWorker`, `World` (entity stores with arrays/maps per type),
-`SpatialHash`, one class per system (`MovementSystem`, …), `Session`, `AoiTracker`,
-`OutboundFrameBuilder`, `RewardWriter`, `RewardSpool`.
+- `world`, `sim`, `mode` and `bot` are plain Java: no Netty, no Spring, no clock of their own. A test can build a world, give it inputs
+  and run ticks.
+- `net` knows Netty but no game rules. `room` connects both.
+- Spring is used only to read the settings, write the logs and connect the parts at the start. Nothing of Spring runs in a tick.
 
-Movement, bullet flight, contact and collision rules: `movement-and-physics.md` §10. Classes and firing: `tank-classes.md` §8.
+### 5.2 Threads
 
-Rules:
-- All room state is touched only by its RoomWorker thread, so there are no locks in game code.
-- Game data (stats, classes, exp curve) is immutable and shared read-only by all rooms.
-- A `Random` per room with a logged seed, so bugs can be replayed.
-- Each tick runs inside try/catch. 3 consecutive failures shut the room down.
-- Tick time is measured. If p99 > 40 ms, log it and stop placing new players in that worker's rooms.
+| Thread | Number | Work |
+|---|---|---|
+| Netty accept | 1 | new connections |
+| Netty I/O | `io-threads` (2) | read a frame → check size and rate → decode → put it into the room's inbox; write the packets |
+| Room worker | `workers` (2) | runs the ticks of its rooms, every 50 ms |
+| Results | 1 | every second: new results into a spool file, then send the files (§9) |
+| Presence | 1 | every second: who entered or left a room → lobby, in one call |
+
+**Rule**: the state of a room is touched only by its worker thread, so the game code has no locks. Between threads there are only
+queues: the room inbox (I/O → worker), the result queue (worker → results), the presence queue (worker → presence). A new room goes to
+the worker with the fewest tanks and stays there.
+
+### 5.3 The tick
+
+Each worker wakes up every 50 ms and runs `tick()` for each of its rooms. The steps are always in this order, so a room with the same
+seed and the same inputs gives the same result:
+
+| # | Step | What happens |
+|---|---|---|
+| 1 | Inbox | joins, takeovers, lost connections; commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Leave`) in arrival order |
+| 2 | Inputs | one input per human tank from its buffer (`game-protocol.md` §8.1); `BotBrain` makes the input of each bot |
+| 3 | Weapons | reload clocks with the time left over (D87); volleys with rounded origin, aim and speed (`game-protocol.md` §3.4); recoil into the velocity; drones appear and come back |
+| 4 | Movement | velocity and position of each tank (`movement-and-physics.md` §10, rule 1), border |
+| 5 | Projectiles | bullet positions from their start tick (formula of `movement-and-physics.md` §3); drones (rule 12); bullets end by lifetime and range |
+| 6 | Collisions | grid of 16 u cells; bullets as moving circles, tested over the whole path of the tick (rule 3); pairs that start to touch (rule 4) |
+| 7 | Damage | contacts in a fixed order: bullets by id, then drones, then bodies. Penetration, push, kill credit, exp for kills and shapes |
+| 8 | Health | regeneration after 5 s without damage; end of the spawn protection |
+| 9 | Progression | exp → battle level, skill points, class choice at 15/30/45, buff at 60 |
+| 10 | Spawner | shapes and gems come back; bots join or leave (§8) |
+| 11 | Mode | rules of the mode (FFA: none) |
+| 12 | Lives | ended lives → results (§9); 30 s timers of lost connections; idle timers |
+| 13 | Send | for every player: what is new in the view → one packet → write (§5.6) |
+
+A tick that takes too long doesn't break anything: the next one starts at once. If a worker is more than 2 ticks behind, it skips the
+missing ticks and logs a warning. The tick time of every room is measured (§11).
+
+### 5.4 World data
+
+| Thing | Stored as | Why |
+|---|---|---|
+| Tanks | objects, at most 28 per room, in an array by tank id | few, with many fields |
+| Bullets | arrays per field (x, z, speed, damage, penetration, owner, start tick, …), reused slots | up to 3,600 per room: no object per bullet, no garbage for the GC |
+| Shapes, gems | arrays of fixed slots (400 and 12) | they never move; their slot id is their protocol id |
+| Drones | per drone tank, arrays of 10 or 14 places | the place on the ring is the id |
+| Grid | 16 u cells; tanks, bullets and drones are entered again each tick, shapes and gems only when they change | finding neighbours is cheap |
+| Touching pairs | a set of numbers (two ids in one `long`) | damage only when a contact starts |
+| Random | one per room, with a seed that is written to the log | a bug can be replayed with the same seed and inputs |
+
+Shared by all rooms and never changed: the game data (§7).
+
+### 5.5 Sessions and input
+
+- A `Session` belongs to one connection: Netty channel, rate limits, its tank. The Netty thread puts messages into the room's inbox
+  (a queue for many writers and one reader); it never touches the tank.
+- Each tank has a buffer of 4 inputs with the rules of `game-protocol.md` §8.1 (kept short, repeated at most 3 ticks, emptied at a
+  new connection and a new life). Commands wait in the inbox until the next tick.
+- Limits per connection (`game-protocol.md` §10) are counted in the Netty thread, so a flood never reaches the room.
+
+### 5.6 View and packets
+
+- For each player the room keeps a `ViewState`: the tanks it knows with the last values sent (position, aim, health, level, class,
+  flags), the shapes and gems it knows, and messages that must still be delivered.
+- Tanks are checked against the view box every tick (at most 28 tanks, a simple loop). Shapes and gems every 4 ticks, through the grid
+  cells under the box.
+- The `PacketBuilder` writes one packet into a pooled Netty buffer, in the order of `game-protocol.md` §7, and only what changed.
+- **Slow player**: the lag comes from `Input.lastTick` (`game-protocol.md` §9). Above 1 s of lag, positions go out only every 4th
+  tick; above 10 s, or 256 KB waiting in Netty, `Kick SLOW`. One slow player never slows down the room.
+
+### 5.7 Failures inside a room
+
+- Every tick runs inside `try/catch`. The error is logged with room id, seed and tick number.
+- 3 failed ticks in a row: the room stops. All lives end with `ROOM_ERROR` (with the exp and gems they had), the results are written,
+  players get `Kick ROOM_CLOSED` and can call `/play` again. The other rooms go on.
+- A worker whose ticks are slow (p99 above 40 ms) gets no new rooms, and the lobby stops placing players into its rooms (§10).
+
+### 5.8 Performance rules
+
+- No new objects in the tick loop for bullets, contacts or packets: arrays and pooled buffers are reused.
+- No locks, no logging per tick, no I/O in a worker thread.
+- JVM: 2 GB heap (`-Xms` = `-Xmx`), G1 with `MaxGCPauseMillis=20`. A GC pause under 20 ms is shorter than half a tick.
 
 ## 6. Server authority and anti-cheat (D5)
 
-With the server simulating everything, most cheats aren't possible: the client can't send
-positions, damage, hits, exp or deaths. What remains to enforce:
+The server simulates everything, so the client can't send positions, damage, hits, exp or deaths. What remains:
 
 | Concern | Measure |
 |---|---|
-| Input flooding | at most 30 inputs/s and 5 commands/s per session; extra messages are dropped; sustained abuse leads to a kick |
-| Malformed or oversized frames | max frame 1 KB inbound; decode errors close the session |
-| Speed / fire-rate hacks | impossible: speed and reload come from server stats |
-| Illegal upgrades | class/stat/buff choices are checked against the level, unspent points, the class tree and the account's unlocked classes |
-| Item abuse | item counts come from the signed ticket; uses are limited per life/match with cooldowns; uses are reported in the result and debited by player-service |
-| Wallhack for hidden things | impossible: camouflaged tanks and mines aren't sent to players who can't see them |
-| Aim bots | can't be prevented by design (same as diep.io); can be detected statistically later |
-| Ticket replay | single-use nonce, 60 s expiry, bound to the node |
-| Reward fraud | rewards are computed only on the server from the life's actual events; idempotent by lifeId; per-day caps |
-| Multi-account farming | rate limits on guest account creation per IP/device; admin ban |
+| Speed hack | impossible: speed comes from server stats, and the server uses at most one input per tick (`game-protocol.md` §8.1) |
+| Fire-rate hack | impossible: the reload clock runs on the server |
+| Input flooding | limits per connection, checked in the Netty thread; flooding → `Kick PROTOCOL_ERROR` |
+| Broken or huge frames | 4 KB for the first packet, 1 KB later; a decode error closes the connection |
+| Illegal choices | class, stat and buff choices are checked against level, free points, the class tree and the classes unlocked on the account (from the ticket) |
+| Ticket replay | single use (ticket id kept until it expires), 30 s, bound to node and room |
+| Two tanks for one account | one tank per account on a node; across nodes the lobby sends a player who has a tank or an unused ticket to that room (D115) |
+| Farming by standing still | idle time doesn't count as play time; kick after 5 min (`game-protocol.md` §8.1) |
+| Farming kills with a friend | there's no fixed reward per kill. A kill pays 25 % of the victim's exp through `earned`, and a tank that respawns has lost half its level, so killing the same tank again and again gives less and less (`ranking.md` §7) |
+| Leaving to escape a kill | `Leave` in a fight keeps the tank 10 s after the last damage (§4) |
+| Reward fraud | rewards come only from the life's real events on the server; once per life id; daily gem limit (`ranking.md` §7) |
+| Wallhack for hidden things (Phase 3) | camouflaged tanks and mines aren't sent to players who can't see them (D38) |
+| Aim bots | can't be prevented by design (same as diep.io); can be found in the results later |
 
 ## 7. Game data (shared by server and client)
 
-The server needs the exact rules that currently live in the client assets:
+The rules of a battle live in JSON files in `tanio-game` (`resources/gamedata`). The client ships the same files.
 
-The values are already extracted: `tank-classes.json` and `game-data.json` in `docs/mobile-client/extracted/`.
+| File | Content | Source |
+|---|---|---|
+| `version.json` | the number of this set of files | raised by hand with every change |
+| `classes.json` | 31 classes in protocol order: id, name, tier, parent, cannon type (bullets or drones), base stats, stats per point, recoil, view factor, drone count and shape, barrels (position, angle, bullet size) | `docs/mobile-client/extracted/tank-classes.json`, with the Hexa Guard fix (`tank-classes.md` §7) |
+| `battle.json` | exp for each battle level 1–70, skill points per level, 10 points per stat, size growth, health per level, respawn level, protection 10 s, regeneration after 5 s, kill exp 25 %, bot kill 50 %, bullet lifetime and range, contact costs and pushes | `game-data.json` and `movement-and-physics.md` §4 |
+| `buffs.json` | 4 buffs with their factors | `progression.md` §2.4 |
+| `shapes.json` | 3 shape types: health, exp, size, share | `client-protocol.md` §5 |
+| `modes/ffa.json` | map size, seats, soft cap, shapes, gems, respawn times, spawn distances, bots | §3 |
+| `bot-names.json` | about 200 names for bots | new |
 
-- tank class tree: 31 classes in 4 tiers with stats and barrels (`tank-classes.md`, extracted to
-  `docs/mobile-client/extracted/tank-classes.json`; with the Hexa Guard parent fix)
-- 8 upgrade stats × levels (`UpgradeType`, `UpgradeStats`)
-- buffs (`BuffInfo`: damage/health/speed/heal values)
-- exp curve (`GameController.GetTotalExpForLevel`), max level 70
-- shapes: HP 10/20/100, exp 10/25/150
-- 50 skins (cosmetic catalog, D55)
-- equipment rules (Level Up, Mine, Camouflage Net, Detection Scope)
+- The **formulas** (movement, bullet path, drones) are code, the same in Java and C#, described in `movement-and-physics.md` §10. The
+  **numbers** are data.
+- At the start, `GameData` reads all files and checks them (every parent exists, 31 classes, 70 levels, shares add up to 100 %, …).
+  A broken file stops the start with a clear message.
+- `version.json` is the `gameDataVersion` of `Welcome`, of the node status and of `GET /api/v1/config` (D112). During a release the
+  nodes are updated one after the other, so for some minutes they have different versions; the lobby places a client only on a node
+  with the client's version (`lobby.md` §4.1).
+- `TankClasses` (today in `tanio-common`) moves to `tanio-game`; player-service reads the same `classes.json`.
 
-Phase 0 extracts these into versioned JSON files in `tanio-common` (`resources/gamedata`). The client build ships the
-same files, and `Welcome` carries a game-data version so a mismatch is detected.
+## 8. Bots (`game-modes.md` §5)
+
+- A bot is a tank without a connection. `BotBrain` makes its input in every tick with the state table of `movement-and-physics.md` §9:
+  it looks for targets once per second (30 u around it, tanks before shapes) and steers, aims and fires like a player. It reads the
+  world directly, but only what a player would see in its view box.
+- **Honest**: the same stats, start level, exp and rules as a player; no hidden help, no equipment. Skill points follow one of a few
+  plans chosen at random (for example bullets, body, speed), so bots look different. A class choice is a random child; bots may use
+  every class.
+- **How many** (`BotFill`, once per second): a room with at least one human is filled up to `bots.fill-to` (8) tanks, one bot every
+  2–5 s. A bot that dies doesn't come back while the room has 8 tanks. If a human needs a seat in a full room, the bot with the lowest
+  level leaves at once. Without humans there are no bots.
+- **Marking**: `RosterAdd` flag "bot", account 0. Name from `bot-names.json` with a random tag.
+- **No results**: a bot's life writes nothing. A human who kills a bot counts it in `botKills` and gets half the battle exp.
+- The switch `bots.enabled` turns them off at once: bots leave at their next death.
+
+## 9. Life results
+
+A life ends by death, `Leave`, the end of the 30 s after a lost connection, a kick, a drain or a room error. Every ending writes a
+result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
+
+| Field | Meaning |
+|---|---|
+| `lifeId` | new time-ordered UUID (D67) made by the game-server; ranking ignores a second delivery |
+| `accountId`, `mode`, `node`, `roomId` | |
+| `startedAt`, `endedAt` | UTC; the game day of a result is the day of `endedAt` |
+| `score` | battle exp at the end, as on the screen (boards, stats) |
+| `earned` | exp gained in this life = `score` − exp at the start. Rewards use this one, so the exp that a respawn keeps isn't paid twice (D117) |
+| `maxLevel` | highest battle level |
+| `kills`, `botKills`, `shapes`, `gems` | counters of this life. `gems` = gems picked up, not their value |
+| `activeSeconds` | seconds alive and not idle |
+| `endReason` | `KILLED`, `LEFT`, `DISCONNECTED`, `KICKED`, `DRAIN`, `ROOM_ERROR` |
+| `killerAccountId` | empty for bots, shapes and other reasons |
+| later | `itemsUsed` (Phase 3), `matchId`, `team`, `won`, `guildId` (Phase 4) |
+
+**Every result goes through the spool** (D117): one thread, every second:
+
+```
+1 take the new results from the queue → write them into a new file  spool/results-<time>.jsonl  → flush to disk
+2 send the files, oldest first, to ranking: POST /internal/results (at most 500 results per call)
+     200 → results that ranking refused go into spool/refused/results-<time>.jsonl, then the file is deleted
+     error or no answer → stop here, try again after 1, 2, 4 … 60 s
+```
+
+- There is one way for every result, so the path for "ranking is down" is the same path that runs every second, and it's tested all
+  the time.
+- If the game-server is killed, the files are still there and are sent at the next start. Only lives that were running at that moment
+  are lost; that's why deploys drain (§4).
+- A line that can't be read (the process stopped in the middle of writing) is skipped with an ERROR log.
+- The status (§11) shows the files waiting and the age of the oldest one. Older than 5 minutes → an ERROR in the log every minute.
+- A refused result is a bug, for example a new mode that ranking doesn't know yet. It's never deleted: after the fix, the admin moves
+  the file from `spool/refused/` back to `spool/`, and it's sent again (`administration.md` §5). The status shows the number of
+  refused files.
+
+## 10. Internal API
+
+Every call needs the header `X-Internal-Token` (`services.md` §2). nginx never forwards `/internal/**`.
+
+**Offered by the game-server**:
+
+| Method and path | Caller | What it does |
+|---|---|---|
+| `POST /internal/reservations` | lobby | `{mode, roomId?, accountIds}` → `{roomId, expiresAt}`. Without `roomId` a new room is made. An account that has a tank in the room needs no seat. 409 `ROOM_FULL`, `ROOM_GONE` (the room is closed), `NODE_DRAINING`, `ROOM_LIMIT`, `MODE_CLOSED` |
+| `GET /internal/status` | lobby every second, `tanio status` | node, state, game data version, players, bots, per room: mode, humans, bots, held seats, average player level, tick p99; per worker: tick p99; spool (files waiting, oldest, refused); hash of the switches |
+| `PUT /internal/switches` | lobby | `{modes, botsEnabled, botsFillTo}`, sent when the hash in the status differs (D116) |
+| `GET /internal/sessions` | lobby, at its start | every account with a tank: room, connected or waiting |
+| `POST /internal/kick` | lobby (admin, ban) | `{accountId, reason}`: the life ends with `KICKED`, the player gets `Kick ADMIN` or `BANNED` |
+| `POST /internal/drain` | `tanio drain <node>` | stop taking players (§4) |
+| `GET /internal/health` | systemd checks, scripts | 200 when the server takes players or drains normally |
+
+**Called by the game-server**:
+
+| Call | When | If it fails |
+|---|---|---|
+| `POST <ranking>/internal/results` | every second, from the spool | the files wait (§9) |
+| `POST <lobby>/internal/presence` | every second: `[{accountId, roomId, mode, state: ENTERED\|LEFT, at}]` | the batch is kept and sent with the next one (at most 10,000 entries, the newest per account). The lobby rebuilds its list at its start (`lobby.md` §5) |
+
+Example status (shortened):
+
+```json
+{"node":1,"state":"OPEN","gameDataVersion":7,"players":312,"bots":41,"rooms":[{"id":"1-17","mode":"FFA","humans":14,"bots":0,
+ "held":1,"avgLevel":23,"tickP99Ms":0.4}],"workers":[{"rooms":9,"tickP99Ms":3.1}],"spool":{"files":0,"oldestSec":0,"refused":0},
+ "switches":"5c1e…"}
+```
+
+## 11. Settings and operations
+
+**Settings file** (`application.yml`, secrets in `tanio.properties` of `TANIO_CONFIG_DIR`, D85):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `tanio.game.node` | 1 | node number, part of the WebSocket path and the room ids |
+| `tanio.game.port` | 9101 | WebSocket and `/internal/**` |
+| `tanio.game.io-threads`, `tanio.game.workers` | 2, 2 | §5.2 |
+| `tanio.game.max-rooms` | 72 | |
+| `tanio.game.drain-minutes` | 15 | |
+| `tanio.game.protocol.min-version` | 1 | oldest protocol version accepted (`game-protocol.md` §3.6) |
+| `tanio.game.spool-dir` | `/var/lib/tanio/spool/game-server-<node>` | §9 |
+| `tanio.ranking.url`, `tanio.lobby.url` | `http://127.0.0.1:8130,…` | the first that answers is used |
+| `tanio.game.ticket-secret`, `tanio.internal-token` | (secret file) | at least 32 characters; the same in lobby. Without them the server doesn't start |
+
+**Switches that admins change while the game runs** are in lobby's `setting` table and are sent to every game-server (D116):
+`mode.FFA.enabled`, `bots.enabled`, `bots.fill-to`. If the lobby is down, the game-server keeps the last values.
+
+**Status and logs**:
+
+- `GET /internal/status` (§10); `tanio status` shows it for all nodes. The admin sees all rooms through the lobby
+  (`administration.md` §4.5).
+- JSON logs like the other services. INFO: room opened and closed, a player connected and left (account, room, duration, bytes,
+  reason). WARN: slow ticks with room id, slow players. ERROR: tick errors with seed and tick, unreadable spool lines, old spool files.
+  Nothing per tick or per message.
+
+**Deploy and restart**:
+
+| Action | Steps |
+|---|---|
+| New version | `tanio drain <node>` → wait until the node is empty or `drain-minutes` passed → stop → start the new JAR. With two nodes, one after the other: players move to the other node with `/play` |
+| `systemctl stop` without drain | the server ends all lives with `DRAIN`, writes the results, and exits within 10 s |
+| Crash or `kill -9` | the running lives are lost; the spool files are sent after the restart. Players call `/play` again |
+
+## 12. Tests and load test
+
+| Test | What it proves |
+|---|---|
+| Formulas (no network) | top speed 11.0 u/s for Simple, 28.1 u after 3 s, the bullet distance formula, exact fire rate with the left-over time, recoil per class, the battle exp curve, 60 skill points, respawn levels, stat formula with bonus and buff |
+| Collisions | a fast bullet never jumps over a target; a contact does damage once; penetration costs; push |
+| Rooms | a world with a fixed seed and scripted inputs: one tank shoots another until it dies → kill credit, exp, `LifeEnd`, result. The same seed and inputs give the same world |
+| Protocol | every message written and read again; the test vectors (`game-protocol.md` §12) |
+| Connections | a real Netty server on a free port and a Java WebSocket client: `Hello`, wrong tickets, takeover (alive and dead), `Leave` in a fight, limits, idle kick, slow player by `lastTick` |
+| Spool | ranking down for a minute: nothing lost, nothing twice; a broken line |
+| Drain | lives end with `DRAIN`, results arrive |
+| End to end, through nginx | login → `/play` → play → die → exp and gems in player-service, the life on the boards |
+
+**Load test** (step 2f, project `backend/loadtest`, never deployed):
+
+- A Java program with Netty that plays like many phones: login, `/play`, WebSocket, an `Input` every 50 ms (move, aim at the nearest
+  tank, fire), respawn after 3–10 s, leave after 2–15 min and come back. Test accounts are made by `DevTool` (no rate limit, one
+  password hash for all).
+- It reports every 10 s: players connected, packets and bytes per second and player, protocol errors, time between packets (p99). At
+  the end it compares the lives it saw end with the rows in `life_result`: **no result may be missing or double**.
+- The game-server's status gives the tick times, the GC log the pauses.
+- The dev server has 4 cores and runs the test players too. So 2,000 players are tested directly on the game-server port, and a smaller
+  run (500) through nginx shows nginx's cost per player. The numbers per player are written into this section; the final test on the
+  production host is part of the RHEL 9 rehearsal (Phase 3, D45).
+- **Targets** (D119): see `architecture.md` §7.

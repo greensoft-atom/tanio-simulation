@@ -1,8 +1,8 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v3.4**. Implements D23, D91 and D95: domain-driven, separately buildable and deployable projects,
-**without** a complex microservice setup. There's no message broker, no service mesh and no
-container platform: five Spring Boot / Netty processes, one MySQL server, and nginx.
+Status: **DESIGN v3.5** (2026-12-22). Implements D23, D91, D95, D111 and D112: domain-driven, separately buildable and deployable
+projects, **without** a complex microservice setup. There's no message broker, no service mesh and no container platform: five
+Spring Boot / Netty processes, one MySQL server, and nginx.
 
 ## 1. Bounded contexts → deployable services
 
@@ -59,21 +59,22 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 
 | Caller → callee | Call | Why it must be synchronous |
 |---|---|---|
-| lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: level, grade, feature levels, unlocked classes, VIP bonus, avatar/cannon shape, equipment slots with counts |
+| lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: name, level, bonus per stat (features + VIP, capped), unlocked classes, look; later equipment slots (`lobby.md` §4.2) |
 | lobby → player | `POST /internal/players/{id}/wallet/debit` (idempotent by key) | guild creation fee: must fail at once when funds are short |
-| lobby → game-server | `POST /internal/rooms/reserve` | reserve seats for a party in a room of a mode, or a closed room for a guild match |
-| lobby → game-server | `GET /internal/status` (polled every 2 s) | capacity per node and mode |
-| game-server → ranking | `POST /internal/results` (idempotent by lifeId/matchId; local spool on failure) | hand over results |
-| game-server → lobby | `POST /internal/presence` (batched, best effort) | "player X entered/left room R" |
+| lobby → game-server | `POST /internal/reservations` | hold seats in a room of a mode (a new room if needed), or a closed room for a guild match |
+| lobby → game-server | `GET /internal/status` (every second) · `PUT /internal/switches` (when changed) | rooms, seats and load per node · mode and bot switches (D116) |
+| lobby → game-server | `GET /internal/sessions` (at lobby start) · `POST /internal/kick` | rebuild "who plays where" · admin kick, ban |
+| game-server → ranking | `POST /internal/results` (every second from the spool file; idempotent by lifeId) | hand over results (`realtime-and-rooms.md` §9) |
+| game-server → lobby | `POST /internal/presence` (every second, one batch) | "player X entered/left room R" |
 
 ### Asynchronous domain events (outbox)
 
 | Event | Publisher | Subscribers → reaction |
 |---|---|---|
 | `AccountRegistered` | identity | player: create the player (if the first request hasn't done it yet) · lobby: create the `player_card` |
-| `AccountStatusChanged` (banned/deleted) | identity | lobby: disconnect + hide · player: block changes · ranking: hide from boards. Deleted: the leader role moves on, friends and nickname are removed |
-| `ProfileChanged` (nickname, avatar, level, grade, VIP) | player | lobby, ranking: update display caches |
-| `ResultRecorded` (per life/match, with counters: kills, bot kills, shapes, seconds, mode, won, number of gems, equipment used, guildId) | ranking | player: exp (→ level, grade, gem gift), blue gems for the arena gems, quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
+| `AccountStatusChanged` (banned/deleted) | identity | lobby: kick from the game, disconnect, hide · player: block changes, then `ProfileChanged` with `hidden` (ranking gets the ban this way, `ranking.md` §6). Deleted: the leader role moves on, friends and nickname are removed |
+| `ProfileChanged` (nickname, tag, avatar, level, VIP, `hidden`, `profileVersion`) | player | ranking, later lobby: update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
+| `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason; later won, equipment used, guildId). Event id = lifeId | ranking | player: exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); later quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
 | `MatchRecorded` (per match: mode, sides, winner, participants, guildMatchId) | ranking | lobby/guild: treasury income, guild rating, contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
 | `GuildChanged` (name, tag, level) | lobby | ranking: guild board names · player: profile card |
@@ -86,7 +87,9 @@ Events are JSON: `{eventId (UUID), type, aggregateId, occurredAt, payload}`. The
 retries with backoff and keeps the order per aggregate. A consumer handles an event and records
 its eventId in the **same** transaction. Details (one row per receiver, lists, refused events): `database.md` §6.
 
-**In the code**: `AccountRegistered` and `AccountStatusChanged`, from identity to player. The other events come with their services.
+**In the code**: `AccountRegistered` and `AccountStatusChanged`, from identity to player. Phase 2 adds `AccountStatusChanged` to lobby,
+`ProfileChanged` from player to ranking, and `ResultRecorded` from ranking to player. The other events come with their
+services.
 An event class only gets new fields, never other meanings, because during a release old and new versions run together (D95).
 
 ## 3. Project layout (one main project, separate services, D83)
@@ -94,15 +97,18 @@ An event class only gets new fields, never other meanings, because during a rele
 ```
 backend/
   pom.xml             main project: list of all projects, versions, Java 8 rules. Import this one in Eclipse
-  tanio-common/       shared code, no business rules: errors, login check, settings, database helpers, events (outbox/inbox),
-                      game data (resources/gamedata). Later also: realtime protocol (io.tanio.common.protocol)
+  tanio-game/         plain Java, no Spring (Phase 2, D112): game data (resources/gamedata), realtime protocol, join ticket,
+                      the format of a life result. Used by game-server, loadtest and, through tanio-common, by the web services
+  tanio-common/       shared code of the web services, no business rules: errors, login check, settings, database helpers,
+                      events (outbox/inbox)
   tanio-test/         tools for the automatic tests of all services. Never in a release
   identity-service/   Spring Boot app, port 8110      db/schema.sql, db/seed.sql  → tanio_identity
   player-service/     Spring Boot app, port 8120      db/…                        → tanio_player
   ranking-service/    only db/ so far, port 8130      db/…                        → tanio_ranking
   lobby-service/      only db/ so far, port 8140      db/…                        → tanio_social
-  game-server/        later: Spring Boot container + Netty + room engine, ports 9101, 9102
-  loadtest/           later: test players (not deployed)
+  game-server/        Phase 2: Spring Boot without web (settings, logs) + Netty (WebSocket and /internal), ports 9101, 9102.
+                      Uses tanio-game, not tanio-common: no Tomcat, no Spring Security
+  loadtest/           Phase 2: up to 2,000 test players over the real protocol (not deployed)
   eclipse/            run configurations for Eclipse (`windows-eclipse.md`)
   local/   (not in git)  settings and keys of this computer
   dist/    (not in git)  the fat JARs of the last build
@@ -174,7 +180,7 @@ Rules:
 | Schema | plain SQL files per service, edited by hand (`database.md`); Hibernate `ddl-auto=validate` |
 | Security | Spring Security 5.7: JWT resource server (RS256 public key) in every service; identity signs with the private key (Nimbus JOSE); BCrypt for passwords |
 | Lobby WebSocket | Spring WebSocket (raw, JSON frames) |
-| Game realtime | Netty 4.1 WebSocket (binary) |
+| Game realtime | Netty 4.1.115 (WebSocket, binary; `/internal` on the same port), Spring Boot core only for settings and logs |
 | Boilerplate | Lombok |
 | Cache | Caffeine 2.9 (Java 8 line) |
 | Tests | JUnit 5, Mockito, AssertJ; integration tests against the dev MySQL (no Docker) |

@@ -124,8 +124,10 @@ Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.m
 ### 3.1 Player exp and the level curve
 
 - **Sources**: life and match results (`ResultRecorded`), daily quests (100 exp each, D81), exp boxes (shop), reward boxes.
-- Player exp per life **(default)** = `floor(score / 20) + 15 × kills + 5 × minutesAlive`, capped at
-  600 per life. A bot kill counts 5 instead of 15 (`game-modes.md` §5). Match modes add a win bonus of +100.
+- Player exp per life **(default)** = `floor(earned / 16) + 5 × active minutes`, capped at 600 per life (D117). `earned` is
+  the battle exp gained in this life, without the exp that a respawn keeps; kills pay through it (25 % of the victim's exp, bots
+  half of it), so there's no fixed amount per kill that could be farmed; idle minutes don't count. All three numbers are settings
+  (`ranking.md` §7). Match modes add a win bonus of +100.
   VIP doesn't change exp, only gem rewards (`economy-and-shop.md` §7).
 - **Level curve (default, D81)**: `exp_to_next = 100 + 80 × (level − 1)`. Every level needs 80 exp more than the one before.
 
@@ -201,7 +203,8 @@ numbers are right for old and new players at once, and nobody loses an upgrade.
 
 ### 4.2 Applying it in battle
 
-The battle profile carries `featureLevels[8]`. The game-server computes:
+player-service adds feature bonus and VIP bonus per stat, cuts the sum at the cap below, and puts the 8 results into the battle
+profile as `bonusPct` (`lobby.md` §4.2). The game-server only multiplies:
 
 ```
 stat = (classBase + skillPoints × perPoint [+ 10 × (level − 1) for max health]) × (1 + featureBonus% + vipBonus%) × (1 + buff%)
@@ -240,7 +243,8 @@ Rules (D53):
 - **Cannon level** = sum of the 8 feature levels, 0–80. It's calculated, not stored.
 - **Cannon grade** = stars: `floor(cannon level / 16)`, 0–5. The 16 is the setting `cannon.levels-per-star`.
 - With all points used, that's one star every 20 player levels.
-- Both are only for show: stars over the tank (`stars` in `EntityEnter`), and level and stars on the profile. They add no power.
+- Both are only for show: stars over the tank (`stars` in `RosterAdd`, `game-protocol.md` §5.1), and level and stars on the profile.
+  They add no power.
 
 ## 5. Equipment that touches progression
 

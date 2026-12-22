@@ -1,7 +1,7 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v3.4**, after decisions D1–D82 (`decisions.md`; owner's words in `requirements-log.md`). All design questions are
-answered; `open-questions.md` lists the few facts that are still missing.
+Status: **DESIGN v3.5** (2026-12-22), after decisions D1–D119 (`decisions.md`; owner's words in `requirements-log.md`). Phase 1 is
+done, Phase 2 is designed (§7). `open-questions.md` lists the few facts that are still missing.
 
 | Topic | Doc |
 |---|---|
@@ -16,7 +16,9 @@ answered; `open-questions.md` lists the few facts that are still missing.
 | Movement, bullets, collisions, camera view, AI (from the client) | `movement-and-physics.md` |
 | Gems, wallet, payment, shop, equipment, VIP | `economy-and-shop.md` |
 | Quests, reward boxes, news | `liveops.md` |
-| Realtime protocol, rooms, simulation, anti-cheat | `realtime-and-rooms.md` |
+| Game-server: rooms, simulation, bots, results, operations, load test | `realtime-and-rooms.md` |
+| Realtime protocol: the contract for the client | `game-protocol.md` |
+| Results, statistics, leaderboards, rewards per life | `ranking.md` |
 | Game modes | `game-modes.md` |
 | HTTP API | `http-api.md` |
 | MySQL: rules, transactions, sizes, settings, backup | `database.md` |
@@ -62,10 +64,11 @@ answered; `open-questions.md` lists the few facts that are still missing.
 1. **Register / login**: `POST /api/v1/auth/register|login` (username + password) → access JWT
    (RS256, 30 min) + refresh token (rotating, 30 days, stored hashed) (D18).
 2. **Lobby**: the client opens `/ws/lobby` with the JWT → presence ONLINE, friends, party, notifications.
-3. **Play**: `queue.join(mode)` → the lobby reserves seats on a game-server → `match.found{wsUrl,
-   ticket}` → the client connects to the game-server → server-authoritative play.
-4. **Results**: when a life or match ends, the game-server posts the result to ranking-service
-   (spooled locally if that fails). Ranking stores it and updates leaderboards, then publishes
+3. **Play**: `POST /api/v1/play {mode}` (Phase 2; from Phase 3 also `queue.join` on the lobby socket for parties and match modes) →
+   the lobby reserves a seat on a game-server and signs a ticket → the client opens `/ws/game/<node>` and sends `Hello` with the
+   ticket → server-authoritative play (`game-protocol.md`).
+4. **Results**: when a life or match ends, the game-server writes the result into a spool file and sends the file to
+   ranking-service every second. Ranking stores it and updates leaderboards, then publishes
    `ResultRecorded` → player-service grants player exp (level, grade, gem gift), blue gems,
    quest progress and equipment use; the guild module adds guild exp and treasury income.
 5. **Meta**: profile, cannon features, tank-class unlocks, wallet, payment, shop, loadout, quests,
@@ -99,8 +102,8 @@ answered; `open-questions.md` lists the few facts that are still missing.
 | `tanio-lobby.service` | 8140 | 1 |
 | `tanio-game@.service` | 9101, 9102 (WS + /internal) | 2 |
 
-- JVM (Java 8): G1GC, `-XX:MaxGCPauseMillis=50`, `-Xms` equal to `-Xmx` (stateless services 512 MB–1 GB,
-  lobby 1 GB, game-server 2 GB), GC logs, heap dump on OOM.
+- JVM (Java 8): G1GC, `-XX:MaxGCPauseMillis=50` (game-server 20, `realtime-and-rooms.md` §5.8), `-Xms` equal to `-Xmx`
+  (stateless services 512 MB–1 GB, lobby 1 GB, game-server 2 GB), GC logs, heap dump on OOM.
 - nginx routes paths to upstreams, blocks `/internal/**` and `/actuator/**` publicly, and doesn't
   log query strings on WS locations. RHEL: firewalld opens only 80/443; SELinux
   `httpd_can_network_connect=1`.
@@ -135,8 +138,31 @@ In every phase, the admin endpoints are built together with their feature (`admi
    VIP points ✔, cannon upgrades ✔, exp and level-up ✔, class unlocks ✔, catalog, shop, inventory, loadout ✔, admin endpoints for all of
    these ✔, payment orders with a test payment ✔, nightly checks of balances and payments ✔, `GET /config` with maintenance and lowest
    client version ✔, own devices, own logins, deleting the account ✔, nickname, birthday, public card, rules for the client ✔.
-2. **Realtime core**: protocol, game-server, FFA mode, bots, tickets, results → ranking → rewards; load test
-   at 2,000 CCU.
+2. **Realtime core** (designed 2026-12-22, D111–D119): protocol, game-server, FFA with bots, tickets, results → ranking → rewards,
+   load test at 2,000 CCU. Six steps, each with its tests and admin part:
+
+   | Step | What | Admin part | Done when |
+   |---|---|---|---|
+   | 2a | `tanio-game`: game data files from the client values with their checks, protocol reader and writer, join ticket, test vectors (`game-protocol.md` §12). `/config` takes the game data version from the files | | every file is checked at start; every message is written and read again |
+   | 2b | game-server: Netty, connections, rooms and workers, the tick with all systems of FFA, view and packets, spool, drain (`realtime-and-rooms.md`) | status, drain, kick | the formula tests give the client's numbers; room and connection tests |
+   | 2c | bots (`realtime-and-rooms.md` §8) | switches `bots.enabled`, `bots.fill-to` | a room with one test player fills up to 8 tanks; bots farm, hunt and flee |
+   | 2d | lobby-service with matchmaking only (`lobby.md` §4.1–§4.3), battle profile in player-service, nginx routes | players online, rooms, kick, `mode.FFA.enabled`, players per minute | login → `/play` → play through nginx; a second connection takes the tank over |
+   | 2e | ranking-service (`ranking.md`), events `ResultRecorded`, `ProfileChanged`, `AccountStatusChanged` to ranking and lobby, rewards in player-service | results of a player, clear boards, `season.first-day`, `battle.*` | a life gives exp and gems within 2 s and shows on the boards; ranking down for a minute loses nothing |
+   | 2f | load test (`realtime-and-rooms.md` §12), tuning | | the targets below are met |
+
+   **Targets of the load test** (D119), 2,000 simulated players for 30 minutes, about 100 FFA rooms:
+
+   | Measure | Target |
+   |---|---|
+   | Tick time of one room | p99 ≤ 5 ms |
+   | Busy time of a worker per 50 ms | p99 ≤ 25 ms (half the tick) |
+   | Traffic per player (payload) | on average ≤ 3 KB/s down, ≤ 0.5 KB/s up |
+   | Time between two packets at a test player | p99 ≤ 80 ms |
+   | GC | pauses p99 ≤ 20 ms; heap after a full collection ≤ 1 GB |
+   | Results | none missing, none twice, also when a node is drained during the test |
+   | Errors | no ERROR in any log, no protocol error |
+
+   At the end of Phase 2 the client team can play against the dev server with the new client.
 3. **Lobby + Guild, first public test**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,
    commands), equipment in battle, 2 Teams mode; nginx/systemd/release
    scripts, backup, runbooks, RHEL 9 rehearsal (D45). At the end: a public test with FFA + 2 Teams (D47).
