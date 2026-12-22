@@ -30,6 +30,7 @@ public final class LifeResults {
                 .activeSeconds((int) life.getActiveSeconds())
                 .endReason(life.getReason().name())
                 .killerAccountId(life.getKillerAccountId() == 0 ? null : life.getKillerAccountId())
+                .team(life.getTank().team == 0 ? null : life.getTank().team)
                 .build();
     }
 }

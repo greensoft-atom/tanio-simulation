@@ -57,7 +57,9 @@ public final class CollisionSystem {
         buildGrids();
         Bullets bullets = world.bullets;
         for (int slot = 0; slot < bullets.size(); slot++) {
-            bullet(slot);
+            if (!bullets.ended[slot]) { // ended at a base border (BaseSystem)
+                bullet(slot);
+            }
         }
         for (int i = 0; i < world.tankIds.size(); i++) {
             Tank tank = world.tanks[world.tankIds.get(i)];
@@ -220,7 +222,7 @@ public final class CollisionSystem {
             switch (SpatialGrid.kind(ref)) {
                 case TANK: {
                     Tank other = world.tanks[index];
-                    if (index > tank.id && mode.enemies(tank.id, index)) {
+                    if (index > tank.id) { // teammates too: they push each other (DamageSystem)
                         at = Sweep.circles(x0, z0, tank.x, tank.z, other.prevX, other.prevZ, other.x, other.z, r + other.radius);
                         serial = other.serial;
                     }

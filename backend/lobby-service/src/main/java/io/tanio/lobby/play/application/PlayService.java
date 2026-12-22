@@ -314,7 +314,7 @@ public class PlayService {
         }
         ModeRules rules = gameData.mode(mode);
         RoomChooser.Choice choice = RoomChooser.choose(nodes.nodes(), mode.name(), Math.min(rules.getSoftCap(), rules.getSeats()),
-                seats, gameDataVersion, level, holds, clock.instant());
+                rules.hasTeams() ? rules.getTeams().getSoftCapPerTeam() : 0, seats, gameDataVersion, level, holds, clock.instant());
         if (choice.getProblem() == RoomChooser.Problem.NO_NODE) {
             throw noRoom("No game-server answers at the moment");
         }

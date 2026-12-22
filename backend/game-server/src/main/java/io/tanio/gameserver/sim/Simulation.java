@@ -21,6 +21,7 @@ public final class Simulation {
     private final ProjectileSystem projectiles;
     private final CollisionSystem collisions;
     private final DamageSystem damage;
+    private final BaseSystem bases;
     private final HealthSystem health;
     private final ProgressionSystem progression;
 
@@ -36,7 +37,8 @@ public final class Simulation {
         this.movement = new MovementSystem(world, motion);
         this.projectiles = new ProjectileSystem(world, motion);
         this.collisions = new CollisionSystem(world, mode);
-        this.damage = new DamageSystem(world, collisions, lives, spawner);
+        this.damage = new DamageSystem(world, mode, collisions, lives, spawner);
+        this.bases = new BaseSystem(world, damage);
         this.health = new HealthSystem(world);
         this.progression = new ProgressionSystem(world, stats, lives);
     }
@@ -51,9 +53,11 @@ public final class Simulation {
         weapons.step();
         movement.step();
         projectiles.step();
+        bases.shots();
         collisions.step();
         damage.step();
         health.step();
+        bases.tanks();
         progression.step();
         spawner.step();
         mode.step(world);

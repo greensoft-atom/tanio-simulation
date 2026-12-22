@@ -76,6 +76,36 @@ class BrokenGameDataTest {
     }
 
     @Test
+    void brokenTeams() throws IOException {
+        ObjectNode file = (ObjectNode) read(Mode.TEAMS2.file());
+        ObjectNode teams = (ObjectNode) file.get("teams");
+        teams.put("seatsPerTeam", 9);
+        teams.put("baseDamagePerSecond", 0);
+        ArrayNode bases = (ArrayNode) teams.get("bases");
+        ((ObjectNode) bases.get(1)).put("team", 1).put("minX", -150).put("minZ", -150);
+        EnumMap<Mode, ModeRules> modes = new EnumMap<>(DATA.getModes());
+        modes.put(Mode.TEAMS2, JSON.treeToValue(file, ModeRules.class));
+        GameData data = new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames());
+
+        assertThatThrownBy(data::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/teams2.json: seats = teams × teams.seatsPerTeam")
+                .hasMessageContaining("modes/teams2.json: teams.baseDamagePerSecond in (0, 1]")
+                .hasMessageContaining("modes/teams2.json: teams.bases: the team ids are 1, 2, … in order")
+                .hasMessageContaining("modes/teams2.json: teams.bases: bases don't overlap");
+
+        ObjectNode noTeams = (ObjectNode) read(Mode.TEAMS2.file());
+        noTeams.remove("teams");
+        modes.put(Mode.TEAMS2, JSON.treeToValue(noTeams, ModeRules.class));
+        GameData without = new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames());
+        assertThatThrownBy(without::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/teams2.json: teams: a base for each of the 2 teams of the mode");
+    }
+
+    @Test
     void aTypingMistakeInAFileIsAnError() {
         assertThatThrownBy(() -> GameFiles.read("test/unknown-field.json", GameData.VersionFile.class))
                 .isInstanceOf(GameDataException.class)

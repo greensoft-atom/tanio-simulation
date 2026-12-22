@@ -63,6 +63,29 @@ class InternalApiTest {
     }
 
     @Test
+    void aReservationOf2TeamsAnswersWithTheTeamAndTheStatusCountsEachTeam() throws IOException {
+        CompletableFuture<ApiResponse> teams = api.handle("POST", "/internal/reservations",
+                body("{\"mode\":\"TEAMS2\",\"accountIds\":[42,43]}"), "t1");
+        CompletableFuture<ApiResponse> ffa = api.handle("POST", "/internal/reservations", body("{\"mode\":\"FFA\",\"accountIds\":[44]}"),
+                "t2");
+        kit.ticks(1);
+        kit.seconds(1);
+
+        assertThat(json(teams.join()).get("team").asInt()).isEqualTo(1);
+        assertThat(json(ffa.join()).has("team")).as("no team without teams").isFalse();
+        JsonNode rooms = json(api.handle("GET", "/internal/status", new byte[0], "t3").join()).get("rooms");
+        assertThat(rooms).hasSize(2);
+        for (JsonNode room : rooms) {
+            if (room.get("mode").asText().equals("TEAMS2")) {
+                assertThat(room.get("teams").toString())
+                        .isEqualTo("[{\"team\":1,\"humans\":0,\"bots\":0,\"held\":2},{\"team\":2,\"humans\":0,\"bots\":0,\"held\":0}]");
+            } else {
+                assertThat(room.has("teams")).isFalse();
+            }
+        }
+    }
+
+    @Test
     void wrongRequestsGetTheErrorFormat() throws IOException {
         assertError(api.handle("POST", "/internal/reservations", body("{\"mode\":\"SOCCER\",\"accountIds\":[1]}"), "r2"), 400,
                 "VALIDATION_FAILED");
@@ -103,7 +126,8 @@ class InternalApiTest {
         JsonNode status = json(api.handle("GET", "/internal/status", new byte[0], "r11").join());
         assertThat(status.at("/switches/modes")).isEmpty();
         assertThat(status.at("/switches/botsEnabled").asBoolean()).isFalse();
-        assertThat(status.at("/playable").toString()).as("what the node can run, also while the switch is off").isEqualTo("[\"FFA\"]");
+        assertThat(status.at("/playable").toString()).as("what the node can run, also while the switch is off")
+                .isEqualTo("[\"FFA\",\"TEAMS2\"]");
         assertThat(status.at("/maxRooms").asInt()).as("tanio.game.max-rooms of the kit: the lobby opens no room on a node that has them all")
                 .isEqualTo(4);
         assertThat(status.at("/ioDelayMs").isNumber()).as("the lobby places no new players on a node whose I/O is behind").isTrue();

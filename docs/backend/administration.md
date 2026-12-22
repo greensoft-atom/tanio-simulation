@@ -173,11 +173,11 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 | Method and path | What it does |
 |---|---|
 | `GET /online` ✔ | players with a tank, of them `waiting` (the connection is lost); per mode; per node: up, players, bots, rooms |
-| `GET /rooms` ✔ | every game-server: address, WebSocket path, up, failed polls, last answer, and its last status as it came: rooms (mode, humans, bots, seats held, average level, tick time), workers, spool, switches, `playable`. A node that is down shows its last status |
+| `GET /rooms` ✔ | every game-server: address, WebSocket path, up, failed polls, last answer, and its last status as it came: rooms (mode, humans, bots, seats held, average level, tick time; in 2 Teams `teams`: humans, bots and seats held per team), workers, spool, switches, `playable`. A node that is down shows its last status |
 | `GET /ccu?days=7` ✔ | players online per node and minute, from `ccu_history`, oldest first; `days` 1–31 |
 | `GET /players/{id}` ✔ | where the player is: `inGame` (node, room, mode, connected, since) or `joining` (a ticket of the last 40 s) |
 | `POST /players/{id}/kick` ✔ | `{reason}`: asks every node that is up; in a game the life ends with `KICKED` and is saved. The player may come back (to stop that: ban in identity, which kicks too). Answer `{found, foundOn, failedOn}`; in the audit as `PLAYER_KICK` |
-| `PUT /settings/{name}` ✔ | the switches `mode.<MODE>.enabled` (0/1, one per mode), `bots.enabled` (0/1), `bots.fill-to` (0–20); the nodes get them within a second (§4.1) |
+| `PUT /settings/{name}` ✔ | the switches `mode.<MODE>.enabled` (0/1, one per mode: `mode.FFA.enabled` starts at 1, `mode.TEAMS2.enabled` at 0), `bots.enabled` (0/1), `bots.fill-to` (0–20; in 2 Teams half of it per team); the nodes get them within a second (§4.1) |
 | `POST /notices` ✔ | `{text, reason}`: a message to everybody with a socket (`notify NOTICE`); answer `{receivers}`; audit `NOTICE` |
 | `GET /sockets` · `POST /sockets/{accountId}/close` ✔ | sockets online, the oldest first (account, since, IP, client and game data version, last message, presence) · `{reason}`: close it with 4410, answer `{closed}`; audit `SOCKET_CLOSE`. To keep a player out: ban |
 | `GET /players/{id}/friends` · `POST /players/{id}/friends/{friendId}/remove` ✔ | a player's friends, open requests and blocks, also hidden players, and how many blocked the player · `{reason}`: end a friendship, both get `friend.removed`; audit `FRIEND_REMOVE` |
@@ -219,6 +219,7 @@ wait in `spool/` and are sent after the next start.
 | Too many or too few bots | `PUT /lobby/settings/bots.fill-to` with `{value: 6, reason}`; `bots.enabled` 0 switches them off. The game-servers get it within a second; bots leave at their next death |
 | Update a game-server | on the server: `tanio drain <node>`, wait until `GET /lobby/rooms` shows it empty (at most 15 min), stop, start the new version. Then the next node |
 | Close a mode | `PUT /lobby/settings/mode.FFA.enabled` with `{value: 0, reason}`: no new players; running rooms play on |
+| Open 2 Teams | when the client has the mode: `PUT /lobby/settings/mode.TEAMS2.enabled` with `{value: 1, reason}`. `GET /lobby/rooms` then shows its rooms with `teams` (D150) |
 | Ranking refused results (`GET /lobby/rooms` shows `refused` > 0 for a node) | read the ERROR in ranking's log, fix the cause (for example update ranking for a new mode), then on the game-server host move the files from `spool/refused/` back to `spool/`. They're sent within a second; results that arrived already are skipped |
 | Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION`: everybody gets a box at the next login |
 | A sale at the weekend | `POST /player/offers`: a second offer for the same item with the lower price, `discountPct`, `startsAt` and `endsAt`. It appears and ends by itself; the normal offer stays as it is |

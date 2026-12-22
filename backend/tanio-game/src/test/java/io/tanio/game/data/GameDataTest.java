@@ -24,7 +24,14 @@ class GameDataTest {
         assertThat(DATA.getVersion()).isEqualTo(GameData.readVersion()).isPositive();
         assertThat(DATA.getClasses().all()).hasSize(31);
         assertThat(DATA.getClasses().root().getId()).isEqualTo("SimpleCanon");
-        assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA);
+        assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA, Mode.TEAMS2);
+        assertThat(DATA.mode(Mode.FFA).hasTeams()).isFalse();
+        ModeRules.Teams teams = DATA.mode(Mode.TEAMS2).getTeams();
+        assertThat(teams.count()).isEqualTo(2);
+        assertThat(teams.getSeatsPerTeam() * 2).isEqualTo(DATA.mode(Mode.TEAMS2).getSeats());
+        assertThat(teams.base(1).contains(-170, -170)).isTrue();
+        assertThat(teams.base(2).contains(170, 170)).isTrue();
+        assertThat(teams.base(2).contains(0, 0)).isFalse();
         assertThat(DATA.getBuffs()).extracting(Buff::getId).containsExactly("FRENZY", "AGILITY", "PROTECTION", "MEDICATION");
         assertThat(DATA.getShapes()).extracting(ShapeType::getId).containsExactly("CUBE", "PYRAMID", "ICOSPHERE");
         assertThat(DATA.getBotNames()).hasSizeGreaterThanOrEqualTo(50);

@@ -10,6 +10,7 @@ import io.tanio.game.data.BattleRules;
 import io.tanio.game.data.Stat;
 import io.tanio.game.protocol.Codes;
 import io.tanio.game.result.EndReason;
+import io.tanio.gameserver.mode.GameMode;
 import io.tanio.gameserver.world.Bullets;
 import io.tanio.gameserver.world.DroneSwarm;
 import io.tanio.gameserver.world.Shapes;
@@ -37,6 +38,7 @@ import java.util.Arrays;
 public final class DamageSystem {
 
     private final World world;
+    private final GameMode mode;
     private final CollisionSystem collisions;
     private final Lives lives;
     private final SpawnSystem spawner;
@@ -47,8 +49,9 @@ public final class DamageSystem {
     /** The tick when a shape was last put into the list of hit shapes, so it's there once. */
     private final long[] shapeHitTick;
 
-    public DamageSystem(World world, CollisionSystem collisions, Lives lives, SpawnSystem spawner) {
+    public DamageSystem(World world, GameMode mode, CollisionSystem collisions, Lives lives, SpawnSystem spawner) {
         this.world = world;
+        this.mode = mode;
         this.collisions = collisions;
         this.lives = lives;
         this.spawner = spawner;
@@ -229,6 +232,11 @@ public final class DamageSystem {
                 if (enemy == null || !enemy.alive || tank.protectedNow || enemy.protectedNow) {
                     return;
                 }
+                if (!mode.enemies(tank.id, enemy.id)) { // teammates push each other, without damage (game-modes.md §6)
+                    push(tank, enemy.x, enemy.z, contactRules.getRamPush());
+                    push(enemy, tank.x, tank.z, contactRules.getRamPush());
+                    break;
+                }
                 double toTank = enemy.stat(Stat.BODY_DAMAGE);
                 double toEnemy = tank.stat(Stat.BODY_DAMAGE);
                 damage(tank, toTank, true);
@@ -280,7 +288,7 @@ public final class DamageSystem {
         }
     }
 
-    private void damage(Tank tank, double amount, boolean byTank) {
+    void damage(Tank tank, double amount, boolean byTank) {
         tank.health -= amount;
         tank.lastDamageTick = world.tick;
         if (byTank) {
@@ -303,7 +311,7 @@ public final class DamageSystem {
     }
 
     /** @param credited the killer's life is the one that fired: it gets the exp and the kill */
-    private void kill(Tank victim, int killerKind, Tank killer, boolean credited) {
+    void kill(Tank victim, int killerKind, Tank killer, boolean credited) {
         if (credited && killer != null && killer.alive) {
             double share = expRules.getKillShare() * (victim.exp + expRules.getKillBonus()) * (victim.isBot() ? expRules.getBotKillShare() : 1);
             killer.exp += share;

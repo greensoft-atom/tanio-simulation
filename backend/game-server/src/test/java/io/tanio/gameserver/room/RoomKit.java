@@ -37,6 +37,8 @@ public final class RoomKit {
     public final TicketCodec codec = new TicketCodec(SECRET);
     public final List<LifeResult> results = new ArrayList<>();
     public final RoomManager manager;
+    /** The mode of new rooms and reservations. */
+    public Mode mode = Mode.FFA;
     private final int[] inputSeq = new int[1000];
 
     public RoomKit() {
@@ -52,7 +54,7 @@ public final class RoomKit {
 
     /** The switches bots.enabled and bots.fill-to, as the lobby sets them. */
     public void bots(boolean enabled, int fillTo) {
-        manager.setSwitches(new GameSwitches(EnumSet.of(Mode.FFA), enabled, fillTo));
+        manager.setSwitches(new GameSwitches(EnumSet.of(Mode.FFA, Mode.TEAMS2), enabled, fillTo));
     }
 
     /** One round per tick, the clock 50 ms ahead each time. */
@@ -73,7 +75,7 @@ public final class RoomKit {
 
     /** Joining a friend: withAccount must have a tank in the room. */
     public Reservation reserveWith(String roomId, Long withAccount, Long... accounts) {
-        CompletableFuture<Reservation> answer = manager.reserve(Mode.FFA, roomId, Arrays.asList(accounts), withAccount);
+        CompletableFuture<Reservation> answer = manager.reserve(mode, roomId, Arrays.asList(accounts), withAccount);
         if (!answer.isDone()) {
             ticks(1);
         }

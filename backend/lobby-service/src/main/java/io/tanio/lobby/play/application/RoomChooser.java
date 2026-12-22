@@ -48,11 +48,13 @@ final class RoomChooser {
     }
 
     /**
-     * @param cap   the most humans the lobby puts into a room: the soft cap of the mode (FFA 18 of 20 seats)
-     * @param seats how many seats are needed in one room: 1, or the size of a party
+     * @param cap     the most humans the lobby puts into a room: the soft cap of the mode (FFA 18 of 20 seats)
+     * @param teamCap the soft cap of one team in a team mode (2 Teams: 9 of 10 seats), 0 without teams: all seats of a party must
+     *                fit into one team, so a room where no team has them is skipped (the game-server would refuse it)
+     * @param seats   how many seats are needed in one room: 1, or the size of a party
      */
-    static Choice choose(List<NodeView> nodes, String mode, int cap, int seats, int gameDataVersion, int level, RecentHolds holds,
-            Instant now) {
+    static Choice choose(List<NodeView> nodes, String mode, int cap, int teamCap, int seats, int gameDataVersion, int level,
+            RecentHolds holds, Instant now) {
         boolean anyUp = false;
         boolean anyVersion = false;
         List<NodeView> usable = new ArrayList<>();
@@ -84,7 +86,7 @@ final class RoomChooser {
                     continue;
                 }
                 int taken = room.getHumans() + room.getHeld() + holds.count(view.getNode().getId(), room.getId(), now);
-                if (taken + seats <= cap) {
+                if (taken + seats <= cap && (teamCap == 0 || room.teamHasRoom(seats, teamCap))) {
                     rooms.add(new Candidate(view.getNode(), room, taken, Math.abs(room.getAvgLevel() - level)));
                 }
             }

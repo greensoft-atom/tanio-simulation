@@ -77,6 +77,10 @@ public interface ServerMessage {
                 return ViewMessages.GemEnter.read(r);
             case MessageType.GEM_LEAVE:
                 return ViewMessages.GemLeave.read(r);
+            case MessageType.CHAT:
+                return RoomMessages.Chat.read(r);
+            case MessageType.TANK_EMOTE:
+                return RoomMessages.TankEmote.read(r);
             default:
                 return new Unknown(type);
         }

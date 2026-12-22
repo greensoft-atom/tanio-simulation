@@ -23,14 +23,16 @@ public class Reservation {
 
     String roomId;
     Instant expiresAt;
+    /** The team of the accounts (Codes.TEAM_*); 0 in modes without teams. */
+    int team;
     Problem problem;
 
-    static Reservation held(String roomId, Instant expiresAt) {
-        return new Reservation(roomId, expiresAt, null);
+    static Reservation held(String roomId, Instant expiresAt, int team) {
+        return new Reservation(roomId, expiresAt, team, null);
     }
 
     static Reservation refused(Problem problem) {
-        return new Reservation(null, null, problem);
+        return new Reservation(null, null, 0, problem);
     }
 
     public boolean isHeld() {

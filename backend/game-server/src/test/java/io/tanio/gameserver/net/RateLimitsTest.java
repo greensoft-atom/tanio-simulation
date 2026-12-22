@@ -66,4 +66,20 @@ class RateLimitsTest {
         assertThat(taken).isEqualTo(10);
         assertThat(limits.check(MessageType.LEAVE, 8100)).as("Leave always counts").isEqualTo(RateLimits.Verdict.TAKE);
     }
+
+    @Test
+    void quickChatAndEmotesTogetherAre5Per5Seconds() {
+        int taken = 0;
+        for (int i = 0; i < 8; i++) {
+            if (limits.check(i % 2 == 0 ? MessageType.QUICK_CHAT : MessageType.EMOTE, 1000 + i * 300) == RateLimits.Verdict.TAKE) {
+                taken++;
+            }
+        }
+        assertThat(taken).isEqualTo(5);
+        assertThat(limits.check(MessageType.QUICK_CHAT, 5999)).as("the first one is 5 s old only at 6000")
+                .isEqualTo(RateLimits.Verdict.DROP);
+        assertThat(limits.check(MessageType.QUICK_CHAT, 6000)).isEqualTo(RateLimits.Verdict.TAKE);
+        assertThat(limits.check(MessageType.EMOTE, 6001)).as("the second one was at 1300").isEqualTo(RateLimits.Verdict.DROP);
+        assertThat(limits.check(MessageType.EMOTE, 6300)).isEqualTo(RateLimits.Verdict.TAKE);
+    }
 }

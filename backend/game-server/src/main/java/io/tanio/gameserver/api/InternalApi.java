@@ -119,7 +119,7 @@ public final class InternalApi {
             if (!r.isHeld()) {
                 return response(409, error(r.getProblem().name(), problemText(r.getProblem()), requestId));
             }
-            return response(200, new ReservationAnswer(r.getRoomId(), r.getExpiresAt()));
+            return response(200, new ReservationAnswer(r.getRoomId(), r.getExpiresAt(), r.getTeam() == 0 ? null : r.getTeam()));
         });
     }
 
@@ -146,7 +146,8 @@ public final class InternalApi {
         int players = 0;
         int bots = 0;
         for (RoomStatus r : list) {
-            rows.add(new RoomRow(r.getId(), r.getMode(), r.getHumans(), r.getBots(), r.getHeld(), r.getAvgLevel(), r.getTickP99Ms()));
+            rows.add(new RoomRow(r.getId(), r.getMode(), r.getHumans(), r.getBots(), r.getHeld(), r.getAvgLevel(), r.getTickP99Ms(),
+                    r.getTeams().isEmpty() ? null : r.getTeams()));
             players += r.getHumans();
             bots += r.getBots();
         }
@@ -303,6 +304,8 @@ public final class InternalApi {
     public static class ReservationAnswer {
         String roomId;
         Instant expiresAt;
+        /** The team of the accounts (1 Blue, 2 Red); null without teams. */
+        Integer team;
     }
 
     @Value
@@ -375,6 +378,8 @@ public final class InternalApi {
         int held;
         int avgLevel;
         double tickP99Ms;
+        /** Per team: humans, bots and held seats; null without teams. */
+        List<RoomStatus.TeamCount> teams;
     }
 
     @Value

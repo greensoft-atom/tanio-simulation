@@ -27,6 +27,11 @@ public enum Mode {
         return id;
     }
 
+    /** The teams of a team mode (its file needs a base for each), 0 without teams. */
+    public int teams() {
+        return this == TEAMS2 ? 2 : this == TEAMS4 ? 4 : 0;
+    }
+
     String file() {
         return "modes/" + name().toLowerCase(Locale.ROOT).replace("_", "-") + ".json";
     }

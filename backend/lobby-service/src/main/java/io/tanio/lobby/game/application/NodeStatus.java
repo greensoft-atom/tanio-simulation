@@ -63,6 +63,30 @@ public class NodeStatus {
         /** The average player level of the humans; 0 without humans. */
         int avgLevel;
         double tickP99Ms;
+        /** Per team of a team mode (2 Teams); null without teams, and from a game-server older than D150. */
+        List<TeamRow> teams;
+
+        /** Whether one team has `seats` free seats below `cap` (the soft cap of a team): a party is never split (D142). */
+        public boolean teamHasRoom(int seats, int cap) {
+            if (teams == null || teams.isEmpty()) {
+                return true;
+            }
+            for (TeamRow team : teams) {
+                if (team.getHumans() + team.getHeld() + seats <= cap) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** One team of a room: humans with a tank, bots, and seats held for humans. */
+    @Value
+    public static class TeamRow {
+        int team;
+        int humans;
+        int bots;
+        int held;
     }
 
     /** One room worker: a thread that runs the ticks of its rooms. */

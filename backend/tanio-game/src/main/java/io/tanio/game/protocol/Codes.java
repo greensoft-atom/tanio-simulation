@@ -51,6 +51,17 @@ public final class Codes {
     public static final int KILLER_NONE = 0;
     public static final int KILLER_TANK = 1;
     public static final int KILLER_SHAPE = 2;
+    /** An enemy base (2 Teams): no killer, no kill credit. */
+    public static final int KILLER_BASE = 3;
+
+    /** Teams (Welcome.team, RosterAdd.team): 0 = none (FFA). */
+    public static final int TEAM_NONE = 0;
+    public static final int TEAM_BLUE = 1;
+    public static final int TEAM_RED = 2;
+
+    /** QuickChat.channel and Chat.channel: everyone in the room, or the own team. */
+    public static final int CHANNEL_ROOM = 0;
+    public static final int CHANNEL_TEAM = 1;
 
     /** Notice.kind: the server stops in `seconds`. */
     public static final int NOTICE_SERVER_STOP = 1;

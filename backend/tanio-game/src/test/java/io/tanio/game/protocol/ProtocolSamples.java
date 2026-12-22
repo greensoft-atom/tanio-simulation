@@ -7,12 +7,15 @@ import static java.util.Collections.singletonList;
 import io.tanio.game.protocol.ClientMessage.AddStat;
 import io.tanio.game.protocol.ClientMessage.ChooseBuff;
 import io.tanio.game.protocol.ClientMessage.ChooseClass;
+import io.tanio.game.protocol.ClientMessage.Emote;
 import io.tanio.game.protocol.ClientMessage.Hello;
 import io.tanio.game.protocol.ClientMessage.Input;
 import io.tanio.game.protocol.ClientMessage.Leave;
 import io.tanio.game.protocol.ClientMessage.Ping;
+import io.tanio.game.protocol.ClientMessage.QuickChat;
 import io.tanio.game.protocol.ClientMessage.Resync;
 import io.tanio.game.protocol.ClientMessage.Respawn;
+import io.tanio.game.protocol.RoomMessages.Chat;
 import io.tanio.game.protocol.RoomMessages.Kick;
 import io.tanio.game.protocol.RoomMessages.Leaderboard;
 import io.tanio.game.protocol.RoomMessages.LeaderboardRow;
@@ -23,9 +26,11 @@ import io.tanio.game.protocol.RoomMessages.RosterAdd;
 import io.tanio.game.protocol.RoomMessages.RosterEntry;
 import io.tanio.game.protocol.RoomMessages.RosterRemove;
 import io.tanio.game.protocol.RoomMessages.TankDeath;
+import io.tanio.game.protocol.RoomMessages.TankEmote;
 import io.tanio.game.protocol.RoomMessages.Tick;
 import io.tanio.game.protocol.RoomMessages.ViewReset;
 import io.tanio.game.protocol.RoomMessages.Welcome;
+import io.tanio.game.protocol.RoomMessages.Welcome.Base;
 import io.tanio.game.protocol.SelfMessages.BuffState;
 import io.tanio.game.protocol.SelfMessages.Exp;
 import io.tanio.game.protocol.SelfMessages.FinalStats;
@@ -85,13 +90,20 @@ final class ProtocolSamples {
         samples.put("Leave", new Leave());
         samples.put("Ping", new Ping(123456789L));
         samples.put("Resync", new Resync());
+        samples.put("QuickChat", new QuickChat(Codes.CHANNEL_TEAM, 12));
+        samples.put("Emote", new Emote(3));
         return samples;
     }
 
     static Map<String, ServerMessage> server() {
         Map<String, ServerMessage> samples = new LinkedHashMap<>();
         // tick 1,000,000 is 13.9 hours after the start of the room; classes 0–8 unlocked
-        samples.put("Welcome", new Welcome(Protocol.VERSION, Protocol.TICK_RATE, 1_000_000, 1, 200, "1-17", 7, 30, 1, 0x1FF));
+        samples.put("Welcome", new Welcome(Protocol.VERSION, Protocol.TICK_RATE, 1_000_000, 1, 200, "1-17", 7, 30, 1, 0x1FF,
+                Codes.TEAM_NONE, emptyList()));
+        // 2 Teams: Red, the bases in two corners (game-modes.md §6)
+        samples.put("Welcome 2 Teams", new Welcome(Protocol.VERSION, Protocol.TICK_RATE, 1200, 2, 200, "1-18", 3, 30, 1, 0x1FF,
+                Codes.TEAM_RED, asList(new Base(Codes.TEAM_BLUE, Values.pos(-200), Values.pos(-200), Values.pos(-140), Values.pos(-140)),
+                        new Base(Codes.TEAM_RED, Values.pos(140), Values.pos(140), Values.pos(200), Values.pos(200)))));
         samples.put("Refused", new Refused(Codes.Refuse.TICKET_EXPIRED.code(), "The ticket expired"));
         samples.put("Kick", new Kick(Codes.Kick.IDLE.code(), "Idle for too long"));
         samples.put("Tick", new Tick(1_000_001, 258));
@@ -103,12 +115,18 @@ final class ProtocolSamples {
                 new RosterEntry(7, 42, "Hero", 1234, 0, 0, 1, "", "", "SKIN_Tiger"),
                 new RosterEntry(9, 0, "SwiftFox", 3310, RosterEntry.FLAG_BOT, 0, 0, "", "", ""),
                 new RosterEntry(12, 77, "탱크왕", 5, 0, 0, 3, "AVATAR_Crown", "CANNON_Gold", ""))));
+        samples.put("RosterAdd 2 Teams", new RosterAdd(asList(
+                new RosterEntry(3, 43, "Blue1", 77, 0, Codes.TEAM_BLUE, 0, "", "", ""),
+                new RosterEntry(4, 0, "RedBot", 3311, RosterEntry.FLAG_BOT, Codes.TEAM_RED, 0, "", "", ""))));
         samples.put("RosterRemove", new RosterRemove(singletonList(9)));
         samples.put("Leaderboard", new Leaderboard(asList(new LeaderboardRow(12, 61250), new LeaderboardRow(7, 5040),
                 new LeaderboardRow(9, 980)), 2, 5040));
         samples.put("Leaderboard while dead", new Leaderboard(singletonList(new LeaderboardRow(12, 61250)), 0, 0));
         samples.put("TankDeath", new TankDeath(9, Codes.KILLER_TANK, 7));
         samples.put("TankDeath by a shape", new TankDeath(9, Codes.KILLER_SHAPE, 0));
+        samples.put("TankDeath in an enemy base", new TankDeath(4, Codes.KILLER_BASE, 0));
+        samples.put("Chat", new Chat(3, Codes.CHANNEL_TEAM, 12));
+        samples.put("TankEmote", new TankEmote(3, 3));
         samples.put("SelfMotion", new SelfMotion(12.5f, -3.25f, 4.0f, 0.5f, 120));
         samples.put("SelfState", new SelfState(new Health(171, 350), new Exp(5040, 30),
                 new SkillPoints(2, asList(4, 2, 4, 4, 4, 4, 4, 2)), 1, new BuffState(Protocol.NO_BUFF, 0), asList(2, 6),

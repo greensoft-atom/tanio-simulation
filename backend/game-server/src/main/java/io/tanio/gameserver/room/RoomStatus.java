@@ -16,6 +16,16 @@ public class RoomStatus {
     double tickP99Ms;
     /** One row per human tank. */
     List<Session> sessions;
+    /** Per team, in the order of the team ids; empty in modes without teams. */
+    List<TeamCount> teams;
+
+    @Value
+    public static class TeamCount {
+        int team;
+        int humans;
+        int bots;
+        int held;
+    }
 
     @Value
     public static class Session {

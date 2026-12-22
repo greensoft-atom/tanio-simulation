@@ -52,6 +52,8 @@ public class LifeResult {
     String endReason;
     /** null for bots, shapes and the other end reasons */
     Long killerAccountId;
+    /** the team in a team mode (1 Blue, 2 Red); null without teams. Not needed to store a result */
+    Integer team;
 
     /** @return what is wrong with this result, or null if it can be stored */
     public String problem(Instant now) {

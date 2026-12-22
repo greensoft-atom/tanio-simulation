@@ -9,6 +9,7 @@ import io.tanio.game.protocol.MessageType;
 import io.tanio.game.protocol.PacketWriter;
 import io.tanio.game.protocol.Protocol;
 import io.tanio.game.protocol.RoomMessages;
+import io.tanio.game.protocol.Values;
 import io.tanio.game.result.EndReason;
 import io.tanio.game.ticket.JoinTicket;
 import io.tanio.gameserver.bot.Bots;
@@ -69,8 +70,8 @@ public final class Room {
     private final Queue<Runnable> inbox = new ConcurrentLinkedQueue<>();
     private final Map<Long, Player> players = new HashMap<>();
     private final Player[] byTank = new Player[256];
-    /** Seats held by reservations: account → the tick when the hold ends. */
-    private final Map<Long, Long> held = new HashMap<>();
+    /** Seats held by reservations: account → until when, and for which team. */
+    private final Map<Long, Hold> held = new HashMap<>();
     private final PacketWriter writer = new PacketWriter(8192);
     private final Leaderboard leaderboard = new Leaderboard();
     private final PacketBuilder packets;
@@ -95,10 +96,10 @@ public final class Room {
         GameData data = manager.gameData();
         this.rules = data.mode(mode);
         this.world = new World(data, rules, seed);
-        this.sim = new Simulation(world, GameMode.of(mode));
+        this.sim = new Simulation(world, GameMode.of(mode, world));
         this.bots = new Bots(world, sim);
         this.packets = new PacketBuilder(world, sim.progression(), leaderboard,
-                new RoomInfo(id, mode.id(), (int) rules.getMapHalfSize(), data.getVersion(), GRACE_SECONDS));
+                new RoomInfo(id, mode.id(), (int) rules.getMapHalfSize(), data.getVersion(), GRACE_SECONDS, bases(rules)));
         this.slowTickNanos = manager.settings().getSlowTickNanos();
         world.now = clock.instant();
         sim.fillNewWorld();
@@ -274,7 +275,13 @@ public final class Room {
             }
         }
         GameSwitches switches = manager.switches();
-        bots.update(players.size(), connectedPlayers(), held.size(), switches.isBotsEnabled(), switches.getBotsFillTo(), rules.getSeats());
+        if (rules.hasTeams()) {
+            bots.updateTeams(teamCounts(true, false), teamCounts(false, true), connectedPlayers(), switches.isBotsEnabled(),
+                    switches.getBotsFillTo(), rules.getTeams());
+        } else {
+            bots.update(players.size(), connectedPlayers(), held.size(), switches.isBotsEnabled(), switches.getBotsFillTo(),
+                    rules.getSeats());
+        }
         handleEndedLives();
     }
 
@@ -340,7 +347,7 @@ public final class Room {
     }
 
     private void everySecond() {
-        held.values().removeIf(until -> until <= world.tick);
+        held.values().removeIf(hold -> hold.until <= world.tick);
         if (!players.isEmpty() || !held.isEmpty()) {
             lastHumanTick = world.tick;
         } else if (manager.isDraining() || world.tick - lastHumanTick >= EMPTY_CLOSE_TICKS) {
@@ -366,8 +373,23 @@ public final class Room {
                 sessions.add(new RoomStatus.Session(tank.accountId(), p != null && p.connection != null));
             }
         }
+        List<RoomStatus.TeamCount> teams = new ArrayList<>();
+        if (rules.hasTeams()) {
+            int[] humansOf = teamCounts(true, false);
+            int[] heldOf = teamCounts(false, true);
+            int[] botsOf = new int[humansOf.length];
+            for (int i = 0; i < world.tankIds.size(); i++) {
+                Tank tank = world.tanks[world.tankIds.get(i)];
+                if (tank.isBot() && tank.team > 0 && tank.team < botsOf.length) {
+                    botsOf[tank.team]++;
+                }
+            }
+            for (int team = 1; team < humansOf.length; team++) {
+                teams.add(new RoomStatus.TeamCount(team, humansOf[team], botsOf[team], heldOf[team]));
+            }
+        }
         status = new RoomStatus(id, mode.name(), humans, bots, held.size(), humans == 0 ? 0 : (int) (levels / humans),
-                tickTimes.p99Millis(), sessions);
+                tickTimes.p99Millis(), sessions, teams);
     }
 
     // ---------------------------------------------------------------- inbox handlers (worker thread)
@@ -379,7 +401,7 @@ public final class Room {
         if (withAccount != null && !players.containsKey(withAccount)) {
             return Reservation.refused(Reservation.Problem.FRIEND_GONE);
         }
-        held.values().removeIf(until -> until <= world.tick);
+        held.values().removeIf(hold -> hold.until <= world.tick);
         if (onlyReturning != null) {
             for (Long account : accounts) {
                 if (!players.containsKey(account) && !held.containsKey(account)) {
@@ -396,13 +418,115 @@ public final class Room {
         if (players.size() + held.size() + needed > rules.getSeats()) {
             return Reservation.refused(Reservation.Problem.ROOM_FULL);
         }
+        int team = rules.hasTeams() ? teamFor(accounts, withAccount) : 0;
+        if (team < 0) {
+            return Reservation.refused(Reservation.Problem.ROOM_FULL);
+        }
         for (Long account : accounts) {
             if (!players.containsKey(account)) {
-                held.put(account, world.tick + SEAT_HOLD_TICKS);
+                held.put(account, new Hold(world.tick + SEAT_HOLD_TICKS, team));
             }
         }
         lastHumanTick = world.tick;
-        return Reservation.held(id, clock.instant().plus(JoinTicket.LIFETIME));
+        return Reservation.held(id, clock.instant().plus(JoinTicket.LIFETIME), team);
+    }
+
+    /**
+     * The team of a reservation (game-modes.md §6, D142, D151). All its accounts get the same team, so a party is never split:
+     * <ol>
+     * <li>accounts with tanks on two teams, or with a tank on another team than the friend of {@code withAccount}: none (−1),
+     * because a tank never changes its team;</li>
+     * <li>{@code withAccount}: the friend's team; else the team of an account's tank; else the team of the accounts' held seats if
+     * they all have the same one (a held seat keeps its team). That team takes them up to all its seats;</li>
+     * <li>else {@link #chooseTeam}, below the soft cap of a team.</li>
+     * </ol>
+     * The held seats of the accounts don't count as taken: they move to the chosen team.
+     *
+     * @return the team, or −1 if it has no room
+     */
+    private int teamFor(List<Long> accounts, Long withAccount) {
+        int[] taken = teamCounts(true, true);
+        int tankTeam = 0;
+        int heldTeam = 0;
+        boolean heldOnTwoTeams = false;
+        int seats = 0;
+        for (Long account : accounts) {
+            Player p = players.get(account);
+            if (p != null) {
+                if (tankTeam > 0 && p.tank.team != tankTeam) {
+                    return -1;
+                }
+                tankTeam = p.tank.team;
+                continue;
+            }
+            seats++;
+            Hold hold = held.get(account);
+            if (hold != null && hold.team > 0 && hold.team < taken.length) {
+                taken[hold.team]--;
+                heldOnTwoTeams |= heldTeam > 0 && hold.team != heldTeam;
+                heldTeam = hold.team;
+            }
+        }
+        int team;
+        if (withAccount != null) {
+            team = players.get(withAccount).tank.team;
+            if (tankTeam > 0 && tankTeam != team) {
+                return -1;
+            }
+        } else {
+            team = tankTeam > 0 ? tankTeam : heldOnTwoTeams ? 0 : heldTeam;
+        }
+        if (team > 0) {
+            return taken[team] + seats <= rules.getTeams().getSeatsPerTeam() ? team : -1;
+        }
+        return chooseTeam(taken, seats);
+    }
+
+    /**
+     * The team for k accounts without a team yet: of the teams where all k fit below the soft cap of a team, the one with the fewest
+     * humans and held seats, then the smaller sum of the battle levels of its humans, then the lower id.
+     *
+     * @param taken per team id: humans and held seats
+     * @return the team, or −1 if none has room
+     */
+    private int chooseTeam(int[] taken, int k) {
+        ModeRules.Teams teams = rules.getTeams();
+        long[] levels = new long[taken.length];
+        for (Player p : players.values()) {
+            if (p.tank.team > 0 && p.tank.team < levels.length) {
+                levels[p.tank.team] += p.tank.level;
+            }
+        }
+        int best = -1;
+        for (int team = 1; team < taken.length; team++) {
+            if (taken[team] + k > teams.getSoftCapPerTeam()) {
+                continue;
+            }
+            if (best < 0 || taken[team] < taken[best] || taken[team] == taken[best] && levels[team] < levels[best]) {
+                best = team;
+            }
+        }
+        return best;
+    }
+
+    /** Per team id (index 0 unused): the humans and/or the held seats. Without teams: just the unused slot. */
+    private int[] teamCounts(boolean humans, boolean holds) {
+        int[] counts = new int[rules.hasTeams() ? rules.getTeams().count() + 1 : 1];
+        if (humans) {
+            for (Player p : players.values()) {
+                if (p.tank.team > 0 && p.tank.team < counts.length) {
+                    counts[p.tank.team]++;
+                }
+            }
+        }
+        if (holds) {
+            for (Hold hold : held.values()) {
+                if (hold.team > 0 && hold.team < counts.length) {
+                    counts[hold.team]++;
+                }
+            }
+        }
+        return counts;
     }
 
     private void handleJoin(Connection connection, JoinTicket ticket, boolean draining) {
@@ -417,8 +541,9 @@ public final class Room {
             takeOver(p, connection);
             return;
         }
-        boolean hadSeat = held.remove(account) != null;
-        if (!hadSeat && (draining || players.size() + held.size() >= rules.getSeats())) {
+        Hold hold = held.remove(account);
+        int team = hold != null ? hold.team : rules.hasTeams() ? teamWithASeat() : 0;
+        if (hold == null && (draining || players.size() + held.size() >= rules.getSeats() || team < 0)) {
             manager.accountLeft(account, this);
             refuse(connection, draining ? Codes.Refuse.SERVER_STOPPING : Codes.Refuse.ROOM_CLOSED, "no seat in this room");
             return;
@@ -430,6 +555,7 @@ public final class Room {
             return;
         }
         Tank tank = new Tank(tankId, profile(ticket));
+        tank.team = team;
         tank.connected = true;
         world.addTank(tank);
         sim.lives().start(tank, 1);
@@ -437,6 +563,18 @@ public final class Room {
         players.put(account, p);
         byTank[tankId] = p;
         log.info("Room {}: account {} joined as tank {} ({})", id, account, tankId, connection.describe());
+    }
+
+    /** A join whose hold ran out: the team with the fewest humans and held seats that has a seat left, or −1. */
+    private int teamWithASeat() {
+        int[] taken = teamCounts(true, true);
+        int best = -1;
+        for (int team = 1; team < taken.length; team++) {
+            if (taken[team] < rules.getTeams().getSeatsPerTeam() && (best < 0 || taken[team] < taken[best])) {
+                best = team;
+            }
+        }
+        return best;
     }
 
     private static Profile profile(JoinTicket ticket) {
@@ -500,6 +638,25 @@ public final class Room {
             case MessageType.RESYNC:
                 p.view.requestResync();
                 break;
+            case MessageType.QUICK_CHAT: {
+                ClientMessage.QuickChat chat = (ClientMessage.QuickChat) message;
+                boolean team = chat.getChannel() == Codes.CHANNEL_TEAM;
+                if (chat.getPhraseId() > 0 && (chat.getChannel() == Codes.CHANNEL_ROOM || team && tank.team > 0)) {
+                    world.events.chatTank.add(tank.id);
+                    world.events.chatTeam.add(tank.team);
+                    world.events.chatChannel.add(chat.getChannel());
+                    world.events.chatPhrase.add(chat.getPhraseId());
+                }
+                break;
+            }
+            case MessageType.EMOTE: {
+                int emote = ((ClientMessage.Emote) message).getEmoteId();
+                if (emote > 0) {
+                    world.events.emoteTank.add(tank.id);
+                    world.events.emoteId.add(emote);
+                }
+                break;
+            }
             default:
                 break;
         }
@@ -658,5 +815,28 @@ public final class Room {
 
     Iterator<Player> players() {
         return players.values().iterator();
+    }
+
+    /** The bases of a team mode for Welcome, in wire units (game-protocol.md §5.1). */
+    private static List<RoomMessages.Welcome.Base> bases(ModeRules rules) {
+        List<RoomMessages.Welcome.Base> list = new ArrayList<>();
+        if (rules.hasTeams()) {
+            for (ModeRules.Base b : rules.getTeams().getBases()) {
+                list.add(new RoomMessages.Welcome.Base(b.getTeam(), Values.pos(b.getMinX()), Values.pos(b.getMinZ()),
+                        Values.pos(b.getMaxX()), Values.pos(b.getMaxZ())));
+            }
+        }
+        return list;
+    }
+
+    /** A seat held by a reservation: until when, and for which team (0 without teams). */
+    private static final class Hold {
+        final long until;
+        final int team;
+
+        Hold(long until, int team) {
+            this.until = until;
+            this.team = team;
+        }
     }
 }

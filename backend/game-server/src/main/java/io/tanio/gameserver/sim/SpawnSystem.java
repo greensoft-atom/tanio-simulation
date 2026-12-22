@@ -69,18 +69,25 @@ public final class SpawnSystem {
 
     /**
      * A place for a tank of this radius: no shape or gem within freeDistance and no tank within tankDistance; after `tries`
-     * tries the tank distance becomes tankDistanceLater, and after twice as many tries only shapes and gems count.
+     * tries the tank distance becomes tankDistanceLater, and after twice as many tries only shapes and gems count. In a team
+     * mode the place is inside the team's base (game-modes.md §6), else anywhere on the map.
      *
      * @return {x, z}
      */
-    public double[] tankPlace(double radius) {
+    public double[] tankPlace(double radius, int team) {
         ModeRules.TankSpawn spawn = rules.getTankSpawn();
         double limit = rules.getTankBorder() - spawn.getFreeDistance();
+        ModeRules.Base base = rules.hasTeams() && team > 0 ? rules.getTeams().base(team) : null;
         double x = 0;
         double z = 0;
         for (int attempt = 0; attempt < 3 * spawn.getTries(); attempt++) {
-            x = randomIn(limit);
-            z = randomIn(limit);
+            if (base != null) {
+                x = randomBetween(Math.max(base.getMinX() + radius, -limit), Math.min(base.getMaxX() - radius, limit));
+                z = randomBetween(Math.max(base.getMinZ() + radius, -limit), Math.min(base.getMaxZ() - radius, limit));
+            } else {
+                x = randomIn(limit);
+                z = randomIn(limit);
+            }
             double tankDistance = attempt < spawn.getTries() ? spawn.getTankDistance()
                     : attempt < 2 * spawn.getTries() ? spawn.getTankDistanceLater() : 0;
             if (isFreeOfThings(x, z, radius + spawn.getFreeDistance(), -1, -1) && isFreeOfTanks(x, z, tankDistance)) {
@@ -99,10 +106,18 @@ public final class SpawnSystem {
         for (int attempt = 0; attempt < THING_TRIES; attempt++) {
             x = randomIn(limit);
             z = randomIn(limit);
+            if (inABase(x, z, half)) {
+                continue;
+            }
             if (isFreeOfThings(x, z, half + rules.getShapeFreeDistance(), slot, -1)
                     && isFreeOfTanks(x, z, rules.getShapeTankDistance())) {
                 break;
             }
+        }
+        if (inABase(x, z, half)) {
+            double[] outside = outsideBases(limit, half);
+            x = outside[0];
+            z = outside[1];
         }
         shapes.x[slot] = x;
         shapes.z[slot] = z;
@@ -119,10 +134,18 @@ public final class SpawnSystem {
         for (int attempt = 0; attempt < THING_TRIES; attempt++) {
             x = randomIn(limit);
             z = randomIn(limit);
+            if (inABase(x, z, gemHalf)) {
+                continue;
+            }
             if (isFreeOfThings(x, z, gemHalf + rules.getShapeFreeDistance(), -1, gem)
                     && isFreeOfTanks(x, z, rules.getShapeTankDistance())) {
                 break;
             }
+        }
+        if (inABase(x, z, gemHalf)) {
+            double[] outside = outsideBases(limit, gemHalf);
+            x = outside[0];
+            z = outside[1];
         }
         gems.x[gem] = x;
         gems.z[gem] = z;
@@ -165,5 +188,36 @@ public final class SpawnSystem {
 
     private double randomIn(double limit) {
         return (world.random.nextDouble() * 2 - 1) * limit;
+    }
+
+    private double randomBetween(double min, double max) {
+        return max <= min ? (min + max) / 2 : min + world.random.nextDouble() * (max - min);
+    }
+
+    /** Whether a thing of this half size at (x, z) would touch a base: shapes and gems stay out of them. */
+    private boolean inABase(double x, double z, double half) {
+        if (!rules.hasTeams()) {
+            return false;
+        }
+        for (ModeRules.Base base : rules.getTeams().getBases()) {
+            if (x + half >= base.getMinX() && x - half <= base.getMaxX() && z + half >= base.getMinZ() && z - half <= base.getMaxZ()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Any place outside the bases, when no free place was found: the bases cover only a small part of the map. */
+    private double[] outsideBases(double limit, double half) {
+        double x = 0;
+        double z = 0;
+        for (int attempt = 0; attempt < 1000; attempt++) {
+            x = randomIn(limit);
+            z = randomIn(limit);
+            if (!inABase(x, z, half)) {
+                break;
+            }
+        }
+        return new double[] {x, z};
     }
 }

@@ -27,9 +27,40 @@ public final class RoomMessages {
         long gameDataVersion;
         /** Bit n = class n is unlocked on the account. */
         long unlockedClasses;
+        /** Codes.TEAM_*: 0 in modes without teams. */
+        int team;
+        /** The bases of the teams; empty in modes without teams. */
+        List<Base> bases;
 
         static Welcome read(PacketReader r) {
-            return new Welcome(r.u16(), r.u8(), r.u32(), r.u8(), r.u16(), r.str(Protocol.MAX_TEXT), r.u8(), r.u8(), r.u32(), r.u32());
+            int protocolVersion = r.u16();
+            int tickRate = r.u8();
+            long tick = r.u32();
+            int mode = r.u8();
+            int mapHalfSize = r.u16();
+            String roomId = r.str(Protocol.MAX_TEXT);
+            int yourTankId = r.u8();
+            int graceSeconds = r.u8();
+            long gameDataVersion = r.u32();
+            long unlockedClasses = r.u32();
+            int team = r.u8();
+            int n = r.u8();
+            List<Base> bases = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                bases.add(new Base(r.u8(), r.i16(), r.i16(), r.i16(), r.i16()));
+            }
+            return new Welcome(protocolVersion, tickRate, tick, mode, mapHalfSize, roomId, yourTankId, graceSeconds, gameDataVersion,
+                    unlockedClasses, team, bases);
+        }
+
+        /** A base: a rectangle from (minX, minZ) to (maxX, maxZ), as pos (1/64 u). */
+        @Value
+        public static class Base {
+            int team;
+            int minX;
+            int minZ;
+            int maxX;
+            int maxZ;
         }
 
         @Override
@@ -40,7 +71,11 @@ public final class RoomMessages {
         @Override
         public void write(PacketWriter w) {
             w.begin(type()).u16(protocolVersion).u8(tickRate).u32(tick).u8(mode).u16(mapHalfSize).str(roomId).u8(yourTankId)
-                    .u8(graceSeconds).u32(gameDataVersion).u32(unlockedClasses).end();
+                    .u8(graceSeconds).u32(gameDataVersion).u32(unlockedClasses).u8(team).u8(bases.size());
+            for (Base base : bases) {
+                w.u8(base.team).i16(base.minX).i16(base.minZ).i16(base.maxX).i16(base.maxZ);
+            }
+            w.end();
         }
     }
 
@@ -281,6 +316,50 @@ public final class RoomMessages {
         @Override
         public void write(PacketWriter w) {
             write(w, victimId, killerKind, killerTankId);
+        }
+    }
+
+    /** A quick-chat phrase of a tank (game-protocol.md §5.1): to the room, or only to its team. */
+    @Value
+    public static class Chat implements ServerMessage {
+        int tankId;
+        /** Codes.CHANNEL_ROOM or CHANNEL_TEAM */
+        int channel;
+        int phraseId;
+
+        static Chat read(PacketReader r) {
+            return new Chat(r.u8(), r.u8(), r.u16());
+        }
+
+        @Override
+        public int type() {
+            return MessageType.CHAT;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(tankId).u8(channel).u16(phraseId).end();
+        }
+    }
+
+    /** An emote above a tank, to everyone in the room. */
+    @Value
+    public static class TankEmote implements ServerMessage {
+        int tankId;
+        int emoteId;
+
+        static TankEmote read(PacketReader r) {
+            return new TankEmote(r.u8(), r.u16());
+        }
+
+        @Override
+        public int type() {
+            return MessageType.TANK_EMOTE;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(tankId).u16(emoteId).end();
         }
     }
 }

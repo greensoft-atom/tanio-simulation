@@ -1,6 +1,7 @@
 package io.tanio.gameserver.net;
 
 import io.tanio.game.protocol.MessageType;
+import java.util.Arrays;
 
 /**
  * The limits per connection of game-protocol.md §10, counted in windows of one second. Extra messages are dropped; only a flood of
@@ -14,6 +15,9 @@ final class RateLimits {
     static final int COMMANDS_PER_SECOND = 10;
     static final int PINGS_PER_SECOND = 2;
     static final long RESYNC_EVERY_MILLIS = 5000;
+    /** Quick chat and emotes together: at most this many within CHAT_WINDOW_MILLIS (as in the lobby, lobby.md §9). */
+    static final int CHATS_PER_WINDOW = 5;
+    static final long CHAT_WINDOW_MILLIS = 5000;
 
     enum Verdict { TAKE, DROP, FLOOD }
 
@@ -23,6 +27,13 @@ final class RateLimits {
     private int pings;
     private int floodSeconds;
     private long lastResync = Long.MIN_VALUE / 2;
+    /** The times of the last chats, a ring: the oldest is at chatNext. */
+    private final long[] chatTimes = new long[CHATS_PER_WINDOW];
+    private int chatNext;
+
+    RateLimits() {
+        Arrays.fill(chatTimes, Long.MIN_VALUE / 2);
+    }
 
     /** @param nowMillis a monotonic clock in ms */
     Verdict check(int type, long nowMillis) {
@@ -46,6 +57,14 @@ final class RateLimits {
                 lastResync = nowMillis;
                 return Verdict.TAKE;
             case MessageType.LEAVE:
+                return Verdict.TAKE;
+            case MessageType.QUICK_CHAT:
+            case MessageType.EMOTE:
+                if (nowMillis - chatTimes[chatNext] < CHAT_WINDOW_MILLIS || ++commands > COMMANDS_PER_SECOND) {
+                    return Verdict.DROP;
+                }
+                chatTimes[chatNext] = nowMillis;
+                chatNext = (chatNext + 1) % CHATS_PER_WINDOW;
                 return Verdict.TAKE;
             default:
                 return ++commands <= COMMANDS_PER_SECOND ? Verdict.TAKE : Verdict.DROP;

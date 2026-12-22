@@ -53,7 +53,22 @@ public final class WorldEvents {
     /** Tanks whose life started (LifeStart, and the drones with their places). */
     public final IntList lifeStarted = new IntList(4);
 
+    /** Quick chat of players (Chat): the tank, its team when it spoke (it may leave in the same tick), Codes.CHANNEL_*, the phrase. */
+    public final IntList chatTank = new IntList(4);
+    public final IntList chatTeam = new IntList(4);
+    public final IntList chatChannel = new IntList(4);
+    public final IntList chatPhrase = new IntList(4);
+    /** Emotes of players (TankEmote). */
+    public final IntList emoteTank = new IntList(4);
+    public final IntList emoteId = new IntList(4);
+
     public void clear() {
+        chatTank.clear();
+        chatTeam.clear();
+        chatChannel.clear();
+        chatPhrase.clear();
+        emoteTank.clear();
+        emoteId.clear();
         volleyTank.clear();
         volleyClass.clear();
         volleyLevel.clear();

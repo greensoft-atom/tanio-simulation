@@ -96,15 +96,81 @@ public final class Bots {
         }
     }
 
+    /**
+     * Step 12 for the bots of a team mode (game-modes.md §6, D142): bots even out the teams. Each team should have max(humans and
+     * held seats of the larger team, fill-to / teams) tanks, at most a team's seats. A team above that loses its lowest bot at once
+     * (so a human who joins replaces it); a team below gets one bot every 2–5 s, the team that lacks most first. The dead leave and
+     * a room without humans has no bots, as in FFA.
+     *
+     * @param humans per team id (index 0 unused): the players, connected or not
+     * @param held   per team id: seats held for humans who come within 30 s
+     */
+    public void updateTeams(int[] humans, int[] held, int connected, boolean enabled, int fillTo, ModeRules.Teams teams) {
+        for (int i = bots.size() - 1; i >= 0; i--) {
+            if (!bots.get(i).tank.alive) {
+                leave(i);
+            }
+        }
+        int larger = 0;
+        int allHumans = 0;
+        for (int team = 1; team < humans.length; team++) {
+            larger = Math.max(larger, humans[team] + held[team]);
+            allHumans += humans[team];
+        }
+        if (allHumans == 0) {
+            while (!bots.isEmpty()) {
+                leave(bots.size() - 1);
+            }
+        }
+        int target = Math.min(teams.getSeatsPerTeam(), Math.max(larger, fillTo / teams.count()));
+        int lacking = 0;
+        int most = 0;
+        for (int team = 1; team < humans.length; team++) {
+            int humansHere = humans[team] + held[team];
+            while (humansHere + botsOf(team) > Math.max(target, humansHere) && botsOf(team) > 0) {
+                leave(lowestLevel(team));
+            }
+            int gap = target - humansHere - botsOf(team);
+            if (gap > most) {
+                most = gap;
+                lacking = team;
+            }
+        }
+        if (!rules.isAllowed() || !enabled || connected == 0 || lacking == 0) {
+            nextJoinTick = -1;
+        } else if (nextJoinTick < 0) {
+            nextJoinTick = world.tick + joinDelayTicks();
+        } else if (world.tick >= nextJoinTick) {
+            join(lacking);
+            nextJoinTick = world.tick + joinDelayTicks();
+        }
+    }
+
     public int count() {
         return bots.size();
     }
 
+    private int botsOf(int team) {
+        int count = 0;
+        for (int i = 0; i < bots.size(); i++) {
+            if (bots.get(i).tank.team == team) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** The bot with the lowest level; of equal ones the one that joined last. */
     private int lowestLevel() {
-        int found = 0;
-        for (int i = 1; i < bots.size(); i++) {
-            if (bots.get(i).tank.level <= bots.get(found).tank.level) {
+        return lowestLevel(-1);
+    }
+
+    /** @param team only bots of this team; −1 for all */
+    private int lowestLevel(int team) {
+        int found = -1;
+        for (int i = 0; i < bots.size(); i++) {
+            Tank tank = bots.get(i).tank;
+            if ((team < 0 || tank.team == team) && (found < 0 || tank.level <= bots.get(found).tank.level)) {
                 found = i;
             }
         }
@@ -113,6 +179,11 @@ public final class Bots {
 
     /** @return the new bot, or null if no tank id is free */
     Bot join() {
+        return join(0);
+    }
+
+    /** @param team the bot's team; 0 without teams */
+    Bot join(int team) {
         int id = world.freeTankId();
         if (id == 0) {
             return null;
@@ -120,6 +191,7 @@ public final class Bots {
         Profile profile = new Profile(0, true, name(), TAG_MIN + random.nextInt(TAG_MAX - TAG_MIN + 1), 0, "", "", "", allClasses,
                 new double[Stat.values().length]);
         Tank tank = new Tank(id, profile);
+        tank.team = team;
         tank.connected = true;
         world.addTank(tank);
         lives.start(tank, 1);

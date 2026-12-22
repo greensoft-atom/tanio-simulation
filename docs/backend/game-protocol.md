@@ -108,7 +108,9 @@ Every kind of thing has its own ids, valid inside one room:
 | Tank class | `u8`, 0–30 | the position in `gamedata/classes.json` (`tank-classes.md` §3, column `#`) |
 | Stat | `u8`, 0–7 | Max Health, Health Regen, Body Damage, Bullet Speed, Bullet Damage, Reload, Movement Speed, Penetration |
 | Buff | `u8`, 0–3 | Frenzy, Agility, Protection, Medication (`progression.md` §2.4); 255 = none |
-| Mode | `u8` | 1 FFA. Kept for later: 2 Teams2, 3 Teams4, 4 Tag, 5 Maze, 6 Domination, 7 Guild War, 8 Guild Clash |
+| Mode | `u8` | 1 FFA, 2 Teams2 (2 Teams). Kept for later: 3 Teams4, 4 Tag, 5 Maze, 6 Domination, 7 Guild War, 8 Guild Clash |
+| Team | `u8` | 0 = none (modes without teams), 1 Blue, 2 Red. Teams4 will add 3 and 4 |
+| Phrase, emote | `u16` | the ids of the lobby's catalog (`lobby.md` §9). The game-server passes on any id above 0; the client ignores an id it doesn't know |
 
 ### 3.6 Compatibility
 
@@ -137,7 +139,9 @@ Every kind of thing has its own ids, valid inside one room:
 | `0x08` | **Leave** | — | ends the life (reason `LEFT`, exp and gems are saved; during a fight a bit later, §2), then the server closes |
 | `0x09` | **Ping** | `u32 clientTime` | any client clock in ms; at most 2 per second |
 | `0x0A` | **Resync** | — | the client found a tank, shape or gem id that it doesn't know (a bug). The server sends `ViewReset`, the whole roster and the full view. At most 1 per 5 s. An unknown bullet id isn't a bug (§9) |
-| `0x10`–`0x1F` | reserved | | later: UseItem, QuickChat, Emote, GuildCommand (`realtime-and-rooms.md` §2) |
+| `0x11` | **QuickChat** | `u8 channel` (0 room, 1 team), `u16 phraseId` | a phrase of the catalog to everyone in the room, or only to the own team (only in a team mode; else dropped). Phrase 0 is dropped |
+| `0x12` | **Emote** | `u16 emoteId` | an emote of the catalog over the own tank, to everyone in the room. Emote 0 is dropped |
+| `0x10`, `0x13`–`0x1F` | reserved | | later: UseItem, GuildCommand (`realtime-and-rooms.md` §2) |
 
 A command that isn't allowed at this moment (class not offered, no point left, dead, …) is ignored. The client learns the real state
 from `SelfState`.
@@ -148,7 +152,7 @@ from `SelfState`.
 
 | Type | Name | Body | Sent to, when |
 |---|---|---|---|
-| `0x40` | **Welcome** | `u16 protocolVersion`, `u8 tickRate`, `u32 tick`, `u8 mode`, `u16 mapHalfSize`, `str roomId`, `u8 yourTankId`, `u8 graceSeconds`, `u32 gameDataVersion`, `u32 unlockedClasses` (bit n = class n unlocked on the account) | you, after `Hello`. The same packet has the full state (§7) |
+| `0x40` | **Welcome** | `u16 protocolVersion`, `u8 tickRate`, `u32 tick`, `u8 mode`, `u16 mapHalfSize`, `str roomId`, `u8 yourTankId`, `u8 graceSeconds`, `u32 gameDataVersion`, `u32 unlockedClasses` (bit n = class n unlocked on the account), `u8 team` (your team, 0 = none), `u8 n`, n × {`u8 team`, `pos min`, `pos max`} (the bases of a team mode, `game-modes.md` §6; n = 0 without teams) | you, after `Hello`. The same packet has the full state (§7) |
 | `0x41` | **Refused** | `u8 code`, `str text` | you; then the server closes (§10) |
 | `0x42` | **Kick** | `u8 reason`, `str text` | you; then the server closes (§10) |
 | `0x43` | **Tick** | `u32 tick`, `u16 ackSeq` | first message of every tick packet. `ackSeq` = the last `Input` of this connection used for your tank; 65,535 before the first one (§8.1) |
@@ -158,11 +162,14 @@ from `SelfState`.
 | `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look |
 | `0x49` | **RosterRemove** | `vu n`, n × `u8 tankId` | everyone, when a tank leaves the room. Always last in the packet (§7) |
 | `0x4A` | **Leaderboard** | `u8 n` (≤ 10), n × {`u8 tankId`, `vu score`}, `u8 myRank` (0 = dead), `vu myScore` | everyone, once per second. Bots are included |
-| `0x4B` | **TankDeath** | `u8 victimId`, `u8 killerKind` (0 none, 1 tank, 2 shape), `u8 killerTankId` | everyone in the room (kill feed) |
+| `0x4B` | **TankDeath** | `u8 victimId`, `u8 killerKind` (0 none, 1 tank, 2 shape, 3 base), `u8 killerTankId` | everyone in the room (kill feed) |
+| `0x74` | **Chat** | `u8 tankId`, `u8 channel` (0 room, 1 team), `u16 phraseId` | a `QuickChat`: room channel to everyone, team channel only to the speaker's team (the speaker too) |
+| `0x75` | **TankEmote** | `u8 tankId`, `u16 emoteId` | an `Emote`, to everyone in the room (the sender too) |
 
 The roster goes to everyone, because the leaderboard shows names of tanks that you don't see. **The kill** belongs to the tank
-whose bullet, drone or body did the damage that killed; it gets the kill exp and counts the kill. A tank killed by a shape has no
-killer.
+whose bullet, drone or body did the damage that killed; it gets the kill exp and counts the kill. A tank killed by a shape or by an
+enemy base (killerKind 3, 2 Teams) has no killer. The game-server knows no blocks: the client hides `Chat` and `TankEmote` of
+players it blocked (`lobby.md` §9).
 
 ### 5.2 Your own tank
 
@@ -188,13 +195,13 @@ with your own tank id: with positions at `LifeStart`, then on every change.
 | `0x5A` | **TankLeave** | `vu n`, n × `u8 id` | out of view, dead, or left the room |
 | `0x5B` | **Drones** | `u8 tankId`, `u16 alive` (bit i = place i on the ring), `speed16 speed`, `u8 n`, n × {`i8 dx`, `i8 dz`} | drone tanks only (D90), your own included: on enter with the positions of the living drones (unit 1/4 u, relative to the tank, in bit order); on a change of `alive` or speed with n = 0 |
 | `0x60` | **Volley** | `u8 tankId`, `u8 classId`, `u8 level`, `u16 firstBulletId`, `pos origin`, `ang16 aim`, `speed16 speed` | a tank fired. One bullet per barrel, in barrel order, ids `firstBulletId + i`. Class and level give the barrels, the bullet size and the range, also for a shooter outside your view. The volley starts at the tick of the packet (§8.3) |
-| `0x61` | **BulletEnd** | `vu n`, n × `u16 bulletId` | bullets that ended **by a hit**. Ends by lifetime or range aren't sent: the client knows them. Unknown ids are ignored |
+| `0x61` | **BulletEnd** | `vu n`, n × `u16 bulletId` | bullets that ended **by a hit**, or at the border of a base (2 Teams). Ends by lifetime or range aren't sent: the client knows them. Unknown ids are ignored |
 | `0x68` | **ShapeEnter** | `vu n`, n × {`u16 id`, `u8 type` (0 cube, 1 pyramid, 2 icosphere), `pos`, `frac8 health`} | a shape comes into view or appears |
 | `0x69` | **ShapeHealth** | `vu n`, n × {`u16 id`, `frac8 health`} | a shape in view was hit |
 | `0x6A` | **ShapeLeave** | `vu n`, n × {`u16 id`, `u8 destroyedBy`} | out of view (0) or destroyed by that tank |
 | `0x6B` | **GemEnter** | `vu n`, n × {`u8 id`, `pos`} | a gem comes into view or appears |
 | `0x6C` | **GemLeave** | `vu n`, n × {`u8 id`, `u8 takenBy`} | out of view (0) or taken by that tank |
-| `0x70`–`0x7F` | reserved | | later: ModeState, ItemState, MineEnter/Leave, QuickChat, Emote, GuildCommand |
+| `0x70`–`0x73`, `0x76`–`0x7F` | reserved | | later: ModeState, ItemState, MineEnter/Leave, GuildCommand (`0x74` and `0x75` are in §5.1) |
 
 ## 6. Field masks
 
@@ -246,7 +253,7 @@ The server writes the messages in this order, so a client can handle them one by
 | 4 | `TankLeave`, `ShapeLeave`, `GemLeave`. A leave always comes before an enter that reuses the id |
 | 5 | `TankEnter`, `Drones` (with positions), `ShapeEnter`, `GemEnter` |
 | 6 | `TankUpdate`, `ShapeHealth`, `Drones` (changes) |
-| 7 | `Volley`, `BulletEnd`, `TankDeath` |
+| 7 | `Volley`, `BulletEnd`, `TankDeath`, then `Chat`, `TankEmote` |
 | 8 | `SelfMotion`, `SelfState`, `SelfVolley`, `LifeEnd`, `LifeStart` |
 | 9 | `Leaderboard` |
 | 10 | `RosterRemove`: last, so a bot that dies and leaves in the same tick still has its name in `TankDeath` |
@@ -339,7 +346,7 @@ The server's own send buffer isn't a good measure: the operating system and ngin
 | Size of the first packet / of later packets from the client | 4 KB / 1 KB | a frame above 4 KB: close with the WebSocket status 1009; a later packet above 1 KB: `Kick PROTOCOL_ERROR` |
 | Frames | one whole binary frame per packet | a text frame or a fragment → `Kick PROTOCOL_ERROR` |
 | `Input` | 30 per second | extra ones are dropped; more than 40 per second for 5 s → `Kick PROTOCOL_ERROR` |
-| Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Resync`) | 10 per second, `Resync` also at most 1 per 5 s | extra ones are dropped. `Leave` is never dropped |
+| Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Resync`, `QuickChat`, `Emote`) | 10 per second, `Resync` also at most 1 per 5 s, `QuickChat` and `Emote` together at most 5 per 5 s per connection (as in the lobby) | extra ones are dropped. `Leave` is never dropped |
 | `Ping` | 2 per second | extra ones are dropped |
 
 | `Refused` code | Name | Meaning |

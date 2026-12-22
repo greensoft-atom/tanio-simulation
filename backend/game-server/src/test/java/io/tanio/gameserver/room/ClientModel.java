@@ -6,6 +6,7 @@ import io.tanio.game.protocol.MessageType;
 import io.tanio.game.protocol.RoomMessages;
 import io.tanio.game.protocol.ServerMessage;
 import io.tanio.game.protocol.ViewMessages;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +31,7 @@ public final class ClientModel {
             {MessageType.TANK_ENTER, MessageType.SHAPE_ENTER, MessageType.GEM_ENTER},
             {MessageType.TANK_UPDATE, MessageType.SHAPE_HEALTH},
             {MessageType.VOLLEY, MessageType.BULLET_END, MessageType.TANK_DEATH},
+            {MessageType.CHAT, MessageType.TANK_EMOTE},
             {MessageType.SELF_MOTION, MessageType.SELF_STATE, MessageType.SELF_VOLLEY, MessageType.LIFE_END, MessageType.LIFE_START},
             {MessageType.LEADERBOARD},
             {MessageType.ROSTER_REMOVE},
@@ -45,8 +47,13 @@ public final class ClientModel {
     public final Set<Integer> tanks = new HashSet<>();
     public final Set<Integer> shapes = new HashSet<>();
     public final Set<Integer> gems = new HashSet<>();
+    /** The team of every tank in the roster (2 Teams), 0 without teams. */
+    public final Map<Integer, Integer> teams = new HashMap<>();
+    public final List<RoomMessages.Chat> chats = new ArrayList<>();
+    public final List<RoomMessages.TankEmote> emotes = new ArrayList<>();
     public int ownTankId = -1;
     public boolean welcomed;
+    public RoomMessages.Welcome welcome;
 
     void apply(List<ServerMessage> packet) {
         int group = 0;
@@ -65,10 +72,13 @@ public final class ClientModel {
     private void apply(ServerMessage m) {
         if (m instanceof RoomMessages.Welcome) {
             welcomed = true;
-            ownTankId = ((RoomMessages.Welcome) m).getYourTankId();
+            welcome = (RoomMessages.Welcome) m;
+            ownTankId = welcome.getYourTankId();
             roster.clear();
+            teams.clear();
         } else if (m instanceof RoomMessages.ViewReset) { // the roster too: all of it follows (game-protocol.md §4)
             roster.clear();
+            teams.clear();
             tanks.clear();
             shapes.clear();
             gems.clear();
@@ -76,11 +86,13 @@ public final class ClientModel {
             for (RoomMessages.RosterEntry e : ((RoomMessages.RosterAdd) m).getTanks()) {
                 assertThat(roster).as("RosterAdd of a tank in the roster").doesNotContainKey(e.getTankId());
                 roster.put(e.getTankId(), e.getAccountId());
+                teams.put(e.getTankId(), e.getTeam());
             }
         } else if (m instanceof RoomMessages.RosterRemove) {
             for (int id : ((RoomMessages.RosterRemove) m).getTankIds()) {
                 assertThat(roster).as("RosterRemove of an unknown tank").containsKey(id);
                 roster.remove(id);
+                teams.remove(id);
                 assertThat(tanks).as("a tank leaves the room but stays in the view").doesNotContain(id);
             }
         } else if (m instanceof ViewMessages.TankEnter) {
@@ -122,6 +134,15 @@ public final class ClientModel {
             }
         } else if (m instanceof RoomMessages.TankDeath) {
             assertThat(roster).as("TankDeath of a tank that isn't in the roster").containsKey(((RoomMessages.TankDeath) m).getVictimId());
+        } else if (m instanceof RoomMessages.Chat) {
+            RoomMessages.Chat chat = (RoomMessages.Chat) m;
+            assertThat(chat.getTankId() == ownTankId || roster.containsKey(chat.getTankId())).as("Chat of an unknown tank").isTrue();
+            chats.add(chat);
+        } else if (m instanceof RoomMessages.TankEmote) {
+            RoomMessages.TankEmote emote = (RoomMessages.TankEmote) m;
+            assertThat(emote.getTankId() == ownTankId || roster.containsKey(emote.getTankId())).as("TankEmote of an unknown tank")
+                    .isTrue();
+            emotes.add(emote);
         } else if (m instanceof RoomMessages.Leaderboard) {
             for (RoomMessages.LeaderboardRow row : ((RoomMessages.Leaderboard) m).getRows()) {
                 assertThat(row.getTankId() == ownTankId || roster.containsKey(row.getTankId())).as("a leaderboard row of an unknown tank")

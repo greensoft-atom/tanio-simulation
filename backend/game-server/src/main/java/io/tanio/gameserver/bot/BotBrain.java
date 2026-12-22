@@ -2,6 +2,7 @@ package io.tanio.gameserver.bot;
 
 import io.tanio.game.data.Buff;
 import io.tanio.game.data.Cannon;
+import io.tanio.game.data.ModeRules;
 import io.tanio.game.protocol.Protocol;
 import io.tanio.game.protocol.Values;
 import io.tanio.gameserver.mode.GameMode;
@@ -13,6 +14,7 @@ import io.tanio.gameserver.world.SpatialGrid;
 import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.ViewBox;
 import io.tanio.gameserver.world.World;
+import java.util.Collections;
 import java.util.List;
 import java.util.SplittableRandom;
 
@@ -56,6 +58,7 @@ final class BotBrain {
     private final GameMode mode;
     private final SplittableRandom random;
     private final double borderLimit;
+    private final List<ModeRules.Base> bases;
     private final IntList candidates = new IntList(64);
 
     BotBrain(World world, ProgressionSystem progression, GameMode mode) {
@@ -64,6 +67,7 @@ final class BotBrain {
         this.mode = mode;
         this.random = world.random;
         this.borderLimit = world.rules.getTankBorder() - BORDER_MARGIN;
+        this.bases = world.rules.hasTeams() ? world.rules.getTeams().getBases() : Collections.<ModeRules.Base>emptyList();
     }
 
     /** Sets move, aim and fire of the bot for this tick. A dead bot does nothing: it leaves the room after this tick. */
@@ -147,7 +151,8 @@ final class BotBrain {
         double best = SEARCH_RANGE * SEARCH_RANGE;
         for (int i = 0; i < world.tankIds.size(); i++) {
             Tank other = world.tanks[world.tankIds.get(i)];
-            if (other == me || !other.alive || other.protectedNow || !other.connected || !mode.enemies(me.id, other.id)) {
+            if (other == me || !other.alive || other.protectedNow || !other.connected || !mode.enemies(me.id, other.id)
+                    || baseNear(other.x, other.z, 0) != null) { // no shot goes into a base (game-modes.md §6)
                 continue;
             }
             double d2 = distance2(me, other.x, other.z);
@@ -323,6 +328,16 @@ final class BotBrain {
         Tank me = bot.tank;
         double dirX = Motion.dirX(direction);
         double dirZ = Motion.dirZ(direction);
+        ModeRules.Base base = baseNear(me.x, me.z, BORDER_MARGIN);
+        if (base != null && base.getTeam() != me.team) { // never into an enemy base: away from its middle
+            double awayX = me.x - (base.getMinX() + base.getMaxX()) / 2;
+            double awayZ = me.z - (base.getMinZ() + base.getMaxZ()) / 2;
+            if (awayX * dirX + awayZ * dirZ < 0) {
+                double length = Math.max(1e-9, Math.sqrt(awayX * awayX + awayZ * awayZ));
+                dirX = awayX / length;
+                dirZ = awayZ / length;
+            }
+        }
         if (me.x > borderLimit && dirX > 0 || me.x < -borderLimit && dirX < 0) {
             dirX = -dirX;
         }
@@ -365,6 +380,17 @@ final class BotBrain {
             a += TURN;
         }
         return a;
+    }
+
+    /** The base within `margin` of this point, or null (none in modes without teams). */
+    private ModeRules.Base baseNear(double x, double z, double margin) {
+        for (int i = 0; i < bases.size(); i++) {
+            ModeRules.Base b = bases.get(i);
+            if (x >= b.getMinX() - margin && x <= b.getMaxX() + margin && z >= b.getMinZ() - margin && z <= b.getMaxZ() + margin) {
+                return b;
+            }
+        }
+        return null;
     }
 
     private double between(double min, double max) {

@@ -54,7 +54,7 @@ public final class Lives {
         tank.health = 0;
         stats.update(tank);
         tank.health = tank.maxHealth;
-        double[] place = spawner.tankPlace(tank.radius);
+        double[] place = spawner.tankPlace(tank.radius, tank.team);
         tank.x = place[0];
         tank.z = place[1];
         tank.prevX = tank.x;

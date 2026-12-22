@@ -101,7 +101,8 @@ public final class PacketBuilder {
         // 1 Tick, Pong, Notice (the Welcome packet replaces the first tick packet)
         if (welcome) {
             new RoomMessages.Welcome(Protocol.VERSION, Protocol.TICK_RATE, tick, room.getModeId(), room.getMapHalfSize(), room.getRoomId(),
-                    own.id, room.getGraceSeconds(), room.getGameDataVersion(), own.profile.getClassMask()).write(w);
+                    own.id, room.getGraceSeconds(), room.getGameDataVersion(), own.profile.getClassMask(), own.team, room.getBases())
+                    .write(w);
         } else {
             RoomMessages.Tick.write(w, tick, own.inputs.ackSeq());
             for (int i = 0; i < v.pongCount(); i++) {
@@ -152,6 +153,7 @@ public final class PacketBuilder {
             volleys(w, v, own);
             bulletEnds(w, v, own);
             deaths(w);
+            chats(w, own);
         }
         // 8 the own tank
         if (welcome) {
@@ -341,7 +343,7 @@ public final class PacketBuilder {
         Profile p = tank.profile;
         w.beginItem();
         w.u8(tank.id).u32(p.getAccountId()).str(p.getNickname()).u16(p.getTag())
-                .u8(p.isBot() ? RoomMessages.RosterEntry.FLAG_BOT : 0).u8(0).u8(Math.min(255, p.getStars()))
+                .u8(p.isBot() ? RoomMessages.RosterEntry.FLAG_BOT : 0).u8(tank.team).u8(Math.min(255, p.getStars()))
                 .str(p.getAvatar()).str(p.getCannonShape()).str(p.getSkin());
         w.endItem();
     }
@@ -560,6 +562,19 @@ public final class PacketBuilder {
         WorldEvents e = world.events;
         for (int i = 0; i < e.deathVictim.size(); i++) {
             RoomMessages.TankDeath.write(w, e.deathVictim.get(i), e.deathKillerKind.get(i), e.deathKiller.get(i));
+        }
+    }
+
+    /** Quick chat to everyone, or only to the speaker's team (its own included); emotes to everyone (game-protocol.md §5.1). */
+    private void chats(PacketWriter w, Tank own) {
+        WorldEvents e = world.events;
+        for (int i = 0; i < e.chatTank.size(); i++) {
+            if (e.chatChannel.get(i) == Codes.CHANNEL_ROOM || e.chatTeam.get(i) == own.team) {
+                w.begin(MessageType.CHAT).u8(e.chatTank.get(i)).u8(e.chatChannel.get(i)).u16(e.chatPhrase.get(i)).end();
+            }
+        }
+        for (int i = 0; i < e.emoteTank.size(); i++) {
+            w.begin(MessageType.TANK_EMOTE).u8(e.emoteTank.get(i)).u16(e.emoteId.get(i)).end();
         }
     }
 

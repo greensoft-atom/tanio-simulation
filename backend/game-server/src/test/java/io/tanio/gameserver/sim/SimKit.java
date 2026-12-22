@@ -6,7 +6,7 @@ import io.tanio.game.data.ModeRules;
 import io.tanio.game.data.Stat;
 import io.tanio.game.protocol.ClientMessage;
 import io.tanio.game.protocol.Values;
-import io.tanio.gameserver.mode.FfaMode;
+import io.tanio.gameserver.mode.GameMode;
 import io.tanio.gameserver.world.Profile;
 import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
@@ -35,7 +35,7 @@ public final class SimKit {
 
     public SimKit(long seed, ModeRules rules) {
         world = new World(DATA, rules, seed);
-        sim = new Simulation(world, new FfaMode());
+        sim = new Simulation(world, GameMode.of(rules.getMode(), world));
         sim.fillNewWorld();
     }
 
@@ -43,7 +43,15 @@ public final class SimKit {
     public static ModeRules withThings(int shapes, int gems) {
         ModeRules r = DATA.mode(Mode.FFA);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
-                r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots());
+                r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(), null);
+    }
+
+    /** The rules of 2 Teams with this many shapes and gems. */
+    public static ModeRules teamsWithThings(int shapes, int gems) {
+        ModeRules r = DATA.mode(Mode.TEAMS2);
+        return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
+                r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(),
+                r.getTeams());
     }
 
     /** Moves shape `slot` to a place (a new world puts it somewhere at random). */
@@ -83,11 +91,25 @@ public final class SimKit {
     }
 
     public Tank tank(int id, double x, double z, boolean bot, double[] bonusPct) {
+        Tank tank = spawned(id, 0, bot, bonusPct);
+        place(tank, x, z);
+        return tank;
+    }
+
+    /** A tank of a team (2 Teams) at a chosen place. */
+    public Tank teamTank(int id, int team, double x, double z) {
+        Tank tank = spawned(id, team, false, new double[Stat.values().length]);
+        place(tank, x, z);
+        return tank;
+    }
+
+    /** A tank where the spawn put it, as a join does: the team is set before the life starts. */
+    public Tank spawned(int id, int team, boolean bot, double[] bonusPct) {
         Tank tank = new Tank(id, new Profile(bot ? 0 : 1000 + id, bot, "T" + id, id, 0, "", "", "", ALL_CLASSES, bonusPct));
         tank.connected = !bot;
+        tank.team = team;
         world.addTank(tank);
         sim.lives().start(tank, 1);
-        place(tank, x, z);
         return tank;
     }
 

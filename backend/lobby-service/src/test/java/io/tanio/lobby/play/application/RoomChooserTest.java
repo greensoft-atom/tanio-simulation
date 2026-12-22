@@ -38,7 +38,7 @@ class RoomChooserTest {
         holds.add(2, "2-9", NOW.minusSeconds(1));
         holds.add(2, "2-9", NOW.minusSeconds(1));
         assertThat(targets(choose(Arrays.asList(one, two), 10))).as("17 + 1 is full; node 1 has 18 players, node 2 has 2").containsExactly("2/new", "1/new");
-        assertThat(targets(RoomChooser.choose(Arrays.asList(one, two), "FFA", CAP, 1, 1, 10, holds, NOW.plusSeconds(2))))
+        assertThat(targets(RoomChooser.choose(Arrays.asList(one, two), "FFA", CAP, 0, 1, 1, 10, holds, NOW.plusSeconds(2))))
                 .as("after 3 s").containsExactly("1/1-1", "2/new", "1/new");
     }
 
@@ -78,8 +78,22 @@ class RoomChooserTest {
         assertThat(targets(choose(Collections.singletonList(older), 10))).as("a node that doesn't say may open one").containsExactly("3/new");
     }
 
+    @Test
+    void aPartyGoesOnlyToARoomWhereOneTeamHasItsSeatsBelowTheTeamCap() {
+        NodeStatus.RoomRow tight = teamsRoom("1-1", 8, 6);
+        NodeStatus.RoomRow roomy = teamsRoom("1-2", 8, 5);
+        NodeStatus status = new NodeStatus(1, "OPEN", 1, 27, 0, 72, 0, Arrays.asList("FFA", "TEAMS2"), Arrays.asList(tight, roomy),
+                Collections.singletonList(new NodeStatus.WorkerRow(1, 2, 0, 2.0)), switches());
+        NodeView node = new NodeView(new GameNode(1, "http://node-1"), true, 0, NOW, status, null);
+
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS2", CAP, 9, 4, 1, 10, holds, NOW)))
+                .as("14 + 4 fits the room, but no team of 1-1 has 4 seats below 9").containsExactly("1/1-2", "1/new");
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS2", CAP, 9, 1, 1, 10, holds, NOW)))
+                .containsExactly("1/1-1", "1/1-2", "1/new");
+    }
+
     private RoomChooser.Choice choose(List<NodeView> nodes, int level) {
-        return RoomChooser.choose(nodes, "FFA", CAP, 1, 1, level, holds, NOW);
+        return RoomChooser.choose(nodes, "FFA", CAP, 0, 1, 1, level, holds, NOW);
     }
 
     private static List<String> targets(RoomChooser.Choice choice) {
@@ -126,10 +140,15 @@ class RoomChooserTest {
     }
 
     private static NodeStatus.RoomRow room(String id, int humans, int held, int avgLevel) {
-        return new NodeStatus.RoomRow(id, "FFA", humans, 0, held, avgLevel, 1.0);
+        return new NodeStatus.RoomRow(id, "FFA", humans, 0, held, avgLevel, 1.0, null);
     }
 
     private static NodeStatus.RoomRow roomOf(String mode, String id, int humans) {
-        return new NodeStatus.RoomRow(id, mode, humans, 0, 0, 10, 1.0);
+        return new NodeStatus.RoomRow(id, mode, humans, 0, 0, 10, 1.0, null);
+    }
+
+    private static NodeStatus.RoomRow teamsRoom(String id, int blue, int red) {
+        return new NodeStatus.RoomRow(id, "TEAMS2", blue + red, 0, 0, 10, 1.0,
+                Arrays.asList(new NodeStatus.TeamRow(1, blue, 0, 0), new NodeStatus.TeamRow(2, red, 0, 0)));
     }
 }

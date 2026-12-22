@@ -57,7 +57,7 @@ public class FakeNodes implements NodeApi {
 
         /** A room with these numbers. */
         public void room(String roomId, int humans, int held, int avgLevel) {
-            rooms.add(new NodeStatus.RoomRow(roomId, "FFA", humans, 3, held, avgLevel, 0.5));
+            rooms.add(new NodeStatus.RoomRow(roomId, "FFA", humans, 3, held, avgLevel, 0.5, null));
         }
 
         public void session(long accountId, String roomId, boolean connected) {

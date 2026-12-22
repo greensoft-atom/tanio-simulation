@@ -19,6 +19,8 @@ public final class Tank {
     /** The inputs of a player; bots set the input of the tick directly. */
     public final InputBuffer inputs = new InputBuffer();
     public final DroneSwarm drones = new DroneSwarm();
+    /** Codes.TEAM_*: 0 in modes without teams. Fixed from the join to the leave (a takeover keeps it). */
+    public int team;
 
     // ---------------------------------------------------------------- the life
 

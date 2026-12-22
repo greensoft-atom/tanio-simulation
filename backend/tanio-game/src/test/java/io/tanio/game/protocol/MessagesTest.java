@@ -109,7 +109,7 @@ class MessagesTest {
         w.begin(MessageType.WELCOME).u16(welcome.getProtocolVersion()).u8(welcome.getTickRate()).u32(welcome.getTick())
                 .u8(welcome.getMode()).u16(welcome.getMapHalfSize()).str(welcome.getRoomId()).u8(welcome.getYourTankId())
                 .u8(welcome.getGraceSeconds()).u32(welcome.getGameDataVersion()).u32(welcome.getUnlockedClasses())
-                .u8(1).u8(2).u8(3).end();
+                .u8(welcome.getTeam()).u8(0).u8(1).u8(2).u8(3).end();
         w.begin(MessageType.ROSTER_ADD).beginList();
         w.beginItem();
         w.u8(9).u32(0).str("SwiftFox").u16(3310).u8(RosterEntry.FLAG_BOT).u8(0).u8(0).str("").str("").str("").u8(0xAA).u8(0xBB);

@@ -38,6 +38,10 @@ public interface ClientMessage {
                 return new Ping(r.u32());
             case MessageType.RESYNC:
                 return new Resync();
+            case MessageType.QUICK_CHAT:
+                return new QuickChat(r.u8(), r.u16());
+            case MessageType.EMOTE:
+                return new Emote(r.u16());
             default:
                 return null;
         }
@@ -195,6 +199,40 @@ public interface ClientMessage {
         @Override
         public void write(PacketWriter w) {
             w.begin(type()).end();
+        }
+    }
+
+    /** A phrase of the quick-chat catalog (lobby.md §9) to the room or to the own team. */
+    @Value
+    class QuickChat implements ClientMessage {
+        /** Codes.CHANNEL_ROOM or CHANNEL_TEAM */
+        int channel;
+        int phraseId;
+
+        @Override
+        public int type() {
+            return MessageType.QUICK_CHAT;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(channel).u16(phraseId).end();
+        }
+    }
+
+    /** An emote of the catalog, shown above the own tank. */
+    @Value
+    class Emote implements ClientMessage {
+        int emoteId;
+
+        @Override
+        public int type() {
+            return MessageType.EMOTE;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u16(emoteId).end();
         }
     }
 }
