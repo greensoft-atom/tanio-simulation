@@ -1,0 +1,23 @@
+tanio.service: ranking   # the name in admin paths: /api/v1/admin/ranking
+
+spring:
+  application.name: ranking-service
+  config.import:
+    - classpath:tanio-common.yml
+    - file:${TANIO_CONFIG_DIR:../local}/tanio.properties   # missing? Run "1 setup" in Eclipse or env/db.sh setup
+  datasource:
+    url: jdbc:mysql://${tanio.db.host}/tanio_ranking?${tanio.db.params}
+    username: ${tanio.db.user}
+    password: ${tanio.db.password}
+
+server.port: 8130
+
+# ResultRecorded goes to player-service (rewards). Production has two instances: write both into /etc/tanio/tanio.properties,
+# tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121
+tanio.events.receivers:
+  player: ${tanio.player.url:http://127.0.0.1:8120}
+
+# Board rows aren't deleted by time but by period: the job boards-purge (docs/backend/ranking.md, section 9).
+tanio.purge.rules:
+  inbox: {table: processed_event, time: processed_at, days: 14}
+  results: {table: life_result, time: ended_at, days: 35}

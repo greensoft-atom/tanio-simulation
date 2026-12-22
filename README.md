@@ -24,10 +24,16 @@ the client; admin endpoints for accounts, players, gems, items, offers, payment 
 
 Phase 2, the realtime core, is designed: the protocol for the client ([game-protocol.md](docs/backend/game-protocol.md)), the
 game-server ([realtime-and-rooms.md](docs/backend/realtime-and-rooms.md)), results and leaderboards
-([ranking.md](docs/backend/ranking.md)); steps and targets in `docs/backend/architecture.md` §7. Step 2a is built: the library
-`backend/tanio-game` with the checked game data files ([game-data.md](docs/backend/game-data.md)), the protocol reader and writer,
-the join ticket, the life result, and the test vectors for the client
-([protocol-vectors.json](docs/backend/protocol-vectors.json)).
+([ranking.md](docs/backend/ranking.md)); steps and targets in `docs/backend/architecture.md` §7. Steps 2a to 2e are built:
+
+| Step | What |
+|---|---|
+| 2a | the library `backend/tanio-game`: checked game data files ([game-data.md](docs/backend/game-data.md)), protocol reader and writer, join ticket, life result, test vectors for the client ([protocol-vectors.json](docs/backend/protocol-vectors.json)) |
+| 2b, 2c | `backend/game-server`: rooms, the tick, FFA, bots, the internal API, results in spool files |
+| 2d | `backend/lobby-service`: `POST /api/v1/play` chooses a room and signs the ticket; players online, kick, switches |
+| 2e | `backend/ranking-service`: results, statistics, leaderboards; player-service gives exp and gems for every life |
+
+Next: the load test with 2,000 players (step 2f).
 
 ## Dev quick start on the dev server (fully offline)
 

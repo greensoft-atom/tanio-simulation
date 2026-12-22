@@ -45,8 +45,8 @@ The ZIP contains all Maven libraries, Lombok and the code.
 
 | You want to | Do this |
 |---|---|
-| start everything | *Debug* → `all services`: identity, player, game-server and lobby. After about 20 seconds they all run |
-| start one service | *Debug* → `identity-service` (port 8110), `player-service` (port 8120), `lobby-service` (port 8140) or `game-server` (port 9101). Breakpoints work |
+| start everything | *Debug* → `all services`: identity, player, game-server, lobby and ranking. After about 20 seconds they all run |
+| start one service | *Debug* → `identity-service` (port 8110), `player-service` (port 8120), `ranking-service` (port 8130), `lobby-service` (port 8140) or `game-server` (port 9101). Breakpoints work |
 | look into the game-server | `GET http://localhost:9101/internal/status` with the header `X-Internal-Token` (the value of `tanio.internal-token` in `backend\local\tanio.properties`). On Linux: `env/tanio.sh status`. Players join with `POST /api/v1/play` on the lobby (`http://localhost:8140/swagger-ui.html`, `lobby.md` §4.1); the answer has the ticket for the WebSocket |
 | try a request | open `http://localhost:8110/swagger-ui.html`: register, then login. Copy the `accessToken` |
 | use the token | open `http://localhost:8120/swagger-ui.html`, click *Authorize*, paste the token, call `GET /api/v1/me` |
@@ -105,8 +105,8 @@ code; an old `gamedata/classes.json` in `tanio-common` would otherwise stop play
 ## 4. Change a table
 
 1. Edit `backend/<service>/db/schema.sql` (and `seed.sql` for start data).
-2. Run `db reset player`, `db reset identity` or `db reset lobby`. This **deletes the data** of that dev database. For ranking use
-   `2 db reset all`.
+2. Run `db reset player`, `db reset identity`, `db reset ranking` or `db reset lobby`. This **deletes the data** of that dev
+   database.
 3. Change the Java entity, start the service. If something doesn't fit, it stops and says what:
    `Schema-validation: missing column [vip_level] in table [player]`.
 

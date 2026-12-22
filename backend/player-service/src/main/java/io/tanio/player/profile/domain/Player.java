@@ -124,6 +124,9 @@ public class Player extends AssignedIdEntity<Long> {
         if (isDeleted() || statusChangedAt != null && changedAt.isBefore(statusChangedAt)) {
             return false;
         }
+        if (newStatus != status) {
+            profileVersion++; // the boards hide a banned or deleted player and show it again after an unban (D133)
+        }
         status = newStatus;
         statusChangedAt = changedAt;
         updatedAt = now;
@@ -131,7 +134,6 @@ public class Player extends AssignedIdEntity<Long> {
             nickname = "~" + accountId;
             birthMonth = null;
             birthDay = null;
-            profileVersion++;
         }
         return true;
     }

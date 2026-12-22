@@ -22,6 +22,8 @@ public class LifeResult {
     public static final Duration FUTURE_TOLERANCE = Duration.ofMinutes(1);
     /** older results are refused: the nightly purge would delete them at once, and then they could be stored twice */
     public static final Duration MAX_AGE = Duration.ofDays(35);
+    /** the column life_result.room_id of ranking-service; the ids of the game-server are like "3-1042" */
+    public static final int MAX_ROOM_ID = 24;
 
     /** time-ordered UUID (D67) made by the game-server; a second delivery is ignored */
     UUID lifeId;
@@ -63,6 +65,9 @@ public class LifeResult {
         if (score < 0 || earned < 0 || maxLevel < 0 || kills < 0 || botKills < 0 || shapes < 0 || gems < 0
                 || activeSeconds < 0) {
             return "a number is negative";
+        }
+        if (roomId.isEmpty() || roomId.length() > MAX_ROOM_ID) {
+            return "roomId isn't 1 to " + MAX_ROOM_ID + " characters";
         }
         if (endedAt.isBefore(startedAt)) {
             return "endedAt is before startedAt";

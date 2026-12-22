@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.game.data.Mode;
 import io.tanio.game.protocol.Codes;
+import io.tanio.game.result.LifeResult;
 import io.tanio.gameserver.lobby.GameSwitches;
 import io.tanio.gameserver.result.ResultSpool;
 import io.tanio.gameserver.room.Reservation;
@@ -97,8 +98,8 @@ public final class InternalApi {
             unique.add(id);
         }
         String roomId = request.getRoomId();
-        if (roomId != null && (roomId.isEmpty() || roomId.length() > 32)) {
-            throw new BadRequest("roomId: 1 to 32 characters, or none for a new room");
+        if (roomId != null && (roomId.isEmpty() || roomId.length() > LifeResult.MAX_ROOM_ID)) {
+            throw new BadRequest("roomId: 1 to " + LifeResult.MAX_ROOM_ID + " characters, or none for a new room");
         }
         CompletableFuture<Reservation> answer = rooms.reserve(mode, roomId, new ArrayList<>(unique));
         timer.schedule(() -> answer.complete(null), RESERVATION_TIMEOUT_MS, TimeUnit.MILLISECONDS);

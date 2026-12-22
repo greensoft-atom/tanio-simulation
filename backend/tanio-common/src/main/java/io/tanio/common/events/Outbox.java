@@ -44,8 +44,17 @@ public class Outbox {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void publish(Long aggregateId, Object data, String... receivers) {
+        publish(TimeUuid.create(clock.instant()), aggregateId, data, receivers);
+    }
+
+    /**
+     * With an event id that comes from the data, for example the life id of a result: a second publish of the same thing is then
+     * skipped by the receiver's inbox.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void publish(UUID id, Long aggregateId, Object data, String... receivers) {
         Instant now = clock.instant();
-        byte[] eventId = TimeUuid.toBytes(TimeUuid.create(now));
+        byte[] eventId = TimeUuid.toBytes(id);
         for (String receiver : receivers) {
             if (!settings.getReceivers().containsKey(receiver)) {
                 throw new IllegalStateException("tanio.events.receivers has no address for " + receiver);

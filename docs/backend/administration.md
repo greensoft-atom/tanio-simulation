@@ -1,7 +1,8 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.9** (2026-12-22, R24–R33, D93–D131). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
-§8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d).
+Status: **v2.0** (2026-12-22, R24–R33, D93–D133). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+§8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
+ranking part (§4.4, step 2e).
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -79,7 +80,7 @@ All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game
 | ✔ `GET /status` | version, start time, last result of every job, waiting and dead events |
 | ✔ `GET /audit?targetType=&targetId=&adminId=` | what admins did |
 | ✔ `GET /settings` | all switches with their values (identity, player, lobby) |
-| ✔ `PUT /settings/{name}` | `{value, reason}`. Refused: an unknown name, another type (text instead of a number), a negative number |
+| ✔ `PUT /settings/{name}` | `{value, reason}`. Refused: an unknown name, another type (text instead of a number), a negative number (`SETTING_WRONG_TYPE`), a value that breaks a rule of the service (`SETTING_WRONG_VALUE`, for example `season.first-day`) |
 | ✔ `GET /events?status=DEAD` | events that another service refused 20 times, with the reason. Also `WAITING`, `PENDING`, `SENT` |
 | ✔ `POST /events/{id}/retry` | `{reason}`: send a dead event again, after the cause is repaired |
 
@@ -154,13 +155,15 @@ The server checks the content before saving: prices above 0, end after start, re
 
 ### 4.4 ranking: boards (Phase 2)
 
+Built in step 2e (D133), together with the common endpoints of §4.1 (status, settings, dead events).
+
 | Method and path | What it does |
 |---|---|
-| `GET /players/{id}/results?cursor=` | the last lives and matches with node, room, killer and arrival time, to judge a suspicion of cheating |
-| `POST /players/{id}/clear-boards` | `{reason}`: removes the player's entries from all boards and periods. A banned player is hidden anyway |
+| `GET /players/{id}/results?cursor=` ✔ | the lives of the last 35 days with node, room, exp earned, killer and arrival time, to judge a suspicion of cheating (matches come in Phase 4) |
+| `POST /players/{id}/clear-boards` ✔ | `{reason}`: removes the player's entries from all boards and periods; lives and statistics stay. In the audit as `BOARDS_CLEAR`. A banned player is hidden anyway |
 
-Settings: `season.first-day` (ranking, `ranking.md` §5.2); the exp per life `battle.score-per-exp`, `battle.exp-per-minute`,
-`battle.exp-cap` (player, `ranking.md` §7).
+Settings: `season.first-day` (ranking, `ranking.md` §5.2): a Monday like `"2027-01-04"`, fixed once a season has results (D134);
+the exp per life `battle.score-per-exp`, `battle.exp-per-minute`, `battle.exp-cap` (player, `ranking.md` §7).
 
 ### 4.5 lobby: game-servers, online players, guilds, contests
 

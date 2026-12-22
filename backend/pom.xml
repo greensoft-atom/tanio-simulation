@@ -30,6 +30,7 @@
     <module>player-service</module>
     <module>game-server</module>
     <module>lobby-service</module>
+    <module>ranking-service</module>
     <!-- later: ranking-service, lobby-service, loadtest -->
   </modules>
 

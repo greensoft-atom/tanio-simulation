@@ -38,6 +38,11 @@ public class PlayerDaily {
         return result;
     }
 
+    /** Blue gems of arena gems on this game day, for the daily limit. */
+    public void addPickupBlue(int blue) {
+        pickupBlue += blue;
+    }
+
     public void addExpBoxes(int count) {
         expBoxes += count;
     }

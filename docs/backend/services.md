@@ -1,6 +1,6 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v3.6** (2026-12-22). Implements D23, D91, D95, D111, D112 and D120: domain-driven, separately buildable and deployable
+Status: **DESIGN v3.7** (2026-12-22). Implements D23, D91, D95, D111, D112 and D120: domain-driven, separately buildable and deployable
 projects, **without** a complex microservice setup. There's no message broker, no service mesh and no container platform: five
 Spring Boot / Netty processes, one MySQL server, and nginx.
 
@@ -71,8 +71,8 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | Event | Publisher | Subscribers → reaction |
 |---|---|---|
 | `AccountRegistered` | identity | player: create the player (if the first request hasn't done it yet) · lobby: create the `player_card` |
-| `AccountStatusChanged` (banned/deleted) | identity | lobby: kick from the game, disconnect, hide · player: block changes, then `ProfileChanged` with `hidden` (ranking gets the ban this way, `ranking.md` §6). Deleted: the leader role moves on, friends and nickname are removed |
-| `ProfileChanged` (nickname, tag, avatar, level, VIP, `hidden`, `profileVersion`) | player | ranking, later lobby: update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
+| `AccountStatusChanged` (banned/deleted) | identity | lobby: kick from the game, disconnect, hide · player: block changes, then `ProfileChanged` with the new status (ranking gets the ban this way, `ranking.md` §6). Deleted: the leader role moves on, friends and nickname are removed |
+| `ProfileChanged` (nickname, tag, avatar, level, VIP, status, `profileVersion`) | player | ranking, later lobby: update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
 | `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason; later won, equipment used, guildId). Event id = lifeId | ranking | player: exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); later quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
 | `MatchRecorded` (per match: mode, sides, winner, participants, guildMatchId) | ranking | lobby/guild: treasury income, guild rating, contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
@@ -86,8 +86,8 @@ Events are JSON: `{eventId (UUID), type, aggregateId, occurredAt, payload}`. The
 retries with backoff and keeps the order per aggregate. A consumer handles an event and records
 its eventId in the **same** transaction. Details (one row per receiver, lists, refused events): `database.md` §6.
 
-**In the code**: `AccountRegistered` and `AccountStatusChanged`, from identity to player. Phase 2 adds `AccountStatusChanged` to lobby,
-`ProfileChanged` from player to ranking, and `ResultRecorded` from ranking to player. The other events come with their
+**In the code**: `AccountRegistered` and `AccountStatusChanged` from identity to player, `AccountStatusChanged` to lobby (step 2d),
+`ProfileChanged` from player to ranking and `ResultRecorded` from ranking to player (step 2e). The other events come with their
 services.
 An event class only gets new fields, never other meanings, because during a release old and new versions run together (D95).
 
@@ -103,8 +103,8 @@ backend/
   tanio-test/         tools for the automatic tests of all services. Never in a release
   identity-service/   Spring Boot app, port 8110      db/schema.sql, db/seed.sql  → tanio_identity
   player-service/     Spring Boot app, port 8120      db/…                        → tanio_player
-  ranking-service/    only db/ so far, port 8130      db/…                        → tanio_ranking
-  lobby-service/      only db/ so far, port 8140      db/…                        → tanio_social
+  ranking-service/    Spring Boot app, port 8130      db/…                        → tanio_ranking
+  lobby-service/      Spring Boot app, port 8140      db/…                        → tanio_social
   game-server/        Phase 2: Spring Boot without web (settings, logs) + Netty (WebSocket and /internal), ports 9101, 9102.
                       Uses tanio-game, not tanio-common: no Tomcat, no Spring Security
   loadtest/           Phase 2: up to 2,000 test players over the real protocol (not deployed)

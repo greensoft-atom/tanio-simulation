@@ -11,6 +11,8 @@ import io.tanio.player.profile.domain.PlayerRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -20,10 +22,13 @@ import javax.persistence.EntityManager;
 import javax.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** The player row: name, level, status. All other modules may use this service; it uses none of them. */
 @Slf4j
@@ -38,6 +43,8 @@ public class ProfileService {
     private final PlayerRepository players;
     private final EntityManager entities;
     private final Clock clock;
+    /** Lazy: the module that builds the card uses this service itself. */
+    private final ObjectProvider<ProfileCards> cards;
 
     public Optional<Player> find(Long accountId) {
         return players.findById(accountId);
@@ -64,7 +71,9 @@ public class ProfileService {
     /** Locks the player for a change by an admin or by an event. It works for banned players too. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Player lock(Long accountId) {
-        return players.lockById(accountId).orElseThrow(ProfileService::notFound);
+        Player player = players.lockById(accountId).orElseThrow(ProfileService::notFound);
+        watch(player, player.getProfileVersion());
+        return player;
     }
 
     /**
@@ -109,7 +118,50 @@ public class ProfileService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void create(Long accountId) {
-        players.saveAndFlush(Player.create(accountId, Nickname.random(), ThreadLocalRandom.current().nextInt(10_000), clock.instant()));
+        Player player = players.saveAndFlush(Player.create(accountId, Nickname.random(), ThreadLocalRandom.current().nextInt(10_000),
+                clock.instant()));
+        watch(player, 0); // a new player sends its first card
+    }
+
+    /**
+     * The one place that sends ProfileChanged (D118, D133): the version of a locked player is remembered, and just before the
+     * commit the card is sent if the version rose. So no change that others see can forget it.
+     */
+    private void watch(Player player, long versionBefore) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("Player " + player.getAccountId() + " is changed outside a transaction of Transactions");
+        }
+        Watch watch = null;
+        for (TransactionSynchronization s : TransactionSynchronizationManager.getSynchronizations()) {
+            if (s instanceof Watch) {
+                watch = (Watch) s;
+                break;
+            }
+        }
+        if (watch == null) {
+            watch = new Watch();
+            TransactionSynchronizationManager.registerSynchronization(watch);
+        }
+        watch.players.putIfAbsent(player, versionBefore);
+    }
+
+    /**
+     * The players watched in one transaction. It is kept as a synchronization of that transaction, not as a resource, because
+     * Spring puts the synchronizations aside during a separate transaction inside it (Transactions.runSeparately): a player
+     * created there sends its card when the separate transaction commits, also if the outer one is undone later.
+     */
+    private final class Watch implements TransactionSynchronization {
+
+        private final Map<Player, Long> players = new IdentityHashMap<>();
+
+        @Override
+        public void beforeCommit(boolean readOnly) {
+            for (Map.Entry<Player, Long> e : players.entrySet()) {
+                if (e.getKey().getProfileVersion() > e.getValue()) {
+                    cards.getObject().changed(e.getKey());
+                }
+            }
+        }
     }
 
     private static ApiException notFound() {

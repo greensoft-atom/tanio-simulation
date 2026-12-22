@@ -46,6 +46,7 @@ final class CodeRules {
         MODULES.put("player", Arrays.asList(
                 "events", "admin", "me", "liveops", "payment", "shop", "progression", "wallet", "profile"));
         MODULES.put("lobby", Arrays.asList("events", "admin", "play", "game"));
+        MODULES.put("ranking", Arrays.asList("events", "admin", "results", "stats", "boards"));
         LAYERS.put("api", Arrays.asList("api", "application", "domain"));
         LAYERS.put("infra", Arrays.asList("infra", "application", "domain"));
         LAYERS.put("application", Arrays.asList("application", "domain"));

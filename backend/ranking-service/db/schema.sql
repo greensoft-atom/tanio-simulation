@@ -31,14 +31,16 @@ CREATE TABLE life_result (
   room_id           VARCHAR(24) COLLATE ascii_bin NOT NULL,
   started_at        DATETIME(3) NOT NULL,
   ended_at          DATETIME(3) NOT NULL,
-  score             BIGINT NOT NULL,
+  score             BIGINT NOT NULL,                         -- battle exp at the end: boards and statistics
+  earned            BIGINT NOT NULL,                         -- exp gained in this life (score minus the exp at the start): rewards
   battle_level      INT NOT NULL,                            -- highest battle level
   kills             INT NOT NULL,
   bot_kills         INT NOT NULL,
   shapes            INT NOT NULL,
   gems              INT NOT NULL,                            -- number of gems collected, not their value in blue
+  active_seconds    INT NOT NULL,                            -- alive and not idle
   items_used        JSON NULL,                               -- {"MINE": 2}
-  end_reason        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- KILLED, LEFT, DISCONNECTED, MATCH_END, DRAIN
+  end_reason        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- KILLED, LEFT, DISCONNECTED, KICKED, DRAIN, ROOM_ERROR; later MATCH_END
   killer_account_id BIGINT NULL,                             -- empty for bots and shapes
   received_at       DATETIME(3) NOT NULL,                    -- later than ended_at if the result was waiting in the spool
   PRIMARY KEY (life_id),
@@ -101,20 +103,22 @@ CREATE TABLE leaderboard_entry (
   KEY ix_board_mode_period_key_value_reached_at (board, mode, period_key, value DESC, reached_at)
 );
 
--- Copy of the visible profile, filled by ProfileChanged, GuildMembershipChanged and AccountStatusChanged.
+-- Copy of the visible profile, filled by ProfileChanged (and GuildMembershipChanged in Phase 4), hidden included.
 CREATE TABLE player_card (
-  account_id      BIGINT NOT NULL,
-  nickname        VARCHAR(32) NOT NULL,
-  tag             INT NOT NULL,
-  avatar          VARCHAR(40) COLLATE ascii_bin NULL,  -- item code
-  level           INT NOT NULL DEFAULT 1,
-  total_exp       BIGINT NOT NULL DEFAULT 0,
-  vip_level       INT NOT NULL DEFAULT 0,
-  guild_id        BIGINT NULL,
-  hidden          BOOLEAN NOT NULL DEFAULT FALSE,      -- banned or deleted: not shown on boards
-  profile_version BIGINT NOT NULL DEFAULT 0,
+  account_id       BIGINT NOT NULL,
+  nickname         VARCHAR(32) NOT NULL,
+  tag              INT NOT NULL,
+  avatar           VARCHAR(40) COLLATE ascii_bin NULL,  -- item code
+  level            INT NOT NULL DEFAULT 1,
+  level_reached_at DATETIME(3) NULL,                    -- the level board: at the same level, who reached it first is higher
+  vip_level        INT NOT NULL DEFAULT 0,
+  guild_id         BIGINT NULL,
+  hidden           BOOLEAN NOT NULL DEFAULT FALSE,      -- banned or deleted: not shown on boards
+  deleted          BOOLEAN NOT NULL DEFAULT FALSE,      -- the account is deleted: its statistics answer 404
+  profile_version  BIGINT NOT NULL DEFAULT 0,           -- an older ProfileChanged is ignored
   PRIMARY KEY (account_id),
-  KEY ix_level_total_exp (level DESC, total_exp DESC)
+  KEY ix_hidden_level_level_reached_at (hidden, level DESC, level_reached_at),  -- the level board and its ranks, from the index alone
+  KEY ix_deleted_hidden (deleted, hidden)                                     -- the banned players, subtracted from the ranks of the boards
 );
 
 -- ====================================================================================================
@@ -147,6 +151,15 @@ CREATE TABLE processed_event (
   processed_at DATETIME(3) NOT NULL,
   PRIMARY KEY (event_id),
   KEY ix_processed_at (processed_at)
+);
+
+-- Switches that an admin changes while the server runs. Everything else is in the YAML config.
+CREATE TABLE setting (
+  name       VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- list in docs/backend/database-schema.md
+  value      JSON NOT NULL,
+  updated_by BIGINT NULL,
+  updated_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (name)
 );
 
 -- Every admin action. Kept: forever.

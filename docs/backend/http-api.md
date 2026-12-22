@@ -95,7 +95,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PLAYER_NOT_FOUND` | 404 | there's no player yet, or an admin asked for a wrong id, or the account was deleted (public card). The client calls `GET /me` first after every login: that creates the player |
 | `ACCOUNT_NOT_FOUND`, `EVENT_NOT_FOUND`, `SETTING_NOT_FOUND`, `ITEM_NOT_FOUND` | 404 | only admin endpoints |
 | `ACCOUNT_WRONG_STATUS`, `ACCOUNT_IS_ADMIN` | 409 | admin endpoints: for example the account is banned already. `ACCOUNT_IS_ADMIN` also when an admin tries to delete the own account |
-| `SETTING_WRONG_TYPE`, `SHOP_OFFER_INVALID` | 400 | only admin endpoints. The message says what is wrong |
+| `SETTING_WRONG_TYPE`, `SETTING_WRONG_VALUE`, `SHOP_OFFER_INVALID` | 400 | only admin endpoints. The message says what is wrong |
 | `PAYMENT_WRONG_STATUS` | 409 | only admin endpoints: only an order in `REVIEW` can be accepted or refused |
 | `ITEM_CANT_BE_TAKEN`, `CLASS_HAS_CHILDREN` | 409 | only admin endpoints: an exp box was opened already; another unlocked class needs this one |
 | `PLAY_GAME_DATA_MISMATCH` | 409 | `POST /play`: no game-server has the game data version of this client. An old client must be updated |

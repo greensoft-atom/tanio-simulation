@@ -1,0 +1,103 @@
+package io.tanio.ranking.results.application;
+
+import io.tanio.common.data.Transactions;
+import io.tanio.common.events.Outbox;
+import io.tanio.common.events.ResultRecorded;
+import io.tanio.common.web.PageQuery;
+import io.tanio.common.web.PageResponse;
+import io.tanio.game.result.EndReason;
+import io.tanio.game.result.LifeResult;
+import io.tanio.ranking.boards.application.BoardService;
+import io.tanio.ranking.results.domain.LifeRecord;
+import io.tanio.ranking.results.domain.LifeRecordRepository;
+import io.tanio.ranking.stats.application.StatsService;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+
+/**
+ * Takes the results of the game-servers (ranking.md §2, §3): one transaction per result writes the life, the statistics, the boards
+ * and the event ResultRecorded for player-service. A life that is known already is a duplicate and changes nothing.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ResultService {
+
+    public static final int MAX_RESULTS = 500;
+    static final String PLAYER = "player";
+
+    private final LifeRecordRepository lives;
+    private final StatsService stats;
+    private final BoardService boards;
+    private final Outbox outbox;
+    private final Transactions transactions;
+    private final Clock clock;
+
+    public TakeAnswer take(List<LifeResult> results) {
+        Instant now = clock.instant();
+        int stored = 0;
+        int duplicates = 0;
+        List<TakeAnswer.Refusal> refused = new ArrayList<>();
+        for (LifeResult r : results) {
+            String problem = r == null ? "empty" : r.problem(now);
+            if (problem != null) {
+                refuse(refused, r, problem);
+                continue;
+            }
+            try {
+                if (transactions.run(() -> store(r, now))) {
+                    stored++;
+                } else {
+                    duplicates++;
+                }
+            } catch (DataIntegrityViolationException e) {
+                if (lives.existsById(r.getLifeId())) {
+                    duplicates++; // the other instance stored the same life at this moment
+                } else {
+                    refuse(refused, r, "the database refused it: " + e.getMostSpecificCause().getMessage()); // too long, too big
+                }
+            }
+        }
+        return new TakeAnswer(stored, duplicates, refused);
+    }
+
+    private static void refuse(List<TakeAnswer.Refusal> refused, LifeResult r, String problem) {
+        String id = r == null || r.getLifeId() == null ? "" : r.getLifeId().toString();
+        log.error("Result {} refused: {}. The game-server keeps it in spool/refused/", id, problem);
+        refused.add(new TakeAnswer.Refusal(id, problem));
+    }
+
+    /** The player's own lives of the last 35 days, newest first. The cursor is the end of the last life on the page. */
+    public PageResponse<LifeInfo> mine(long accountId, PageQuery page) {
+        return page.answer(newest(accountId, page), LifeInfo::of, r -> r.getEndedAt().toEpochMilli());
+    }
+
+    public PageResponse<LifeDetails> details(long accountId, PageQuery page) {
+        return page.answer(newest(accountId, page), LifeDetails::of, r -> r.getEndedAt().toEpochMilli());
+    }
+
+    /** Without a cursor: from a day ahead, as the first page's "before" must be a time that MySQL can hold. */
+    private List<LifeRecord> newest(long accountId, PageQuery page) {
+        long before = Math.min(page.beforeId(), clock.instant().plus(Duration.ofDays(1)).toEpochMilli());
+        return lives.findByAccountIdAndEndedAtBeforeOrderByEndedAtDesc(accountId, Instant.ofEpochMilli(before), page.rows());
+    }
+
+    private boolean store(LifeResult r, Instant now) {
+        if (lives.existsById(r.getLifeId())) {
+            return false;
+        }
+        lives.saveAndFlush(LifeRecord.of(r, now)); // the primary key is checked here, before the sums
+        stats.addLife(r.getAccountId(), r.getMode(), r.getKills(), EndReason.KILLED.name().equals(r.getEndReason()), r.getScore(), r.getActiveSeconds());
+        boards.record(r.getAccountId(), r.getMode(), r.getEndedAt(), r.getScore(), r.getKills());
+        outbox.publish(r.getLifeId(), r.getAccountId(), new ResultRecorded(r.getMode(), r.getEndedAt(), r.getScore(), r.getEarned(),
+                r.getActiveSeconds(), r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(), r.getMaxLevel(), r.getEndReason()), PLAYER);
+        return true;
+    }
+}

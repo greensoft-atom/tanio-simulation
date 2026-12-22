@@ -5,6 +5,9 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('convert.red-to-blue',    '10',  NOW(3)),   -- 1 red gem = 10 blue gems. 0 = converting is switched off
   ('pickup.blue-per-gem',    '5',   NOW(3)),   -- value of one gem in the arena
   ('pickup.daily-cap-blue',  '300', NOW(3)),   -- highest income from arena gems per game day
+  ('battle.score-per-exp',   '16',  NOW(3)),   -- player exp per life: exp of the battle / 16 ... (docs/backend/ranking.md 7)
+  ('battle.exp-per-minute',  '5',   NOW(3)),   -- ... + 5 per active minute ...
+  ('battle.exp-cap',         '600', NOW(3)),   -- ... at most 600 per life
   ('bonus.cap-pct',          '25',  NOW(3)),   -- highest bonus per stat, features and VIP together
   ('cannon.levels-per-star', '16',  NOW(3)),   -- 0 = no stars
   ('exp-box.daily-limit',    '0',   NOW(3)),   -- 0 = no limit

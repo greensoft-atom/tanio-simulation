@@ -1,7 +1,8 @@
 # Results, Statistics and Leaderboards
 
-Status: **DESIGN v1.0** (2026-12-22, R31, D117, D118), built in step 2e of Phase 2. Service `ranking-service`, port 8130, database
-`tanio_ranking`. Where results come from: `realtime-and-rooms.md` §9. Columns: `backend/ranking-service/db/schema.sql`.
+Status: **v1.2** (2026-12-22, R31, R33, D117, D118, D133, D134), **built in step 2e** of Phase 2. Service `ranking-service`, port
+8130, database `tanio_ranking`. Where results come from: `realtime-and-rooms.md` §9. Columns:
+`backend/ranking-service/db/schema.sql`.
 
 **In one sentence**: ranking-service keeps every life that was played, counts statistics and boards from it, and tells
 player-service what each player gets.
@@ -13,10 +14,11 @@ player-service what each player gets.
 | `events` | handles `ProfileChanged` | |
 | `admin` | results of a player, clear boards; status, settings, dead events (`administration.md` §4.4) | |
 | `results` | takes the results of the game-servers, stores them, publishes `ResultRecorded` | `life_result` (`match_result`, `match_participant` in Phase 4) |
-| `boards` | leaderboards and the copy of the public card | `leaderboard_entry`, `player_card` (`guild_card` later) |
 | `stats` | totals per player and mode | `player_stats` |
+| `boards` | leaderboards and the copy of the public card | `leaderboard_entry`, `player_card` (`guild_card` later) |
 
-A module calls only modules below it, as in player-service (`code-guide.md` §3). `results` calls `boards` and `stats`.
+A module calls only modules below it, as in player-service (`code-guide.md` §3). `results` calls `stats` and `boards`; `stats` asks
+`boards` whether a card is deleted (§4).
 
 ## 2. The way of a result
 
@@ -40,13 +42,15 @@ nothing is lost: in the spool, then in the outbox.
 - Body: a list of at most 500 results in the format of `realtime-and-rooms.md` §9.
 - Answer 200: `{"stored": 12, "duplicates": 0, "refused": [{"lifeId": "…", "reason": "…"}]}`. The game-server keeps the refused
   results in `spool/refused/` and deletes the file (`realtime-and-rooms.md` §9).
-- **Checks** (`LifeResult.problem` in `tanio-game`): all fields present, numbers not negative, ids above 0, `endedAt` ≥
-  `startedAt`, mode known, `endReason` known, `endedAt` not in the future (1 min tolerance), not older than 35 days (it would be
-  deleted by the purge at once and could then be stored twice). A refused
-  result is a bug: ERROR in the log, a number on the status page. Sending it again at once wouldn't help; after the fix (for example
-  a ranking that knows a new mode) the admin sends the refused file again, and nothing is lost.
+- **Checks** (`LifeResult.problem` in `tanio-game`): all fields present, numbers not negative, ids above 0, `roomId` of 1 to 24
+  characters, `endedAt` ≥ `startedAt`, mode known, `endReason` known, `endedAt` not in the future (1 min tolerance), not older
+  than 35 days (it would be deleted by the purge at once and could then be stored twice). A refused result is a bug: ERROR in
+  ranking's log, and the game-server's status counts the refused files (`spool.refused`). Sending it again at once wouldn't help;
+  after the fix (for example a ranking that knows a new mode) the admin sends the refused file again, and nothing is lost.
 - **One transaction per result** (`transactions.run`), steps 1–4 of §2. Step 1 inserts the row; if the `life_id` exists already, the
   result is a duplicate and nothing else happens. So a file that is sent twice never counts twice.
+- **When MySQL refuses the insert**, ranking looks for the `life_id` again: found, the other instance stored the same life at that
+  moment (a duplicate); not found, MySQL refused a value (too long, too big), and the result is refused with MySQL's words (D134).
 - **No owner row to lock** (an exception to D68): all writes are sums and maximums in single rows (`INSERT … ON DUPLICATE KEY UPDATE`),
   which MySQL does atomically, and always in the same order (stats, then boards in a fixed order). Two instances can take two files
   of the same player at the same time; a rare deadlock is repeated by `Transactions`.
@@ -60,7 +64,7 @@ One row per account and mode, changed by every result: `games` + 1, `kills` + ki
 `best_score` = the larger one, `play_seconds` + `activeSeconds`. `wins` comes with the match modes (Phase 4).
 
 `GET /me/stats` and `GET /players/{id}/stats` return one entry per mode and the total. A deleted player: 404, a banned one is shown
-(like the public card, D109).
+(like the public card, D109). An account without a card or a life gets zeros, not 404: its card may still be on its way (D134).
 
 ## 5. Boards
 
@@ -87,8 +91,9 @@ late.
 | season | 28 days from the setting `season.first-day` (a Monday, D47) | `S3` | for ever |
 | all time | `all` | `all` | for ever |
 
-Before `season.first-day` there's no season board. Never change this setting after the first season has started: the numbers of the
-old seasons would move.
+Before `season.first-day` there's no season board. The admin API takes only a Monday written like `2027-01-04`, and no new value
+once a season has results: the numbers of the old seasons would move (`SeasonStartCheck`, 400 `SETTING_WRONG_VALUE`, D134). A
+broken value written into the table by hand stops only the season rows, with an ERROR in the log once a minute.
 
 ### 5.3 Writing
 
@@ -120,33 +125,42 @@ new.reached_at)`: the sum was reached with the newest result, also when an older
 ```
 
 - **Top N**: entries joined with `player_card` where `hidden = FALSE`, ordered by `value DESC, reached_at`, using the index of the
-  table. Cached 30 s per board, mode and period in each instance.
-- **My rank**: the number of visible entries before mine, counted with `LIMIT 10000`, so the query never reads more than 10,000 index
-  rows. Above that, `rank` is empty and the client shows "10,000+". `me` is empty without an entry.
-- **`level`**: from `player_card`, `ORDER BY level DESC, level_reached_at`.
+  table. `STRAIGHT_JOIN` makes MySQL read the entries first: on its own it read every card and sorted (0.4 s with 100,000 players
+  instead of 1 ms, D134). Cached 30 s per board, mode and period in each instance, the `level` board too. So a ban, an unban or
+  clearing the boards shows in the tops within 30 s; clearing shows at once in the instance that did it (D134).
+- **My rank**: the number of visible entries before mine, at most 10,000. Above that, `rank` is empty and the client shows
+  "10,000+". `me` is empty without an entry. Two counts (D134): the entries of banned players before mine (few: from the index
+  `(deleted, hidden)` of the cards), and all entries before mine from the board's index alone, at most 10,000 plus the banned ones.
+  The rank is the second minus the first: 11 ms at 10,000 instead of 80 ms with a card read per entry. An entry whose card hasn't
+  arrived yet is counted below it, though not shown, until the card comes (normally within a second).
+- **`level`**: from `player_card`, `ORDER BY level DESC, level_reached_at`, with the index `(hidden, level DESC, level_reached_at)`,
+  which also counts the rank alone (8 ms at 10,000).
 - An entry whose card hasn't arrived yet isn't shown; it appears with the card, normally within a second.
 
 ### 5.5 Hidden players
 
-A banned or deleted account is hidden on all boards (`player_card.hidden`, from `ProfileChanged`). Its entries stay, so an unban
-shows them again. To remove a cheater's values for good, an admin clears the boards of the player (`administration.md` §4.4).
+A banned or deleted account is hidden on all boards (`player_card.hidden`, from `ProfileChanged`). A banned player's entries stay,
+so an unban shows them again. To remove a cheater's values for good, an admin clears the boards of the player (`administration.md`
+§4.4). A deleted account's entries are deleted with its card's change, and later results of it write none (deleting is final, D107):
+so the hidden entries are only those of banned players, which keeps the ranks quick (§5.4, D134). Its lives and statistics stay.
 
 ## 6. Copy of the public card (`player_card`)
 
 | Event | From | Effect |
 |---|---|---|
-| `ProfileChanged` {accountId, nickname, tag, avatar, level, vipLevel, hidden, profileVersion} | player | insert or update, only if `profileVersion` is newer. If the level rose: `level_reached_at` = the time of the event. `hidden` = banned or deleted |
+| `ProfileChanged` {nickname, tag, avatar, level, vipLevel, status, profileVersion}; the account id is the aggregate id | player | insert or update, only if `profileVersion` is newer. If the level rose (or the card is new): `level_reached_at` = the time of the event. `hidden` = status `BANNED` or `DELETED`; `deleted` = `DELETED` (statistics answer 404, board entries deleted) |
 
 **When player-service sends `ProfileChanged`** (D118): whenever `player.profile_version` rises. That happens for every change that
 others can see: nickname, look, level, VIP level, and a change of the account status (ban, unban, deletion). It's done in **one
 place**: `ProfileService` remembers the version when it locks the player, and just before the commit it writes `ProfileChanged` into
 the outbox if the version rose. So no code path can forget it. A new player sends its first card when it's created. The same event
-goes to lobby later (`services.md` §2).
+goes to lobby later (`services.md` §2). Players created before step 2e have no card until their next visible change; on a dev
+database `db reset` fixes that (there is no production data yet).
 
 **Why the ban comes through player-service** and not straight from identity: player-service already puts the status events in
 order (the time decides, D95), and one sender with one version number can't be mixed up. With two senders, a ban that arrived before
-the first card would be lost, and the player would show on the boards. Step 2e: `Player.changeStatus` raises `profile_version` for a
-ban and an unban too (today only for a deletion).
+the first card would be lost, and the player would show on the boards. `Player.changeStatus` raises `profile_version` for every
+real change of the status: ban, unban and deletion (D133).
 
 ## 7. Rewards in player-service
 
@@ -154,7 +168,8 @@ The handler of `ResultRecorded` (module `events`) calls one service in `progress
 
 | Part | Rule | Settings in `tanio_player.setting` |
 |---|---|---|
-| Who | nothing for a banned or deleted account (D117) | |
+| Who | nothing for a banned or deleted account (D117); every end reason pays, `KICKED` and `DRAIN` too | |
+| When | only for a life that ended in the last 13 days (`BattleRewards.MAX_AGE`, D134): the inbox remembers an event for 14 days, so an older life could be paid twice | |
 | Player exp | `min(cap, floor(earned / 16) + 5 × floor(activeSeconds / 60))` | `battle.score-per-exp` 16, `battle.exp-per-minute` 5, `battle.exp-cap` 600 |
 | Level-ups | `LevelService.addExp`: new grades and their gem gifts, as for exp boxes | `player_level_rule` |
 | Blue gems | `gems × pickup.blue-per-gem`, at most what is left of the daily limit on the game day of `endedAt` (`player_daily.pickup_blue`) | `pickup.blue-per-gem` 5, `pickup.daily-cap-blue` 300 |
@@ -175,7 +190,7 @@ The handler of `ResultRecorded` (module `events`) calls one service in `progress
 |---|---|---|
 | Player | `GET /api/v1/leaderboards/{board}?mode=&period=&limit=` | §5.4 |
 | Player | `GET /api/v1/me/stats` · `GET /api/v1/players/{id}/stats` | §4 |
-| Player | `GET /api/v1/me/matches?cursor=&limit=` | own lives of the last 35 days, newest first: mode, end, score, kills, bot kills, shapes, gems, active seconds, highest level, reason |
+| Player | `GET /api/v1/me/matches?cursor=&limit=` | own lives of the last 35 days, newest first: mode, start, end, score, kills, bot kills, shapes, gems, active seconds, highest level, reason. The cursor is the end of the last life on the page (ms); two lives of one account don't end in the same ms (D134) |
 | Admin | `GET /api/v1/admin/ranking/players/{id}/results?cursor=` | the same with node, room, killer and arrival time |
 | Admin | `POST /api/v1/admin/ranking/players/{id}/clear-boards` | `{reason}`: deletes the player's board entries of all periods |
 | Admin | status, settings, dead events | the common admin endpoints of every service (`administration.md` §4.1) |
@@ -183,12 +198,12 @@ The handler of `ResultRecorded` (module `events`) calls one service in `progress
 
 ## 9. Data
 
-**Changes in `tanio_ranking` for Phase 2** (made in `schema.sql` when the code is written):
+**Changes in `tanio_ranking` for Phase 2** (made in step 2e; change file `2026-12-22_results_phase2.sql`):
 
 | Table | Change | Why |
 |---|---|---|
 | `life_result` | new columns `earned BIGINT` and `active_seconds INT`; the comment of `end_reason` lists `KILLED`, `LEFT`, `DISCONNECTED`, `KICKED`, `DRAIN`, `ROOM_ERROR` | rewards and statistics need them (§7) |
-| `player_card` | `total_exp` is replaced by `level_reached_at DATETIME(3) NULL`; the index becomes `(level DESC, level_reached_at)`. The table comment: filled by `ProfileChanged` (and `GuildMembershipChanged` in Phase 4), `hidden` included | order of the level board (D118). The total exp changes with every life; sending it each time would be an event per life for one board |
+| `player_card` | `total_exp` is replaced by `level_reached_at DATETIME(3) NULL`; the index becomes `(hidden, level DESC, level_reached_at)`, and `(deleted, hidden)` is new; new `deleted BOOLEAN`. The table comment: filled by `ProfileChanged` (and `GuildMembershipChanged` in Phase 4), `hidden` included | order of the level board (D118). The total exp changes with every life; sending it each time would be an event per life for one board |
 | `setting` | new, the common table | `season.first-day` |
 
 **Purge** (`tanio.purge.rules`): `life_result` after 35 days (`ended_at`); `outbox` and `processed_event` as everywhere. Board rows

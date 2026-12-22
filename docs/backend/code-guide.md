@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.11** (2026-12-22, R23–R33). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.12** (2026-12-22, R23–R33). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -11,7 +11,7 @@ module there are three or four simple layers.
 ```
  Unity client ──► nginx ──┬─► identity-service ─► tanio_identity    accounts, login, tokens          started
                           ├─► player-service   ─► tanio_player      profile, levels, gems, shop      started
-                          ├─► ranking-service  ─► tanio_ranking     results, stats, leaderboards     planned
+                          ├─► ranking-service  ─► tanio_ranking     results, stats, leaderboards     started
                           ├─► lobby-service    ─► tanio_social      friends, guilds, matchmaking     started
                           └─► game-server ×N      (no database)     rooms, movement, bullets, hits   started
 
@@ -102,6 +102,9 @@ locking this row, so everybody needs it. Four simple enums are also shared: `Cur
   choice, ticket; the battle profile from player-service over HTTP) and `game` (the game-servers: polling, who plays where,
   `ccu_history`). Calls to other servers are interfaces in `application` (`NodeApi`, `BattleProfiles`) with the HTTP code in
   `infra`, so the tests use fakes and never open a port.
+- `ranking-service` (step 2e) has five: `events` (`ProfileChanged`), `admin` (lives of a player, clear boards), `results` (`POST
+  /internal/results`, own lives), `stats` (sums per mode) and `boards` (leaderboards, the copy of the public card). Its writes are
+  single `INSERT … ON DUPLICATE KEY UPDATE` rows, so no row is locked first (`ranking.md` §3).
 - The test `CodeRulesTest` checks the order and the layers in every build. If somebody breaks a rule, the build stops and says:
   `WalletService.java: io.tanio.player.shop.application.LoadoutService: the module wallet may only use modules below it`.
 
@@ -330,7 +333,7 @@ Details: `realtime-and-rooms.md` §5. The shared library `tanio-game` (step 2a):
 | Request id | `RequestIdFilter` | the same id in nginx log, service log and error answer |
 | Settings | `Settings`, `tanio-common.yml` | table `setting`; common Spring settings. A number is asked for in the constructor, so a missing row stops the start |
 | Rule tables in memory | `Cached` | read at the start and again after 60 s; broken rows are refused |
-| Administration | `AdminController`, `AdminSettingsController`, `AdminEventsController`, `AdminAudit` | status, history, settings and dead events in every service (`administration.md` §4.1) |
+| Administration | `AdminController`, `AdminSettingsController`, `AdminEventsController`, `AdminAudit`, `SettingCheck` | status, history, settings and dead events in every service (`administration.md` §4.1); a service adds a `SettingCheck` bean for a setting with rules beyond its type (D134) |
 | Timed jobs | `JobRunner` | one instance only, result on the status page. 4 threads for all jobs of a service |
 | Events between services | `Outbox`, `OutboxRelay`, `EventInbox`, `EventHandler` | `database.md` §6. Receivers: `tanio.events.receivers` in `application.yml` |
 | Calls between services | `ApiSecurityConfig` | `/internal/**` needs the header `X-Internal-Token`; a player token doesn't work there |
