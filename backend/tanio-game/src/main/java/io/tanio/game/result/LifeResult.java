@@ -3,6 +3,7 @@ package io.tanio.game.result;
 import io.tanio.game.data.Mode;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import lombok.Builder;
 import lombok.Value;
@@ -24,6 +25,10 @@ public class LifeResult {
     public static final Duration MAX_AGE = Duration.ofDays(35);
     /** the column life_result.room_id of ranking-service; the ids of the game-server are like "3-1042" */
     public static final int MAX_ROOM_ID = 24;
+    /** itemsUsed: at most so many kinds, codes as in item_def.code (40), at most 255 uses each (the most a ticket allows) */
+    public static final int MAX_ITEM_KINDS = 8;
+    public static final int MAX_ITEM_CODE = 40;
+    public static final int MAX_ITEM_COUNT = 255;
 
     /** time-ordered UUID (D67) made by the game-server; a second delivery is ignored */
     UUID lifeId;
@@ -54,6 +59,11 @@ public class LifeResult {
     Long killerAccountId;
     /** the team in a team mode (1 Blue, 2 Red); null without teams. Not needed to store a result */
     Integer team;
+    /**
+     * equipment used in this life: code (LEVEL_UP, MINE, CAMO_NET, SCOPE) → uses; null or empty if none. player-service takes them
+     * out of the inventory (economy-and-shop.md §4.1, D143). Not needed to store a result
+     */
+    Map<String, Integer> itemsUsed;
 
     /** @return what is wrong with this result, or null if it can be stored */
     public String problem(Instant now) {
@@ -85,6 +95,17 @@ public class LifeResult {
         }
         if (EndReason.ofName(endReason) == null) {
             return "unknown endReason " + endReason;
+        }
+        if (itemsUsed != null) {
+            if (itemsUsed.size() > MAX_ITEM_KINDS) {
+                return "itemsUsed: more than " + MAX_ITEM_KINDS + " kinds";
+            }
+            for (Map.Entry<String, Integer> e : itemsUsed.entrySet()) {
+                if (e.getKey() == null || e.getKey().isEmpty() || e.getKey().length() > MAX_ITEM_CODE || e.getValue() == null
+                        || e.getValue() < 1 || e.getValue() > MAX_ITEM_COUNT) {
+                    return "itemsUsed: a code of 1 to " + MAX_ITEM_CODE + " characters and 1 to " + MAX_ITEM_COUNT + " uses";
+                }
+            }
         }
         return null;
     }

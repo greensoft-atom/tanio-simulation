@@ -4,6 +4,8 @@ import io.tanio.game.data.Mode;
 import io.tanio.game.data.Stats;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.Map;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Value;
@@ -46,6 +48,11 @@ public class JoinTicket {
     long classMask;
     /** Claim look. */
     @NonNull Look look;
+    /**
+     * Claim items: equipment code (LEVEL_UP, MINE, CAMO_NET, SCOPE) → uses allowed in this visit, min(owned, per match)
+     * (economy-and-shop.md §4.1, D143). Empty without equipment, and from a lobby older than step 3d.
+     */
+    @NonNull @Builder.Default Map<String, Integer> items = Collections.emptyMap();
 
     public boolean hasClass(int classIndex) {
         return classIndex >= 0 && classIndex < 32 && (classMask & (1L << classIndex)) != 0;

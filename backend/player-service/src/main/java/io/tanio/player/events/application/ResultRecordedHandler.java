@@ -5,15 +5,20 @@ import io.tanio.common.events.EventHandler;
 import io.tanio.common.events.ResultRecorded;
 import io.tanio.player.me.application.MeService;
 import io.tanio.player.progression.application.BattleRewards;
+import io.tanio.player.shop.application.BattleUses;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** ranking → player: a life was stored; the player gets its exp and gems (ranking.md §7). The event id is the life id. */
+/**
+ * ranking → player: a life was stored; its equipment uses leave the inventory (D143), and the player gets its exp and gems (ranking.md
+ * §7). The event id is the life id.
+ */
 @Component
 @RequiredArgsConstructor
 class ResultRecordedHandler implements EventHandler<ResultRecorded> {
 
     private final MeService me;
+    private final BattleUses battleUses;
     private final BattleRewards rewards;
 
     @Override
@@ -24,6 +29,7 @@ class ResultRecordedHandler implements EventHandler<ResultRecorded> {
     @Override
     public void handle(Event event, ResultRecorded data) {
         me.createIfMissing(event.getAggregateId()); // /play creates the player, but an event may be first after a db reset
+        battleUses.take(event.getAggregateId(), event.getEventId().toString(), data.getItemsUsed());
         rewards.give(event.getAggregateId(), event.getEventId().toString(), data);
     }
 }

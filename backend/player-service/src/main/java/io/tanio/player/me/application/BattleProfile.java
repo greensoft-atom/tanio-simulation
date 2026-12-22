@@ -2,6 +2,7 @@ package io.tanio.player.me.application;
 
 import io.tanio.player.shop.application.LookCodes;
 import java.util.List;
+import java.util.Map;
 import lombok.Value;
 
 /**
@@ -23,4 +24,6 @@ public class BattleProfile {
     List<String> classes;
     LookCodes look;
     long profileVersion;
+    /** The equipment of the 4 slots: item code → owned, in slot order, without empty slots (economy-and-shop.md §4.1). */
+    Map<String, Integer> equipment;
 }

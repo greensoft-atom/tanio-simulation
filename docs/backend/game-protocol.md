@@ -111,6 +111,8 @@ Every kind of thing has its own ids, valid inside one room:
 | Mode | `u8` | 1 FFA, 2 Teams2 (2 Teams). Kept for later: 3 Teams4, 4 Tag, 5 Maze, 6 Domination, 7 Guild War, 8 Guild Clash |
 | Team | `u8` | 0 = none (modes without teams), 1 Blue, 2 Red. Teams4 will add 3 and 4 |
 | Phrase, emote | `u16` | the ids of the lobby's catalog (`lobby.md` §9). The game-server passes on any id above 0; the client ignores an id it doesn't know |
+| Item (equipment) | `u8`, 1–4 | 1 Level Up, 2 Mine, 3 Camouflage Net, 4 Detection Scope: the item codes `LEVEL_UP`, `MINE`, `CAMO_NET`, `SCOPE` of the shop (`economy-and-shop.md` §4.1) |
+| Mine | `u16`, 1–65,535 | counted up per room, then 1 again. A mine lives at most 90 s, so ids never clash |
 
 ### 3.6 Compatibility
 
@@ -141,7 +143,8 @@ Every kind of thing has its own ids, valid inside one room:
 | `0x0A` | **Resync** | — | the client found a tank, shape or gem id that it doesn't know (a bug). The server sends `ViewReset`, the whole roster and the full view. At most 1 per 5 s. An unknown bullet id isn't a bug (§9) |
 | `0x11` | **QuickChat** | `u8 channel` (0 room, 1 team), `u16 phraseId` | a phrase of the catalog to everyone in the room, or only to the own team (only in a team mode; else dropped). Phrase 0 is dropped |
 | `0x12` | **Emote** | `u16 emoteId` | an emote of the catalog over the own tank, to everyone in the room. Emote 0 is dropped |
-| `0x10`, `0x13`–`0x1F` | reserved | | later: UseItem, GuildCommand (`realtime-and-rooms.md` §2) |
+| `0x10` | **UseItem** | `u8 item` | one use of a piece of equipment of the ticket (§6.2 bit 8, `economy-and-shop.md` §4.1): only alive, with a use left, after the cooldown and when its own rule allows it |
+| `0x13`–`0x1F` | reserved | | later: GuildCommand (`realtime-and-rooms.md` §2) |
 
 A command that isn't allowed at this moment (class not offered, no point left, dead, …) is ignored. The client learns the real state
 from `SelfState`.
@@ -158,18 +161,19 @@ from `SelfState`.
 | `0x43` | **Tick** | `u32 tick`, `u16 ackSeq` | first message of every tick packet. `ackSeq` = the last `Input` of this connection used for your tank; 65,535 before the first one (§8.1) |
 | `0x44` | **Pong** | `u32 clientTime` | answer to `Ping`, in the next tick packet |
 | `0x45` | **Notice** | `u8 kind`, `u16 seconds` | everyone. Kind 1 = the server stops in `seconds`. The client shows its own text |
-| `0x46` | **ViewReset** | — | you: forget the roster and all tanks, shapes, gems, bullets and drones of the view. `RosterAdd` of every tank and the full view follow in the same packet (D128) |
+| `0x46` | **ViewReset** | — | you: forget the roster and all tanks, shapes, gems, mines, bullets and drones of the view. `RosterAdd` of every tank and the full view follow in the same packet (D128) |
 | `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look |
 | `0x49` | **RosterRemove** | `vu n`, n × `u8 tankId` | everyone, when a tank leaves the room. Always last in the packet (§7) |
 | `0x4A` | **Leaderboard** | `u8 n` (≤ 10), n × {`u8 tankId`, `vu score`}, `u8 myRank` (0 = dead), `vu myScore` | everyone, once per second. Bots are included |
-| `0x4B` | **TankDeath** | `u8 victimId`, `u8 killerKind` (0 none, 1 tank, 2 shape, 3 base), `u8 killerTankId` | everyone in the room (kill feed) |
+| `0x4B` | **TankDeath** | `u8 victimId`, `u8 killerKind` (0 none, 1 tank, 2 shape, 3 base, 4 mine), `u8 killerTankId` | everyone in the room (kill feed) |
 | `0x74` | **Chat** | `u8 tankId`, `u8 channel` (0 room, 1 team), `u16 phraseId` | a `QuickChat`: room channel to everyone, team channel only to the speaker's team (the speaker too) |
 | `0x75` | **TankEmote** | `u8 tankId`, `u16 emoteId` | an `Emote`, to everyone in the room (the sender too) |
 
 The roster goes to everyone, because the leaderboard shows names of tanks that you don't see. **The kill** belongs to the tank
 whose bullet, drone or body did the damage that killed; it gets the kill exp and counts the kill. A tank killed by a shape or by an
-enemy base (killerKind 3, 2 Teams) has no killer. The game-server knows no blocks: the client hides `Chat` and `TankEmote` of
-players it blocked (`lobby.md` §9).
+enemy base (killerKind 3, 2 Teams) has no killer. A mine's kill (killerKind 4) names the mine's owner; like a bullet, it gives the
+kill exp only if the owner is still alive in the life that dropped the mine. The game-server knows no blocks: the client hides
+`Chat` and `TankEmote` of players it blocked (`lobby.md` §9).
 
 ### 5.2 Your own tank
 
@@ -190,7 +194,7 @@ with your own tank id: with positions at `LifeStart`, then on every change.
 
 | Type | Name | Body | When |
 |---|---|---|---|
-| `0x58` | **TankEnter** | `vu n`, n × {`vu size`, `u8 id`, `pos`, `ang8 aim`, `u8 classId`, `u8 level`, `frac8 health`, `u8 flags`} | a tank comes into your view, or spawns there. Flags: bit 0 protected, bit 1 firing |
+| `0x58` | **TankEnter** | `vu n`, n × {`vu size`, `u8 id`, `pos`, `ang8 aim`, `u8 classId`, `u8 level`, `frac8 health`, `u8 flags`} | a tank comes into your view, or spawns there. Flags: bit 0 protected, bit 1 firing, bit 2 camouflaged (a teammate's, or seen with a Detection Scope) |
 | `0x59` | **TankUpdate** | `vu n`, n × {`u8 id`, `u8 mask`, fields of §6.1} | every tick, only tanks that changed |
 | `0x5A` | **TankLeave** | `vu n`, n × `u8 id` | out of view, dead, or left the room |
 | `0x5B` | **Drones** | `u8 tankId`, `u16 alive` (bit i = place i on the ring), `speed16 speed`, `u8 n`, n × {`i8 dx`, `i8 dz`} | drone tanks only (D90), your own included: on enter with the positions of the living drones (unit 1/4 u, relative to the tank, in bit order); on a change of `alive` or speed with n = 0 |
@@ -201,7 +205,10 @@ with your own tank id: with positions at `LifeStart`, then on every change.
 | `0x6A` | **ShapeLeave** | `vu n`, n × {`u16 id`, `u8 destroyedBy`} | out of view (0) or destroyed by that tank |
 | `0x6B` | **GemEnter** | `vu n`, n × {`u8 id`, `pos`} | a gem comes into view or appears |
 | `0x6C` | **GemLeave** | `vu n`, n × {`u8 id`, `u8 takenBy`} | out of view (0) or taken by that tank |
-| `0x70`–`0x73`, `0x76`–`0x7F` | reserved | | later: ModeState, ItemState, MineEnter/Leave, GuildCommand (`0x74` and `0x75` are in §5.1) |
+| `0x70` | **MineEnter** | `vu n`, n × {`u16 id`, `u8 ownerTankId`, `pos`, `u8 armIn` (ticks until armed, 0 = armed)} | a mine comes into view or is dropped there: only your own, a teammate's, or an enemy's within the range of your Detection Scope (§9) |
+| `0x71` | **MineLeave** | `vu n`, n × `u16 id` | out of view, ran out, exploded, or no longer seen |
+| `0x72` | **MineBlast** | `u8 ownerTankId`, `pos` | a mine exploded there; also when you never saw the mine. Its damage comes in `TankUpdate` and `SelfState` |
+| `0x73`, `0x76`–`0x7F` | reserved | | later: ModeState, GuildCommand (`0x74` and `0x75` are in §5.1) |
 
 ## 6. Field masks
 
@@ -219,7 +226,7 @@ never break the deltas, and rounding errors never add up.
 | 3 | health | `frac8` |
 | 4 | level | `u8` |
 | 5 | class | `u8 classId` |
-| 6 | flags | `u8`: bit 0 protected, bit 1 firing |
+| 6 | flags | `u8`: bit 0 protected, bit 1 firing, bit 2 camouflaged |
 | 7 | extension | `vu size`, then fields of later versions. Not used in version 1; a client skips what it doesn't know |
 
 A moving tank costs 6 bytes per tick: id, mask, dx, dz, aim. The firing flag tells the client where the drones fly.
@@ -236,10 +243,12 @@ A moving tank costs 6 bytes per tick: id, mask, dx, dz, aim. The firing flag tel
 | 5 | class choice | `u8 n`, n × `u8 classId`: children of your class that you may choose **now** (level reached, unlocked on the account) |
 | 6 | stats | 8 × `f32`: the final values (class, points, level, cannon bonus, buff), then `f32 speedLimit`, `f32 scale` |
 | 7 | flags | `u8`: bit 0 protected, bit 1 idle (time doesn't count, §8.1) |
+| 8 | equipment | `u8 n`, n × {`u8 item`, `u8 left`, `u8 flags`, `u16 readyIn`, `u16 activeFor`}: the items of the ticket, in item order. `left` = uses left in this visit; flags bit 0 = blocked (can't be used now for another reason than the cooldown: Level Up in this life or at its level cap, 2 mines out); `readyIn` = ticks until the cooldown ends; `activeFor` = ticks until the effect ends (Camouflage Net, Detection Scope), 0 = none |
 
 The final stats include the persistent bonus of the account, which only the server knows. The client needs them for its prediction
-(Movement Speed, Reload, the speed limit) and for the HUD. `Welcome` is followed by a `SelfState` with all bits set. Bits 8–15 are
-free for later fields (§3.6).
+(Movement Speed, Reload, the speed limit) and for the HUD. `Welcome` is followed by a `SelfState` with all bits set; bit 8 only if the
+ticket had equipment. Bit 8 comes again when a use, a flag, the end of a cooldown or the end of an effect changes, not while they
+only count down: the client counts the ticks itself. Bits 9–15 are free for later fields (§3.6).
 
 ## 7. Order inside a packet
 
@@ -250,10 +259,10 @@ The server writes the messages in this order, so a client can handle them one by
 | 1 | `Tick` (always first), `Pong`, `Notice` |
 | 2 | `ViewReset` |
 | 3 | `RosterAdd` |
-| 4 | `TankLeave`, `ShapeLeave`, `GemLeave`. A leave always comes before an enter that reuses the id |
-| 5 | `TankEnter`, `Drones` (with positions), `ShapeEnter`, `GemEnter` |
+| 4 | `TankLeave`, `ShapeLeave`, `GemLeave`, `MineLeave`. A leave always comes before an enter that reuses the id |
+| 5 | `TankEnter`, `Drones` (with positions), `ShapeEnter`, `GemEnter`, `MineEnter` |
 | 6 | `TankUpdate`, `ShapeHealth`, `Drones` (changes) |
-| 7 | `Volley`, `BulletEnd`, `TankDeath`, then `Chat`, `TankEmote` |
+| 7 | `Volley`, `BulletEnd`, `MineBlast`, `TankDeath`, then `Chat`, `TankEmote` |
 | 8 | `SelfMotion`, `SelfState`, `SelfVolley`, `LifeEnd`, `LifeStart` |
 | 9 | `Leaderboard` |
 | 10 | `RosterRemove`: last, so a bot that dies and leaves in the same tick still has its name in `TankDeath` |
@@ -279,8 +288,8 @@ but keeps the numbers of its `Input` (D128).
    death screen doesn't end the spawn protection.
 5. `Tick.ackSeq` = the `seq` of the newest input used (a repeated or still input keeps the number). `SelfMotion` = the state of your
    tank after this tick.
-6. Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Leave`) are applied at the start of the next tick, in the order they
-   arrived.
+6. Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `UseItem`, `Leave`) are applied at the start of the next tick, in the
+   order they arrived.
 7. **Idle**: if move, aim and fire don't change for 60 s, the time stops counting as active time (exp per minute, quests) and
    `SelfState.flags.idle` is set. After 5 minutes idle the server sends `Kick IDLE`. A dead player who doesn't respawn is kicked
    after 2 minutes.
@@ -320,6 +329,9 @@ but keeps the numbers of its `Input` (D128).
 | `RosterAdd`/`Remove`, `Leaderboard`, `TankDeath`, `Notice` | everyone in the room |
 | Tanks (`TankEnter`/`Update`/`Leave`, `Drones`) | tanks inside your **view box** around your tank: x ±66 u, z +34 u (up on the screen) and −25 u (down); the camera doesn't turn. A tank leaves the view 6 u farther out. Sniper ×1.08, Hard Scope ×1.17, Elite Sniper ×1.37 (`movement-and-physics.md` §10, rule 6) |
 | Shapes and gems | inside the view box. Checked every 4 ticks, because they stand still |
+| A camouflaged tank | only to teammates, and to an enemy whose Detection Scope is on and within 45 u of it; to everyone else it leaves the view until the camouflage ends (`economy-and-shop.md` §4.1) |
+| Mines (`MineEnter`/`Leave`) | inside the view box: your own, your teammates', and an enemy's within 45 u of you while your Detection Scope is on. Checked every tick |
+| `MineBlast` | if the place is inside your view box made larger by the blast radius (4 u) |
 | `Volley` | if the shooter is inside your view box made larger by the bullet's range. So a bullet that flies into the screen is always known |
 | `BulletEnd` | if the end point is inside your view box made larger by the bullet's range. A client may get the end of a bullet that it never got (fired outside its area): it ignores the id |
 | Your own tank | `SelfMotion`, `SelfState`, `SelfVolley`, `LifeStart`, `LifeEnd`, and `Drones` with your tank id; never `TankEnter`/`Update`/`Leave` |
@@ -346,7 +358,7 @@ The server's own send buffer isn't a good measure: the operating system and ngin
 | Size of the first packet / of later packets from the client | 4 KB / 1 KB | a frame above 4 KB: close with the WebSocket status 1009; a later packet above 1 KB: `Kick PROTOCOL_ERROR` |
 | Frames | one whole binary frame per packet | a text frame or a fragment → `Kick PROTOCOL_ERROR` |
 | `Input` | 30 per second | extra ones are dropped; more than 40 per second for 5 s → `Kick PROTOCOL_ERROR` |
-| Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Resync`, `QuickChat`, `Emote`) | 10 per second, `Resync` also at most 1 per 5 s, `QuickChat` and `Emote` together at most 5 per 5 s per connection (as in the lobby) | extra ones are dropped. `Leave` is never dropped |
+| Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Resync`, `UseItem`, `QuickChat`, `Emote`) | 10 per second, `Resync` also at most 1 per 5 s, `QuickChat` and `Emote` together at most 5 per 5 s per connection (as in the lobby) | extra ones are dropped. `Leave` is never dropped |
 | `Ping` | 2 per second | extra ones are dropped |
 
 | `Refused` code | Name | Meaning |

@@ -1,6 +1,7 @@
 package io.tanio.common.events;
 
 import java.time.Instant;
+import java.util.Map;
 import lombok.Value;
 
 /**
@@ -23,4 +24,6 @@ public class ResultRecorded {
     int gems;
     int maxLevel;
     String endReason;
+    /** Item code → uses of equipment in the life, taken from the inventory (D152); null if none, and in events of older versions. */
+    Map<String, Integer> itemsUsed;
 }

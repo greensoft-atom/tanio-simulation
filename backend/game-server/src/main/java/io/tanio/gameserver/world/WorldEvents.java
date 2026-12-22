@@ -53,6 +53,10 @@ public final class WorldEvents {
     /** Tanks whose life started (LifeStart, and the drones with their places). */
     public final IntList lifeStarted = new IntList(4);
 
+    /** Mines that exploded (MineBlast): the owner's tank id and the place in wire units. */
+    public final IntList blastOwner = new IntList(4);
+    public final IntList blastX = new IntList(4);
+    public final IntList blastZ = new IntList(4);
     /** Quick chat of players (Chat): the tank, its team when it spoke (it may leave in the same tick), Codes.CHANNEL_*, the phrase. */
     public final IntList chatTank = new IntList(4);
     public final IntList chatTeam = new IntList(4);
@@ -63,6 +67,9 @@ public final class WorldEvents {
     public final IntList emoteId = new IntList(4);
 
     public void clear() {
+        blastOwner.clear();
+        blastX.clear();
+        blastZ.clear();
         chatTank.clear();
         chatTeam.clear();
         chatChannel.clear();

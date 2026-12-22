@@ -1,6 +1,7 @@
 package io.tanio.lobby.play.application;
 
 import io.tanio.common.error.ApiException;
+import io.tanio.game.data.BattleRules.EquipmentRules;
 import io.tanio.game.data.GameData;
 import io.tanio.game.data.Mode;
 import io.tanio.game.data.ModeRules;
@@ -396,6 +397,7 @@ public class PlayService {
                 .classMask(classMask(profile.getClasses()))
                 .look(new JoinTicket.Look(text(look == null ? null : look.getAvatar()), text(look == null ? null : look.getCannonShape()),
                         text(look == null ? null : look.getSkin())))
+                .items(items(profile.getEquipment()))
                 .build();
         String signed = tickets.sign(ticket);
         nodes.ticketSigned(profile.getAccountId(), node, roomId, mode.name());
@@ -430,6 +432,25 @@ public class PlayService {
             }
         }
         return mask;
+    }
+
+    /**
+     * The equipment for the visit (economy-and-shop.md §4.1): owned, at most the per-match limit of the game data. A code this lobby
+     * doesn't know (newer game data) is left out; the game-server checks again.
+     */
+    private Map<String, Integer> items(Map<String, Integer> owned) {
+        Map<String, Integer> items = new LinkedHashMap<>();
+        if (owned != null) {
+            EquipmentRules rules = gameData.getBattle().getEquipment();
+            for (Map.Entry<String, Integer> entry : owned.entrySet()) {
+                EquipmentRules.Item item = rules.byCode(entry.getKey());
+                int count = entry.getValue() == null ? 0 : Math.min(entry.getValue(), item == null ? 0 : item.getPerMatch());
+                if (count > 0) {
+                    items.put(entry.getKey(), count);
+                }
+            }
+        }
+        return items;
     }
 
     private static String text(String value) {

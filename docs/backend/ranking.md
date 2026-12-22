@@ -30,8 +30,9 @@ game-server                     ranking-service                                 
     realtime-and-rooms.md)                    2 player_stats       (one row)
                                               3 leaderboard_entry  (score ×4 periods, kills ×4)
                                               4 outbox: ResultRecorded ── /internal/events ──▶ one transaction:
-                                                                                               lock player → exp, level-ups,
-                                                                                               gem gifts, blue gems (daily limit)
+                                                                                               lock player → equipment used,
+                                                                                               exp, level-ups, gem gifts,
+                                                                                               blue gems (daily limit)
 ```
 
 From the end of a life to the gems in the wallet takes about 1–2 s. If a service is down, the result waits at the step before it and
@@ -164,7 +165,9 @@ real change of the status: ban, unban and deletion (D133).
 
 ## 7. Rewards in player-service
 
-The handler of `ResultRecorded` (module `events`) calls one service in `progression`. One transaction, the player locked first:
+The handler of `ResultRecorded` (module `events`) first lets `shop` take the equipment used in the life out of the inventory
+(`itemsUsed`, `economy-and-shop.md` §4.1, D143: also for banned accounts and old lives), then calls one service in `progression`. One
+transaction, the player locked first:
 
 | Part | Rule | Settings in `tanio_player.setting` |
 |---|---|---|
@@ -173,7 +176,7 @@ The handler of `ResultRecorded` (module `events`) calls one service in `progress
 | Player exp | `min(cap, floor(earned / 16) + 5 × floor(activeSeconds / 60))` | `battle.score-per-exp` 16, `battle.exp-per-minute` 5, `battle.exp-cap` 600 |
 | Level-ups | `LevelService.addExp`: new grades and their gem gifts, as for exp boxes | `player_level_rule` |
 | Blue gems | `gems × pickup.blue-per-gem`, at most what is left of the daily limit on the game day of `endedAt` (`player_daily.pickup_blue`) | `pickup.blue-per-gem` 5, `pickup.daily-cap-blue` 300 |
-| Later | quest progress (Phase 4), equipment used (Phase 3), guild exp and treasury (lobby is another receiver of the event) | |
+| Later | quest progress (Phase 4), guild exp and treasury (lobby is another receiver of the event) | |
 
 - The gems are booked with the reason `MATCH_PICKUP` and the `lifeId` as reference; the unique key of the ledger stops a double
   booking (D70). The inbox stops a double exp.

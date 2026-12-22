@@ -18,6 +18,7 @@ public final class MessageType {
     public static final int LEAVE = 0x08;
     public static final int PING = 0x09;
     public static final int RESYNC = 0x0A;
+    public static final int USE_ITEM = 0x10;
     public static final int QUICK_CHAT = 0x11;
     public static final int EMOTE = 0x12;
 
@@ -52,6 +53,9 @@ public final class MessageType {
     public static final int GEM_ENTER = 0x6B;
     public static final int GEM_LEAVE = 0x6C;
     // server → client: what players say
+    public static final int MINE_ENTER = 0x70;
+    public static final int MINE_LEAVE = 0x71;
+    public static final int MINE_BLAST = 0x72;
     public static final int CHAT = 0x74;
     public static final int TANK_EMOTE = 0x75;
 

@@ -50,6 +50,11 @@ public final class Lives {
         tank.unspent = levels.skillPointsAt(level);
         tank.buff = Tank.NO_BUFF;
         tank.tankClass = world.data.getClasses().root();
+        // equipment: the effects belong to a life, the uses left and the cooldowns to the visit (D152)
+        tank.camouflaged = false;
+        tank.scopeEndTick = 0;
+        tank.levelUpUsedInLife = false;
+        Arrays.fill(tank.itemsUsed, 0);
         tank.maxHealth = 0;
         tank.health = 0;
         stats.update(tank);
@@ -97,6 +102,7 @@ public final class Lives {
             return null;
         }
         tank.alive = false;
+        tank.scopeEndTick = 0; // effects end with the life; the camouflage ends in ItemSystem.step, with the stats
         tank.deathTick = world.tick;
         tank.deathLevel = tank.level;
         tank.drones.reset(0, 0);
@@ -105,7 +111,7 @@ public final class Lives {
         long killerAccount = killer == null || killer.isBot() ? 0 : killer.accountId();
         EndedLife ended = new EndedLife(tank, reason, killerKind, killer == null ? 0 : killer.id, killerAccount, tank.startedAt, world.now,
                 score, earned, tank.maxLevel, tank.kills, tank.botKills, tank.shapes, tank.gems, tank.activeTicks / Protocol.TICK_RATE,
-                levels.respawnLevel(tank.level));
+                levels.respawnLevel(tank.level), tank.itemsUsed.clone());
         world.events.endedLives.add(ended);
         return ended;
     }

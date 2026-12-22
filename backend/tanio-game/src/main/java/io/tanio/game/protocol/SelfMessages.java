@@ -53,6 +53,7 @@ public final class SelfMessages {
         public static final int CLASS_CHOICE = 1 << 5;
         public static final int STATS = 1 << 6;
         public static final int FLAGS = 1 << 7;
+        public static final int ITEMS = 1 << 8;
         public static final int FLAG_PROTECTED = 1;
         public static final int FLAG_IDLE = 2;
 
@@ -72,13 +73,15 @@ public final class SelfMessages {
         FinalStats stats;
         /** bit 7: FLAG_PROTECTED, FLAG_IDLE */
         Integer flags;
+        /** bit 8: the equipment of the ticket, in item order */
+        List<ItemState> items;
 
         /** The bits of the fields that are not null. */
         @JsonProperty("mask")
         public int mask() {
             return (health != null ? HEALTH : 0) | (exp != null ? EXP : 0) | (skillPoints != null ? SKILL_POINTS : 0)
                     | (classId != null ? CLASS : 0) | (buff != null ? BUFF : 0) | (classChoice != null ? CLASS_CHOICE : 0)
-                    | (stats != null ? STATS : 0) | (flags != null ? FLAGS : 0);
+                    | (stats != null ? STATS : 0) | (flags != null ? FLAGS : 0) | (items != null ? ITEMS : 0);
         }
 
         static SelfState read(PacketReader r) {
@@ -102,7 +105,16 @@ public final class SelfMessages {
                 stats = new FinalStats(Collections.unmodifiableList(values), r.f32(), r.f32());
             }
             Integer flags = (mask & FLAGS) != 0 ? r.u8() : null;
-            return new SelfState(health, exp, points, classId, buff, choice, stats, flags);
+            List<ItemState> items = null;
+            if ((mask & ITEMS) != 0) {
+                int n = r.u8();
+                items = new ArrayList<>(n);
+                for (int i = 0; i < n; i++) {
+                    items.add(new ItemState(r.u8(), r.u8(), r.u8(), r.u16(), r.u16()));
+                }
+                items = Collections.unmodifiableList(items);
+            }
+            return new SelfState(health, exp, points, classId, buff, choice, stats, flags, items);
         }
 
         private static List<Integer> readU8s(PacketReader r, int n) {
@@ -150,7 +162,20 @@ public final class SelfMessages {
             if (flags != null) {
                 w.u8(flags);
             }
+            if (items != null) {
+                w.u8(items.size());
+                items.forEach(i -> writeItem(w, i.item, i.left, i.flags, i.readyIn, i.activeFor));
+            }
             w.end();
+        }
+
+        /** One item of bit 8; the times are in ticks from the tick of the packet, at most 65,535. */
+        public static void writeItem(PacketWriter w, int item, int left, int flags, long readyIn, long activeFor) {
+            w.u8(item).u8(left).u8(flags).u16(ticks(readyIn)).u16(ticks(activeFor));
+        }
+
+        private static int ticks(long ticks) {
+            return (int) Math.min(0xFFFF, Math.max(0, ticks));
         }
 
         private static void checkSize(List<?> values, int size, String name) {
@@ -187,6 +212,23 @@ public final class SelfMessages {
         int buffId;
         /** 0 or 1 */
         int canChoose;
+    }
+
+    /** One piece of equipment of the tank (economy-and-shop.md §4.1). */
+    @Value
+    public static class ItemState {
+        public static final int FLAG_BLOCKED = 1;
+
+        /** Codes.ITEM_* */
+        int item;
+        /** uses left in this visit */
+        int left;
+        /** FLAG_BLOCKED: can't be used now for another reason than the cooldown (Level Up in this life or at the level cap, 2 mines out) */
+        int flags;
+        /** ticks until it can be used again; 0 = now */
+        int readyIn;
+        /** ticks until its effect ends; 0 = no effect */
+        int activeFor;
     }
 
     /** The final stats: class, points, level, persistent bonus and buff together. */

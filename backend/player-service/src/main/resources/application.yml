@@ -36,3 +36,4 @@ tanio.purge.rules:
   daily-counters: {table: player_daily, time: game_day, days: 60}
   wallet-pickups: {table: wallet_tx, time: created_at, days: 35, only: "reason = 'MATCH_PICKUP'"}
   wallet-others: {table: wallet_tx, time: created_at, days: 400, only: "reason IN ('PURCHASE', 'CONVERT', 'FEATURE_UPGRADE', 'QUEST', 'REWARD', 'LEVEL_REWARD', 'GUILD_PAYOUT', 'GUILD_CREATE')"}
+  battle-uses: {table: inventory_tx, time: created_at, days: 60}

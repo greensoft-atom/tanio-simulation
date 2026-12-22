@@ -44,5 +44,15 @@
                {"x": 0.59, "z": 0.44},
                {"x": 0.56, "z": -0.71},
                {"x": 0.21, "z": 0.12}]},
-  "gem": {"size": 2}
+  "gem": {"size": 2},
+  "equipment": {
+    "items": [
+      {"id": 1, "code": "LEVEL_UP", "perMatch": 3, "seconds": 0, "cooldownSeconds": 0},
+      {"id": 2, "code": "MINE", "perMatch": 5, "seconds": 90, "cooldownSeconds": 1},
+      {"id": 3, "code": "CAMO_NET", "perMatch": 3, "seconds": 20, "cooldownSeconds": 60},
+      {"id": 4, "code": "SCOPE", "perMatch": 3, "seconds": 25, "cooldownSeconds": 60}],
+    "levelUpLevels": 3, "levelUpMaxLevel": 42,
+    "mineArmSeconds": 1.5, "mineMaxActive": 2, "mineRadius": 1, "mineBlastRadius": 4, "mineBlastShare": 0.3,
+    "camouflageSpeedFactor": 0.85, "scopeRange": 45
+  }
 }

@@ -38,6 +38,8 @@ public interface ClientMessage {
                 return new Ping(r.u32());
             case MessageType.RESYNC:
                 return new Resync();
+            case MessageType.USE_ITEM:
+                return new UseItem(r.u8());
             case MessageType.QUICK_CHAT:
                 return new QuickChat(r.u8(), r.u16());
             case MessageType.EMOTE:
@@ -233,6 +235,22 @@ public interface ClientMessage {
         @Override
         public void write(PacketWriter w) {
             w.begin(type()).u16(emoteId).end();
+        }
+    }
+
+    /** Use one piece of equipment: Codes.ITEM_* (economy-and-shop.md §4.1). */
+    @Value
+    class UseItem implements ClientMessage {
+        int item;
+
+        @Override
+        public int type() {
+            return MessageType.USE_ITEM;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(item).end();
         }
     }
 }

@@ -78,7 +78,7 @@ account 1 ─── n auth_session      one row per logged-in device
 ```
 player 1 ─┬─ n player_feature · player_tank_class · player_daily        progression
           ├─ 2 wallet ─── n wallet_tx                                  wallet
-          ├─ n inventory · purchase,  1 loadout                        shop
+          ├─ n inventory · inventory_tx · purchase,  1 loadout         shop
           ├─ n payment_order ─ n payment_event                         payment
           └─ n player_quest · reward_box,  1 player_login_calendar      liveops
 rules:   player_level_rule · feature_rule · vip_rule · item_def ─ n shop_offer · payment_product · blocked_word
@@ -120,6 +120,7 @@ check it after the player row is locked.
 | `shop_offer` | what is on sale: item, quantity, prices, time window, limits |
 | `purchase` | what a player bought, for which price |
 | `inventory` | what a player owns |
+| `inventory_tx` | what battles took out of the inventory: one row per life and item, with the missing ones (D143) |
 | `loadout` | what a player wears and takes into battle |
 | `vip_rule` | rules: VIP levels 0–5 |
 
@@ -134,6 +135,9 @@ be booked twice**, even if every other check fails.
 | `FEATURE_UPGRADE` | `<feature>:<level>` | | `GUILD_PAYOUT` | payout id |
 | `MATCH_PICKUP` | life id | | `GUILD_CREATE` | guild id |
 | `ADMIN` | id in `admin_audit` | | | |
+
+**`inventory_tx.reason` and `ref_id`**: only `BATTLE_USE` with the life id. The unique key (player, reason, ref_id, item) keeps a life
+from taking twice, also after the event inbox forgot it. Shop purchases are in `purchase`, admin changes in `admin_audit`.
 
 ### 4.3 Payment
 

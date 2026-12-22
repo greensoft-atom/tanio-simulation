@@ -163,6 +163,25 @@ class BotsTest {
     }
 
     @Test
+    void aBotDoesNotSeeACamouflagedTank() {
+        start(13, false);
+        Tank human = human(0, 0);
+        Bot bot = bots.join();
+        kit.place(bot.tank, 0, 12);
+        kit.ticks(SECOND / 2);
+        assertThat(bot.state).isEqualTo(Bot.State.HUNT);
+
+        human.itemsLeft[Codes.ITEM_CAMOUFLAGE] = 1;
+        assertThat(kit.sim.items().use(human, Codes.ITEM_CAMOUFLAGE)).isTrue();
+        kit.ticks(1);
+        assertThat(bot.state).as("lost at once").isEqualTo(Bot.State.NORMAL);
+        bot.nextSearchTick = kit.world.tick + 1;
+        kit.ticks(1);
+        assertThat(bot.state).as("not found again").isEqualTo(Bot.State.NORMAL);
+        assertThat(bot.tank.firing).isFalse();
+    }
+
+    @Test
     void aBotLetsATargetGoThatLeftItsView() {
         start(13, false);
         Tank human = human(0, 0);

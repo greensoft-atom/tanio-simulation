@@ -159,12 +159,14 @@ The client builds the address from its server address and `wsPath`, so no IP add
 ```json
 {"accountId":42,"nickname":"Hero","tag":1234,"level":31,"vipLevel":1,"stars":1,
  "bonusPct":[6.0,0.0,2.0,4.0,6.0,4.0,2.0,0.0],"classes":["SimpleCanon","DoubleCanon","FlankCanon","MachineGun","Sniper","Hunter"],
- "look":{"avatar":"","cannonShape":"","skin":"SKIN_Tiger"},"profileVersion":17}
+ "look":{"avatar":"","cannonShape":"","skin":"SKIN_Tiger"},"profileVersion":17,"equipment":{"MINE":7,"LEVEL_UP":1}}
 ```
 
 - `bonusPct` = feature bonus + VIP bonus per stat, already cut at `bonus.cap-pct` (`progression.md` §4.2). The game-server only
   multiplies; it knows no persistent rules.
 - `classes`: all classes unlocked on the account, the five free ones included.
+- `equipment`: item code → owned, for the filled equipment slots in slot order; used-up slots are left out (step 3d, D143). The lobby
+  cuts each count at the per-match limit of its game data and leaves out codes it doesn't know (`economy-and-shop.md` §4.1).
 
 The **join ticket** is a JWT signed with HS256 (`tanio.game.ticket-secret`, shared by lobby and game-servers), valid **30 s**, the same
 time the seat is held. The class `JoinTicket` in `tanio-game` signs and checks it, so both sides use one format.
@@ -177,7 +179,8 @@ time the seat is held. The class `JoinTicket` in `tanio-game` signs and checks i
 | `bonus` | the 8 numbers of `bonusPct` |
 | `cls` | unlocked classes as a 32-bit mask by class id (`game-protocol.md` §3.5) |
 | `look` | avatar, cannon shape, skin |
-| later | equipment slots with counts (step 3d, D143); guild id and tag (step 3e). No team: the game-server chooses it at the reservation (`game-modes.md` §6) |
+| `items` | equipment for the visit: item code → uses, at most the per-match limit (step 3d, D143). Missing in tickets of an older lobby = none |
+| later | guild id and tag (step 3e). No team: the game-server chooses it at the reservation (`game-modes.md` §6) |
 
 A ticket is about 600 bytes.
 

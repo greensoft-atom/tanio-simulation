@@ -18,6 +18,9 @@ import java.text.ParseException;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +48,16 @@ class TicketCodecTest {
                 .bonusPct(Stats.of(6, 0, 2, 4, 6, 4, 2, 0.5))
                 .classMask(0x8000_01FFL)
                 .look(new JoinTicket.Look("", "CANNON_Gold", "SKIN_Tiger"))
+                .items(items("MINE", 5, "SCOPE", 2))
                 .build();
+    }
+
+    private static Map<String, Integer> items(Object... codesAndCounts) {
+        Map<String, Integer> items = new LinkedHashMap<>();
+        for (int i = 0; i < codesAndCounts.length; i += 2) {
+            items.put((String) codesAndCounts[i], (Integer) codesAndCounts[i + 1]);
+        }
+        return items;
     }
 
     @Test
@@ -108,6 +120,24 @@ class TicketCodecTest {
         assertThatThrownBy(() -> codec.read(jwt.serialize(), NOW))
                 .isInstanceOf(TicketException.class)
                 .hasMessage("no room");
+    }
+
+    @Test
+    void aTicketOfAnOlderLobbyHasNoEquipmentAndBadCountsAreInvalid() throws Exception {
+        JWTClaimsSet claims = SignedJWT.parse(codec.sign(ticket())).getJWTClaimsSet();
+        assertThat(codec.read(sign(new JWTClaimsSet.Builder(claims).claim("items", null).build()), NOW).getItems()).isEmpty();
+        assertThat(codec.read(codec.sign(ticket().toBuilder().items(items()).build()), NOW).getItems()).isEmpty();
+
+        assertThatThrownBy(() -> codec.read(sign(new JWTClaimsSet.Builder(claims).claim("items", items("MINE", 256)).build()), NOW))
+                .isInstanceOf(TicketException.class).hasMessageContaining("items: a code of 1 to 40 characters and a count of 0 to 255");
+        assertThatThrownBy(() -> codec.read(sign(new JWTClaimsSet.Builder(claims).claim("items", Collections.singletonMap("MINE", "5"))
+                .build()), NOW)).isInstanceOf(TicketException.class).hasMessageContaining("items: MINE isn't a number");
+    }
+
+    private static String sign(JWTClaimsSet claims) throws JOSEException {
+        SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(SECRET.getBytes(StandardCharsets.UTF_8)));
+        return jwt.serialize();
     }
 
     @Test

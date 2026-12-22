@@ -2,7 +2,7 @@
 
 Status: **DESIGN v1.6**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82, D97, D100, D101, D103, D104 and D143
 (requirements R7, R12, R15, R16). **In the code**: wallet, ledger, converting and VIP points (§1, §2, §7), payment (§3), shop,
-inventory and loadout (§4, §5). Equipment in battle (§4.1) comes in step 3d (D143).
+inventory and loadout (§4, §5). Equipment in battle (§4.1) is built in step 3d (D143, D152).
 Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `wallet`, `shop` and `payment`, schema
 `tanio_player`. Numbers marked **(default)** are starting values in seed data; they can be changed without code changes.
 
@@ -190,23 +190,28 @@ If a row is wrong at the start, the service doesn't start and names it. Later it
 
 **Limited things for sale**: `limit_per_account` counts the rows in `purchase`, for ever. For a limit that starts again, make a new offer.
 
-### 4.1 Equipment in battle (server rules, **default** values, D58)
+### 4.1 Equipment in battle (server rules, **default** values, D58, as built D152)
 
 | Item | Effect | Limits |
 |---|---|---|
-| **Level Up** | +3 battle levels at once, including their skill points | once per life; not above battle level 42; 3 per match |
-| **Mine** | dropped at the tank's position, arms after 1.5 s, invisible to enemies, explodes when an enemy tank touches it: every enemy within 4 u loses **30 % of its max health**; kill credit to the owner | at most 2 active per player; lives 90 s; 5 per match |
-| **Camouflage Net** | the tank is invisible to enemies for 20 s; ends early when it fires or takes damage; −15 % move speed while active | 60 s cooldown; 3 per match |
+| **Level Up** | +3 battle levels at once, including their skill points: the battle exp rises to that of the new level, so it counts in the score | once per life; not above battle level 42; 3 per match |
+| **Mine** | dropped at the tank's position, arms after 1.5 s, invisible to enemies, explodes when the body of an enemy tank touches it (1 u): every enemy whose body is within 4 u loses **30 % of its max health**. Kill credit to the owner, the exp only in the life that dropped it (like a bullet). Tanks with spawn protection neither trigger nor take a blast. Bases are safe zones (2 Teams): no mine is dropped inside one, and a tank whose centre is inside one neither triggers nor takes a blast | at most 2 lying per player; lives 90 s, and ends when its owner leaves the room (not when it dies); 1 s cooldown; 5 per match |
+| **Camouflage Net** | the tank is invisible to enemies for 20 s; ends early when it fires (the fire button), takes or deals damage with its bullets, drones or body, or takes a gem (`GemLeave` names the tank); −15 % move speed while active | 60 s cooldown; 3 per match |
 | **Detection Scope** | for 25 s, reveals camouflaged tanks and mines within 45 u of you (for you only) | 60 s cooldown; 3 per match |
 
+- Cooldowns count from the use and hold over a new life of the same visit; effects end with the life. A blast of the own mine doesn't
+  end a camouflage: the mine may lie far away.
+- All numbers are game data (`gamedata/battle.json`, part `equipment`), so a change is a game-data release. The item ids of the
+  protocol are fixed: 1 Level Up, 2 Mine, 3 Camouflage Net, 4 Detection Scope (`game-protocol.md` §3.5).
 - Why percent: 60 fixed damage would kill a level 1 tank (60 HP) at once, but take only 9 % from a strong level 45
   tank (700 HP). With 30 %, one mine never kills a healthy tank, and it stays useful at every level.
 - Equipment works in all modes. Teammates see each other's mines and camouflaged tanks; enemies don't.
 - Server authority: "invisible" means the game-server **doesn't send** the hidden entity to that
   enemy (AOI filter, `realtime-and-rooms.md` §2). A hacked client can't reveal what it never
   received.
-- Loadout: 4 equipment slots **(default)**. Each slot holds one equipment type. The battle profile
-  carries `{itemId, count}` for each slot, where count = min(owned, per-match limit).
+- Loadout: 4 equipment slots **(default)**. Each slot holds one equipment type. The battle profile carries `equipment`: item code →
+  owned, for the filled slots; the lobby cuts each count at the per-match limit of the game data and puts it into the ticket
+  (claim `items`). The game-server cuts again, and ignores codes it doesn't know.
 - **Counted in the room, taken from the inventory afterwards** (Phase 3, step 3d, D143):
 
   | When | What happens |
@@ -214,11 +219,16 @@ If a row is wrong at the start, the service doesn't start and names it. Later it
   | The ticket | carries the counts of the four slots from the battle profile: owned, at most the per-match limit |
   | In the room | the game-server counts the uses of the tank over all its lives in that room (a **visit**: from the ticket until the tank leaves the room) and refuses a use above the count. In endless modes "per match" means per visit. A takeover keeps the counts of the tank |
   | A life ends | its result lists the uses of that life (`itemsUsed`). Every use belongs to a life, and every life that ends writes its result, so nothing is missed. Ranking passes it on in `ResultRecorded` |
-  | player-service | takes the uses out of `inventory` (`inventory_tx` reason `BATTLE_USE`), once per life id, never below 0. Also for a banned account and for a life older than 13 days, where the rewards are skipped (`ranking.md` §7) |
+  | player-service | takes the uses out of `inventory` (`inventory_tx` reason `BATTLE_USE`), once per life id and item, never below 0. Also for a banned account and for a life older than 13 days, where the rewards are skipped (`ranking.md` §7) |
 
   Rooms run without the database, and there's one path back (the life result) instead of one per way a visit can end. The price: a
-  new visit that starts before the results of the last one arrived (usually 1–2 s) sees the old count, so an item can be used once
-  more than owned. The take never goes below 0; the row notes how many were missing (`short`), and a nightly check reports the sum.
+  new visit that starts before the results of the last one arrived (usually 1–2 s after the end of the life) gets the old counts in
+  its ticket, so it can use the uses of the last visit once more (D153). The take never goes below 0; the row notes how many were
+  missing (`missing`). Now and then that is normal; the nightly check `battle-uses` names a player with at least
+  `battle.missing-alert` (10, twice the largest per-match count) missing items in a day, because that looks like a trick.
+- **Release order** for the first version with equipment, and whenever these fields change: player-service and ranking-service
+  first, then the game-servers, the lobby last. An older ranking-service or player-service ignores `itemsUsed`, so uses would never
+  leave the inventory; the lobby turns equipment on by putting it into tickets (D153).
 
 ## 5. Inventory and loadout
 

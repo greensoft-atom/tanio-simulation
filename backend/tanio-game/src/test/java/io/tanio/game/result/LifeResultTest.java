@@ -9,6 +9,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +62,11 @@ class LifeResultTest {
                 .build().problem(NOW)).isEqualTo("older than 35 days");
         assertThat(result().mode("SOCCER").build().problem(NOW)).isEqualTo("unknown mode SOCCER");
         assertThat(result().endReason("EXPLODED").build().problem(NOW)).isEqualTo("unknown endReason EXPLODED");
+        assertThat(result().itemsUsed(Collections.singletonMap("MINE", 2)).build().problem(NOW)).isNull();
+        assertThat(result().itemsUsed(Collections.singletonMap("MINE", 0)).build().problem(NOW))
+                .isEqualTo("itemsUsed: a code of 1 to 40 characters and 1 to 255 uses");
+        assertThat(result().itemsUsed(Collections.singletonMap("", 1)).build().problem(NOW))
+                .isEqualTo("itemsUsed: a code of 1 to 40 characters and 1 to 255 uses");
     }
 
     @Test

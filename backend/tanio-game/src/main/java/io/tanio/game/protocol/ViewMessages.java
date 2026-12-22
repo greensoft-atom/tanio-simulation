@@ -15,6 +15,8 @@ public final class ViewMessages {
 
     public static final int TANK_FLAG_PROTECTED = 1;
     public static final int TANK_FLAG_FIRING = 2;
+    /** Camouflaged: only teammates and players with a Detection Scope near it get the tank (economy-and-shop.md §4.1). */
+    public static final int TANK_FLAG_CAMOUFLAGED = 4;
 
     private ViewMessages() {
     }
@@ -79,7 +81,7 @@ public final class ViewMessages {
         int level;
         /** frac8 */
         int health;
-        /** TANK_FLAG_PROTECTED, TANK_FLAG_FIRING */
+        /** TANK_FLAG_PROTECTED, TANK_FLAG_FIRING, TANK_FLAG_CAMOUFLAGED */
         int flags;
     }
 
@@ -582,5 +584,119 @@ public final class ViewMessages {
         int id;
         /** 0 = out of view, otherwise the tank that took it */
         int takenBy;
+    }
+
+    /** Mines that come into view: only own ones, a teammate's, and an enemy's near a Detection Scope (economy-and-shop.md §4.1). */
+    @Value
+    public static class MineEnter implements ServerMessage {
+        List<MineEntry> mines;
+
+        public static void begin(PacketWriter w) {
+            beginList(w, MessageType.MINE_ENTER);
+        }
+
+        public static void item(PacketWriter w, int id, int ownerTankId, int x, int z, int armIn) {
+            w.u16(id).u8(ownerTankId).i16(x).i16(z).u8(armIn);
+        }
+
+        public static void end(PacketWriter w, int count) {
+            Lists.end(w, count);
+        }
+
+        static MineEnter read(PacketReader r) {
+            int n = r.count();
+            List<MineEntry> mines = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                mines.add(new MineEntry(r.u16(), r.u8(), r.i16(), r.i16(), r.u8()));
+            }
+            return new MineEnter(Collections.unmodifiableList(mines));
+        }
+
+        @Override
+        public int type() {
+            return MessageType.MINE_ENTER;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            begin(w);
+            mines.forEach(m -> item(w, m.id, m.ownerTankId, m.x, m.z, m.armIn));
+            end(w, mines.size());
+        }
+    }
+
+    @Value
+    public static class MineEntry {
+        int id;
+        int ownerTankId;
+        int x;
+        int z;
+        /** Ticks until it is armed; 0 = armed. */
+        int armIn;
+    }
+
+    /** Mines that left the view: out of view, ran out, exploded, or no longer seen. */
+    @Value
+    public static class MineLeave implements ServerMessage {
+        List<Integer> ids;
+
+        public static void begin(PacketWriter w) {
+            beginList(w, MessageType.MINE_LEAVE);
+        }
+
+        public static void item(PacketWriter w, int id) {
+            w.u16(id);
+        }
+
+        public static void end(PacketWriter w, int count) {
+            Lists.end(w, count);
+        }
+
+        static MineLeave read(PacketReader r) {
+            int n = r.count();
+            List<Integer> ids = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                ids.add(r.u16());
+            }
+            return new MineLeave(Collections.unmodifiableList(ids));
+        }
+
+        @Override
+        public int type() {
+            return MessageType.MINE_LEAVE;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            begin(w);
+            ids.forEach(id -> item(w, id));
+            end(w, ids.size());
+        }
+    }
+
+    /** A mine exploded at this place: to everybody who has the place in view, also when the mine itself was hidden. */
+    @Value
+    public static class MineBlast implements ServerMessage {
+        int ownerTankId;
+        int x;
+        int z;
+
+        static MineBlast read(PacketReader r) {
+            return new MineBlast(r.u8(), r.i16(), r.i16());
+        }
+
+        public static void write(PacketWriter w, int ownerTankId, int x, int z) {
+            w.begin(MessageType.MINE_BLAST).u8(ownerTankId).i16(x).i16(z).end();
+        }
+
+        @Override
+        public int type() {
+            return MessageType.MINE_BLAST;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            write(w, ownerTankId, x, z);
+        }
     }
 }

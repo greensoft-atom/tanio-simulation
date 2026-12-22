@@ -1,6 +1,7 @@
 package io.tanio.lobby.play.application;
 
 import java.util.List;
+import java.util.Map;
 import lombok.Value;
 
 /** What player-service says about a player for the battle (lobby.md §4.2): GET /internal/players/{id}/battle-profile. */
@@ -19,6 +20,8 @@ public class BattleProfile {
     List<String> classes;
     Look look;
     long profileVersion;
+    /** Equipment of the slots: item code → owned; null from a player-service before step 3d. */
+    Map<String, Integer> equipment;
 
     /** Item codes; empty = the standard look. */
     @Value

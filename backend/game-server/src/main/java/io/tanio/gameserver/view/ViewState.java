@@ -3,6 +3,7 @@ package io.tanio.gameserver.view;
 import io.tanio.game.data.Stat;
 import io.tanio.gameserver.world.EndedLife;
 import io.tanio.gameserver.world.IntList;
+import io.tanio.gameserver.world.Tank;
 import java.util.Arrays;
 
 /**
@@ -31,6 +32,8 @@ public final class ViewState {
     final int[] shapeSerial;
     final int[] shapeHealth;
     final IntList knownShapes = new IntList(64);
+    /** The ids of the mines that the player knows: a few at most. */
+    final IntList knownMines = new IntList(8);
     final boolean[] gemKnown;
     final int[] gemSerial;
 
@@ -49,6 +52,11 @@ public final class ViewState {
     int sentFlags;
     int sentOwnDroneAlive;
     int sentOwnDroneSpeed;
+    /** Per item id: uses left, flags, the tick it is ready, the tick its effect ends; a change sends all items again. */
+    final int[] sentItemLeft = new int[Tank.ITEM_SLOTS];
+    final int[] sentItemFlags = new int[Tank.ITEM_SLOTS];
+    final long[] sentItemReady = new long[Tank.ITEM_SLOTS];
+    final long[] sentItemActive = new long[Tank.ITEM_SLOTS];
 
     // ---------------------------------------------------------------- what waits for the next packet
     /** The next packet is the Welcome packet: after a join and a takeover. */
@@ -139,6 +147,7 @@ public final class ViewState {
         Arrays.fill(shapeKnown, false);
         Arrays.fill(gemKnown, false);
         knownShapes.clear();
+        knownMines.clear();
     }
 
     /** Every value of the own tank counts as changed: the next SelfState has all bits. */
@@ -157,5 +166,6 @@ public final class ViewState {
         sentFlags = -1;
         sentOwnDroneAlive = 0;
         sentOwnDroneSpeed = -1;
+        Arrays.fill(sentItemLeft, -1);
     }
 }

@@ -284,8 +284,9 @@ numbers marked ~ are estimates.
 | `player_quest` | 100,000 | daily 14 days | ~6 million | 95 | 0.6 GB |
 | `login_history` | 24,000 | 90 days | 2.2 million | ~200 | 0.4 GB |
 | `reward_box` | 20,000 | 90 days | 1.8 million | 235 | 0.4 GB |
+| `inventory_tx` | ~100,000 (a third of the lives use equipment) | 60 days | ~6 million | ~150 | ~0.9 GB |
 | all tables per account | | forever | 500,000 accounts | ~1,200 | 0.6 GB |
-| **Total** | | | | | **about 25 GB** |
+| **Total** | | | | | **about 26 GB** |
 
 - **No partitions** (D66). MySQL wants the partition column in every unique key, which would break our protection
   against duplicates. They aren't needed either: a nightly job deletes one day of results (300,000 rows) in 27 s.
@@ -402,8 +403,8 @@ MySQL must never be reachable from the internet: the MySQL 8.0 line gets no secu
 After the purge, at 04:30 UTC, the job `nightly-checks` compares numbers that must match. Every problem is an ERROR in the log, and
 the status page shows how many each check found. It never repairs anything by itself (D105).
 
-**In the code**: wallets, payments and events. Each is a bean of the type `NightlyCheck`; a new check needs no other change. The
-guild checks come with the lobby.
+**In the code**: wallets, payments, events and battle uses. Each is a bean of the type `NightlyCheck`; a new check needs no other
+change. The guild checks come with the lobby.
 
 | Check | Must be |
 |---|---|
@@ -413,6 +414,7 @@ guild checks come with the lobby.
 | `player.guild_id` | = `guild_member` (compared through the internal API) |
 | outbox | no `DEAD` rows, no `PENDING` rows older than 10 min |
 | payments | no `REVIEW` orders, no `CREATED` orders older than 1 h, no message of the last day that a person must clear up (`economy-and-shop.md` §3) |
+| battle uses | no player with `battle.missing-alert` (10) or more items used in battle without owning them in the last day (`economy-and-shop.md` §4.1). A few are normal; many look like a trick |
 
 **Measured** on 2026-12-22 (MySQL 8.0.28, 630,000 ledger rows): the wallet query for 1,000 players with 60 rows each takes 0.1 s. It
 reads the unique key of `wallet_tx` only, so the time grows with the rows per player: 100,000 players need about 10 s to 1 min.

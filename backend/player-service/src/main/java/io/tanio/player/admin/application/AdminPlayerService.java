@@ -12,6 +12,8 @@ import io.tanio.player.profile.domain.Player;
 import io.tanio.player.progression.application.CannonService;
 import io.tanio.player.progression.application.ProgressionService;
 import io.tanio.player.progression.application.TankClassService;
+import io.tanio.player.shop.application.BattleUseInfo;
+import io.tanio.player.shop.application.BattleUses;
 import io.tanio.player.shop.application.InventoryService;
 import io.tanio.player.shop.application.LoadoutService;
 import io.tanio.player.shop.application.PurchaseInfo;
@@ -39,6 +41,7 @@ public class AdminPlayerService {
     private final InventoryService inventory;
     private final RewardService rewards;
     private final ShopService shop;
+    private final BattleUses battleUses;
     private final LoadoutService loadouts;
     private final NameService names;
     private final AdminAudit audit;
@@ -58,6 +61,10 @@ public class AdminPlayerService {
 
     public PageResponse<PurchaseInfo> purchases(Long accountId, PageQuery page) {
         return shop.history(accountId, page);
+    }
+
+    public PageResponse<BattleUseInfo> battleUses(Long accountId, PageQuery page) {
+        return battleUses.history(accountId, page);
     }
 
     /**

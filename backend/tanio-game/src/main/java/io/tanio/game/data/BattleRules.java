@@ -1,5 +1,7 @@
 package io.tanio.game.data;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import lombok.Value;
 
@@ -20,6 +22,7 @@ public class BattleRules {
     ExpRules exp;
     DroneRules drones;
     GemRules gem;
+    EquipmentRules equipment;
 
     @Value
     public static class TankRules {
@@ -128,10 +131,80 @@ public class BattleRules {
         double size;
     }
 
+    /** Equipment in battle (economy-and-shop.md §4.1, D143). The codes are those of item_def in player-service. */
+    @Value
+    public static class EquipmentRules {
+        /** The items in id order: 1 Level Up, 2 Mine, 3 Camouflage Net, 4 Detection Scope (Codes.ITEM_*). */
+        public static final List<String> CODES = Collections.unmodifiableList(Arrays.asList("LEVEL_UP", "MINE", "CAMO_NET", "SCOPE"));
+
+        List<Item> items;
+        /** Level Up: so many battle levels at once, not above maxLevel; once per life. */
+        int levelUpLevels;
+        int levelUpMaxLevel;
+        /**
+         * Mine: armed after armSeconds; explodes when an enemy tank touches its radius; every enemy within blastRadius loses
+         * blastShare of its max health. At most maxActive per tank; it lies `seconds` of its item.
+         */
+        double mineArmSeconds;
+        int mineMaxActive;
+        double mineRadius;
+        double mineBlastRadius;
+        double mineBlastShare;
+        /** Camouflage Net: Movement Speed × this while it lasts. */
+        double camouflageSpeedFactor;
+        /** Detection Scope: shows camouflaged enemies and enemy mines within this distance. */
+        double scopeRange;
+
+        /** @param id 1 to 4 */
+        public Item item(int id) {
+            return items.get(id - 1);
+        }
+
+        /** The item of a code of player-service, or null. */
+        public Item byCode(String code) {
+            int index = CODES.indexOf(code);
+            return index < 0 ? null : items.get(index);
+        }
+
+        @Value
+        public static class Item {
+            int id;
+            String code;
+            /** The most uses in one visit of a room (the ticket carries min(owned, perMatch)), 1 to 255. */
+            int perMatch;
+            /** How long the effect lasts (a mine: how long it lies); 0 = at once. */
+            double seconds;
+            /** From a use until the next one may come. */
+            double cooldownSeconds;
+        }
+
+        void check(String file, int maxLevel, Problems problems) {
+            problems.check(items != null && items.size() == CODES.size(), file,
+                    "equipment.items: the 4 items LEVEL_UP, MINE, CAMO_NET, SCOPE");
+            if (items != null && items.size() == CODES.size()) {
+                for (int i = 0; i < items.size(); i++) {
+                    Item item = items.get(i);
+                    problems.check(item.id == i + 1 && CODES.get(i).equals(item.code), file,
+                            "equipment.items: item " + (i + 1) + " is " + CODES.get(i));
+                    problems.check(item.perMatch >= 1 && item.perMatch <= 255 && item.seconds >= 0 && item.cooldownSeconds >= 0, file,
+                            "equipment.items: perMatch 1 to 255, no negative time");
+                }
+                problems.check(items.get(1).seconds > 0 && items.get(2).seconds > 0 && items.get(3).seconds > 0, file,
+                        "equipment.items: a mine, a camouflage and a scope last more than 0 s");
+            }
+            problems.check(levelUpLevels >= 1 && levelUpMaxLevel >= 1 && levelUpMaxLevel <= maxLevel, file,
+                    "equipment: levelUpLevels at least 1, levelUpMaxLevel up to levels.max");
+            problems.check(mineArmSeconds >= 0 && mineMaxActive >= 1 && mineRadius > 0 && mineBlastRadius >= mineRadius
+                    && mineBlastShare > 0 && mineBlastShare <= 1, file,
+                    "equipment: mine radius more than 0, blastRadius ≥ radius, blastShare in (0, 1], at least one mine");
+            problems.check(camouflageSpeedFactor > 0 && camouflageSpeedFactor <= 1 && scopeRange > 0, file,
+                    "equipment: camouflageSpeedFactor in (0, 1], scopeRange more than 0");
+        }
+    }
+
     void check(Problems problems) {
         String file = FILE;
-        problems.check(levels != null && tank != null && movement != null && bullets != null && contact != null && exp != null
-                && drones != null && gem != null, file, "levels, tank, movement, bullets, contact, exp, drones and gem are needed");
+        problems.check(isComplete(), file, "levels, tank, movement, bullets, contact, exp, drones, gem and equipment are needed");
         if (!isComplete()) {
             return;
         }
@@ -155,10 +228,11 @@ public class BattleRules {
             }
         }
         problems.check(gem.size > 0, file, "gem.size must be more than 0");
+        equipment.check(file, levels.getMax(), problems);
     }
 
     private boolean isComplete() {
         return levels != null && tank != null && movement != null && bullets != null && contact != null && exp != null && drones != null
-                && gem != null;
+                && gem != null && equipment != null;
     }
 }

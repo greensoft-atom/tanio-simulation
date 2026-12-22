@@ -48,7 +48,7 @@ public final class Bots {
     public Bots(World world, Simulation sim) {
         this.world = world;
         this.lives = sim.lives();
-        this.brain = new BotBrain(world, sim.progression(), sim.mode());
+        this.brain = new BotBrain(world, sim.progression(), sim.items(), sim.mode());
         this.rules = world.rules.getBots();
         this.random = world.random;
         int classes = world.data.getClasses().all().size();

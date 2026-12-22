@@ -28,4 +28,6 @@ public class EndedLife {
     long activeSeconds;
     /** The battle level of the next life. */
     int respawnLevel;
+    /** Uses per Codes.ITEM_* in this life (index 0 unused). */
+    int[] itemsUsed;
 }

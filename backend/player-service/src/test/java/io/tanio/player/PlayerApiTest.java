@@ -159,6 +159,8 @@ class PlayerApiTest extends ApiTest {
         oldGems("PAYMENT", "old", 4000);
         oldGems("ADMIN", "old", 4000);
         db.update("INSERT INTO player_daily (account_id, game_day) VALUES (5, ?), (5, ?)", daysAgo(62), daysAgo(59));
+        db.update("INSERT INTO inventory_tx (account_id, item_def_id, delta, missing, quantity_after, reason, ref_id, created_at)"
+                + " VALUES (5, 141, -1, 0, 0, 'BATTLE_USE', 'old', ?), (5, 141, -1, 0, 0, 'BATTLE_USE', 'new', ?)", daysAgo(61), daysAgo(59));
         db.update("INSERT INTO processed_event (event_id, type, processed_at) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900)"
                 + " SELECT UUID_TO_BIN(UUID()), 'Old', NOW(3) - INTERVAL 15 DAY FROM n");
         db.update("INSERT INTO processed_event (event_id, type, processed_at) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900)"
@@ -166,8 +168,9 @@ class PlayerApiTest extends ApiTest {
         purge.run();
         assertThat(db.queryForList("SELECT CONCAT(reason, ' ', ref_id) FROM wallet_tx WHERE account_id = 5 ORDER BY id", String.class))
                 .containsExactly("MATCH_PICKUP new", "PURCHASE new", "PAYMENT old", "ADMIN old");
-        assertThat(db.queryForObject("SELECT last_result FROM job_lock WHERE name = 'purge'", String.class))
-                .isEqualTo("Deleted rows: daily-counters 1, inbox 1800, outbox 0, repeated-requests 0, wallet-others 1, wallet-pickups 1");
+        assertThat(db.queryForList("SELECT ref_id FROM inventory_tx WHERE account_id = 5", String.class)).containsExactly("new");
+        assertThat(db.queryForObject("SELECT last_result FROM job_lock WHERE name = 'purge'", String.class)).isEqualTo(
+                "Deleted rows: battle-uses 1, daily-counters 1, inbox 1800, outbox 0, repeated-requests 0, wallet-others 1, wallet-pickups 1");
     }
 
     /** Whoever adds a WalletReason must also decide how long its rows are kept (application.yml, tanio.purge.rules). */

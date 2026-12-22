@@ -77,6 +77,12 @@ public interface ServerMessage {
                 return ViewMessages.GemEnter.read(r);
             case MessageType.GEM_LEAVE:
                 return ViewMessages.GemLeave.read(r);
+            case MessageType.MINE_ENTER:
+                return ViewMessages.MineEnter.read(r);
+            case MessageType.MINE_LEAVE:
+                return ViewMessages.MineLeave.read(r);
+            case MessageType.MINE_BLAST:
+                return ViewMessages.MineBlast.read(r);
             case MessageType.CHAT:
                 return RoomMessages.Chat.read(r);
             case MessageType.TANK_EMOTE:

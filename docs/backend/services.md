@@ -59,7 +59,7 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 
 | Caller → callee | Call | Why it must be synchronous |
 |---|---|---|
-| lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: name, level, bonus per stat (features + VIP, capped), unlocked classes, look; later equipment slots (`lobby.md` §4.2) |
+| lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: name, level, bonus per stat (features + VIP, capped), unlocked classes, look, equipment of the slots with the owned counts (`lobby.md` §4.2) |
 | lobby → player | `POST /internal/players/{id}/wallet/debit` (idempotent by key) | guild creation fee: must fail at once when funds are short |
 | lobby → game-server | `POST /internal/reservations` | hold seats in a room of a mode (a new room if needed), or a closed room for a guild match; the game-server picks the team (`game-modes.md` §6), `withAccount` for joining a friend |
 | lobby → game-server | `GET /internal/status` (every second) · `PUT /internal/switches` (when changed) | rooms, seats and load per node · mode and bot switches (D116) |
@@ -73,7 +73,7 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | `AccountRegistered` | identity | player: create the player (if the first request hasn't done it yet); the new player sends its first `ProfileChanged` |
 | `AccountStatusChanged` (banned/deleted) | identity | lobby: kick from the game, disconnect, hide · player: block changes, then `ProfileChanged` with the new status (ranking gets the ban this way, `ranking.md` §6). Deleted: the leader role moves on, friends and nickname are removed |
 | `ProfileChanged` (nickname, tag, avatar, level, VIP, status, `profileVersion`) | player | ranking, lobby (3a): update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
-| `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason; later won, equipment used, guildId). Event id = lifeId | ranking | player: exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); later quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
+| `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason, equipment used; later won, guildId). Event id = lifeId | ranking | player: equipment out of the inventory, exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); later quest progress · lobby/guild: guild exp, stats, treasury income |
 | `MatchRecorded` (per match: mode, sides, winner, participants, guildMatchId) | ranking | lobby/guild: treasury income, guild rating, contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
 | `GuildChanged` (name, tag, level) | lobby | ranking: guild board names · player: profile card |

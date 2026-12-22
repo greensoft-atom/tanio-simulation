@@ -58,6 +58,6 @@ public class BattleProfileService {
         }
         return new BattleProfile(accountId, player.getNickname(), player.getTag(), player.getLevel(), player.getVipLevel(),
                 progression.info(player).getCannonStars(), bonus, tankClasses.info(player).getUnlocked(), loadouts.lookCodes(player),
-                player.getProfileVersion());
+                player.getProfileVersion(), loadouts.battleEquipment(player));
     }
 }

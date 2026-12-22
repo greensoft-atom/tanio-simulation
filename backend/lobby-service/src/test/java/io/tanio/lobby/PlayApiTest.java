@@ -1,6 +1,7 @@
 package io.tanio.lobby;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 import io.tanio.game.data.Stat;
 import io.tanio.game.ticket.JoinTicket;
@@ -8,6 +9,8 @@ import io.tanio.game.ticket.TicketCodec;
 import io.tanio.test.Answer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** POST /api/v1/play (lobby.md §4.1, D131, D132). */
@@ -39,6 +42,22 @@ class PlayApiTest extends ApiTest {
         assertThat(ticket.getLook().getSkin()).isEqualTo("SKIN_Tiger");
         assertThat(Duration.between(ticket.getIssuedAt(), ticket.getExpiresAt())).isEqualTo(JoinTicket.LIFETIME);
         assertThat(Instant.parse(answer.text("expiresAt"))).isEqualTo(ticket.getExpiresAt());
+        assertThat(ticket.getItems()).as("a player-service before step 3d sends no equipment").isEmpty();
+    }
+
+    @Test
+    void theTicketCarriesTheEquipmentUpToThePerMatchLimit() throws Exception {
+        long account = newAccount();
+        Map<String, Integer> owned = new LinkedHashMap<>();
+        owned.put("MINE", 9);
+        owned.put("SCOPE", 1);
+        owned.put("LEVEL_UP", 0);
+        owned.put("ROCKET", 4);
+        profiles.equipment.put(account, owned);
+
+        JoinTicket ticket = codec.read(play(account).text("ticket"), clock.instant());
+        assertThat(ticket.getItems()).as("5 mines per match; no use left and a code of newer game data are left out")
+                .containsOnly(entry("MINE", 5), entry("SCOPE", 1));
     }
 
     @Test

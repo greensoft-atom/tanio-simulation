@@ -75,7 +75,7 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 | `me` | answers that need several modules: own profile, public card. Creates a new player | | **exists** |
 | `liveops` | login calendar, quests, reward boxes, news | `player_login_calendar`, `daily_login_rule`, `quest_def`, `player_quest`, `reward_campaign`, `reward_box`, `news` | **started** |
 | `payment` | orders for real money, the messages of the payment API | `payment_product`, `payment_order`, `payment_event` | **exists** |
-| `shop` | offers, purchases, inventory, loadout; giving rewards (`RewardService`) | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory` | **exists** |
+| `shop` | offers, purchases, inventory, loadout; giving rewards (`RewardService`); equipment used in battle (`BattleUses`) | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory`, `inventory_tx` | **exists** |
 | `progression` | cannon features, exp and level-up, tank classes, daily limits | `player_level_rule`, `player_feature`, `player_tank_class`, `feature_rule`, `player_daily` | **exists** |
 | `wallet` | gems, history, converting, VIP | `wallet`, `wallet_tx`, `vip_rule` | **exists** |
 | `profile` | the player row (name, level, status), the lock; nickname and birthday | `player`, `blocked_word`, `guild_card` | **exists** |

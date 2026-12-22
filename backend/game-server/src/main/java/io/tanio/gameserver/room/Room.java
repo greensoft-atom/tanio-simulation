@@ -1,5 +1,6 @@
 package io.tanio.gameserver.room;
 
+import io.tanio.game.data.BattleRules;
 import io.tanio.game.data.GameData;
 import io.tanio.game.data.Mode;
 import io.tanio.game.data.ModeRules;
@@ -98,7 +99,7 @@ public final class Room {
         this.world = new World(data, rules, seed);
         this.sim = new Simulation(world, GameMode.of(mode, world));
         this.bots = new Bots(world, sim);
-        this.packets = new PacketBuilder(world, sim.progression(), leaderboard,
+        this.packets = new PacketBuilder(world, sim.progression(), sim.items(), leaderboard,
                 new RoomInfo(id, mode.id(), (int) rules.getMapHalfSize(), data.getVersion(), GRACE_SECONDS, bases(rules)));
         this.slowTickNanos = manager.settings().getSlowTickNanos();
         world.now = clock.instant();
@@ -556,6 +557,7 @@ public final class Room {
         }
         Tank tank = new Tank(tankId, profile(ticket));
         tank.team = team;
+        giveItems(tank, ticket.getItems());
         tank.connected = true;
         world.addTank(tank);
         sim.lives().start(tank, 1);
@@ -575,6 +577,21 @@ public final class Room {
             }
         }
         return best;
+    }
+
+    /**
+     * The equipment of the ticket: per item the uses of this visit, at most its per-match limit. Unknown codes are skipped, so a
+     * newer lobby can't break a join. A takeover keeps the counts of the tank (D143).
+     */
+    private void giveItems(Tank tank, Map<String, Integer> items) {
+        BattleRules.EquipmentRules equipment = world.battle.getEquipment();
+        for (Map.Entry<String, Integer> entry : items.entrySet()) {
+            BattleRules.EquipmentRules.Item item = equipment.byCode(entry.getKey());
+            if (item != null) {
+                tank.itemsLeft[item.getId()] = Math.max(0, Math.min(entry.getValue(), item.getPerMatch()));
+                tank.itemsOffered |= 1 << item.getId();
+            }
+        }
     }
 
     private static Profile profile(JoinTicket ticket) {
@@ -637,6 +654,9 @@ public final class Room {
                 break;
             case MessageType.RESYNC:
                 p.view.requestResync();
+                break;
+            case MessageType.USE_ITEM:
+                sim.items().use(tank, ((ClientMessage.UseItem) message).getItem());
                 break;
             case MessageType.QUICK_CHAT: {
                 ClientMessage.QuickChat chat = (ClientMessage.QuickChat) message;

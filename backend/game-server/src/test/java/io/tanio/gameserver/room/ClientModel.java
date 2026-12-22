@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.tanio.game.protocol.MessageType;
 import io.tanio.game.protocol.RoomMessages;
+import io.tanio.game.protocol.SelfMessages;
 import io.tanio.game.protocol.ServerMessage;
 import io.tanio.game.protocol.ViewMessages;
 import java.util.ArrayList;
@@ -27,10 +28,10 @@ public final class ClientModel {
             {MessageType.WELCOME, MessageType.TICK, MessageType.PONG, MessageType.NOTICE, MessageType.REFUSED, MessageType.KICK},
             {MessageType.VIEW_RESET},
             {MessageType.ROSTER_ADD},
-            {MessageType.TANK_LEAVE, MessageType.SHAPE_LEAVE, MessageType.GEM_LEAVE},
-            {MessageType.TANK_ENTER, MessageType.SHAPE_ENTER, MessageType.GEM_ENTER},
+            {MessageType.TANK_LEAVE, MessageType.SHAPE_LEAVE, MessageType.GEM_LEAVE, MessageType.MINE_LEAVE},
+            {MessageType.TANK_ENTER, MessageType.SHAPE_ENTER, MessageType.GEM_ENTER, MessageType.MINE_ENTER},
             {MessageType.TANK_UPDATE, MessageType.SHAPE_HEALTH},
-            {MessageType.VOLLEY, MessageType.BULLET_END, MessageType.TANK_DEATH},
+            {MessageType.VOLLEY, MessageType.BULLET_END, MessageType.MINE_BLAST, MessageType.TANK_DEATH},
             {MessageType.CHAT, MessageType.TANK_EMOTE},
             {MessageType.SELF_MOTION, MessageType.SELF_STATE, MessageType.SELF_VOLLEY, MessageType.LIFE_END, MessageType.LIFE_START},
             {MessageType.LEADERBOARD},
@@ -47,6 +48,13 @@ public final class ClientModel {
     public final Set<Integer> tanks = new HashSet<>();
     public final Set<Integer> shapes = new HashSet<>();
     public final Set<Integer> gems = new HashSet<>();
+    /** Mine id → owner tank id. */
+    public final Map<Integer, Integer> mines = new HashMap<>();
+    /** The last flags of every tank in view. */
+    public final Map<Integer, Integer> tankFlags = new HashMap<>();
+    public final List<ViewMessages.MineBlast> blasts = new ArrayList<>();
+    /** The last item states of SelfState bit 8; null before the first. */
+    public List<SelfMessages.ItemState> items;
     /** The team of every tank in the roster (2 Teams), 0 without teams. */
     public final Map<Integer, Integer> teams = new HashMap<>();
     public final List<RoomMessages.Chat> chats = new ArrayList<>();
@@ -80,8 +88,10 @@ public final class ClientModel {
             roster.clear();
             teams.clear();
             tanks.clear();
+            tankFlags.clear();
             shapes.clear();
             gems.clear();
+            mines.clear();
         } else if (m instanceof RoomMessages.RosterAdd) {
             for (RoomMessages.RosterEntry e : ((RoomMessages.RosterAdd) m).getTanks()) {
                 assertThat(roster).as("RosterAdd of a tank in the roster").doesNotContainKey(e.getTankId());
@@ -100,14 +110,19 @@ public final class ClientModel {
                 assertThat(roster).as("TankEnter of a tank that isn't in the roster").containsKey(e.getId());
                 assertThat(e.getId()).as("TankEnter of the own tank").isNotEqualTo(ownTankId);
                 assertThat(tanks.add(e.getId())).as("TankEnter of a known tank %s", e.getId()).isTrue();
+                tankFlags.put(e.getId(), e.getFlags());
             }
         } else if (m instanceof ViewMessages.TankUpdate) {
             for (ViewMessages.TankChange c : ((ViewMessages.TankUpdate) m).getTanks()) {
                 assertThat(tanks).as("TankUpdate of an unknown tank").contains(c.getId());
+                if (c.getFlags() != null) {
+                    tankFlags.put(c.getId(), c.getFlags());
+                }
             }
         } else if (m instanceof ViewMessages.TankLeave) {
             for (int id : ((ViewMessages.TankLeave) m).getIds()) {
                 assertThat(tanks.remove(id)).as("TankLeave of an unknown tank %s", id).isTrue();
+                tankFlags.remove(id);
             }
         } else if (m instanceof ViewMessages.Drones) {
             int id = ((ViewMessages.Drones) m).getTankId();
@@ -131,6 +146,23 @@ public final class ClientModel {
         } else if (m instanceof ViewMessages.GemLeave) {
             for (ViewMessages.GemGone e : ((ViewMessages.GemLeave) m).getGems()) {
                 assertThat(gems.remove(e.getId())).as("GemLeave of an unknown gem %s", e.getId()).isTrue();
+            }
+        } else if (m instanceof ViewMessages.MineEnter) {
+            for (ViewMessages.MineEntry e : ((ViewMessages.MineEnter) m).getMines()) {
+                assertThat(e.getOwnerTankId() == ownTankId || roster.containsKey(e.getOwnerTankId())).as("a mine of an unknown tank")
+                        .isTrue();
+                assertThat(mines.put(e.getId(), e.getOwnerTankId())).as("MineEnter of a known mine %s", e.getId()).isNull();
+            }
+        } else if (m instanceof ViewMessages.MineLeave) {
+            for (int id : ((ViewMessages.MineLeave) m).getIds()) {
+                assertThat(mines.remove(id)).as("MineLeave of an unknown mine %s", id).isNotNull();
+            }
+        } else if (m instanceof ViewMessages.MineBlast) {
+            blasts.add((ViewMessages.MineBlast) m);
+        } else if (m instanceof SelfMessages.SelfState) {
+            SelfMessages.SelfState state = (SelfMessages.SelfState) m;
+            if (state.getItems() != null) {
+                items = state.getItems();
             }
         } else if (m instanceof RoomMessages.TankDeath) {
             assertThat(roster).as("TankDeath of a tank that isn't in the roster").containsKey(((RoomMessages.TankDeath) m).getVictimId());

@@ -47,6 +47,11 @@ public class Catalog {
         return Optional.ofNullable(items.get(id));
     }
 
+    /** An item by its code, for codes from outside: the game-server's item uses. */
+    public Optional<Item> find(String code) {
+        return Optional.ofNullable(itemsByCode.get(code));
+    }
+
     /** For the items of a reward. They were checked, so the item exists. */
     public Item item(String code) {
         Item item = itemsByCode.get(code);

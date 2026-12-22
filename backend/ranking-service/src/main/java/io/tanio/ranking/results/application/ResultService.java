@@ -97,7 +97,7 @@ public class ResultService {
         stats.addLife(r.getAccountId(), r.getMode(), r.getKills(), EndReason.KILLED.name().equals(r.getEndReason()), r.getScore(), r.getActiveSeconds());
         boards.record(r.getAccountId(), r.getMode(), r.getEndedAt(), r.getScore(), r.getKills());
         outbox.publish(r.getLifeId(), r.getAccountId(), new ResultRecorded(r.getMode(), r.getEndedAt(), r.getScore(), r.getEarned(),
-                r.getActiveSeconds(), r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(), r.getMaxLevel(), r.getEndReason()), PLAYER);
+                r.getActiveSeconds(), r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(), r.getMaxLevel(), r.getEndReason(), r.getItemsUsed()), PLAYER);
         return true;
     }
 }

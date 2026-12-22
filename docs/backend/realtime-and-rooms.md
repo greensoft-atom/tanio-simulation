@@ -147,19 +147,20 @@ seed and the same inputs gives the same result:
 
 | # | Step | What happens |
 |---|---|---|
-| 1 | Inbox | joins, takeovers, lost connections; commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Leave`) in arrival order |
+| 1 | Inbox | joins, takeovers, lost connections; commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `UseItem`, `Leave`) in arrival order |
 | 2 | Inputs | `BotBrain` sets the input of each bot (right after the inbox); one input per human tank from its buffer (`game-protocol.md` §8.1) |
 | 3 | Weapons | reload clocks with the time left over (D87); volleys with rounded origin, aim and speed (`game-protocol.md` §3.4); recoil into the velocity; drones appear and come back |
 | 4 | Movement | velocity and position of each tank (`movement-and-physics.md` §10, rule 1), border |
-| 5 | Projectiles | bullet positions from their start tick (formula of `movement-and-physics.md` §3); drones (rule 12); bullets end by lifetime and range |
+| 5 | Projectiles | bullet positions from their start tick (formula of `movement-and-physics.md` §3); drones (rule 12); bullets end by lifetime and range, and enemy shots at the border of a base (2 Teams) |
 | 6 | Collisions | grid of 16 u cells; bullets as moving circles, tested over the whole path of the tick (rule 3); pairs that start to touch (rule 4) |
 | 7 | Damage | contacts in a fixed order: bullets by id, then drones, then bodies. Penetration, push, kill credit, exp for kills and shapes |
-| 8 | Health | regeneration after 5 s without damage; end of the spawn protection |
-| 9 | Progression | exp → battle level, skill points, class choice at 15/30/45, buff at 60 |
-| 10 | Spawner | shapes and gems come back |
-| 11 | Mode | rules of the mode (FFA: none) |
-| 12 | Lives | 30 s timers of lost connections, idle timers; bots join and leave (§8); ended lives → results (§9) |
-| 13 | Send | for every player: what is new in the view → one packet → write (§5.6) |
+| 8 | Health | regeneration after 5 s without damage; end of the spawn protection; the bases hurt enemies and heal their team (2 Teams) |
+| 9 | Equipment | camouflages end (time, fire, damage); mines run out, and an armed mine that an enemy touches explodes (`economy-and-shop.md` §4.1) |
+| 10 | Progression | exp → battle level, skill points, class choice at 15/30/45, buff at 60 |
+| 11 | Spawner | shapes and gems come back |
+| 12 | Mode | rules of the mode (FFA: none) |
+| 13 | Lives | 30 s timers of lost connections, idle timers; bots join and leave (§8); ended lives → results (§9) |
+| 14 | Send | for every player: what is new in the view → one packet → write (§5.6) |
 
 A tick that takes too long doesn't break anything: the next one starts at once. If a worker is more than 2 ticks behind, it skips the
 missing ticks and logs a warning. The tick time of every room is measured (§11).
@@ -233,7 +234,8 @@ The server simulates everything, so the client can't send positions, damage, hit
 | Farming kills with a friend | there's no fixed reward per kill. A kill pays 25 % of the victim's exp through `earned`, and a tank that respawns has lost half its level, so killing the same tank again and again gives less and less (`ranking.md` §7) |
 | Leaving to escape a kill | `Leave` in a fight keeps the tank 10 s after the last damage (§4) |
 | Reward fraud | rewards come only from the life's real events on the server; once per life id; daily gem limit (`ranking.md` §7) |
-| Wallhack for hidden things (Phase 3) | camouflaged tanks and mines aren't sent to players who can't see them (D38) |
+| Wallhack for hidden things | camouflaged tanks and mines aren't sent to players who can't see them (D38, step 3d) |
+| Using more equipment than owned | the room allows only the uses of the ticket; the ticket has at most the owned count (D143) |
 | Aim bots | can't be prevented by design (same as diep.io); can be found in the results later |
 
 ## 7. Game data (shared by server and client)
@@ -267,12 +269,12 @@ every check: `game-data.md`.
   of its class): enemy tanks before shapes, the nearest first. Not a target: a tank with spawn protection, a tank without a
   connection (lost, or its player left during a fight: it can't fight back), a tank of the own team (`GameMode.enemies`). A target
   that died, was destroyed, lost its connection or left the view box (plus 6 u) starts a new search at once.
-- **Honest**: the same stats, start level, exp and rules as a player; no hidden help, no persistent bonus, no equipment, the
-  standard look. It aims at where the enemy is, not where it will be. Skill points follow one of four plans chosen at the join
-  (bullets, body, speed, balanced: a weight per stat), spent within a second of a level-up. A class choice is a random allowed
-  child, within a second too; a buff at random from level 60. Bots may use every class. **Bots take no gems** (D130): gems are a
-  reward for players, and seven bots per human would take most of them.
-- **How many** (`Bots.update`, every tick, step 12):
+- **Honest**: the same stats, start level, exp and rules as a player; no hidden help, no persistent bonus, no equipment, the standard
+  look. It doesn't see a camouflaged enemy, nor mines (step 3d). It aims at where the enemy is, not where it will be. Skill points
+  follow one of four plans chosen at the join (bullets, body, speed, balanced: a weight per stat), spent within a second of a
+  level-up. A class choice is a random allowed child, within a second too; a buff at random from level 60. Bots may use every class.
+  **Bots take no gems** (D130): gems are a reward for players, and seven bots per human would take most of them.
+- **How many** (`Bots.update`, every tick, step 13 of §5.3):
 
   | Rule | Value |
   |---|---|
@@ -307,8 +309,10 @@ result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
 | `kills`, `botKills`, `shapes`, `gems` | counters of this life. `gems` = gems picked up, not their value |
 | `activeSeconds` | seconds alive and not idle |
 | `endReason` | `KILLED`, `LEFT`, `DISCONNECTED`, `KICKED`, `DRAIN`, `ROOM_ERROR` |
-| `killerAccountId` | empty for bots, shapes and other reasons |
-| later | `itemsUsed` (Phase 3), `matchId`, `team`, `won`, `guildId` (Phase 4) |
+| `killerAccountId` | empty for bots, shapes and other reasons; a mine's kill names its owner |
+| `team` | 1 Blue, 2 Red; empty without teams (step 3c) |
+| `itemsUsed` | item code → uses of equipment in this life, at most 8 codes and 255 uses each; empty if none (step 3d). player-service takes them out of the inventory (`economy-and-shop.md` §4.1) |
+| later | `matchId`, `won`, `guildId` (Phase 4) |
 
 **Every result goes through the spool** (D117): one thread, every second:
 

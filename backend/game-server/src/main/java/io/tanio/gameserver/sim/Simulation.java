@@ -23,6 +23,7 @@ public final class Simulation {
     private final DamageSystem damage;
     private final BaseSystem bases;
     private final HealthSystem health;
+    private final ItemSystem items;
     private final ProgressionSystem progression;
 
     public Simulation(World world, GameMode mode) {
@@ -41,6 +42,7 @@ public final class Simulation {
         this.bases = new BaseSystem(world, damage);
         this.health = new HealthSystem(world);
         this.progression = new ProgressionSystem(world, stats, lives);
+        this.items = new ItemSystem(world, mode, stats, damage);
     }
 
     /** A new room: shapes and gems at their places. */
@@ -58,6 +60,7 @@ public final class Simulation {
         damage.step();
         health.step();
         bases.tanks();
+        items.step();
         progression.step();
         spawner.step();
         mode.step(world);
@@ -73,6 +76,10 @@ public final class Simulation {
 
     public Lives lives() {
         return lives;
+    }
+
+    public ItemSystem items() {
+        return items;
     }
 
     public ProgressionSystem progression() {

@@ -11,7 +11,10 @@ import io.tanio.player.shop.domain.Loadout;
 import io.tanio.player.shop.domain.LoadoutRepository;
 import java.time.Clock;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -48,6 +51,25 @@ public class LoadoutService {
         Catalog items = catalog.get();
         return new LookCodes(code(items, loadout.getAvatarItemId()), code(items, loadout.getCannonShapeItemId()),
                 code(items, loadout.getSkinItemId()));
+    }
+
+    /**
+     * The equipment for the battle (lobby.md §4.2): item code → owned, in slot order; empty and used-up slots are left out. The lobby
+     * cuts each count at the per-match limit of the game data.
+     */
+    public Map<String, Integer> battleEquipment(Player player) {
+        Catalog items = catalog.get();
+        Map<String, Integer> equipment = new LinkedHashMap<>();
+        for (Long itemId : get(player).slots()) {
+            if (itemId != null) {
+                int owned = inventory.owned(player, itemId);
+                Optional<Item> item = items.item(itemId);
+                if (owned > 0 && item.isPresent()) {
+                    equipment.put(item.get().getCode(), owned);
+                }
+            }
+        }
+        return equipment;
     }
 
     private static String code(Catalog items, Long itemId) {

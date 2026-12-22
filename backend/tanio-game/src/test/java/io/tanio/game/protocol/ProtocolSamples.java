@@ -15,6 +15,7 @@ import io.tanio.game.protocol.ClientMessage.Ping;
 import io.tanio.game.protocol.ClientMessage.QuickChat;
 import io.tanio.game.protocol.ClientMessage.Resync;
 import io.tanio.game.protocol.ClientMessage.Respawn;
+import io.tanio.game.protocol.ClientMessage.UseItem;
 import io.tanio.game.protocol.RoomMessages.Chat;
 import io.tanio.game.protocol.RoomMessages.Kick;
 import io.tanio.game.protocol.RoomMessages.Leaderboard;
@@ -35,6 +36,7 @@ import io.tanio.game.protocol.SelfMessages.BuffState;
 import io.tanio.game.protocol.SelfMessages.Exp;
 import io.tanio.game.protocol.SelfMessages.FinalStats;
 import io.tanio.game.protocol.SelfMessages.Health;
+import io.tanio.game.protocol.SelfMessages.ItemState;
 import io.tanio.game.protocol.SelfMessages.LifeEnd;
 import io.tanio.game.protocol.SelfMessages.LifeStart;
 import io.tanio.game.protocol.SelfMessages.SelfMotion;
@@ -48,6 +50,10 @@ import io.tanio.game.protocol.ViewMessages.GemEnter;
 import io.tanio.game.protocol.ViewMessages.GemEntry;
 import io.tanio.game.protocol.ViewMessages.GemGone;
 import io.tanio.game.protocol.ViewMessages.GemLeave;
+import io.tanio.game.protocol.ViewMessages.MineBlast;
+import io.tanio.game.protocol.ViewMessages.MineEnter;
+import io.tanio.game.protocol.ViewMessages.MineEntry;
+import io.tanio.game.protocol.ViewMessages.MineLeave;
 import io.tanio.game.protocol.ViewMessages.ShapeEnter;
 import io.tanio.game.protocol.ViewMessages.ShapeEntry;
 import io.tanio.game.protocol.ViewMessages.ShapeGone;
@@ -92,6 +98,7 @@ final class ProtocolSamples {
         samples.put("Resync", new Resync());
         samples.put("QuickChat", new QuickChat(Codes.CHANNEL_TEAM, 12));
         samples.put("Emote", new Emote(3));
+        samples.put("UseItem", new UseItem(Codes.ITEM_MINE));
         return samples;
     }
 
@@ -125,15 +132,20 @@ final class ProtocolSamples {
         samples.put("TankDeath", new TankDeath(9, Codes.KILLER_TANK, 7));
         samples.put("TankDeath by a shape", new TankDeath(9, Codes.KILLER_SHAPE, 0));
         samples.put("TankDeath in an enemy base", new TankDeath(4, Codes.KILLER_BASE, 0));
+        samples.put("TankDeath by a mine", new TankDeath(4, Codes.KILLER_MINE, 9));
         samples.put("Chat", new Chat(3, Codes.CHANNEL_TEAM, 12));
         samples.put("TankEmote", new TankEmote(3, 3));
         samples.put("SelfMotion", new SelfMotion(12.5f, -3.25f, 4.0f, 0.5f, 120));
         samples.put("SelfState", new SelfState(new Health(171, 350), new Exp(5040, 30),
                 new SkillPoints(2, asList(4, 2, 4, 4, 4, 4, 4, 2)), 1, new BuffState(Protocol.NO_BUFF, 0), asList(2, 6),
                 new FinalStats(asList(350f, 5.5f, 18f, 13f, 17f, 2.25f, 26f, 3f), 14.5f, 0.8125f),
-                SelfState.FLAG_PROTECTED));
-        samples.put("SelfState health only", new SelfState(new Health(150, 350), null, null, null, null, null, null, null));
-        samples.put("SelfState no class to choose", new SelfState(null, null, null, null, null, emptyList(), null, null));
+                SelfState.FLAG_PROTECTED,
+                asList(new ItemState(Codes.ITEM_LEVEL_UP, 3, 0, 0, 0), new ItemState(Codes.ITEM_MINE, 5, 0, 0, 0))));
+        samples.put("SelfState health only", new SelfState(new Health(150, 350), null, null, null, null, null, null, null, null));
+        samples.put("SelfState no class to choose", new SelfState(null, null, null, null, null, emptyList(), null, null, null));
+        samples.put("SelfState items after a camouflage", new SelfState(null, null, null, null, null, null, null, null,
+                asList(new ItemState(Codes.ITEM_LEVEL_UP, 2, ItemState.FLAG_BLOCKED, 0, 0),
+                        new ItemState(Codes.ITEM_CAMOUFLAGE, 2, 0, 1200, 400))));
         samples.put("LifeStart", new LifeStart(14));
         samples.put("LifeEnd", new LifeEnd(EndReason.KILLED.code(), Codes.KILLER_TANK, 12, 5040, 4880, 3, 1, 125, 4, 245, 30, 14));
         samples.put("SelfVolley", new SelfVolley(258, 500, Values.pos(12.5), Values.pos(-3.25), 16384, Values.speed16(23)));
@@ -155,6 +167,12 @@ final class ProtocolSamples {
         samples.put("ShapeLeave", new ShapeLeave(asList(new ShapeGone(1001, 7), new ShapeGone(1003, 0))));
         samples.put("GemEnter", new GemEnter(singletonList(new GemEntry(3, Values.pos(40), Values.pos(-20)))));
         samples.put("GemLeave", new GemLeave(singletonList(new GemGone(3, 7))));
+        samples.put("TankEnter camouflaged teammate", new TankEnter(singletonList(
+                new TankEntry(6, Values.pos(-150), Values.pos(-160), 32, 4, 20, 255, ViewMessages.TANK_FLAG_CAMOUFLAGED))));
+        samples.put("MineEnter", new MineEnter(asList(new MineEntry(17, 9, Values.pos(30), Values.pos(-12.5), 0),
+                new MineEntry(18, 9, Values.pos(31), Values.pos(-14), 30))));
+        samples.put("MineLeave", new MineLeave(singletonList(17)));
+        samples.put("MineBlast", new MineBlast(9, Values.pos(30), Values.pos(-12.5)));
         return samples;
     }
 }

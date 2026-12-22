@@ -57,6 +57,20 @@ class BattleProfileApiTest extends ApiTest {
     }
 
     @Test
+    void theEquipmentOfTheSlotsWithWhatIsOwned() throws Exception {
+        long account = newPlayer(1, 0, 0);
+        assertThat(profile(account).at("equipment").toString()).isEqualTo("{}");
+
+        // MINE 7, SCOPE used up, CAMO_NET owned but in no slot, LEVEL_UP 1
+        db.update("INSERT INTO inventory (account_id, item_def_id, quantity, acquired_at) VALUES (?, 141, 7, NOW(3)), (?, 143, 0, NOW(3)),"
+                + " (?, 142, 2, NOW(3)), (?, 140, 1, NOW(3))", account, account, account, account);
+        db.update("UPDATE loadout SET slot1_item_id = 143, slot2_item_id = 141, slot3_item_id = NULL, slot4_item_id = 140 WHERE account_id = ?",
+                account);
+        assertThat(profile(account).at("equipment").toString()).as("in slot order, without empty and used-up slots")
+                .isEqualTo("{\"MINE\":7,\"LEVEL_UP\":1}");
+    }
+
+    @Test
     void aBannedOrDeletedAccountCantPlay() throws Exception {
         long banned = newPlayer(1, 0, 0);
         db.update("UPDATE player SET status = 'BANNED' WHERE account_id = ?", banned);

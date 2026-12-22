@@ -282,6 +282,7 @@ public final class DamageSystem {
             return;
         }
         damage(victim, amount, true);
+        reveal(attacker);
         push(victim, fromX, fromZ, pushSpeed);
         if (victim.health <= 0) {
             kill(victim, attacker == null ? Codes.KILLER_NONE : Codes.KILLER_TANK, attacker, credited);
@@ -293,6 +294,14 @@ public final class DamageSystem {
         tank.lastDamageTick = world.tick;
         if (byTank) {
             tank.lastTankDamageTick = world.tick;
+        }
+        reveal(tank);
+    }
+
+    /** Taking or dealing damage and taking a gem end a camouflage in this tick ({@link ItemSystem#step}). */
+    private void reveal(Tank tank) {
+        if (tank != null && tank.camouflaged) {
+            tank.camouflageEndTick = Math.min(tank.camouflageEndTick, world.tick);
         }
     }
 
@@ -330,6 +339,7 @@ public final class DamageSystem {
     private void hurtShape(int slot, double amount, Tank attacker, boolean credited) {
         Shapes shapes = world.shapes;
         shapes.health[slot] -= amount;
+        reveal(attacker);
         if (shapeHitTick[slot] != world.tick) {
             shapeHitTick[slot] = world.tick;
             world.events.shapeHit.add(slot);
@@ -356,7 +366,8 @@ public final class DamageSystem {
         world.gems.backAtTick[slot] = spawner.gemBackTick();
         world.staticGridChanged = true;
         world.events.gemTaken.add(slot);
-        world.events.gemTakenBy.add(tank.id);
+        world.events.gemTakenBy.add(tank.id); // GemLeave names the tank: a camouflage ends, else that would show it
+        reveal(tank);
         tank.gems++;
     }
 }

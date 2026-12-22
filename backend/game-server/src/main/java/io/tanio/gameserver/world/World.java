@@ -37,6 +37,7 @@ public final class World {
     public final Bullets bullets = new Bullets(256);
     public final Shapes shapes;
     public final Gems gems;
+    public final Mines mines = new Mines();
     /** Shapes and gems: built again only when one of them changed. */
     public final SpatialGrid staticGrid;
     public boolean staticGridChanged = true;
@@ -131,6 +132,7 @@ public final class World {
         }
         tanks[tank.id] = null;
         tankIds.remove(tank.id);
+        mines.removeOf(tank); // in this tick's packets, before the RosterRemove of the owner
         idFreedAt[tank.id] = tick;
         events.left.add(tank.id);
         events.leftTanks.add(tank);

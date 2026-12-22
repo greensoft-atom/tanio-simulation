@@ -39,6 +39,9 @@ public final class TankStats {
             tank.stats[stat.ordinal()] = value(stat, tank.tankClass, tank.level, tank.points[stat.ordinal()],
                     tank.profile.bonusPct(stat), buff);
         }
+        if (tank.camouflaged) {
+            tank.stats[Stat.MOVEMENT_SPEED.ordinal()] *= battle.getEquipment().getCamouflageSpeedFactor();
+        }
         double buffPenetration = buff == null ? 0 : buff.getBonus().get(Stat.PENETRATION);
         tank.penetrationFight = withoutBuff(Stat.PENETRATION, tank.tankClass, tank.level, tank.points[Stat.PENETRATION.ordinal()], 0)
                 * (1 + buffPenetration);

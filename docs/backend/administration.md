@@ -111,6 +111,7 @@ refuses every change. Only reading, for example the own profile, still works unt
 | ✔ `GET /players/{id}` | everything on one page: name, status, level, cannon, tank classes, gems, VIP, items, loadout. The id is the account id |
 | ✔ `GET /players/{id}/wallet-history` | every gem movement with its reason |
 | ✔ `GET /players/{id}/purchases` | what the player bought, when and for which price |
+| ✔ `GET /players/{id}/battle-uses` | equipment that battles took out of the inventory: one row per life and item with `used`, `taken`, `missing`, `quantityAfter`, newest first, kept 60 days (D143) |
 | ✔ `POST /players/{id}/gems` | `{currency, amount, reason}`, amount + or −, at most 1,000,000. For corrections, also for a banned player. The balance can't go below 0. Needs an `Idempotency-Key` |
 | ✔ `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or −, at most 1,000. For corrections. Every item of the shop, without its required level. Needs an `Idempotency-Key`. Details below the table |
 | `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and items. The player opens it. This is the normal way to say sorry |
@@ -164,7 +165,8 @@ Built in step 2e (D133), together with the common endpoints of §4.1 (status, se
 | `POST /players/{id}/clear-boards` ✔ | `{reason}`: removes the player's entries from all boards and periods; lives and statistics stay. In the audit as `BOARDS_CLEAR`. A banned player is hidden anyway |
 
 Settings: `season.first-day` (ranking, `ranking.md` §5.2): a Monday like `"2027-01-04"`, fixed once a season has results (D134);
-the exp per life `battle.score-per-exp`, `battle.exp-per-minute`, `battle.exp-cap` (player, `ranking.md` §7).
+the exp per life `battle.score-per-exp`, `battle.exp-per-minute`, `battle.exp-cap` (player, `ranking.md` §7); `battle.missing-alert`
+(player, default 10): the nightly check `battle-uses` names a player with so many items used in a day without owning them.
 
 ### 4.5 lobby: game-servers, online players, guilds, contests
 
@@ -214,6 +216,8 @@ wait in `spool/` and are sent after the next start.
 | A player paid but got no gems | `GET /player/payments/orders?accountId=` → `REVIEW`: accept or refuse. `CREATED`: the job asks every minute; if it stays, the payment API has a problem (log, status page). No order there: ask the payment provider |
 | The nightly check reports payments | `PAID_TWICE`: pay the second payment back in the payment system. `TX_ID_USED` or `UNKNOWN_ORDER`: `GET …/orders/{id}` and ask the payment provider |
 | The nightly check reports a wallet | somebody changed `wallet` by hand, or a bug. The line names the player and both numbers. Correct it with `POST …/gems`, so the history explains it |
+| The nightly check reports battle uses | a player used many items without owning them: a new visit right after the last one, again and again. `GET /player/players/{id}/battle-uses` shows the lives; `missing` is what the player got for free. Several days in a row look like a trick: warn or ban (`POST /identity/accounts/{id}/ban`) |
+| A player says that equipment is missing | `GET /player/players/{id}/battle-uses`: every take names its life; `GET /ranking/players/{id}/results` has the life. Give back a wrong take with `POST …/items` |
 | A player says that gems are missing | `GET /player/players?nickname=` → `GET /player/players/{id}/wallet-history`: every gem has a reason there. Really our mistake → `POST …/gems` |
 | A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` (the player leaves the game at once) → if the values must go for good: `POST /ranking/players/{id}/clear-boards` |
 | Too many or too few bots | `PUT /lobby/settings/bots.fill-to` with `{value: 6, reason}`; `bots.enabled` 0 switches them off. The game-servers get it within a second; bots leave at their next death |

@@ -24,6 +24,8 @@ public class FakeProfiles implements BattleProfiles {
     /** Accounts whose profile has 7 bonus values, as a bug of player-service would send. */
     public final Set<Long> broken = ConcurrentHashMap.newKeySet();
     public final Map<Long, Integer> levels = new ConcurrentHashMap<>();
+    /** Equipment of the slots; none = a player-service before step 3d. */
+    public final Map<Long, Map<String, Integer>> equipment = new ConcurrentHashMap<>();
     public final List<Long> asked = new CopyOnWriteArrayList<>();
     public volatile boolean down;
 
@@ -31,6 +33,7 @@ public class FakeProfiles implements BattleProfiles {
         banned.clear();
         broken.clear();
         levels.clear();
+        equipment.clear();
         asked.clear();
         down = false;
     }
@@ -47,6 +50,6 @@ public class FakeProfiles implements BattleProfiles {
         return new BattleProfile(accountId, "Hero" + accountId, 1234, levels.getOrDefault(accountId, 31), 1, 2,
                 broken.contains(accountId) ? BONUS.subList(0, 7) : BONUS,
                 Arrays.asList("SimpleCanon", "DoubleCanon", "TripleCanon", "NoSuchClass"),
-                new BattleProfile.Look("", "", "SKIN_Tiger"), 17);
+                new BattleProfile.Look("", "", "SKIN_Tiger"), 17, equipment.get(accountId));
     }
 }

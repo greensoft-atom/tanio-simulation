@@ -6,6 +6,7 @@ import io.tanio.game.protocol.MessageType;
 import io.tanio.game.protocol.PacketWriter;
 import io.tanio.game.protocol.Protocol;
 import io.tanio.game.protocol.RoomMessages;
+import io.tanio.game.protocol.SelfMessages.ItemState;
 import io.tanio.game.protocol.SelfMessages.SelfMotion;
 import io.tanio.game.protocol.SelfMessages.SelfState;
 import io.tanio.game.protocol.SelfMessages.SelfVolley;
@@ -15,6 +16,9 @@ import io.tanio.game.protocol.ViewMessages.BulletEnd;
 import io.tanio.game.protocol.ViewMessages.Drones;
 import io.tanio.game.protocol.ViewMessages.GemEnter;
 import io.tanio.game.protocol.ViewMessages.GemLeave;
+import io.tanio.game.protocol.ViewMessages.MineBlast;
+import io.tanio.game.protocol.ViewMessages.MineEnter;
+import io.tanio.game.protocol.ViewMessages.MineLeave;
 import io.tanio.game.protocol.ViewMessages.ShapeEnter;
 import io.tanio.game.protocol.ViewMessages.ShapeHealth;
 import io.tanio.game.protocol.ViewMessages.ShapeLeave;
@@ -22,11 +26,13 @@ import io.tanio.game.protocol.ViewMessages.TankEnter;
 import io.tanio.game.protocol.ViewMessages.TankLeave;
 import io.tanio.game.protocol.ViewMessages.TankUpdate;
 import io.tanio.game.protocol.ViewMessages.Volley;
+import io.tanio.gameserver.sim.ItemSystem;
 import io.tanio.gameserver.sim.ProgressionSystem;
 import io.tanio.gameserver.world.DroneSwarm;
 import io.tanio.gameserver.world.EndedLife;
 import io.tanio.gameserver.world.Gems;
 import io.tanio.gameserver.world.IntList;
+import io.tanio.gameserver.world.Mines;
 import io.tanio.gameserver.world.Profile;
 import io.tanio.gameserver.world.Shapes;
 import io.tanio.gameserver.world.SpatialGrid;
@@ -50,6 +56,7 @@ public final class PacketBuilder {
 
     private final World world;
     private final ProgressionSystem progression;
+    private final ItemSystem items;
     private final Leaderboard leaderboard;
     private final RoomInfo room;
 
@@ -62,14 +69,17 @@ public final class PacketBuilder {
     private final IntList gemLeave = new IntList(8);
     private final IntList gemLeaveBy = new IntList(8);
     private final IntList gemEnter = new IntList(8);
+    private final IntList mineLeave = new IntList(8);
+    private final IntList mineEnter = new IntList(8);
     private final IntList candidates = new IntList(64);
 
     private int notice = -1;
     private boolean leaderboardDue;
 
-    public PacketBuilder(World world, ProgressionSystem progression, Leaderboard leaderboard, RoomInfo room) {
+    public PacketBuilder(World world, ProgressionSystem progression, ItemSystem items, Leaderboard leaderboard, RoomInfo room) {
         this.world = world;
         this.progression = progression;
+        this.items = items;
         this.leaderboard = leaderboard;
         this.room = room;
     }
@@ -130,11 +140,13 @@ public final class PacketBuilder {
         boolean things = reset || (tick + own.id) % THINGS_EVERY == 0;
         decideShapes(v, own, things);
         decideGems(v, own, things);
+        decideMines(v, own);
 
         // 4 leaves
         writeIds(w, MessageType.TANK_LEAVE, tankLeave);
         writeLeaves(w, MessageType.SHAPE_LEAVE, shapeLeave, shapeLeaveBy, true);
         writeLeaves(w, MessageType.GEM_LEAVE, gemLeave, gemLeaveBy, false);
+        mineLeaves(w);
         // 5 enters
         tankEnters(w, v);
         if (welcome && own.alive && own.drones.places > 0) {
@@ -144,6 +156,7 @@ public final class PacketBuilder {
         }
         shapeEnters(w, v);
         gemEnters(w, v);
+        mineEnters(w, v);
         // 6 updates
         tankUpdates(w, v, thin);
         shapeHealth(w, v);
@@ -152,6 +165,7 @@ public final class PacketBuilder {
         if (!welcome) {
             volleys(w, v, own);
             bulletEnds(w, v, own);
+            blasts(w, own);
             deaths(w);
             chats(w, own);
         }
@@ -214,7 +228,7 @@ public final class PacketBuilder {
                 continue;
             }
             boolean known = v.tankKnown[tank.id];
-            boolean visible = tank.alive
+            boolean visible = tank.alive && items.sees(own, tank)
                     && ViewBox.contains(tank.x, tank.z, own.x, own.z, factor, known ? ViewBox.LEAVE_MARGIN : 0);
             if (known && !visible) {
                 v.tankKnown[tank.id] = false;
@@ -302,6 +316,32 @@ public final class PacketBuilder {
                 }
             } else if (there && ViewBox.contains(gems.x[slot], gems.z[slot], own.x, own.z, factor, 0)) {
                 gemEnter.add(slot);
+            }
+        }
+    }
+
+    /**
+     * Mines every tick: they are few, and whether one may be seen changes with a scope. A known mine that ran out, exploded or may
+     * no longer be seen leaves.
+     */
+    private void decideMines(ViewState v, Tank own) {
+        mineLeave.clear();
+        mineEnter.clear();
+        Mines mines = world.mines;
+        double factor = own.tankClass.getViewFactor();
+        for (int i = v.knownMines.size() - 1; i >= 0; i--) {
+            int id = v.knownMines.get(i);
+            int slot = mines.slotOf(id);
+            if (slot < 0 || !items.seesMine(own, slot)
+                    || !ViewBox.contains(mines.x[slot], mines.z[slot], own.x, own.z, factor, ViewBox.LEAVE_MARGIN)) {
+                v.knownMines.remove(id);
+                mineLeave.add(id);
+            }
+        }
+        for (int slot = 0; slot < mines.size(); slot++) {
+            if (!v.knownMines.contains(mines.id[slot]) && items.seesMine(own, slot)
+                    && ViewBox.contains(mines.x[slot], mines.z[slot], own.x, own.z, factor, 0)) {
+                mineEnter.add(slot);
             }
         }
     }
@@ -525,6 +565,32 @@ public final class PacketBuilder {
         GemEnter.end(w, gemEnter.size());
     }
 
+    private void mineLeaves(PacketWriter w) {
+        if (mineLeave.isEmpty()) {
+            return;
+        }
+        MineLeave.begin(w);
+        for (int i = 0; i < mineLeave.size(); i++) {
+            MineLeave.item(w, mineLeave.get(i));
+        }
+        MineLeave.end(w, mineLeave.size());
+    }
+
+    private void mineEnters(PacketWriter w, ViewState v) {
+        if (mineEnter.isEmpty()) {
+            return;
+        }
+        Mines mines = world.mines;
+        MineEnter.begin(w);
+        for (int i = 0; i < mineEnter.size(); i++) {
+            int slot = mineEnter.get(i);
+            v.knownMines.add(mines.id[slot]);
+            int armIn = (int) Math.min(255, Math.max(0, mines.armTick[slot] - world.tick));
+            MineEnter.item(w, mines.id[slot], mines.owner[slot].id, Values.pos(mines.x[slot]), Values.pos(mines.z[slot]), armIn);
+        }
+        MineEnter.end(w, mineEnter.size());
+    }
+
     private void volleys(PacketWriter w, ViewState v, Tank own) {
         WorldEvents e = world.events;
         double factor = own.tankClass.getViewFactor();
@@ -556,6 +622,18 @@ public final class PacketBuilder {
             }
         }
         BulletEnd.end(w, count);
+    }
+
+    /** A blast to everybody who has its place in view, also when the mine was hidden: the blast itself is seen. */
+    private void blasts(PacketWriter w, Tank own) {
+        WorldEvents e = world.events;
+        double factor = own.tankClass.getViewFactor();
+        double margin = world.battle.getEquipment().getMineBlastRadius();
+        for (int i = 0; i < e.blastOwner.size(); i++) {
+            if (ViewBox.contains(Values.posToUnits(e.blastX.get(i)), Values.posToUnits(e.blastZ.get(i)), own.x, own.z, factor, margin)) {
+                MineBlast.write(w, e.blastOwner.get(i), e.blastX.get(i), e.blastZ.get(i));
+            }
+        }
     }
 
     private void deaths(PacketWriter w) {
@@ -619,6 +697,9 @@ public final class PacketBuilder {
         if (flags != v.sentFlags) {
             mask |= SelfState.FLAGS;
         }
+        if (own.itemsOffered != 0 && itemsChanged(v, own)) {
+            mask |= SelfState.ITEMS;
+        }
         if (mask == 0) {
             return;
         }
@@ -670,7 +751,57 @@ public final class PacketBuilder {
             w.u8(flags);
             v.sentFlags = flags;
         }
+        if ((mask & SelfState.ITEMS) != 0) {
+            writeItems(w, v, own);
+        }
         w.end();
+    }
+
+    /**
+     * Whether an item state changed. The times are compared as ticks of the room: a countdown that runs as sent changes nothing,
+     * the client counts it down itself.
+     */
+    private boolean itemsChanged(ViewState v, Tank own) {
+        for (int item = 1; item < Tank.ITEM_SLOTS; item++) {
+            if ((own.itemsOffered & 1 << item) != 0 && (own.itemsLeft[item] != v.sentItemLeft[item]
+                    || itemFlags(own, item) != v.sentItemFlags[item] || own.itemReadyTick[item] != v.sentItemReady[item]
+                    || activeEnd(own, item) != v.sentItemActive[item])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Every offered item, in id order. */
+    private void writeItems(PacketWriter w, ViewState v, Tank own) {
+        long tick = world.tick;
+        w.u8(Integer.bitCount(own.itemsOffered));
+        for (int item = 1; item < Tank.ITEM_SLOTS; item++) {
+            if ((own.itemsOffered & 1 << item) == 0) {
+                continue;
+            }
+            int left = own.itemsLeft[item];
+            int itemFlags = itemFlags(own, item);
+            long ready = own.itemReadyTick[item];
+            long active = activeEnd(own, item);
+            SelfState.writeItem(w, item, left, itemFlags, Math.max(0, ready - tick), Math.max(0, active - tick));
+            v.sentItemLeft[item] = left;
+            v.sentItemFlags[item] = itemFlags;
+            v.sentItemReady[item] = ready;
+            v.sentItemActive[item] = active;
+        }
+    }
+
+    private int itemFlags(Tank own, int item) {
+        return items.blocked(own, item) ? ItemState.FLAG_BLOCKED : 0;
+    }
+
+    /** The tick the item's effect ends: camouflage and scope; 0 for the others or when it isn't on. */
+    private static long activeEnd(Tank own, int item) {
+        if (item == Codes.ITEM_CAMOUFLAGE) {
+            return own.camouflaged ? own.camouflageEndTick : 0;
+        }
+        return item == Codes.ITEM_SCOPE ? own.scopeEndTick : 0;
     }
 
     private void selfVolleys(PacketWriter w, Tank own) {
@@ -750,7 +881,8 @@ public final class PacketBuilder {
     }
 
     private static int flags(Tank tank) {
-        return (tank.protectedNow ? ViewMessages.TANK_FLAG_PROTECTED : 0) | (tank.firing ? ViewMessages.TANK_FLAG_FIRING : 0);
+        return (tank.protectedNow ? ViewMessages.TANK_FLAG_PROTECTED : 0) | (tank.firing ? ViewMessages.TANK_FLAG_FIRING : 0)
+                | (tank.camouflaged ? ViewMessages.TANK_FLAG_CAMOUFLAGED : 0);
     }
 
     private static int droneSpeed(Tank tank) {

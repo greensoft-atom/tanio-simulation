@@ -19,7 +19,7 @@ class NightlyCheckTest extends ApiTest {
 
     @Test
     void theChecksOfThisService() {
-        assertThat(checks.stream().map(NightlyCheck::name)).containsExactlyInAnyOrder("events", "wallets", "payments");
+        assertThat(checks.stream().map(NightlyCheck::name)).containsExactlyInAnyOrder("events", "wallets", "payments", "battle-uses");
     }
 
     @Test

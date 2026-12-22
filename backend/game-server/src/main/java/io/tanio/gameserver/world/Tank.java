@@ -102,6 +102,25 @@ public final class Tank {
     public int gems;
     public long activeTicks;
 
+    // ---------------------------------------------------------------- equipment (economy-and-shop.md §4.1, D143)
+
+    /** Index = Codes.ITEM_* (0 unused). */
+    public static final int ITEM_SLOTS = 5;
+    /** Bit n = the ticket brought item n (even with 0 uses): SelfState shows these items. */
+    public int itemsOffered;
+    /** Uses left in this visit, from the ticket; a takeover keeps them. */
+    public final int[] itemsLeft = new int[ITEM_SLOTS];
+    /** Uses in the current life, for its result. */
+    public final int[] itemsUsed = new int[ITEM_SLOTS];
+    /** The tick from which the item may be used again (cooldowns go on over lives). */
+    public final long[] itemReadyTick = new long[ITEM_SLOTS];
+    public boolean levelUpUsedInLife;
+    /** The camouflage lasts while this is true; it ends at camouflageEndTick, or earlier by firing or damage. */
+    public boolean camouflaged;
+    public long camouflageEndTick;
+    /** The scope works while the tick is before this one. */
+    public long scopeEndTick;
+
     public Tank(int id, Profile profile) {
         this.id = id;
         this.profile = profile;

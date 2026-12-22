@@ -11,6 +11,7 @@ import io.tanio.common.web.PageResponse;
 import io.tanio.player.admin.application.AdminPlayerService;
 import io.tanio.player.admin.application.PlayerDetails;
 import io.tanio.player.profile.application.PlayerInfo;
+import io.tanio.player.shop.application.BattleUseInfo;
 import io.tanio.player.shop.application.PurchaseInfo;
 import io.tanio.player.wallet.application.WalletEntry;
 import javax.servlet.http.HttpServletRequest;
@@ -58,6 +59,12 @@ public class AdminPlayerController {
     @GetMapping("/{id}/purchases")
     PageResponse<PurchaseInfo> purchases(@PathVariable("id") Long id, PageQuery page) {
         return players.purchases(id, page);
+    }
+
+    @Operation(summary = "Equipment that battles took out of the inventory, one row per life and item, newest first. Kept 60 days")
+    @GetMapping("/{id}/battle-uses")
+    PageResponse<BattleUseInfo> battleUses(@PathVariable("id") Long id, PageQuery page) {
+        return players.battleUses(id, page);
     }
 
     @Operation(summary = "Give or take gems, for corrections. The balance can't go below 0")

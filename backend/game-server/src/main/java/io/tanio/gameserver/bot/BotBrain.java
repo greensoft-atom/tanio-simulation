@@ -6,6 +6,7 @@ import io.tanio.game.data.ModeRules;
 import io.tanio.game.protocol.Protocol;
 import io.tanio.game.protocol.Values;
 import io.tanio.gameserver.mode.GameMode;
+import io.tanio.gameserver.sim.ItemSystem;
 import io.tanio.gameserver.sim.Motion;
 import io.tanio.gameserver.sim.ProgressionSystem;
 import io.tanio.gameserver.world.IntList;
@@ -55,15 +56,17 @@ final class BotBrain {
 
     private final World world;
     private final ProgressionSystem progression;
+    private final ItemSystem items;
     private final GameMode mode;
     private final SplittableRandom random;
     private final double borderLimit;
     private final List<ModeRules.Base> bases;
     private final IntList candidates = new IntList(64);
 
-    BotBrain(World world, ProgressionSystem progression, GameMode mode) {
+    BotBrain(World world, ProgressionSystem progression, ItemSystem items, GameMode mode) {
         this.world = world;
         this.progression = progression;
+        this.items = items;
         this.mode = mode;
         this.random = world.random;
         this.borderLimit = world.rules.getTankBorder() - BORDER_MARGIN;
@@ -133,7 +136,7 @@ final class BotBrain {
             case HUNT:
             case RUN:
                 Tank enemy = world.tank(bot.targetTank);
-                return enemy != null && enemy.alive && enemy.serial == bot.targetSerial && enemy.connected
+                return enemy != null && enemy.alive && enemy.serial == bot.targetSerial && enemy.connected && items.sees(bot.tank, enemy)
                         && ViewBox.contains(enemy.x, enemy.z, bot.tank.x, bot.tank.z, bot.tank.tankClass.getViewFactor(), ViewBox.LEAVE_MARGIN);
             default:
                 return true;
@@ -152,6 +155,7 @@ final class BotBrain {
         for (int i = 0; i < world.tankIds.size(); i++) {
             Tank other = world.tanks[world.tankIds.get(i)];
             if (other == me || !other.alive || other.protectedNow || !other.connected || !mode.enemies(me.id, other.id)
+                    || !items.sees(me, other) // a camouflaged tank is hidden from bots too
                     || baseNear(other.x, other.z, 0) != null) { // no shot goes into a base (game-modes.md §6)
                 continue;
             }

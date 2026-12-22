@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +47,11 @@ public final class TicketCodec {
     private static final String AVATAR = "avatar";
     private static final String CANNON_SHAPE = "cannonShape";
     private static final String SKIN = "skin";
+    private static final String ITEMS = "items";
+    /** At most so many kinds of equipment, each code at most so long, each count at most 255 (a u8 on the wire). */
+    private static final int MAX_ITEM_KINDS = 8;
+    private static final int MAX_ITEM_CODE = 40;
+    private static final int MAX_ITEM_COUNT = 255;
 
     private static final long MAX_CLASS_MASK = 0xFFFF_FFFFL;
 
@@ -92,6 +98,7 @@ public final class TicketCodec {
                 .claim(BONUS, bonus)
                 .claim(CLASSES, ticket.getClassMask())
                 .claim(LOOK, look)
+                .claim(ITEMS, new LinkedHashMap<>(ticket.getItems()))
                 .build();
         SignedJWT jwt = new SignedJWT(HEADER, claims);
         try {
@@ -158,6 +165,7 @@ public final class TicketCodec {
                     .bonusPct(bonus(claims))
                     .classMask(classMask)
                     .look(look(claims))
+                    .items(items(claims))
                     .build();
         } catch (ParseException | NumberFormatException | ClassCastException e) {
             throw invalid("wrong claims: " + e.getMessage());
@@ -182,6 +190,29 @@ public final class TicketCodec {
                 (String) required(look.get(AVATAR), AVATAR),
                 (String) required(look.get(CANNON_SHAPE), CANNON_SHAPE),
                 (String) required(look.get(SKIN), SKIN));
+    }
+
+    /** Missing in tickets of a lobby older than step 3d: no equipment. */
+    private static Map<String, Integer> items(JWTClaimsSet claims) throws ParseException, TicketException {
+        Map<String, Object> items = claims.getJSONObjectClaim(ITEMS);
+        if (items == null) {
+            return Collections.emptyMap();
+        }
+        if (items.size() > MAX_ITEM_KINDS) {
+            throw invalid("items: at most " + MAX_ITEM_KINDS + " kinds");
+        }
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : items.entrySet()) {
+            if (!(e.getValue() instanceof Number)) {
+                throw invalid("items: " + e.getKey() + " isn't a number");
+            }
+            int count = ((Number) e.getValue()).intValue();
+            if (e.getKey().isEmpty() || e.getKey().length() > MAX_ITEM_CODE || count < 0 || count > MAX_ITEM_COUNT) {
+                throw invalid("items: a code of 1 to " + MAX_ITEM_CODE + " characters and a count of 0 to " + MAX_ITEM_COUNT);
+            }
+            counts.put(e.getKey(), count);
+        }
+        return Collections.unmodifiableMap(counts);
     }
 
     private static String string(JWTClaimsSet claims, String name) throws ParseException, TicketException {
