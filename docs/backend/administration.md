@@ -1,8 +1,8 @@
 # Administration: Admin API, Database, Server
 
-Status: **v2.0** (2026-12-22, R24–R33, D93–D133). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+Status: **v2.1** (2026-12-22, R24–R33, D93–D145). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
 §8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
-ranking part (§4.4, step 2e).
+ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136).
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -115,6 +115,7 @@ refuses every change. Only reading, for example the own profile, still works unt
 | ✔ `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or −, at most 1,000. For corrections. Every item of the shop, without its required level. Needs an `Idempotency-Key`. Details below the table |
 | `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and items. The player opens it. This is the normal way to say sorry |
 | ✔ `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`, the old name is in the audit. The player can choose a new name at once |
+| `GET /players/{id}/battle-uses?cursor=` (3d) | the equipment used per life, newest first, with what was missing (`short`, `economy-and-shop.md` §4.1). A correction is a normal item grant with a reason |
 | ✔ `GET /payments/orders?accountId=&status=` | orders, newest first. For example all in `REVIEW`, or all of one player |
 | ✔ `GET /payments/orders/{id}` | the order and every message of the payment API about it, as it arrived. The proof in a dispute |
 | ✔ `POST /payments/orders/{id}/accept` | `{reason}`: an order in `REVIEW` (another amount was paid) gets its gems after all. Needs an `Idempotency-Key` |
@@ -167,7 +168,7 @@ the exp per life `battle.score-per-exp`, `battle.exp-per-minute`, `battle.exp-ca
 
 ### 4.5 lobby: game-servers, online players, guilds, contests
 
-Phase 2 builds the rows with ✔ and the switches (step 2d, D131); the rest comes with the lobby socket and the guilds.
+Phase 2 builds the rows with ✔ and the switches (step 2d, D131); Phase 3 the rest, in the step named in the row (D136).
 
 | Method and path | What it does |
 |---|---|
@@ -177,11 +178,16 @@ Phase 2 builds the rows with ✔ and the switches (step 2d, D131); the rest come
 | `GET /players/{id}` ✔ | where the player is: `inGame` (node, room, mode, connected, since) or `joining` (a ticket of the last 40 s) |
 | `POST /players/{id}/kick` ✔ | `{reason}`: asks every node that is up; in a game the life ends with `KICKED` and is saved. The player may come back (to stop that: ban in identity, which kicks too). Answer `{found, foundOn, failedOn}`; in the audit as `PLAYER_KICK` |
 | `PUT /settings/{name}` ✔ | the switches `mode.<MODE>.enabled` (0/1, one per mode), `bots.enabled` (0/1), `bots.fill-to` (0–20); the nodes get them within a second (§4.1) |
-| `POST /notices` | `{text, reason}`: a message to everybody online |
-| `GET /guilds?name=` · `GET /guilds/{id}` | search · members, treasury, history |
-| `PUT /guilds/{id}/name` | `{name, tag, reason}` for a bad name |
-| `POST /guilds/{id}/treasury` | `{amount, reason}`, + or − |
-| `POST /guilds/{id}/disband` | `{reason}` |
+| `POST /notices` (3a) | `{text, reason}`: a message to everybody with a socket (`notify NOTICE`) |
+| `GET /sockets` · `POST /sockets/{accountId}/close` (3a) | sockets online (account, since, client version, presence) · `{reason}`: close it with 4410 |
+| `GET /players/{id}/friends` · `DELETE /players/{id}/friends/{friendId}` (3a) | a player's friends, requests and blocks · `{reason}`: remove a friendship |
+| `PUT /catalog/{phrases\|emotes}/{id}` (3b) | `{enabled, reason}`: switch an entry on or off. Guild commands come in Phase 4 |
+| `GET /parties` · `POST /parties/{id}/break` (3b) | parties online · `{reason}`: end a party |
+| `GET /guilds?name=` · `GET /guilds/{id}` (3e) | search · members and history |
+| `PUT /guilds/{id}/name` (3e) | `{name, tag, reason}` for a bad name |
+| `POST /guilds/{id}/treasury` (Phase 4) | `{amount, reason}`, + or −, with the treasury |
+| `POST /guilds/{id}/leader` (3e) | `{accountId, reason}`: a new leader, for example when the leader is gone and no vice claims it |
+| `POST /guilds/{id}/disband` (3e) | `{reason}` |
 | Contests (Phase 5): `GET`, `POST` `/contests` · `PUT /contests/{id}` · `POST /contests/{id}/publish` · `…/cancel` · `POST /contest-matches/{id}/decide` · `…/replay` | create and run contests (`guild-battles.md` §5) |
 
 ### 4.6 game-server: commands on the server ✔ (step 2b)
@@ -284,7 +290,7 @@ accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, 
 | ✔ 3b | payment, nightly checks | orders: list, details, accept, refuse; the switch `payment.enabled` |
 | ✔ 3c | config, maintenance, own devices, deleting the account, nickname | the switches `maintenance` and `client.min-version`; nickname reset |
 | 4a | Phase 2: game-server, bots, `/play`, results, boards | rooms, online, players per minute, kick; switches `mode.FFA.enabled`, `bots.enabled`, `bots.fill-to`; results of a player, clear boards; `season.first-day`, `battle.*` |
-| 4b | Phase 3: lobby socket, guilds | notices, guilds |
+| 4b | Phase 3: lobby socket, friends, party, 2 Teams, equipment, guilds (D136) | notices, sockets, friends, catalog, parties, `mode.TEAMS2.enabled`, battle uses, guilds |
 | 5 | quests, reward boxes, news | boxes, quests, campaigns, news; web page |
 | 6 | contests | contests |
 

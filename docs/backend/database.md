@@ -181,7 +181,9 @@ dev there's only one user for all four schemas (`tanio_dev` on the dev server, `
    player-service, `guild` in lobby. Then two requests of the same player run one after the other, and the code after
    the lock is simple: read, check, write. Different players never wait for each other.
 3. **Always the same order**, so that two transactions can't block each other: contest → guilds by ascending id →
-   everything else. Never lock two players in one transaction.
+   everything else. Never lock two players in one transaction, with one exception: a change between two players in lobby (a friend
+   request, accept, removal, block) locks both `player_card` rows, the lower account id first (D139). It locks nothing else, so the
+   order stays fixed.
 
 If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), the class `Transactions` in `tanio-common` repeats
 the whole transaction up to 3 times. Every transaction starts there (`code-guide.md` §7). No HTTP call is made inside a transaction.
@@ -191,7 +193,7 @@ the whole transaction up to 3 times. Every transaction starts there (`code-guide
 | Use case | Schema | Steps in one transaction |
 |---|---|---|
 | Life or match result | ranking | insert `life_result` (exists → done) · stats · boards · outbox to player, and to lobby if the player has a guild |
-| Reward for a result | player | **lock player** · inbox · exp and level · pickup limit (`player_daily`) · wallet + ledger · quests · used equipment · outbox |
+| Reward for a result | player | **lock player** · inbox · exp and level · pickup limit (`player_daily`) · wallet + ledger · quests · used equipment (also when the rewards are skipped, D143) · outbox |
 | Purchase | player | key · **lock player** · offer, level, limit, price · wallet + ledger · item · `purchase` · VIP points · store the answer |
 | Convert, feature upgrade, class choice | player | key · **lock player** · check · wallet + ledger · change · VIP points (feature upgrade) · store the answer |
 | Claim a quest or box | player | **lock player** · not claimed yet? · reward · `claimed_at` |

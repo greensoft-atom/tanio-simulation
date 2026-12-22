@@ -1,7 +1,8 @@
 # Guild (persistent team)
 
-Status: **DESIGN v1.1**. Implements D27, D52 and D57 (requirements R7, R12). Service: `lobby-service`, module
-`guild`, schema `tanio_social`. Numbers marked **(default)** are starting values in config/seed data.
+Status: **DESIGN v1.2**. Implements D27, D52, D57 and D144 (requirements R7, R12). Service: `lobby-service`, module
+`guild`, schema `tanio_social`. Numbers marked **(default)** are starting values in config/seed data. Phase 3 builds the part in §7
+(step 3e).
 Guild vs guild matches and contests: `guild-battles.md` (D40–D43, D61).
 
 R7 calls this "team (guild)". In these docs it's **guild**, because "team" already means the side in
@@ -78,9 +79,8 @@ shown next to the nickname in rooms and leaderboards.
 
 ## 5. Matchmaking with guilds
 
-Guild members who queue **together as a party** (2–4 players, D52) are placed on the same team. Teams are
-balanced first by size, then by summed level, so a guild party never makes a team larger than
-the other.
+Guild members who play **together as a party** (2–4 players, D52) are placed on the same team: one reservation, never split. In
+2 Teams every placement goes to the smaller team if the whole party fits there, and bots even out the sizes (`game-modes.md` §6).
 
 For guild vs guild matches the guild forms a **squad** of 5 or 10 instead (`guild-battles.md` §3).
 
@@ -94,3 +94,18 @@ or the longest-serving member if there's no vice.
 Events published: `GuildChanged` (name, tag, level → ranking, player caches),
 `GuildMembershipChanged` (→ player and ranking, for profile card and boards), `GuildPayoutIssued` (→ player).
 Events consumed: `ResultRecorded` / `MatchRecorded` from ranking (→ guild exp, stats, treasury income).
+
+## 7. What Phase 3 builds (step 3e, D144)
+
+| Part | Phase 3 | Later |
+|---|---|---|
+| Membership (§1) | everything: create (level 10, 500 blue through player-service, the steps of `database.md` §5), join policy and lowest level, requests and invites, roles, leave and kick with the 24 h wait, transfer, the claim after 14 inactive days, disband, member cap by level, one guild per player | |
+| Level and exp (§2) | guild exp from 2 Teams: +1 per kill of a member (`ResultRecorded` to lobby, with the guild id from the ticket) | +10 per win with the match modes; stats and boards (`guild`, `guild_rating`) with guild battles, Phase 4 |
+| Treasury (§3) | none: without income from matches there's nothing to pay out | balance, ledger, payouts by the leader (`GuildPayoutIssued` → player), admin corrections, income from the match modes (Domination first, `game-modes.md` §4), Phase 4 |
+| Commands and broadcasts (§4) | broadcasts (leader and vices, 1 per 10 s) and the guild channel for quick chat and emotes, both over the lobby socket | battle commands in rooms, with the guild matches, Phase 4 |
+| Matchmaking (§5) | a guild party plays together like any party (`lobby.md` §10) | squads (`guild-battles.md`), Phase 4 |
+| Ticket and roster | guild id and tag in the ticket; `[TAG]` in the roster | the role in the ticket (battle commands); tag on the boards (`GuildChanged`, `GuildMembershipChanged` → ranking), Phase 4 |
+
+A kicked member or a member who left loses the guild channel and broadcasts at once: the lobby checks the membership in memory. Its
+tag stays on its tank until its next ticket, and the guild exp of a result counts only if the player is still a member when the result
+arrives. Without battle commands the game-server needs no news about guilds.

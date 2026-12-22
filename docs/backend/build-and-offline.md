@@ -116,11 +116,12 @@ plugins, or non-converging dependency versions.
 1. Build: run `release build` in Eclipse, or `env/build-all.sh` ✔. The fat JARs are in `backend/dist/`. Still to do: the same folder
    also gets `systemd/*.service`, the nginx config, `db/<service>/`, `bin/tanio` and `SHA256SUMS`.
 2. Copy it to the server, for example with WinSCP → `/opt/tanio/releases/<version>/`.
-3. Apply the release's `db/*/changes/*.sql` by hand (listed in the release notes).
-4. `tanio deploy <version>`: switch the `current` symlink → restart stateless services one instance at
-   a time → drain + restart game-servers one at a time → restart lobby (clients reconnect).
-5. Rollback: point the symlink back and restart. Schema changes must work with both versions
-   (add first, remove one release later).
+3. `tanio deploy <version>` (D145): if the release has change files, note the binlog position, check that last night's dump exists
+   and apply `db/*/changes/*.sql` (`env/db.sh apply` does the same on the dev server). Then switch the `current` symlink and restart,
+   the receivers of events first: player-service (one instance at a time) → ranking → game-servers (drain + restart, one at a
+   time) → lobby last (clients reconnect). An old receiver could drop a new field of an event and still mark it done.
+4. Rollback: `tanio rollback` points the symlink back and restarts in the same order. Schema changes must work with both versions
+   (add first, remove one release later), so a change file is never undone.
 
 ## 6. RHEL 9 rehearsal in Docker (planned for Phase 3, D45)
 

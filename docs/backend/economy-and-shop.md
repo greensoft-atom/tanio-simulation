@@ -1,8 +1,8 @@
 # Economy: Gems, Wallet, Payment, Shop, Equipment, VIP
 
-Status: **DESIGN v1.5**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82, D97, D100, D101, D103 and D104 (requirements R7,
-R12, R15, R16). **In the code**: wallet, ledger, converting and VIP points (§1, §2, §7), payment (§3), shop, inventory and loadout
-(§4, §5). Equipment in battle (§4.1) is the plan.
+Status: **DESIGN v1.6**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82, D97, D100, D101, D103, D104 and D143
+(requirements R7, R12, R15, R16). **In the code**: wallet, ledger, converting and VIP points (§1, §2, §7), payment (§3), shop,
+inventory and loadout (§4, §5). Equipment in battle (§4.1) comes in step 3d (D143).
 Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `wallet`, `shop` and `payment`, schema
 `tanio_player`. Numbers marked **(default)** are starting values in seed data; they can be changed without code changes.
 
@@ -194,7 +194,7 @@ If a row is wrong at the start, the service doesn't start and names it. Later it
 
 | Item | Effect | Limits |
 |---|---|---|
-| **Level Up** | +3 battle levels at once, including their skill points | once per life; not above battle level 42 |
+| **Level Up** | +3 battle levels at once, including their skill points | once per life; not above battle level 42; 3 per match |
 | **Mine** | dropped at the tank's position, arms after 1.5 s, invisible to enemies, explodes when an enemy tank touches it: every enemy within 4 u loses **30 % of its max health**; kill credit to the owner | at most 2 active per player; lives 90 s; 5 per match |
 | **Camouflage Net** | the tank is invisible to enemies for 20 s; ends early when it fires or takes damage; −15 % move speed while active | 60 s cooldown; 3 per match |
 | **Detection Scope** | for 25 s, reveals camouflaged tanks and mines within 45 u of you (for you only) | 60 s cooldown; 3 per match |
@@ -207,9 +207,18 @@ If a row is wrong at the start, the service doesn't start and names it. Later it
   received.
 - Loadout: 4 equipment slots **(default)**. Each slot holds one equipment type. The battle profile
   carries `{itemId, count}` for each slot, where count = min(owned, per-match limit).
-- Consumption: the game-server counts uses and reports them in the life/match result. player-service
-  debits the inventory from the `ResultRecorded` event (idempotent by lifeId, floored at 0). The lobby
-  allows one active game session per account, so items can't be used twice in parallel.
+- **Counted in the room, taken from the inventory afterwards** (Phase 3, step 3d, D143):
+
+  | When | What happens |
+  |---|---|
+  | The ticket | carries the counts of the four slots from the battle profile: owned, at most the per-match limit |
+  | In the room | the game-server counts the uses of the tank over all its lives in that room (a **visit**: from the ticket until the tank leaves the room) and refuses a use above the count. In endless modes "per match" means per visit. A takeover keeps the counts of the tank |
+  | A life ends | its result lists the uses of that life (`itemsUsed`). Every use belongs to a life, and every life that ends writes its result, so nothing is missed. Ranking passes it on in `ResultRecorded` |
+  | player-service | takes the uses out of `inventory` (`inventory_tx` reason `BATTLE_USE`), once per life id, never below 0. Also for a banned account and for a life older than 13 days, where the rewards are skipped (`ranking.md` §7) |
+
+  Rooms run without the database, and there's one path back (the life result) instead of one per way a visit can end. The price: a
+  new visit that starts before the results of the last one arrived (usually 1–2 s) sees the old count, so an item can be used once
+  more than owned. The take never goes below 0; the row notes how many were missing (`short`), and a nightly check reports the sum.
 
 ## 5. Inventory and loadout
 

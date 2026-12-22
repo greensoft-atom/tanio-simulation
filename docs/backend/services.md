@@ -61,7 +61,7 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 |---|---|---|
 | lobby → player | `GET /internal/players/{id}/battle-profile` | build the join ticket: name, level, bonus per stat (features + VIP, capped), unlocked classes, look; later equipment slots (`lobby.md` §4.2) |
 | lobby → player | `POST /internal/players/{id}/wallet/debit` (idempotent by key) | guild creation fee: must fail at once when funds are short |
-| lobby → game-server | `POST /internal/reservations` | hold seats in a room of a mode (a new room if needed), or a closed room for a guild match |
+| lobby → game-server | `POST /internal/reservations` | hold seats in a room of a mode (a new room if needed), or a closed room for a guild match; the game-server picks the team (`game-modes.md` §6), `withAccount` for joining a friend |
 | lobby → game-server | `GET /internal/status` (every second) · `PUT /internal/switches` (when changed) | rooms, seats and load per node · mode and bot switches (D116) |
 | lobby → game-server | `GET /internal/sessions` (every second, D131) · `POST /internal/kick` | "who plays where" · admin kick, ban |
 | game-server → ranking | `POST /internal/results` (every second from the spool file; idempotent by lifeId) | hand over results (`realtime-and-rooms.md` §9) |
@@ -70,9 +70,9 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 
 | Event | Publisher | Subscribers → reaction |
 |---|---|---|
-| `AccountRegistered` | identity | player: create the player (if the first request hasn't done it yet) · lobby: create the `player_card` |
+| `AccountRegistered` | identity | player: create the player (if the first request hasn't done it yet); the new player sends its first `ProfileChanged` |
 | `AccountStatusChanged` (banned/deleted) | identity | lobby: kick from the game, disconnect, hide · player: block changes, then `ProfileChanged` with the new status (ranking gets the ban this way, `ranking.md` §6). Deleted: the leader role moves on, friends and nickname are removed |
-| `ProfileChanged` (nickname, tag, avatar, level, VIP, status, `profileVersion`) | player | ranking, later lobby: update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
+| `ProfileChanged` (nickname, tag, avatar, level, VIP, status, `profileVersion`) | player | ranking, lobby (3a): update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
 | `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason; later won, equipment used, guildId). Event id = lifeId | ranking | player: exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); later quest progress, equipment consumption · lobby/guild: guild exp, stats, treasury income |
 | `MatchRecorded` (per match: mode, sides, winner, participants, guildMatchId) | ranking | lobby/guild: treasury income, guild rating, contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
@@ -87,8 +87,9 @@ retries with backoff and keeps the order per aggregate. A consumer handles an ev
 its eventId in the **same** transaction. Details (one row per receiver, lists, refused events): `database.md` §6.
 
 **In the code**: `AccountRegistered` and `AccountStatusChanged` from identity to player, `AccountStatusChanged` to lobby (step 2d),
-`ProfileChanged` from player to ranking and `ResultRecorded` from ranking to player (step 2e). The other events come with their
-services.
+`ProfileChanged` from player to ranking and `ResultRecorded` from ranking to player (step 2e). Phase 3 adds
+`ProfileChanged` to lobby (3a), the equipment used in `ResultRecorded` (3d), `ResultRecorded` to lobby with the guild id (3e)
+(D136). `GuildPayoutIssued` comes with the treasury in Phase 4. The other events come with their features.
 An event class only gets new fields, never other meanings, because during a release old and new versions run together (D95).
 
 ## 3. Project layout (one main project, separate services, D83)

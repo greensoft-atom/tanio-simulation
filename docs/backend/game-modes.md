@@ -1,7 +1,8 @@
 # Game Modes
 
-Status: **DESIGN v3.2**. Implements D20, D26 (no Sandbox), D40 (guild modes) and D47 (order, bots). Mode rules are data (`gamedata/modes/*.json`) plus one
-`GameMode` strategy class per mode in game-server. Numbers are starting values, tuned by playtests.
+Status: **DESIGN v3.3**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots) and D142 (2 Teams in detail, §6).
+Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
+tuned by playtests.
 
 ## 1. Mode list
 
@@ -99,3 +100,21 @@ arrive.
 
 A bot is a tank inside the game-server whose `BotBrain` sets the same input as a client (built in step 2c, D129). The room
 doesn't need special rules for it, and the same code is useful for development before the client is ready.
+
+## 6. 2 Teams in detail (Phase 3, step 3c, D142)
+
+| Rule | Value **(default)**, in `modes/teams2.json` |
+|---|---|
+| Teams | Blue (1) and Red (2). 20 seats, at most 10 per team. The lobby fills up to 9 humans per team (18); the 10th seat of a team is for joining a friend (`lobby.md` §10) |
+| Team at join | the game-server chooses it in the reservation, because it knows the exact numbers: **every placement goes to the smaller team** (fewer humans and held seats) if all k accounts of the reservation fit there below the soft cap of 9; else the other team if they fit there; else `ROOM_FULL`, and the lobby tries the next room. A tie → the smaller sum of levels, then Blue. A party is one reservation, so it is never split. A reservation with `withAccount` (joining a friend, `lobby.md` §10) goes to the team of that account's tank, up to 10. A player who takes its tank over keeps its team. The answer names the team |
+| Map | 400 × 400, as FFA |
+| Bases | squares of 60 × 60 u in two opposite corners: Blue at (−200, −200), Red at (200, 200). No shapes and no gems inside |
+| Spawn | a free point inside the own base |
+| Base defense | an enemy tank inside a base loses 25 % of its max health per second; such a death has no killer (no kill credit, no exp for anybody). **No shooting into or out of a base**: the bullets and drones of both teams end at the border of every base, so nobody can fire safely from inside it |
+| Healing | own tanks inside the own base get 10 % of their max health back per second |
+| No friendly fire | bullets and drones pass through teammates; teammates push each other but deal no body damage |
+| Bots | **bots even out the teams**: each team has max(humans of the larger team, 4) tanks, at most 10, and bots fill the gap (`bots.fill-to` 8 = 4 per team). So 9 humans against 4 play with 5 bots on the smaller side; when humans leave, bots come, and a human who joins replaces that team's lowest bot. The switch `bots.enabled` works as in FFA |
+| Kills, score, exp, results | as FFA; the life result also has the team |
+| Room status | humans and held seats per team, for the admin page; the lobby chooses rooms by their total (18 = 2 × 9) and lets the game-server refuse with `ROOM_FULL` |
+| Protocol | `Welcome.mode` 2, the own team and the bases in new fields of `Welcome`; `RosterAdd.team` 1 or 2; `killerKind` 3 = base in `LifeEnd` and `TankDeath`. Colours: D65. Details with step 3c in `game-protocol.md` |
+| Guild | from step 3e: +1 guild exp per kill of a member (`guild.md` §7) |

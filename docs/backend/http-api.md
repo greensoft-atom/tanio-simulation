@@ -13,9 +13,9 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
     no call to identity is needed.
   - Refresh token: `<session id>.<random>`, stored hashed, rotated on every use, 30 days. The token before the current one is
     still accepted for 60 s, because a phone can lose the answer. After that, using it again revokes the session (theft detection).
-  - Logout or ban revokes the session. Access tokens are short-lived, and the lobby disconnects
-    banned or revoked sessions immediately through the `AccountStatusChanged` event. player-service
-    also stores the status, so a banned player can't change anything with a token that is still valid.
+  - Logout or ban revokes the session. Access tokens are short-lived: after a logout, a token that is still valid works up to its end
+    (30 min), on REST and on the lobby socket (`lobby.md` §2). A ban acts at once: the lobby closes the socket through the
+    `AccountStatusChanged` event, and player-service also stores the status, so a banned player can't change anything.
 - **Errors**: HTTP status + `{ "error": { "code": "SHOP_INSUFFICIENT_FUNDS", "message": "...", "requestId": "..." } }`.
   The client switches on `code`.
 - **`Idempotency-Key`** header (a new UUID from the client) is required on every request that spends or gives something: upgrade,
@@ -103,6 +103,14 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PLAY_TOO_OFTEN` | 429 | `POST /play`: at most one call per 2 s |
 | `PLAY_NO_ROOM` | 503 | `POST /play`: no game-server takes players at the moment. Try again in a few seconds |
 | `PLAY_UNAVAILABLE` | 503 | `POST /play`: a service that the lobby needs doesn't answer. Try again in a few seconds |
+| `PLAY_FRIEND_NOT_IN_GAME` | 409 | `POST /play` with `friendId` (Phase 3): the friend plays no game of this mode now, or a block is between you |
+| `PLAY_FRIEND_ROOM_FULL` | 503 | `POST /play` with `friendId` (Phase 3): the friend's room has no seat, or its game-server is stopping |
+| `FRIEND_ALREADY` | 409 | a friend request or accept: you are friends already |
+| `FRIEND_NOT_POSSIBLE` | 409 | a friend request: the other one has 200 friends, or a block is between you (one code, so a block can't be found out) |
+| `FRIEND_LIMIT` | 409 | you have 200 friends, or 50 open requests |
+| `FRIEND_REQUEST_NOT_FOUND` | 404 | the request was accepted, declined, cancelled or is older than 30 days |
+| `BLOCK_LIMIT` | 409 | 500 players are blocked already |
+| `CHAT_TOO_OFTEN` | 429 | lobby socket (Phase 3): more than 5 quick chats and emotes within 5 s |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
 
 **Rules for the client: requests that cost something**
@@ -211,21 +219,31 @@ Built in Phase 2 (`ranking.md`). Unknown board, mode or period: 400 `VALIDATION_
 |---|---|
 | `POST /play` | `{mode, gameDataVersion}` → `{mode, wsPath, ticket, expiresAt}`: a seat in a room and the ticket for the game-server (Phase 2, `lobby.md` §4.1). Then `game-protocol.md` §2 |
 
-Phase 3:
+Phase 3 (D137–D141, D144). The live part is the socket `/ws/lobby` (`lobby.md` §2–§3), presence included; everything stored is here:
+
+| Method & path | Purpose | Step |
+|---|---|---|
+| `POST /play` with `friendId` | a seat in the room of a friend (`lobby.md` §10) | 3b |
+| `GET /social/friends` | friends with their cards, by name (presence comes over the socket) | 3a |
+| `GET /social/friend-requests` | open requests, in and out | 3a |
+| `POST /social/friend-requests` | `{nickname, tag}` or `{accountId}` (`lobby.md` §8) | 3a |
+| `POST /social/friend-requests/{id}/accept\|decline` · `DELETE /social/friend-requests/{id}` | the receiver decides · the sender cancels | 3a |
+| `DELETE /social/friends/{accountId}` | remove a friend | 3a |
+| `GET /social/blocks` · `PUT /social/blocks/{accountId}` · `DELETE /social/blocks/{accountId}` | blocked players · block · unblock | 3a |
+| `GET /social/players/search?q=` | `Name#0042` or a nickname prefix (3+ characters), at most 20 | 3a |
+| `GET /social/catalog` | quick-chat phrases and emotes, with a version and an ETag | 3b |
+| `GET /social/guilds?query=&cursor=` · `GET /social/guilds/{id}` | search guilds · guild card (level, members, policy) | 3e |
+| `POST /social/guilds` | create `{name, tag, joinPolicy}` (level and gem cost checked; gems debited through player-service) | 3e |
+| `GET /social/guild` · `PATCH /social/guild` | my guild (members with presence and roles) · settings (leader) | 3e |
+| `POST /social/guilds/{id}/join-requests` · `POST /social/guild/join-requests/{rid}/accept\|reject` | request to join · leader or vice decides | 3e |
+| `POST /social/guild/invites {accountId}` · `POST /social/guild-invites/{iid}/accept\|decline` | invite · invitee decides | 3e |
+| `POST /social/guild/leave` · `POST /social/guild/members/{id}/kick` | leave · kick | 3e |
+| `POST /social/guild/members/{id}/role {role}` · `POST /social/guild/transfer {accountId}` · `POST /social/guild/claim` · `DELETE /social/guild` | promote or demote · new leader · claim the lead after 14 inactive days · disband | 3e |
+
+Phase 4–5 (the treasury and guild battles, `guild.md` §3, `guild-battles.md`):
 
 | Method & path | Purpose |
 |---|---|
-| `GET /social/friends` | friends + current presence |
-| `GET /social/friend-requests` | pending incoming/outgoing |
-| `GET /social/catalog` | quick-chat phrases + emoticons + guild battle commands (versioned) |
-| `GET /social/players/search?nickname=` | find players to add |
-| `GET /social/guilds?query=&cursor=` · `GET /social/guilds/{id}` | search guilds, guild card (level, stats, members, policy) |
-| `POST /social/guilds` | create `{name, tag, joinPolicy}` (level and gem cost checked; gems debited through player-service) |
-| `GET /social/guild` · `PATCH /social/guild` | my guild (members with presence, roles) · settings (leader) |
-| `POST /social/guilds/{id}/join-requests` · `POST /social/guild/join-requests/{rid}/accept\|reject` | request to join · leader/vice decide |
-| `POST /social/guild/invites {accountId}` · `POST /social/guild-invites/{iid}/accept\|decline` | invite · invitee decides |
-| `POST /social/guild/leave` · `POST /social/guild/members/{id}/kick` | leave · kick |
-| `POST /social/guild/members/{id}/role {role}` · `POST /social/guild/transfer {accountId}` · `DELETE /social/guild` | promote/demote · new leader · disband |
 | `GET /social/guild/treasury?cursor=` | balance, income and payout history |
 | `POST /social/guild/treasury/distribute` | leader: `{allocations:[{accountId, amount}], phraseId?}` (`guild.md` §3) |
 | `GET /social/guild/matches?cursor=` · `GET /social/guild-matches/{id}` | my guild's match history · one match with sides, players, result |

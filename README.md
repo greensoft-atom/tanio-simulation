@@ -34,7 +34,16 @@ game-server ([realtime-and-rooms.md](docs/backend/realtime-and-rooms.md)), resul
 | 2e | `backend/ranking-service`: results, statistics, leaderboards; player-service gives exp and gems for every life |
 | 2f | `backend/loadtest`: 2,000 test players against the real services, and the tuning it showed ([load-test.md](docs/backend/load-test.md)) |
 
-Next: Phase 3, lobby and guilds, and the deployment on RHEL 9 (`docs/backend/architecture.md` §7).
+Phase 3, lobby and guilds, is designed (D136–D145; steps and targets in `docs/backend/architecture.md` §7):
+
+| Step | What |
+|---|---|
+| 3a | the lobby socket `/ws/lobby`, presence, friends, blocks, player search ([lobby.md](docs/backend/lobby.md) §2–§8) |
+| 3b | quick chat and emotes, party, playing together, joining a friend (lobby.md §9–§10) |
+| 3c | the 2 Teams mode ([game-modes.md](docs/backend/game-modes.md) §6) |
+| 3d | equipment in battle ([economy-and-shop.md](docs/backend/economy-and-shop.md) §4.1) |
+| 3e | guilds ([guild.md](docs/backend/guild.md) §7) |
+| 3f | release, deployment on RHEL 9, backups, runbooks; then the first public test |
 
 ## Dev quick start on the dev server (fully offline)
 

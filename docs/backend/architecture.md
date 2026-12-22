@@ -1,7 +1,8 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v4.1** (2026-12-22), after decisions D1–D135 (`decisions.md`; owner's words in `requirements-log.md`). Phases 1
-and 2 are done (§7); the load test of Phase 2 is in `load-test.md`. `open-questions.md` lists the few facts that are still missing.
+Status: **DESIGN v4.2** (2026-12-22), after decisions D1–D145 (`decisions.md`; owner's words in `requirements-log.md`). Phases 1
+and 2 are done (§7); the load test of Phase 2 is in `load-test.md`. Phase 3 is designed (D136–D145). `open-questions.md` lists the
+few facts that are still missing.
 
 | Topic | Doc |
 |---|---|
@@ -64,7 +65,7 @@ and 2 are done (§7); the load test of Phase 2 is in `load-test.md`. `open-quest
 1. **Register / login**: `POST /api/v1/auth/register|login` (username + password) → access JWT
    (RS256, 30 min) + refresh token (rotating, 30 days, stored hashed) (D18).
 2. **Lobby**: the client opens `/ws/lobby` with the JWT → presence ONLINE, friends, party, notifications.
-3. **Play**: `POST /api/v1/play {mode}` (Phase 2; from Phase 3 also `queue.join` on the lobby socket for parties and match modes) →
+3. **Play**: `POST /api/v1/play {mode}` (Phase 2), from Phase 3 also `party.play` on the lobby socket for a party (D141) →
    the lobby reserves a seat on a game-server and signs a ticket → the client opens `/ws/game/<node>` and sends `Hello` with the
    ticket → server-authoritative play (`game-protocol.md`).
 4. **Results**: when a life or match ends, the game-server writes the result into a spool file and sends the file to
@@ -164,9 +165,31 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | Errors | no ERROR in any log, no protocol error |
 
    At the end of Phase 2 the client team can play against the dev server with the new client.
-3. **Lobby + Guild, first public test**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,
-   commands), equipment in battle, 2 Teams mode; nginx/systemd/release
-   scripts, backup, runbooks, RHEL 9 rehearsal (D45). At the end: a public test with FFA + 2 Teams (D47).
+3. **Lobby + Guild, first public test** (designed 2026-12-22, D136–D145, changed after the review of the design): six steps, each
+   with its tests and admin part. Not in Phase 3: waiting queues and match modes, the guild treasury, battle commands, guild boards
+   and battles (Phase 4–5).
+
+   | Step | What | Admin part | Done when |
+   |---|---|---|---|
+   | 3a | lobby socket `/ws/lobby` (`lobby.md` §2–§3): token at the handshake and with `auth`, one socket per account, `hello`, ping, limits; presence from the socket and the node polls (§7); `presence_session`; player cards from `ProfileChanged`; friends, requests, blocks, search (§8); nginx location | sockets online, close a socket, a notice to everybody online; a player's friends and blocks, remove a friendship | a friend sees ONLINE → IN_GAME → ONLINE within 3 s; a block hides everything; the limits hold |
+   | 3b | quick chat and emotes with the catalog (§9); party, `party.play`, joining a friend (§10) | catalog entries on and off; parties online, break up a party | a party of 4 is in one room within 1 s; nothing reaches a blocked player |
+   | 3c | 2 Teams (`game-modes.md` §6): teams in the reservation, bases, no friendly fire, bots per team, protocol additions with test vectors; quick chat and emotes in the room | `mode.TEAMS2.enabled`; teams in `GET /lobby/rooms` | every placement goes to the smaller team when it fits; with bots both teams have the same number of tanks; a party never splits; no friendly damage; nobody hits into or out of a base |
+   | 3d | equipment in battle (`economy-and-shop.md` §4.1): counts in the ticket, `UseItem`, Level Up, Mine, Camouflage, Detection Scope, uses in the life result, taken from the inventory once per life; hidden things aren't sent | a player's battle uses; the nightly check of missing items | the room never allows more than the ticket's counts; every use is taken once; uses above the owned count only when a visit starts before the last results arrived, and reported |
+   | 3e | guilds (`guild.md` §7): create, join, roles, leave and kick, transfer, the claim, disband, guild exp from 2 Teams, guild channel, broadcasts; guild id and tag in the ticket and the roster | search, details, rename, change the leader, disband | creating a guild never loses or doubles gems; a kicked member loses the guild channel at once |
+   | 3f | release and operations (D145): release file, `tanio deploy` and rollback, systemd units, backup units (D71) and `tanio restore`, runbooks; the RHEL 9 rehearsal (owner's OK for Docker); the load test on the production host (D135) | `tanio status`, `tanio deploy`, `tanio rollback`, `tanio backup`, `tanio restore` | a release goes out and back without losing a result or an event; a restore works; the targets of D119 and below hold on the production host |
+
+   **Targets of Phase 3** (D136), in addition to those of Phase 2:
+
+   | Measure | Target |
+   |---|---|
+   | Presence | a change reaches the friends with a socket within 3 s, usually 1–2 s (the node's list and the lobby's poll run every second) |
+   | Lobby sockets | 2,000 sockets, one presence change per player and minute: a push leaves the lobby within 200 ms (p99) of the change it sees, not counting the wait of the 1 s limit; no full GC, and the heap after a GC stays under 300 MB |
+   | Playing together | a party of 4 is in one room (2 Teams: one team) within 1 s of `party.play` |
+   | 2 Teams | team sizes differ by at most 1 when no party joins; never damage between teammates |
+   | Equipment and gems | no more uses than the ticket allows; each use taken once; creating a guild never loses or doubles gems |
+   | Release | deploy and rollback on the RHEL 9 rehearsal without losing a result; the nightly backup restores |
+
+   At the end: a public test with FFA + 2 Teams (D47).
 4. **LiveOps + other modes**: quests, reward boxes, news, VIP; 4 Teams/Domination/Tag/Maze; Guild War and Guild Clash
    (ranked queue, challenges, rating); the web admin page (D60).
 5. **Guild contests**: seasons, points events, tournaments. They need real guilds and tuned guild wars first.

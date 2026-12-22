@@ -1,66 +1,95 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v3.7** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
-D111, D115, D116, D131, D132, D135. Phase 2 builds only the matchmaking of §4.1–§4.4 and the list of §5: **built in step 2d** (D131,
-D132), changed after the load test (D135). The rest comes in Phase 3.
+Status: **DESIGN v4.0** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
+D111, D115, D116, D131, D132, D135–D141. Phase 2 built the matchmaking of §4.1–§4.4 and the list of §5 (step 2d, D131, D132),
+changed after the load test (D135). Phase 3 builds the socket, presence, friends, chat and the party (§2, §3, §7–§10; steps 3a and
+3b) and the guilds (`guild.md` §7, step 3e). Waiting queues (§4), guild battles and most notifications come in Phase 4–5.
 
 ## 1. What the lobby does
 
 | Feature | Details |
 |---|---|
-| **Presence** | ONLINE (in lobby) · IN_QUEUE (mode) · IN_GAME (mode, roomId, node) · AWAY · OFFLINE, plus last seen. Pushed to friends and party members on change |
+| **Presence** | ONLINE (in lobby) · AWAY · IN_GAME (mode) · OFFLINE (§7); IN_QUEUE (mode) with the waiting queues of Phase 4. Pushed to friends, party and guild members on change |
 | **Login activity** | identity-service records every login attempt (`login_history`); lobby records every online period (`presence_session`: connect/disconnect time, IP, client version, disconnect reason) |
 | **Friends** | request / accept / decline / remove / block; list shows live presence |
-| **Party** (temporary) | up to 4 members, with a leader; invite / join / leave / kick / transfer; queue together; same team in team modes. In FFA: same room, but no protection from each other. Memory only; gone on logout (D52) |
+| **Party** (temporary) | up to 4 members, with a leader; invite / join / leave / kick / transfer; play together; same team in team modes. In FFA: same room, but no protection from each other. Memory only; gone on logout (D52, §10) |
 | **Guild** (persisted) | `guild.md`: roles, join requests, invites, treasury, guild channel, leader broadcasts. REST + pushes over this socket |
 | **Guild squads, challenges, contests** | `guild-battles.md`: 5 or 10 members form a squad for a guild vs guild match. Squads are memory only; scheduled matches and contests are stored |
 | **Quick chat** | **predefined phrases** only, by id: no free text, so no moderation needed. Channels: friend (direct), party, guild, in-game room/team (sent via game-server) |
 | **Emoticons** | by id; same channels as quick chat; shown above the tank in game |
-| **Notifications** | friend request, party invite, guild invite/request/accepted/kicked, guild payout, squad opened, guild challenge, contest registration and match start, friend online, match found, reward box available, news posted, account warning |
-| **Matchmaking** | queues per mode, party-aware placement, room reservation, join tickets |
+| **Notifications** | Phase 3: friend request, party invite, guild invite/request/accepted/kicked, friend online (as `presence`), match found, notices of an admin. Later: guild payout, squad opened, guild challenge, contest registration and match start, reward box available, news posted, account warning |
+| **Matchmaking** | room reservation and join tickets (§4.1, Phase 2); party placement and joining a friend (§10, Phase 3); waiting queues for match modes (§4, Phase 4) |
 
-Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled) are stored in MySQL
-and sent to the client on connect (or cached with a version number).
+Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled) are stored in MySQL; the client loads them with
+`GET /social/catalog` and loads them again when `hello` shows a new version (§9).
 
-## 2. Connection
+## 2. Connection (Phase 3, D137)
 
-1. The client logs in over HTTP (identity-service) and gets an access JWT.
-2. It opens `ws://<ip>/ws/lobby?access_token=<jwt>`. (Unity's WebSocket clients can't always set
-   headers, so the token goes in the query string. nginx must not log query strings for this location.)
-3. The lobby verifies the JWT (RS256 public key) and the account status. If the same account
-   already has a connection, the **old connection is closed** (one session per account).
-4. The lobby sends a `hello` message with the profile summary, friends + presence, the party (if
-   it still exists), the enabled modes, and catalog versions.
-5. Heartbeat: the client pings every 15 s. 45 s without traffic → disconnect → presence OFFLINE
-   (unless the player is IN_GAME, in which case the game-server's presence wins).
+| # | Step |
+|---|---|
+| 1 | The client logs in over HTTP (identity-service) and gets an access JWT (30 min) |
+| 2 | It opens `wss://<host>/ws/lobby?access_token=<jwt>&game_data=<version>`. Unity's WebSocket clients can't always set headers, so the token is in the query string; nginx doesn't log the query string of this location. nginx passes it to lobby-service: Spring WebSocket on its Tomcat, no other process |
+| 3 | The handshake checks the JWT like every REST call (RS256 public key, expiry) and that the player card isn't hidden (banned or deleted). Refused with HTTP 401 or 403 before the upgrade |
+| 4 | One socket per account: an older socket of the same account is closed with 4409. Its end changes nothing else: presence, party and the `presence_session` of the new socket go on |
+| 5 | The lobby sends `hello` (§3); from then on it pushes |
+| 6 | The socket lives longer than one access token: after each refresh the client sends `auth {accessToken}` of the same account. A socket whose newest token expired more than 60 s ago is closed with 4401. So a logout or a ban works within 31 minutes, as on REST; a ban that reaches the lobby (`AccountStatusChanged`) closes it at once with 4403 |
+| 7 | Heartbeat: `ping` every 15 s; 45 s without any message closes the socket with 4408 |
+| 8 | After a socket closed, presence turns OFFLINE only after 10 s without a new socket of the account (§7), and the party keeps the place for 60 s (§10). So a phone that changes networks doesn't flicker for its friends |
 
-## 3. Message format (JSON text frames, low volume)
+| Close code | Meaning | The client |
+|---|---|---|
+| 4400 | a message that can't be read, or more than 4 KB | reports a bug, reconnects |
+| 4401 | the token expired | refreshes, reconnects |
+| 4403 | banned or deleted | goes to the login |
+| 4408 | 45 s silence | reconnects |
+| 4409 | another socket of this account | doesn't reconnect by itself (another phone took over) |
+| 4410 | closed by an admin | reconnects after a minute |
+| 4429 | more than 20 messages in a second | reconnects after a few seconds |
+| 1001 | the lobby stops (restart, release) | reconnects after 2–5 s |
+| 1008 | the phone doesn't take its data (256 KB or 10 s unsent) | reconnects after a few seconds |
+
+Limits per socket: a text frame up to 4 KB, 20 messages per second, and at most 256 KB or 10 s of data that couldn't be sent (a
+slow phone is closed with 1008 instead of filling the memory).
+
+## 3. Messages (Phase 3, D137)
 
 ```json
 { "t": "chat.quick", "rid": 17, "d": { "to": "party", "phraseId": 12 } }
 ```
 
-`t` = type, `rid` = request id (the response echoes it), `d` = data. Server pushes have no `rid`.
+`t` = type, `rid` = request id, `d` = data. A message with a `rid` gets `ok {rid, d?}` or `error {rid, code, message}`, with the
+codes of the REST API (`http-api.md`). Pushes have no `rid`.
 
-| Client → lobby | Server → client |
+**What is stored goes over REST, what lives only in memory goes over the socket** (D137). Friends, requests, blocks, search, the
+catalog and guilds are REST calls under `/api/v1/social/**` (validated, idempotent, in Swagger, `http-api.md`). Presence, chat,
+emotes and the party are socket messages. A change made over REST is pushed over the socket too, also to the other side.
+
+| Client → lobby | Purpose |
 |---|---|
-| `presence.set {status: AWAY\|ONLINE}` | `presence.changed {accountId, status, mode?, roomId?}` |
-| `friend.request {nickname#tag}` / `friend.respond {requestId, accept}` / `friend.remove` / `friend.block` | `friend.requested`, `friend.added`, `friend.removed` |
-| `party.invite {accountId}` / `party.respond` / `party.leave` / `party.kick` / `party.promote` | `party.updated {members, leader, ready}` |
-| `party.ready {ready}` | |
-| `chat.quick {to: friend:<id>\|party\|guild, phraseId}` | `chat.quick {from, channel, phraseId}` |
-| `guild.broadcast {phraseId\|emoteId}` (leader/vice) | `guild.broadcast {from, phraseId\|emoteId}`, `guild.updated {…}` |
-| `squad.open {mode, format, rules, challengeId?}` (leader/vice) / `squad.join` / `squad.leave` / `squad.ready {ready}` | `squad.updated {mode, format, members, starters, ready}` |
-| `squad.pick {accountIds}` / `squad.queue` / `squad.close` (the opener) | `challenge.updated {…}`, `contest.updated {…}` |
-| `emote.send {to, emoteId}` | `emote {from, channel, emoteId}` |
-| `queue.join {mode}` (leader only for parties) / `queue.leave` | `queue.status {mode, position?, estimatedWaitSec}` |
-| | `match.found {mode, wsUrl, ticket, expiresAt}` |
-| `ping` | `pong`, `notify {kind, data}`, `error {code, rid}` |
+| `auth {accessToken}` | the renewed token (§2, step 6) |
+| `ping` | answered with `pong` |
+| `presence.set {status}` | `AWAY` when the app goes to the background, `ONLINE` when it's back (§7) |
+| `chat.quick {to, phraseId}` · `emote.send {to, emoteId}` | `to` = `friend:<accountId>`, `party` or `guild` (§9) |
+| `party.invite {accountId}` · `party.accept {inviteId}` · `party.decline {inviteId}` · `party.leave` · `party.kick {accountId}` · `party.promote {accountId}` | §10 |
+| `party.play {mode}` | the leader: the whole party plays (§10) |
+| `guild.broadcast {phraseId}` or `{emoteId}` | leader and vices, step 3e (`guild.md` §4) |
 
-Rate limits per connection: 5 chat/emote messages per 5 s, 20 requests per second overall, 50
-pending friend requests at most. Blocked users' messages are dropped silently.
+| Lobby → client | When |
+|---|---|
+| `hello {me, friends, requests, party?, modes, catalogVersion, serverTime}` | after the connect: own card, friends with cards and presence, open requests in and out, the party if it still exists, the open modes |
+| `presence {accountId, status, mode?, roomId?}` | a friend, party member or guild member changed (§7) |
+| `friend.request {id, from}` · `friend.added {card, presence}` · `friend.removed {accountId}` · `friend.request.gone {id}` | §8 |
+| `chat.quick {from, channel, phraseId}` · `emote {from, channel, emoteId}` | §9 |
+| `party.invited {inviteId, from, members}` · `party {partyId, leader, members}` · `party.gone {partyId, reason}` | §10 |
+| `match.found {mode, wsPath, ticket, expiresAt}` | after `party.play`, to each member (§10) |
+| `guild.updated {guildId}` · `guild.broadcast {from, phraseId?, emoteId?}` | step 3e: something of my guild changed (the client loads `GET /social/guild` again) · a broadcast of the leader or a vice (`guild.md` §4) |
+| `notify {kind, data}` | `NOTICE {text}` from an admin to everybody online (3a); `GUILD_INVITE`, `GUILD_REQUEST`, `GUILD_ACCEPTED`, `GUILD_KICKED` (3e). More kinds later (§1) |
+| `pong` | answer to `ping` |
 
 ## 4. Matchmaking
+
+Endless modes (FFA, 2 Teams) place at once: one player with `/play` (§4.1), a party with `party.play` (§10). The waiting queue below is
+for the match modes of Phase 4 (Tag, Domination, guild battles):
 
 ```
 queue.join(mode) → MatchQueue[mode] (party = one unit with size k)
@@ -68,7 +97,7 @@ Matcher tick (every 500 ms):
   for each unit (oldest first):
     room = pick room on any game node: same mode, free seats ≥ k (team modes: one team with ≥ k free seats),
            pick by the room rules below → otherwise ask the least-loaded node to create one
-    POST game-server /internal/reservations {mode, roomId?, accountIds, team?} → seats held for 30 s
+    POST game-server /internal/reservations {mode, roomId?, accountIds, withAccount?} → seats held for 30 s, team chosen there
     for each member: battle-profile (player-service) → ticket (signed, 30 s) → push match.found
 ```
 
@@ -76,8 +105,8 @@ Matcher tick (every 500 ms):
 - **Room rules** (D44): full rooms first, similar levels second. Rooms with fewer than 12 humans are filled first, the fullest one
   before the others. If all rooms have 12 or more, take the one whose average player level is nearest. So levels only
   matter when there are enough players. Bots don't count as players and never take a seat from a human.
-- **Soft cap**: the lobby places players into a room only up to 18 humans (FFA, `modes/ffa.json`). The last 2 of the 20 seats are
-  for joining a friend (Phase 3).
+- **Soft cap**: the lobby places players into a room only up to 18 humans (FFA, `modes/ffa.json`; 2 Teams: 9 per team). The last 2
+  of the 20 seats are for joining a friend (§10).
 - FFA-like modes don't need waiting: a player is placed at once (§4.1).
 - Tag and Domination start with 12 players, or with 8 after 60 s of waiting. Others can join while the match runs.
 - Team modes are balanced by team size first, then by the sum of player levels. A party (e.g.
@@ -91,14 +120,15 @@ Matcher tick (every 500 ms):
 ### 4.1 Built first (Phase 2): `POST /api/v1/play`
 
 Phase 2 needs tickets before the lobby socket exists (D111). A player alone in an endless mode never waits, so one REST call is
-enough. The lobby socket, parties and the queues of match modes come in Phase 3 and use the same `Matchmaker`.
+enough. Phase 3 adds `friendId` (joining a friend, §10), the equipment counts in the battle profile (step 3d, D143) and `party.play`
+(§10), which runs the same steps for k accounts.
 
 | # | Step | Refused with |
 |---|---|---|
-| 1 | body `{mode, gameDataVersion}`. At most one call per 2 s per account, and never two at the same time (a call may take longer than 2 s); the mode is a known mode; the lobby hasn't heard of a ban (§4.4) | 429 `PLAY_TOO_OFTEN`, 400 `VALIDATION_FAILED`, 403 `AUTH_BANNED` |
+| 1 | body `{mode, gameDataVersion, friendId?}` (`friendId`: §10). At most one call per 2 s per account, and never two at the same time (a call may take longer than 2 s); the mode is a known mode; the lobby hasn't heard of a ban (§4.4) | 429 `PLAY_TOO_OFTEN`, 400 `VALIDATION_FAILED`, 403 `AUTH_BANNED` |
 | 1a | an account without a place (step 3) needs steps 4 and 5 to find at least one target, already here, without asking player-service: when every room is full, each waiting phone asks again every few seconds, and the load test showed that these calls kept player-service and MySQL busy (D135). The level only orders the rooms, so the answer is the same for every level | 409 `PLAY_MODE_CLOSED`, 503 `PLAY_NO_ROOM`, 409 `PLAY_GAME_DATA_MISMATCH` |
 | 2 | `GET <player>/internal/players/{id}/battle-profile` (§4.2). The player is created if it doesn't exist yet. First, so a banned account gets nothing, not even its own room. A profile without a nickname or without 8 bonus values is a bug: logged, no ticket | 403 `AUTH_BANNED`, 503 `PLAY_UNAVAILABLE` |
-| 3 | the account has a tank in a game (§5), or a ticket of the last 40 s → a reservation in that room, if its node is up. The node needs no free seat for it and takes it also while draining or with the mode switched off. Another game data version, a refusal or a failed call → first `POST /internal/kick` with `DUPLICATE` on that node (the old tank ends, its tickets are void), then step 4 | 503 `PLAY_UNAVAILABLE` (the kick failed) |
+| 3 | the account has a tank in a game (§5), or a ticket of the last 40 s → a reservation in that room, if its node is up. The node needs no free seat for it and takes it also while draining or with the mode switched off. Another game data version, a refusal or a failed call → first `POST /internal/kick` with `DUPLICATE` on that node (the old tank ends, its tickets are void), then step 4. With `friendId` the own place is always given up this way, and step 5 is the friend's room (§10) | 503 `PLAY_UNAVAILABLE` (the kick failed) |
 | 4 | the mode is switched on (`mode.<MODE>.enabled`) | 409 `PLAY_MODE_CLOSED` |
 | 5 | choose rooms by the rules above (in detail: §4.4) from the node status (§4.3) plus the seats this lobby reserved in the last 3 s. Then a new room on the node with the fewest players | 503 `PLAY_NO_ROOM` (no node is up), 409 `PLAY_GAME_DATA_MISMATCH` (no node has this version) |
 | 6 | `POST /internal/reservations`. Any refusal or failed call → the next room of step 5, at most 3 tries | 503 `PLAY_NO_ROOM` |
@@ -143,7 +173,7 @@ time the seat is held. The class `JoinTicket` in `tanio-game` signs and checks i
 | `bonus` | the 8 numbers of `bonusPct` |
 | `cls` | unlocked classes as a 32-bit mask by class id (`game-protocol.md` §3.5) |
 | `look` | avatar, cannon shape, skin |
-| later | `team`, `party`, guild id, role and tag (Phase 3–4), equipment slots with counts (Phase 3) |
+| later | equipment slots with counts (step 3d, D143); guild id and tag (step 3e). No team: the game-server chooses it at the reservation (`game-modes.md` §6) |
 
 A ticket is about 600 bytes.
 
@@ -202,3 +232,66 @@ The lobby asks every node for its sessions every second (§4.3; D131: the game-s
 Parties, guild squads, queues and live presence are **memory only** (D3). After a lobby restart, clients
 reconnect; parties are recreated by the client from the last party state it received, or rebuilt
 by re-inviting.
+
+## 7. Presence (Phase 3, D138)
+
+| Status | Set by |
+|---|---|
+| ONLINE | a socket is open, and the player has no tank in a game |
+| AWAY | the client with `presence.set`, for example when the app goes to the background. The next `presence.set {ONLINE}` ends it |
+| IN_GAME, with mode and room | the node polls list a tank of the account (§5), connected or waiting 30 s for its player, with or without a socket. Friends see the room id (D22), so they can join (§10) |
+| OFFLINE | no socket for 10 s and no tank in a game |
+
+- **Who sees it**: friends, members of the same party and (step 3e) of the same guild. Nobody else, and never a blocked player, in
+  both directions. Strangers see no "last seen".
+- **Pushes**: `presence` goes to every watcher with a socket. The first change of an account is pushed at once, later ones at most
+  once per second (the newest status wins). A node publishes its sessions every second and the lobby polls every second, so a friend
+  sees IN_GAME within 3 s, usually 1–2 s.
+- **Memory**: one `PresenceBook` (account → socket, status, mode, since), as the lobby runs as one instance. After a lobby restart the
+  phones reconnect; open `presence_session` rows are closed with the reason `LOBBY_RESTART`.
+- **Stored**: one `presence_session` row per socket (connect, disconnect, IP, client version, reason; kept 90 days), and
+  `player_card.last_seen_at` when OFFLINE starts.
+
+## 8. Friends, blocks, cards, search (Phase 3, D139)
+
+| Rule | Value |
+|---|---|
+| Friends | at most 200; a friendship is two rows of `friendship`, written and deleted together |
+| Request | by `nickname#tag` or by account id; at most 50 open outgoing requests; open for 30 days. A request to someone who already asked you makes you friends at once |
+| Refused | an unknown name or account, or a hidden card: 404 `PLAYER_NOT_FOUND`; yourself: `VALIDATION_FAILED`; already friends: `FRIEND_ALREADY`; blocked in either direction, or the other one has 200 friends: `FRIEND_NOT_POSSIBLE`, one code for both, so a block can't be found out; 200 own friends or 50 open requests: `FRIEND_LIMIT` |
+| Accept, decline, cancel, remove | accept or decline by the receiver, cancel by the sender, remove by either friend. Each one pushes to both sides. A request that is gone: 404 `FRIEND_REQUEST_NOT_FOUND` |
+| Locks | every change between two players locks both cards, the lower account id first: an exception to rule 3 of `database.md` §5, named there. So the limits hold, and two crossing requests become one friendship. A card that hasn't arrived yet is made empty (version 0, not visible) so it can be locked |
+| Block | at most 500 (`BLOCK_LIMIT`). Deletes the friendship and the open requests in both directions, and the party invites. Presence is hidden both ways; chat, emotes, invites and requests of a blocked player are dropped without telling it. Two members of one party: §10 |
+| Cards | `player_card`: nickname, tag, avatar, level, VIP, guild (3e); filled by `ProfileChanged` (player), which player-service also sends for a new player. There's no production data from before (D133), so nothing else fills it. Hidden cards (banned or deleted) are never shown |
+| Search | `GET /social/players/search?q=`: `Name#0042` exactly, otherwise a nickname prefix of 3 or more characters; at most 20; never hidden cards and never the one who searches. A player who blocked you is found like anybody else; a request to it gets `FRIEND_NOT_POSSIBLE`. So neither the search nor the request shows a block |
+
+## 9. Quick chat, emotes, catalog (Phase 3, D140)
+
+- **Only ids** (D22): no free text between players, so nothing to moderate.
+- **Channels** in the lobby: `friend:<accountId>` (friends, both online), `party`, `guild` (step 3e). In a room: everyone or the own
+  team, through the game-server (step 3c, `game-protocol.md`), shown above the tank.
+- **Nothing is stored**; only receivers with a socket get it. In the lobby a blocked sender's message is dropped. The game-server
+  knows no blocks: the roster has the account id of every tank (`RosterAdd`), and the client hides what comes from players it
+  blocked (it has the list from `GET /social/blocks`).
+- **Rate**: 5 messages per 5 s per account, chat and emotes together; more → `error CHAT_TOO_OFTEN`.
+- **Catalog**: `GET /social/catalog` → `{version, phrases [{id, code, text {en, ko}}], emotes [{id, code, sprite}]}`, only enabled
+  entries, with an ETag. `hello` carries the version, so the client loads it again only after a change. Ids are fixed by hand and
+  never used again. An admin switches entries on and off; texts change with an SQL file. Start: 20 phrases (English and Korean) and
+  12 emotes. The guild battle commands (`guild_command`) come with the guild matches in Phase 4.
+
+## 10. Party and playing together (Phase 3, D141)
+
+| Rule | Value |
+|---|---|
+| Size | 2–4 players, memory only (D52); one party per player |
+| Invite | the leader (or a player without a party, who becomes the leader) invites a friend or (3e) a guild member who has a socket, isn't in another party and isn't blocked; `party.invited {inviteId}` is valid 60 s. The first accepted invite creates the party |
+| Leave | `party.leave`, or a socket gone for 60 s. A leader who leaves passes the lead to the member who joined first; with one member left the party ends |
+| Kick, promote | the leader |
+| Block | a block between two members: if the one who blocks leads, the other one is kicked; otherwise the one who blocks leaves |
+| Errors | `error` with `PARTY_NOT_LEADER`, `PARTY_FULL` (4), `PARTY_INVITE_GONE` (expired, declined or the party ended), `PARTY_INVITE_NOT_POSSIBLE` (offline, in another party, not a friend, or blocked: one code, as `FRIEND_NOT_POSSIBLE`), `PARTY_NOT_READY {accountIds}` (`party.play`, below) |
+| Pushes | `party` to every member after each change; `party.gone` when it ends |
+| Play | `party.play {mode}` by the leader, within 1 s. **First, all or nothing**: the lobby takes the play lock of §4.1 step 1 of every member (so no `/play` of a member runs at the same time), and every member must be ready: a socket, **no place** (no tank in a game and no ticket of the last 40 s, §4.1 step 3), the same game data version (from the socket address, §2). Otherwise nothing happens and the leader gets `PARTY_NOT_READY` with the account ids. **Then** the steps of §4.1 for k accounts: one room with k free seats below the soft cap (2 Teams: the game-server puts all k on one team, `game-modes.md` §6), one reservation for all; then the battle profile and the ticket of each member, and `match.found` to each. A member whose profile fails after the reservation (for example banned meanwhile) is left out and its seat runs out; the leader gets `error` with its account id. A member that missed `match.found` (its socket dropped) calls `/play`: step 3 sends it to the party's room with its ticket of the last 40 s |
+| Join a friend | `POST /play {mode, gameDataVersion, friendId}`: a seat in the room of a friend, party member or guild member who plays this mode there now. The own place, if any, is given up first (§4.1 step 3). The reservation has `withAccount: friendId`: the game-server takes the joiner up to all 20 seats (the 2 above the soft cap are for this), in 2 Teams on the friend's team up to 10. Refused: the friend plays no game of this mode, or a block in either direction → 409 `PLAY_FRIEND_NOT_IN_GAME`; the room is full or its node drains → 503 `PLAY_FRIEND_ROOM_FULL`; the friend's node has other game data → 409 `PLAY_GAME_DATA_MISMATCH` |
+
+After a game each member comes back to the lobby alone (Leave); the party is still there, and the leader can play again when all are
+back. A party survives a lobby restart only on the phones: they send the invites again.
