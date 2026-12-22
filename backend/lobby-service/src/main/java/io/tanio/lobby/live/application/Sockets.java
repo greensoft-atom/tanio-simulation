@@ -100,7 +100,12 @@ public class Sockets {
     }
 
     void error(LiveSocket socket, Long rid, String code, String message) {
-        socket.send(encode(new Frame("error", rid, new ErrorData(code, message))));
+        error(socket, rid, code, message, null);
+    }
+
+    /** @param accountIds for PARTY_NOT_READY: who isn't ready; else null */
+    void error(LiveSocket socket, Long rid, String code, String message, List<Long> accountIds) {
+        socket.send(encode(new Frame("error", rid, new ErrorData(code, message, accountIds))));
     }
 
     private String encode(Frame frame) {
@@ -121,8 +126,10 @@ public class Sockets {
     }
 
     @Value
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     static class ErrorData {
         String code;
         String message;
+        List<Long> accountIds;
     }
 }

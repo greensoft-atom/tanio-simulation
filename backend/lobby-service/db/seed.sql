@@ -1,5 +1,5 @@
 -- Start data of tanio_social. Loaded after schema.sql by every "db reset". Change it freely.
--- Phrases, emoticons and guild commands (chat_phrase, emoticon, guild_command) follow with the lobby.
+-- Guild commands (guild_command) come with the guild matches in Phase 4.
 
 -- The switches of the game-servers (D116, D131): every node gets them within a second. A mode is 1 (players can start it) or 0
 -- (closed; running rooms play on). A mode also needs its game data file and its code on the game-servers: only FFA has both now.
@@ -21,3 +21,41 @@ INSERT INTO setting (name, value, updated_at) VALUES
 INSERT INTO guild_level_rule (level, exp_to_next, member_cap, treasury_bonus_pct)
 WITH RECURSIVE n (l) AS (SELECT 1 UNION ALL SELECT l + 1 FROM n WHERE l < 20)
 SELECT l, 1000 * l, LEAST(50, 20 + 2 * (l - 1)), 2 * l FROM n;
+
+-- Quick chat and emotes (lobby.md §9, D140): ids are fixed by hand and never used again; sort orders the lists of the client.
+-- A new text: a new id. An admin switches entries on and off (PUT /api/v1/admin/lobby/catalog/...).
+INSERT INTO chat_phrase (id, code, text, sort) VALUES
+  (1, 'HELLO', '{"en": "Hello!", "ko": "안녕하세요!"}', 10),
+  (2, 'GOOD_LUCK', '{"en": "Good luck!", "ko": "행운을 빌어요!"}', 20),
+  (3, 'LETS_PLAY', '{"en": "Let''s play!", "ko": "같이 해요!"}', 30),
+  (4, 'READY', '{"en": "I''m ready!", "ko": "준비됐어요!"}', 40),
+  (5, 'WAIT', '{"en": "Wait for me!", "ko": "잠깐만 기다려요!"}', 50),
+  (6, 'ONE_MORE', '{"en": "One more game?", "ko": "한 판 더?"}', 60),
+  (7, 'FOLLOW_ME', '{"en": "Follow me!", "ko": "따라와요!"}', 70),
+  (8, 'HELP', '{"en": "Help!", "ko": "도와줘요!"}', 80),
+  (9, 'ATTACK', '{"en": "Attack!", "ko": "공격!"}', 90),
+  (10, 'DEFEND', '{"en": "Defend!", "ko": "방어!"}', 100),
+  (11, 'RETREAT', '{"en": "Retreat!", "ko": "후퇴!"}', 110),
+  (12, 'NICE_SHOT', '{"en": "Nice shot!", "ko": "나이스 샷!"}', 120),
+  (13, 'WELL_PLAYED', '{"en": "Well played!", "ko": "잘했어요!"}', 130),
+  (14, 'GOOD_GAME', '{"en": "Good game!", "ko": "좋은 게임이었어요!"}', 140),
+  (15, 'THANKS', '{"en": "Thanks!", "ko": "고마워요!"}', 150),
+  (16, 'SORRY', '{"en": "Sorry!", "ko": "미안해요!"}', 160),
+  (17, 'YES', '{"en": "Yes", "ko": "네"}', 170),
+  (18, 'NO', '{"en": "No", "ko": "아니요"}', 180),
+  (19, 'BRB', '{"en": "Be right back", "ko": "금방 올게요"}', 190),
+  (20, 'BYE', '{"en": "Bye!", "ko": "잘 가요!"}', 200);
+
+INSERT INTO emoticon (id, code, sprite, sort) VALUES
+  (1, 'SMILE', 'emote_smile', 10),
+  (2, 'LAUGH', 'emote_laugh', 20),
+  (3, 'WINK', 'emote_wink', 30),
+  (4, 'COOL', 'emote_cool', 40),
+  (5, 'SURPRISED', 'emote_surprised', 50),
+  (6, 'CRY', 'emote_cry', 60),
+  (7, 'ANGRY', 'emote_angry', 70),
+  (8, 'THUMBS_UP', 'emote_thumbs_up', 80),
+  (9, 'HEART', 'emote_heart', 90),
+  (10, 'FIRE', 'emote_fire', 100),
+  (11, 'SKULL', 'emote_skull', 110),
+  (12, 'GG', 'emote_gg', 120);

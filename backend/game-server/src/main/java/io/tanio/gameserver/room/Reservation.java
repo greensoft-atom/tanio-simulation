@@ -16,7 +16,9 @@ public class Reservation {
         /** The node has max-rooms rooms. */
         ROOM_LIMIT,
         /** The mode is switched off, or has no game data. */
-        MODE_CLOSED
+        MODE_CLOSED,
+        /** Joining a friend (withAccount): the friend has no tank in this room any more. */
+        FRIEND_GONE
     }
 
     String roomId;

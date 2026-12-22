@@ -33,7 +33,8 @@ class PresenceBookTest {
             wentOffline.addAll(accountIds);
         }
     };
-    private final PresenceBook book = new PresenceBook(new LiveSettings(), sockets, cards);
+    private final PartyBook parties = new PartyBook();
+    private final PresenceBook book = new PresenceBook(new LiveSettings(), sockets, cards, parties);
     private final FakeConnection watcher = connect(WATCHER, Collections.singletonList(PLAYER), T0);
 
     @Test
@@ -53,6 +54,20 @@ class PresenceBookTest {
         assertThat(watcher.presence()).containsExactly("2:OFFLINE");
         assertThat(wentOffline).containsExactly(PLAYER);
         assertThat(book.size()).as("the player is forgotten, the watcher stays").isEqualTo(1);
+    }
+
+    @Test
+    void partyMembersWhoArentFriendsSeeEachOther() throws IOException {
+        long stranger = 9;
+        FakeConnection other = connect(stranger, Collections.emptyList(), T0);
+        long invite = parties.invite(WATCHER, stranger, account -> false, T0).id;
+        parties.accept(stranger, invite, account -> true, account -> false, T0);
+        watcher.presence();
+
+        connect(PLAYER, Collections.singletonList(WATCHER), T0);
+        assertThat(other.presence()).as("not a friend, not in the party").isEmpty();
+        book.tick(Collections.singletonList(place(WATCHER)), T0.plusSeconds(1));
+        assertThat(other.presence()).as("a member of the party").containsExactly(WATCHER + ":IN_GAME:FFA:1-3");
     }
 
     @Test

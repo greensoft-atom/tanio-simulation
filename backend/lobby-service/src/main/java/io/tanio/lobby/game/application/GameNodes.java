@@ -3,6 +3,7 @@ package io.tanio.lobby.game.application;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -46,6 +47,12 @@ public class GameNodes {
      * their battle profile, so they get no ticket anyway (D132).
      */
     private final Map<Long, String> blocked = new ConcurrentHashMap<>();
+    /**
+     * Account → when the lobby last kicked it on a node (the answer had come). A node refuses the account's tickets issued in the
+     * second of the kick or before (D132), so the next ticket is issued after that second. Kept {@link #KICK_KEEP}.
+     */
+    private final Map<Long, Instant> kickedAt = new ConcurrentHashMap<>();
+    private static final Duration KICK_KEEP = Duration.ofSeconds(5);
     private ScheduledExecutorService poller;
 
     public GameNodes(GameNodeSettings settings, NodeApi api, GameSwitchSettings switches, Clock clock) {
@@ -188,10 +195,15 @@ public class GameNodes {
 
     /** Never throws: a node that fails gives a refusal, and the caller tries the next room. */
     public NodeApi.Reservation reserve(GameNode node, String mode, String roomId, long accountId) {
+        return reserve(node, mode, roomId, Collections.singletonList(accountId), null);
+    }
+
+    /** @param withAccount joining a friend (lobby.md §10), else null */
+    public NodeApi.Reservation reserve(GameNode node, String mode, String roomId, List<Long> accountIds, Long withAccount) {
         try {
-            return api.reserve(node, mode, roomId, accountId);
+            return api.reserve(node, mode, roomId, accountIds, withAccount);
         } catch (NodeCallException e) {
-            log.warn("Node {}: reservation for account {} failed: {}", node.getId(), accountId, e.getMessage());
+            log.warn("Node {}: reservation for accounts {} failed: {}", node.getId(), accountIds, e.getMessage());
             return NodeApi.Reservation.refused("NODE_FAILED");
         }
     }
@@ -209,6 +221,30 @@ public class GameNodes {
         } catch (NodeCallException e) {
             log.warn("Node {}: kick of account {} ({}) failed: {}", node.getId(), accountId, reason, e.getMessage());
             return false;
+        } finally {
+            kicked(accountId);
+        }
+    }
+
+    /**
+     * The issue time of a new ticket of the account: now in whole seconds (a JWT keeps no more), but after the second of the
+     * account's last kick, which the node would refuse. Such a ticket says it was issued up to a second later than it was.
+     */
+    public Instant ticketTime(long accountId) {
+        Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        Instant kick = kickedAt.get(accountId);
+        if (kick == null) {
+            return now;
+        }
+        Instant after = kick.truncatedTo(ChronoUnit.SECONDS).plusSeconds(1);
+        return after.isAfter(now) ? after : now;
+    }
+
+    private void kicked(long accountId) {
+        Instant now = clock.instant();
+        kickedAt.put(accountId, now);
+        if (kickedAt.size() > 100) {
+            kickedAt.values().removeIf(at -> at.isBefore(now.minus(KICK_KEEP)));
         }
     }
 
@@ -252,6 +288,8 @@ public class GameNodes {
             } catch (NodeCallException e) {
                 log.warn("Node {}: kick of account {} failed: {}", view.getNode().getId(), accountId, e.getMessage());
                 failed.add(view.getNode().getId());
+            } finally {
+                kicked(accountId);
             }
         }
         return new KickResult(Collections.unmodifiableList(found), Collections.unmodifiableList(failed));

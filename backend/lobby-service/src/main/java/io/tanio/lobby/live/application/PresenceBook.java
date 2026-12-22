@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,7 +22,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>Watchers: the friends of an account that have a socket. Friendship is mutual, so they are found from the friend lists of the
  * accounts with a socket, which are read once at the connect and then kept up to date by the friend news. An account in a game without
- * a socket needs no list of its own. One lock for everything; the pushes are sent after it is released.
+ * a socket needs no list of its own. The members of the same party see a change too. One lock for everything; the pushes are sent
+ * after it is released. The lock of the {@link PartyBook} may be taken inside this one, never the other way round.
  *
  * <p>Each socket is known by its connection id, so the late close of a replaced socket (4409) or of one that closed during its connect
  * changes nothing. Friend news that comes while a connect reads the friends from the database is kept for that connect.
@@ -33,6 +35,8 @@ public class PresenceBook {
     private final LiveSettings settings;
     private final Sockets sockets;
     private final CardService cards;
+    /** Party members see each other's presence too (lobby.md §7); a party never holds two players with a block between them. */
+    private final PartyBook parties;
 
     private final Map<Long, Entry> entries = new HashMap<>();
     /** Only accounts with a socket: their friends. */
@@ -117,6 +121,12 @@ public class PresenceBook {
         remember(a, b, false);
     }
 
+    /** From the friend list of an account with a socket, kept up to date by the friend news: a friendship ends with every block. */
+    synchronized boolean isFriend(long accountId, long other) {
+        Set<Long> own = friendsOf.get(accountId);
+        return own != null && own.contains(other);
+    }
+
     /** What the account's friends see now. */
     public synchronized PresenceInfo of(long accountId, Instant now) {
         return status(accountId, entries.get(accountId), inGame.get(accountId), now);
@@ -171,9 +181,13 @@ public class PresenceBook {
             if (entry.shownAt != null && now.isBefore(entry.shownAt.plus(settings.getPushEvery()))) {
                 return; // the next tick pushes the newest status
             }
+            Set<Long> receivers = new LinkedHashSet<>(parties.matesOf(accountId));
             Set<Long> watchers = watchersOf.get(accountId);
-            if (watchers != null && !watchers.isEmpty()) {
-                pushes.add(new Push(new ArrayList<>(watchers), status));
+            if (watchers != null) {
+                receivers.addAll(watchers);
+            }
+            if (!receivers.isEmpty()) {
+                pushes.add(new Push(new ArrayList<>(receivers), status));
             }
             boolean wasOnline = entry.shown != null;
             entry.shown = status;

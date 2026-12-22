@@ -36,7 +36,7 @@ public class Place {
         return new Place(accountId, node, roomId, mode, ticket, connected, since, at);
     }
 
-    boolean isIn(int otherNode, String otherRoom) {
+    public boolean isIn(int otherNode, String otherRoom) {
         return node == otherNode && roomId.equals(otherRoom);
     }
 }

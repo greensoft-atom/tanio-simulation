@@ -307,6 +307,16 @@ class RoomTest {
     }
 
     @Test
+    void joiningAFriendNeedsTheFriendsTankAndMayUseAllSeats() {
+        Room room = kit.newRoom(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 17L, 18L, 19L);
+        assertThat(kit.reserveWith(room.id(), 1L, 30L).getProblem()).as("the friend's seat is only held").isEqualTo(
+                Reservation.Problem.FRIEND_GONE);
+        kit.join(1, room);
+        assertThat(kit.reserveWith(room.id(), 1L, 30L).isHeld()).as("the 20th seat, above the soft cap of 18").isTrue();
+        assertThat(kit.reserveWith(room.id(), 1L, 31L).getProblem()).isEqualTo(Reservation.Problem.ROOM_FULL);
+    }
+
+    @Test
     void reservationsAreRefusedWhenTheNodeCantTakeThem() {
         RoomKit small = new RoomKit(1);
         Room room = small.newRoom(1L);
@@ -547,7 +557,7 @@ class RoomTest {
         Room room = kit.newRoom(42L);
         CompletableFuture<Reservation> answer = new CompletableFuture<>();
         answer.complete(Reservation.refused(Reservation.Problem.ROOM_GONE)); // as if the 3 s were over
-        room.reserve(Collections.singletonList(43L), null, answer);
+        room.reserve(Collections.singletonList(43L), null, null, answer);
 
         kit.seconds(1);
 

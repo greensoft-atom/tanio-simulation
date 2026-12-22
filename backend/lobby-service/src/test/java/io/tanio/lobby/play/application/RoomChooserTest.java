@@ -38,7 +38,7 @@ class RoomChooserTest {
         holds.add(2, "2-9", NOW.minusSeconds(1));
         holds.add(2, "2-9", NOW.minusSeconds(1));
         assertThat(targets(choose(Arrays.asList(one, two), 10))).as("17 + 1 is full; node 1 has 18 players, node 2 has 2").containsExactly("2/new", "1/new");
-        assertThat(targets(RoomChooser.choose(Arrays.asList(one, two), "FFA", CAP, 1, 10, holds, NOW.plusSeconds(2))))
+        assertThat(targets(RoomChooser.choose(Arrays.asList(one, two), "FFA", CAP, 1, 1, 10, holds, NOW.plusSeconds(2))))
                 .as("after 3 s").containsExactly("1/1-1", "2/new", "1/new");
     }
 
@@ -79,7 +79,7 @@ class RoomChooserTest {
     }
 
     private RoomChooser.Choice choose(List<NodeView> nodes, int level) {
-        return RoomChooser.choose(nodes, "FFA", CAP, 1, level, holds, NOW);
+        return RoomChooser.choose(nodes, "FFA", CAP, 1, 1, level, holds, NOW);
     }
 
     private static List<String> targets(RoomChooser.Choice choice) {

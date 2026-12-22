@@ -15,6 +15,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Primary;
 
@@ -93,9 +94,10 @@ public class FakeNodes implements NodeApi {
     }
 
     @Override
-    public Reservation reserve(GameNode node, String mode, String roomId, long accountId) {
+    public Reservation reserve(GameNode node, String mode, String roomId, List<Long> accountIds, Long withAccount) {
         Node n = up(node);
-        n.reservations.add((roomId == null ? "new" : roomId) + ":" + accountId);
+        String accounts = accountIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+        n.reservations.add((roomId == null ? "new" : roomId) + ":" + accounts + (withAccount == null ? "" : " with " + withAccount));
         if (!n.refusals.isEmpty()) {
             return Reservation.refused(n.refusals.poll());
         }

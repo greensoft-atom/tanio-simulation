@@ -15,12 +15,18 @@ import io.tanio.lobby.game.application.GameSwitchSettings;
 import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.game.application.NodeView;
 import io.tanio.lobby.game.application.Place;
+import io.tanio.lobby.social.application.FriendService;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -38,6 +44,9 @@ import org.springframework.stereotype.Service;
  * <li>otherwise the mode must be open, and the rooms of {@link RoomChooser} are tried, at most 3 reservations</li>
  * <li>the ticket, remembered in the directory until the node lists the account</li>
  * </ol>
+ *
+ * <p>Two more ways in (lobby.md §10, D141): {@link #playParty} places a whole party in one room, all or nothing, and joining a
+ * friend reserves a seat in the friend's room.
  */
 @Slf4j
 @Service
@@ -52,10 +61,12 @@ public class PlayService {
     private final RecentHolds holds;
     private final GameData gameData;
     private final TicketCodec tickets;
+    private final FriendService friends;
     private final Clock clock;
 
     public PlayService(GameNodes nodes, GameSwitchSettings switches, BattleProfiles profiles, PlayLimiter limiter, RecentHolds holds,
-            GameData gameData, TicketCodec tickets, Clock clock) {
+            GameData gameData, TicketCodec tickets, FriendService friends, Clock clock) {
+        this.friends = friends;
         this.nodes = nodes;
         this.switches = switches;
         this.profiles = profiles;
@@ -67,26 +78,209 @@ public class PlayService {
     }
 
     public PlayAnswer play(long accountId, String modeName, int gameDataVersion) {
-        if (!limiter.tryCall(accountId, clock.instant())) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "PLAY_TOO_OFTEN", "One /play every 2 seconds, and one at a time");
-        }
+        return play(accountId, modeName, gameDataVersion, null);
+    }
+
+    /** @param friendId joining a friend (lobby.md §10), else null */
+    public PlayAnswer play(long accountId, String modeName, int gameDataVersion, Long friendId) {
+        lock(accountId);
         try {
+            if (friendId != null) {
+                return joinFriend(accountId, modeName, gameDataVersion, friendId);
+            }
             return choose(accountId, modeName, gameDataVersion);
         } finally {
             limiter.finished(accountId);
         }
     }
 
-    private PlayAnswer choose(long accountId, String modeName, int gameDataVersion) {
+    /**
+     * party.play (lobby.md §10, D141, D148): every member in one room, or nobody. First every member's play lock (no /play of a member
+     * runs at the same time) and the checks: the same game data version as the leader, no place, not banned, a battle profile. Then
+     * the room choice for k seats below the soft cap, one reservation for all, and a ticket for each.
+     *
+     * @param members          the leader first
+     * @param gameDataVersions the version of each member's socket; a member without a socket is missing
+     * @param membersNow       the members of the party now: one who left or joined meanwhile makes the party not ready
+     * @return member → its answer
+     * @throws PartyNotReady   with the members that can't play now
+     */
+    public Map<Long, PlayAnswer> playParty(List<Long> members, String modeName, Map<Long, Integer> gameDataVersions,
+            Supplier<List<Long>> membersNow) {
+        long leader = members.get(0);
+        Mode mode = mode(modeName);
+        lock(leader);
+        List<Long> locked = new ArrayList<>(Collections.singletonList(leader));
+        try {
+            List<Long> notReady = new ArrayList<>();
+            for (Long member : members.subList(1, members.size())) {
+                if (limiter.tryRun(member)) {
+                    locked.add(member);
+                } else {
+                    notReady.add(member);
+                }
+            }
+            Integer version = gameDataVersions.get(leader);
+            for (Long member : members) {
+                if (version == null || !version.equals(gameDataVersions.get(member)) || nodes.place(member).isPresent()
+                        || nodes.isBlocked(member)) {
+                    notReady.add(member);
+                }
+            }
+            if (!notReady.isEmpty()) {
+                throw new PartyNotReady(distinct(notReady));
+            }
+            targets(mode, version, 0, members.size()); // no seat anywhere: the answer comes without asking player-service
+            List<BattleProfile> party = new ArrayList<>();
+            for (Long member : members) {
+                try {
+                    party.add(profiles.get(member));
+                } catch (ApiException e) {
+                    if (!e.getCode().equals("AUTH_BANNED")) {
+                        throw e;
+                    }
+                    notReady.add(member);
+                }
+            }
+            if (!notReady.isEmpty()) {
+                throw new PartyNotReady(notReady);
+            }
+            return placeParty(party, mode, version, () -> checkSameParty(members, membersNow.get()));
+        } finally {
+            for (Long account : locked) {
+                limiter.finished(account);
+            }
+        }
+    }
+
+    /** @throws PartyNotReady with the members that left or joined */
+    private static void checkSameParty(List<Long> before, List<Long> now) {
+        List<Long> changed = new ArrayList<>();
+        for (Long member : before) {
+            if (!now.contains(member)) {
+                changed.add(member);
+            }
+        }
+        for (Long member : now) {
+            if (!before.contains(member)) {
+                changed.add(member);
+            }
+        }
+        if (!changed.isEmpty()) {
+            throw new PartyNotReady(changed);
+        }
+    }
+
+    /**
+     * One reservation for the whole party, then a ticket for each member. Right before the reservation and again before the first
+     * ticket: the party is still the same, and nobody was banned meanwhile. So no member gets a ticket unless all get one.
+     */
+    private Map<Long, PlayAnswer> placeParty(List<BattleProfile> party, Mode mode, int gameDataVersion, Runnable checkSameParty) {
+        List<Long> accounts = new ArrayList<>();
+        List<Stats> bonuses = new ArrayList<>();
+        int levels = 0;
+        for (BattleProfile profile : party) {
+            accounts.add(profile.getAccountId());
+            bonuses.add(checkedBonus(profile));
+            levels += profile.getLevel();
+        }
+        List<RoomChooser.Target> targets = targets(mode, gameDataVersion, levels / party.size(), party.size());
+        for (int i = 0; i < targets.size() && i < MAX_TRIES; i++) {
+            RoomChooser.Target target = targets.get(i);
+            checkSameParty.run();
+            NodeApi.Reservation seats = nodes.reserve(target.getNode(), mode.name(), target.getRoomId(), accounts, null);
+            if (seats.isHeld()) {
+                checkSameParty.run(); // a refused party leaves its held seats to run out
+                List<Long> banned = new ArrayList<>();
+                for (Long account : accounts) {
+                    if (nodes.isBlocked(account)) {
+                        banned.add(account);
+                    }
+                }
+                if (!banned.isEmpty()) {
+                    throw new PartyNotReady(banned);
+                }
+                Instant now = clock.instant();
+                Map<Long, PlayAnswer> answers = new LinkedHashMap<>();
+                for (int m = 0; m < party.size(); m++) {
+                    holds.add(target.getNode().getId(), seats.getRoomId(), now);
+                    answers.put(accounts.get(m), sign(party.get(m), bonuses.get(m), target.getNode(), seats.getRoomId(), mode));
+                }
+                return answers;
+            }
+            log.info("Play: party {} got no seats in {} on node {}: {}", accounts,
+                    target.getRoomId() == null ? "a new room" : "room " + target.getRoomId(), target.getNode().getId(), seats.getRefusal());
+        }
+        throw noRoom("No room has " + party.size() + " free seats at the moment");
+    }
+
+    /**
+     * Joining a friend (lobby.md §10): a seat in the room where the friend has a tank of this mode now. The own place, if it is
+     * elsewhere, is given up first. The friend's node may use all seats of the room for this.
+     */
+    private PlayAnswer joinFriend(long accountId, String modeName, int gameDataVersion, long friendId) {
+        Mode mode = mode(modeName);
+        if (nodes.isBlocked(accountId)) {
+            throw banned();
+        }
+        if (!switches.isOpen(mode) || !gameData.modes().contains(mode)) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is closed now");
+        }
+        Place friend = nodes.place(friendId).filter(p -> !p.isTicket() && p.getMode().equals(mode.name())).orElse(null);
+        if (friend == null || !friends.areFriends(accountId, friendId)) {
+            throw friendNotInGame();
+        }
+        NodeView view = nodes.node(friend.getNode()).filter(NodeView::isUp).orElseThrow(PlayService::friendRoomFull);
+        if (view.getStatus().getGameDataVersion() != gameDataVersion) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAY_GAME_DATA_MISMATCH",
+                    "The friend's game-server has game data version " + view.getStatus().getGameDataVersion() + ": update the game");
+        }
+        BattleProfile profile = profiles.get(accountId);
+        Stats bonus = checkedBonus(profile);
+        GameNode node = view.getNode();
+        // the seat first: a player whose friend's room can't take it keeps its own tank
+        NodeApi.Reservation seat = nodes.reserve(node, mode.name(), friend.getRoomId(), Collections.singletonList(accountId), friendId);
+        if (!seat.isHeld()) {
+            log.info("Play: account {} can't join friend {} in room {} on node {}: {}", accountId, friendId, friend.getRoomId(),
+                    node.getId(), seat.getRefusal());
+            throw "FRIEND_GONE".equals(seat.getRefusal()) ? friendNotInGame() : friendRoomFull();
+        }
+        holds.add(node.getId(), seat.getRoomId(), clock.instant());
+        Optional<Place> own = nodes.place(accountId);
+        if (own.isPresent() && !own.get().isIn(node.getId(), friend.getRoomId())) {
+            Optional<NodeView> ownNode = nodes.node(own.get().getNode());
+            if (ownNode.isPresent() && ownNode.get().isUp() && !nodes.kickOn(ownNode.get().getNode(), accountId, "DUPLICATE")) {
+                throw unavailable(); // the old tank or ticket may still be used: no second one; the held seat runs out
+            }
+        }
+        return ticket(profile, bonus, node, seat.getRoomId(), mode);
+    }
+
+    private void lock(long accountId) {
+        if (!limiter.tryCall(accountId, clock.instant())) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "PLAY_TOO_OFTEN", "One /play every 2 seconds, and one at a time");
+        }
+    }
+
+    private static Mode mode(String modeName) {
         Mode mode = Mode.ofName(modeName);
         if (mode == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "mode: there's no mode " + modeName);
         }
+        return mode;
+    }
+
+    private static List<Long> distinct(List<Long> accounts) {
+        return new ArrayList<>(new LinkedHashSet<>(accounts));
+    }
+
+    private PlayAnswer choose(long accountId, String modeName, int gameDataVersion) {
+        Mode mode = mode(modeName);
         if (nodes.isBlocked(accountId)) {
             throw banned();
         }
         if (!nodes.place(accountId).isPresent()) {
-            targets(mode, gameDataVersion, 0); // throws when there is no seat for anybody: the level only orders the rooms
+            targets(mode, gameDataVersion, 0, 1); // throws when there is no seat for anybody: the level only orders the rooms
         }
         BattleProfile profile = profiles.get(accountId);
         Stats bonus = checkedBonus(profile);
@@ -95,7 +289,7 @@ public class PlayService {
         if (back != null) {
             return back;
         }
-        List<RoomChooser.Target> targets = targets(mode, gameDataVersion, profile.getLevel());
+        List<RoomChooser.Target> targets = targets(mode, gameDataVersion, profile.getLevel(), 1);
         for (int i = 0; i < targets.size() && i < MAX_TRIES; i++) {
             RoomChooser.Target target = targets.get(i);
             NodeApi.Reservation seat = nodes.reserve(target.getNode(), mode.name(), target.getRoomId(), accountId);
@@ -114,13 +308,13 @@ public class PlayService {
      *
      * @throws ApiException PLAY_MODE_CLOSED, PLAY_NO_ROOM (no node answers, or no seat anywhere), PLAY_GAME_DATA_MISMATCH
      */
-    private List<RoomChooser.Target> targets(Mode mode, int gameDataVersion, int level) {
+    private List<RoomChooser.Target> targets(Mode mode, int gameDataVersion, int level, int seats) {
         if (!switches.isOpen(mode) || !gameData.modes().contains(mode)) {
             throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is closed now");
         }
         ModeRules rules = gameData.mode(mode);
         RoomChooser.Choice choice = RoomChooser.choose(nodes.nodes(), mode.name(), Math.min(rules.getSoftCap(), rules.getSeats()),
-                gameDataVersion, level, holds, clock.instant());
+                seats, gameDataVersion, level, holds, clock.instant());
         if (choice.getProblem() == RoomChooser.Problem.NO_NODE) {
             throw noRoom("No game-server answers at the moment");
         }
@@ -178,7 +372,12 @@ public class PlayService {
         if (nodes.isBlocked(profile.getAccountId())) {
             throw banned(); // the ban came during this call
         }
-        Instant issued = clock.instant().truncatedTo(ChronoUnit.SECONDS); // a JWT keeps whole seconds
+        return sign(profile, bonus, node, roomId, mode);
+    }
+
+    /** The ticket, without the check for a ban: the caller made it. */
+    private PlayAnswer sign(BattleProfile profile, Stats bonus, GameNode node, String roomId, Mode mode) {
+        Instant issued = nodes.ticketTime(profile.getAccountId()); // whole seconds, after the second of a kick (D132)
         BattleProfile.Look look = profile.getLook();
         JoinTicket ticket = JoinTicket.builder()
                 .id(UUID.randomUUID().toString())
@@ -243,6 +442,16 @@ public class PlayService {
 
     private static ApiException unavailable() {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PLAY_UNAVAILABLE", "The game can't be started now. Try again in a few seconds");
+    }
+
+    /** Also for a block in either direction (they aren't friends then): one answer, so the block stays unknown. */
+    private static ApiException friendNotInGame() {
+        return new ApiException(HttpStatus.CONFLICT, "PLAY_FRIEND_NOT_IN_GAME", "Your friend plays no game of this mode now");
+    }
+
+    private static ApiException friendRoomFull() {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PLAY_FRIEND_ROOM_FULL",
+                "Your friend's room has no free seat now. Try again in a few seconds");
     }
 
     private static ApiException noRoom(String message) {

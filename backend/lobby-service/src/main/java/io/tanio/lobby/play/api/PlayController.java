@@ -18,9 +18,10 @@ public class PlayController {
 
     private final PlayService play;
 
-    @Operation(summary = "A seat in a game and the ticket for it, valid 30 s. Then open wsPath and send Hello with the ticket")
+    @Operation(summary = "A seat in a game and the ticket for it, valid 30 s. Then open wsPath and send Hello with the ticket. "
+            + "With friendId: a seat in the room where that friend plays this mode now")
     @PostMapping
     PlayAnswer play(@CurrentAccount Long accountId, @Valid @RequestBody PlayRequest request) {
-        return play.play(accountId, request.getMode(), request.getGameDataVersion());
+        return play.play(accountId, request.getMode(), request.getGameDataVersion(), request.getFriendId());
     }
 }

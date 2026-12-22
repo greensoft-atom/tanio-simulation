@@ -181,8 +181,8 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 | `POST /notices` ✔ | `{text, reason}`: a message to everybody with a socket (`notify NOTICE`); answer `{receivers}`; audit `NOTICE` |
 | `GET /sockets` · `POST /sockets/{accountId}/close` ✔ | sockets online, the oldest first (account, since, IP, client and game data version, last message, presence) · `{reason}`: close it with 4410, answer `{closed}`; audit `SOCKET_CLOSE`. To keep a player out: ban |
 | `GET /players/{id}/friends` · `POST /players/{id}/friends/{friendId}/remove` ✔ | a player's friends, open requests and blocks, also hidden players, and how many blocked the player · `{reason}`: end a friendship, both get `friend.removed`; audit `FRIEND_REMOVE` |
-| `PUT /catalog/{phrases\|emotes}/{id}` (3b) | `{enabled, reason}`: switch an entry on or off. Guild commands come in Phase 4 |
-| `GET /parties` · `POST /parties/{id}/break` (3b) | parties online · `{reason}`: end a party |
+| `PUT /catalog/{phrases\|emotes}/{id}` ✔ | `{enabled, reason}`: switch an entry on or off; the lobby uses it at once, phones after their next `hello` (a new `catalogVersion`). Answer `{found}`; audit `CATALOG_CHANGE` (target `CHAT_PHRASE` or `EMOTICON`). Texts change with an SQL file; guild commands come in Phase 4 |
+| `GET /parties` · `POST /parties/{id}/break` ✔ | parties in memory, the oldest first (leader, members with card and presence, created) · `{reason}`: end a party, every member gets `party.gone BROKEN`; answer `{broken}` (false: no such party, and no audit row); audit `PARTY_BREAK` |
 | `GET /guilds?name=` · `GET /guilds/{id}` (3e) | search · members and history |
 | `PUT /guilds/{id}/name` (3e) | `{name, tag, reason}` for a bad name |
 | `POST /guilds/{id}/treasury` (Phase 4) | `{amount, reason}`, + or −, with the treasury |

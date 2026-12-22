@@ -18,6 +18,11 @@ public interface BlockRepository extends JpaRepository<Block, Block.Key> {
     @Query("SELECT COUNT(b) > 0 FROM Block b WHERE b.accountId = :a AND b.blockedAccountId = :b OR b.accountId = :b AND b.blockedAccountId = :a")
     boolean eitherWay(@Param("a") long a, @Param("b") long b);
 
+    /** The accounts that this account blocked, and those that blocked it. */
+    @Query("SELECT CASE WHEN b.accountId = :a THEN b.blockedAccountId ELSE b.accountId END FROM Block b"
+            + " WHERE b.accountId = :a OR b.blockedAccountId = :a")
+    List<Long> blockedEitherWay(@Param("a") long accountId);
+
     @Modifying
     @Query("DELETE FROM Block b WHERE b.accountId = :accountId OR b.blockedAccountId = :accountId")
     int deleteAllOf(@Param("accountId") long accountId);

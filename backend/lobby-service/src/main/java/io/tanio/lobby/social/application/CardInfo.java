@@ -15,6 +15,11 @@ public class CardInfo {
     int level;
     int vipLevel;
 
+    /** A party member whose card isn't visible (banned meanwhile, or not arrived yet): only the id. */
+    public static CardInfo unknown(long accountId) {
+        return new CardInfo(accountId, "", null, 0, 0);
+    }
+
     static CardInfo of(PlayerCard card) {
         return new CardInfo(card.getAccountId(), card.fullName(), card.getAvatar(), card.getLevel(), card.getVipLevel());
     }

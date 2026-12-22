@@ -7,6 +7,8 @@ import io.tanio.lobby.social.domain.PlayerCard;
 import io.tanio.lobby.social.domain.PlayerCardRepository;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -41,6 +43,17 @@ public class CardService {
     /** The card others may see: empty if it hasn't arrived yet, or the player is banned or deleted. */
     public Optional<CardInfo> visible(long accountId) {
         return cards.findById(accountId).filter(PlayerCard::isVisible).map(CardInfo::of);
+    }
+
+    /** The visible cards among these accounts (a party: lobby.md §10). */
+    public Map<Long, CardInfo> visible(Collection<Long> accountIds) {
+        Map<Long, CardInfo> result = new HashMap<>();
+        for (PlayerCard card : cards.findAllById(accountIds)) {
+            if (card.isVisible()) {
+                result.put(card.getAccountId(), CardInfo.of(card));
+            }
+        }
+        return result;
     }
 
     /** Banned or deleted: such a player gets no lobby socket (lobby.md §2). A card that hasn't arrived yet isn't hidden. */

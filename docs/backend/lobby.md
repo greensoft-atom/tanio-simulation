@@ -1,9 +1,10 @@
 # Lobby (Social, Presence, Matchmaking)
 
 Status: **DESIGN v4.0** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
-D111, D115, D116, D131, D132, D135–D141. Phase 2 built the matchmaking of §4.1–§4.4 and the list of §5 (step 2d, D131, D132),
-changed after the load test (D135). Phase 3 builds the socket, presence, friends, chat and the party (§2, §3, §7–§10; steps 3a and
-3b) and the guilds (`guild.md` §7, step 3e). Waiting queues (§4), guild battles and most notifications come in Phase 4–5.
+D111, D115, D116, D131, D132, D135–D141, D146–D149. Phase 2 built the matchmaking of §4.1–§4.4 and the list of §5 (step 2d, D131,
+D132), changed after the load test (D135). Phase 3 built the socket, presence, friends, chat and the party (§2, §3, §7–§10; steps 3a
+and 3b, D146–D149) and builds the guilds (`guild.md` §7, step 3e). Waiting queues (§4), guild battles and most notifications come in
+Phase 4–5.
 
 ## 1. What the lobby does
 
@@ -60,7 +61,8 @@ slow phone is closed with 1008 instead of filling the memory).
 ```
 
 `t` = type, `rid` = request id, `d` = data. A message with a `rid` gets `ok {rid, d?}` or `error {rid, d: {code, message}}`, with the
-codes of the REST API (`http-api.md`). An unknown `t` gets `error` with `VALIDATION_FAILED`. Pushes have no `rid`.
+codes of the REST API (`http-api.md`). An unknown `t`, a missing or wrong field (an id that isn't a number above 0, a `to` that
+isn't `party` or `friend:<id>`) gets `error` with `VALIDATION_FAILED`. Pushes have no `rid`.
 
 **What is stored goes over REST, what lives only in memory goes over the socket** (D137). Friends, requests, blocks, search, the
 catalog and guilds are REST calls under `/api/v1/social/**` (validated, idempotent, in Swagger, `http-api.md`). Presence, chat,
@@ -78,12 +80,12 @@ emotes and the party are socket messages. A change made over REST is pushed over
 
 | Lobby → client | When |
 |---|---|
-| `hello {me, friends, requests, party?, modes, catalogVersion, serverTime}` | after the connect: own card, friends `[{card, presence}]`, open requests `{incoming, outgoing}` (as `friend.request`), the open modes; from 3b also the party if it still exists and the catalog version |
+| `hello {me, friends, requests, party?, modes, catalogVersion, serverTime}` | after the connect: own card, friends `[{card, presence}]`, open requests `{incoming, outgoing}` (as `friend.request`), the open modes, the party if it still exists (as `party`), the catalog version (§9) |
 | `presence {accountId, status, mode?, roomId?}` | a friend, party member or guild member changed (§7) |
 | `friend.request {id, card, createdAt}` (the sender's card) · `friend.added {card, presence}` · `friend.removed {accountId}` · `friend.request.gone {id}` | §8 |
 | `chat.quick {from, channel, phraseId}` · `emote {from, channel, emoteId}` | §9 |
-| `party.invited {inviteId, from, members}` · `party {partyId, leader, members}` · `party.gone {partyId, reason}` | §10 |
-| `match.found {mode, wsPath, ticket, expiresAt}` | after `party.play`, to each member (§10) |
+| `party.invited {inviteId, from, members, expiresAt}` (`from` and `members` are cards) · `party {partyId, leader, members, createdAt}` (`members` = `[{card, presence}]`, in the order they joined) · `party.gone {partyId, reason}` (`LEFT`, `KICKED`, `OFFLINE`, `ENDED`, `BROKEN`) | §10 |
+| `match.found {mode, wsPath, ticket, expiresAt}` | after `party.play`, to each member, before the leader's `ok` (§10) |
 | `guild.updated {guildId}` · `guild.broadcast {from, phraseId?, emoteId?}` | step 3e: something of my guild changed (the client loads `GET /social/guild` again) · a broadcast of the leader or a vice (`guild.md` §4) |
 | `notify {kind, data}` | `NOTICE {text}` from an admin to everybody online (3a); `GUILD_INVITE`, `GUILD_REQUEST`, `GUILD_ACCEPTED`, `GUILD_KICKED` (3e). More kinds later (§1) |
 | `pong` | answer to `ping` |
@@ -130,11 +132,11 @@ enough. Phase 3 adds `friendId` (joining a friend, §10), the equipment counts i
 | 1 | body `{mode, gameDataVersion, friendId?}` (`friendId`: §10). At most one call per 2 s per account, and never two at the same time (a call may take longer than 2 s); the mode is a known mode; the lobby hasn't heard of a ban (§4.4) | 429 `PLAY_TOO_OFTEN`, 400 `VALIDATION_FAILED`, 403 `AUTH_BANNED` |
 | 1a | an account without a place (step 3) needs steps 4 and 5 to find at least one target, already here, without asking player-service: when every room is full, each waiting phone asks again every few seconds, and the load test showed that these calls kept player-service and MySQL busy (D135). The level only orders the rooms, so the answer is the same for every level | 409 `PLAY_MODE_CLOSED`, 503 `PLAY_NO_ROOM`, 409 `PLAY_GAME_DATA_MISMATCH` |
 | 2 | `GET <player>/internal/players/{id}/battle-profile` (§4.2). The player is created if it doesn't exist yet. First, so a banned account gets nothing, not even its own room. A profile without a nickname or without 8 bonus values is a bug: logged, no ticket | 403 `AUTH_BANNED`, 503 `PLAY_UNAVAILABLE` |
-| 3 | the account has a tank in a game (§5), or a ticket of the last 40 s → a reservation in that room, if its node is up. The node needs no free seat for it and takes it also while draining or with the mode switched off. Another game data version, a refusal or a failed call → first `POST /internal/kick` with `DUPLICATE` on that node (the old tank ends, its tickets are void), then step 4. With `friendId` the own place is always given up this way, and step 5 is the friend's room (§10) | 503 `PLAY_UNAVAILABLE` (the kick failed) |
+| 3 | the account has a tank in a game (§5), or a ticket of the last 40 s → a reservation in that room, if its node is up. The node needs no free seat for it and takes it also while draining or with the mode switched off. Another game data version, a refusal or a failed call → first `POST /internal/kick` with `DUPLICATE` on that node (the old tank ends, its tickets are void), then step 4. With `friendId` the seat in the friend's room is reserved first (steps 5 and 6), and only then the own place is given up this way (§10) | 503 `PLAY_UNAVAILABLE` (the kick failed) |
 | 4 | the mode is switched on (`mode.<MODE>.enabled`) | 409 `PLAY_MODE_CLOSED` |
 | 5 | choose rooms by the rules above (in detail: §4.4) from the node status (§4.3) plus the seats this lobby reserved in the last 3 s. Then a new room on the node with the fewest players | 503 `PLAY_NO_ROOM` (no node is up), 409 `PLAY_GAME_DATA_MISMATCH` (no node has this version) |
 | 6 | `POST /internal/reservations`. Any refusal or failed call → the next room of step 5, at most 3 tries | 503 `PLAY_NO_ROOM` |
-| 7 | sign the ticket. Remember account → node and room until the node lists the account (§5), at most 40 s | |
+| 7 | sign the ticket. Its issue time is after the second of the last kick the lobby sent for the account, because a node refuses tickets of the kick's second (D132, D149). Remember account → node and room until the node lists the account (§5), at most 40 s | |
 
 Steps 3 and 7 make "one tank per account" hold across nodes (D132): the game-server only sees its own tanks, and the list of §5 is
 up to a second late. So the lobby remembers the tickets it signed, a player goes back to its own room, and a player who can't go
@@ -272,28 +274,37 @@ by re-inviting.
 - **Only ids** (D22): no free text between players, so nothing to moderate.
 - **Channels** in the lobby: `friend:<accountId>` (friends, both online), `party`, `guild` (step 3e). In a room: everyone or the own
   team, through the game-server (step 3c, `game-protocol.md`), shown above the tank.
-- **Nothing is stored**; only receivers with a socket get it. In the lobby a blocked sender's message is dropped. The game-server
-  knows no blocks: the roster has the account id of every tank (`RosterAdd`), and the client hides what comes from players it
-  blocked (it has the list from `GET /social/blocks`).
-- **Rate**: 5 messages per 5 s per account, chat and emotes together; more → `error CHAT_TOO_OFTEN`.
+- **Nothing is stored**; only receivers with a socket get it. In the lobby a blocked player never gets a message: a block ends the
+  friendship, and two members who block each other aren't in one party any more (§10). The game-server knows no blocks: the roster
+  has the account id of every tank (`RosterAdd`), and the client hides what comes from players it blocked (it has the list from
+  `GET /social/blocks`).
+- **Pushes**: `chat.quick {from, channel, phraseId}` and `emote {from, channel, emoteId}`, `channel` = `friend` or `party`; never to
+  the sender, who gets `ok`.
+- **Refused** with `VALIDATION_FAILED`: an id that isn't in the catalog (or is switched off), `friend:<id>` of somebody who isn't a
+  friend, `party` without a party, `guild` until step 3e.
+- **Rate**: 5 messages per 5 s per account (a new socket doesn't start again), chat and emotes together; more → `error
+  CHAT_TOO_OFTEN`. A refused message doesn't count.
 - **Catalog**: `GET /social/catalog` → `{version, phrases [{id, code, text {en, ko}}], emotes [{id, code, sprite}]}`, only enabled
-  entries, with an ETag. `hello` carries the version, so the client loads it again only after a change. Ids are fixed by hand and
-  never used again. An admin switches entries on and off; texts change with an SQL file. Start: 20 phrases (English and Korean) and
-  12 emotes. The guild battle commands (`guild_command`) come with the guild matches in Phase 4.
+  entries, with an ETag. `hello` carries the version (the first 16 hex characters of the SHA-256 of the catalog), so the client
+  loads it again only after a change. The lobby reads the tables again every 60 s and at once after an admin change. Ids are fixed
+  by hand and never used again. An admin switches entries on and off; texts change with an SQL file. Start (`db/seed.sql`): 20
+  phrases (English and Korean) and 12 emotes (`sprite` = the client's sprite name). The guild battle commands (`guild_command`)
+  come with the guild matches in Phase 4.
 
 ## 10. Party and playing together (Phase 3, D141)
 
 | Rule | Value |
 |---|---|
 | Size | 2–4 players, memory only (D52); one party per player |
-| Invite | the leader (or a player without a party, who becomes the leader) invites a friend or (3e) a guild member who has a socket, isn't in another party and isn't blocked; `party.invited {inviteId}` is valid 60 s. The first accepted invite creates the party |
-| Leave | `party.leave`, or a socket gone for 60 s. A leader who leaves passes the lead to the member who joined first; with one member left the party ends |
-| Kick, promote | the leader |
-| Block | a block between two members: if the one who blocks leads, the other one is kicked; otherwise the one who blocks leaves |
-| Errors | `error` with `PARTY_NOT_LEADER`, `PARTY_FULL` (4), `PARTY_INVITE_GONE` (expired, declined or the party ended), `PARTY_INVITE_NOT_POSSIBLE` (offline, in another party, not a friend, or blocked: one code, as `FRIEND_NOT_POSSIBLE`), `PARTY_NOT_READY {accountIds}` (`party.play`, below) |
-| Pushes | `party` to every member after each change; `party.gone` when it ends |
-| Play | `party.play {mode}` by the leader, within 1 s. **First, all or nothing**: the lobby takes the play lock of §4.1 step 1 of every member (so no `/play` of a member runs at the same time), and every member must be ready: a socket, **no place** (no tank in a game and no ticket of the last 40 s, §4.1 step 3), the same game data version (from the socket address, §2). Otherwise nothing happens and the leader gets `PARTY_NOT_READY` with the account ids. **Then** the steps of §4.1 for k accounts: one room with k free seats below the soft cap (2 Teams: the game-server puts all k on one team, `game-modes.md` §6), one reservation for all; then the battle profile and the ticket of each member, and `match.found` to each. A member whose profile fails after the reservation (for example banned meanwhile) is left out and its seat runs out; the leader gets `error` with its account id. A member that missed `match.found` (its socket dropped) calls `/play`: step 3 sends it to the party's room with its ticket of the last 40 s |
-| Join a friend | `POST /play {mode, gameDataVersion, friendId}`: a seat in the room of a friend, party member or guild member who plays this mode there now. The own place, if any, is given up first (§4.1 step 3). The reservation has `withAccount: friendId`: the game-server takes the joiner up to all 20 seats (the 2 above the soft cap are for this), in 2 Teams on the friend's team up to 10. Refused: the friend plays no game of this mode, or a block in either direction → 409 `PLAY_FRIEND_NOT_IN_GAME`; the room is full or its node drains → 503 `PLAY_FRIEND_ROOM_FULL`; the friend's node has other game data → 409 `PLAY_GAME_DATA_MISMATCH` |
+| Invite | the leader (or a player without a party, who becomes the leader) invites a friend or (3e) a guild member who has a socket and isn't in a party, and who has no block with any member, in either direction (a block ends only the friendship of the two, and may be older than the party). The leader gets `ok {inviteId}`, the friend `party.invited {inviteId, from, members, expiresAt}`, valid 60 s; the same invite again gets a new time. An invite belongs to the inviter's party of that moment; the invites of a player without a party belong to the party that the first accepted one creates (the inviter needs a socket then) |
+| Accept, decline | `party.accept {inviteId}` joins the party, and leaves a party the player was in before (`party.gone LEFT` there). `PARTY_INVITE_GONE`: the invite ran out or was declined, its party ended, its inviter no longer leads it or joined another party, or a member has a block with the player now. `party.decline` tells the inviter nothing |
+| Leave | `party.leave` (also without a party: `ok`), or a socket gone for 60 s. A leader who leaves passes the lead to the member who joined first; with one member left the party ends |
+| Kick, promote | the leader; `accountId` must be another member, else `VALIDATION_FAILED` |
+| Block | a block between two members: if the one who blocks leads, the other one is kicked; otherwise the one who blocks leaves. Open invites between them are gone |
+| Errors | `error` with `PARTY_NOT_LEADER`, `PARTY_FULL` (4), `PARTY_INVITE_GONE`, `PARTY_INVITE_NOT_POSSIBLE` (offline, in another party, not a friend, or blocked: one code, as `FRIEND_NOT_POSSIBLE`), `PARTY_NOT_READY {accountIds}` (`party.play`, below). All with 409 in `http-api.md` |
+| Pushes | `party {partyId, leader, members [{card, presence}], createdAt}` to every member after each change; `party.gone {partyId, reason}` to the one who is no longer a member: `LEFT`, `KICKED`, `OFFLINE` (no socket for 60 s), `ENDED` (the last member, when the others are gone), `BROKEN` (an admin). `party.gone` goes before `party`, so a player who moved to another party gets the new one last. Members see each other's `presence`, also when they aren't friends (§7). A socket that comes back within 60 s gets the party in `hello` |
+| Play | `party.play {mode}` by the leader, within 1 s. **First, all or nothing**: the lobby takes the play lock of §4.1 step 1 of every member (so no `/play` of a member runs at the same time), and every member must be ready: a socket, **no place** (no tank in a game and no ticket of the last 40 s, §4.1 step 3), the game data version of the leader's socket (from the socket address, §2), no ban the lobby knows of. Otherwise nothing happens and the leader gets `PARTY_NOT_READY` with the account ids. **Then** the battle profile of each member (§4.1 step 2): a member banned meanwhile → `PARTY_NOT_READY` with its id, and nobody plays (D148). **Then** the steps of §4.1 for k accounts: one room with k free seats below the soft cap, chosen by the average level (2 Teams, step 3c: the game-server puts all k on one team, `game-modes.md` §6), one reservation for all, a ticket for each, and `match.found` to each member before the leader's `ok`. Right before the reservation and again before the first ticket the lobby checks that the party is still the same and nobody was banned; otherwise `PARTY_NOT_READY` with those ids, no ticket for anybody, and the held seats run out (D149). A member that missed `match.found` (its socket dropped) calls `/play`: step 3 sends it to the party's room with its ticket of the last 40 s |
+| Join a friend | `POST /play {mode, gameDataVersion, friendId}`: a seat in the room where a friend plays this mode now (party members are friends until step 3e brings guild members). The seat comes first; only then the own place, if it is elsewhere, is given up (§4.1 step 3), so a refusal keeps the own tank (D149). The reservation has `withAccount: friendId`: the game-server takes the joiner up to all 20 seats (the 2 above the soft cap are for this), in 2 Teams (step 3c) on the friend's team up to 10. Refused: the friend plays no game of this mode, isn't a friend, or its tank left the room meanwhile (`FRIEND_GONE` of the game-server) → 409 `PLAY_FRIEND_NOT_IN_GAME`; the room is full, closed, or its node is down or drains → 503 `PLAY_FRIEND_ROOM_FULL`; the friend's node has other game data → 409 `PLAY_GAME_DATA_MISMATCH` |
 
 After a game each member comes back to the lobby alone (Leave); the party is still there, and the leader can play again when all are
 back. A party survives a lobby restart only on the phones: they send the invites again.

@@ -142,11 +142,17 @@ public final class RoomManager {
 
     // ---------------------------------------------------------------- calls of the lobby (internal API)
 
+    public CompletableFuture<Reservation> reserve(Mode mode, String roomId, List<Long> accountIds) {
+        return reserve(mode, roomId, accountIds, null);
+    }
+
     /**
      * Holds seats for the accounts: in the room, or in a new room without a room id. The answer comes from the room's worker within
      * a tick; the caller should give up after a few seconds.
+     *
+     * @param withAccount joining a friend (lobby.md §10): the friend must have a tank in the room; null for an ordinary placement
      */
-    public CompletableFuture<Reservation> reserve(Mode mode, String roomId, List<Long> accountIds) {
+    public CompletableFuture<Reservation> reserve(Mode mode, String roomId, List<Long> accountIds, Long withAccount) {
         State now = state;
         if (now == State.STOPPED) {
             return done(Reservation.Problem.NODE_DRAINING);
@@ -180,7 +186,7 @@ public final class RoomManager {
             }
         }
         CompletableFuture<Reservation> answer = new CompletableFuture<>();
-        room.reserve(new ArrayList<>(accountIds), onlyReturning, answer);
+        room.reserve(new ArrayList<>(accountIds), onlyReturning, withAccount, answer);
         return answer;
     }
 

@@ -18,8 +18,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -72,6 +74,11 @@ public class FriendService {
 
     public boolean blockedEitherWay(long a, long b) {
         return blocks.eitherWay(a, b);
+    }
+
+    /** The accounts that this account blocked, and those that blocked it (a party may hold none of them together). */
+    public Set<Long> blockedEitherWay(long accountId) {
+        return new HashSet<>(blocks.blockedEitherWay(accountId));
     }
 
     public FriendRequests requests(long me) {

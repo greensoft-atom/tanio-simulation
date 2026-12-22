@@ -39,7 +39,7 @@ Phase 3, lobby and guilds, is designed (D136–D145; steps and targets in `docs/
 | Step | What |
 |---|---|
 | 3a ✔ | the lobby socket `/ws/lobby`, presence, friends, blocks, player search ([lobby.md](docs/backend/lobby.md) §2–§8; D146, D147) |
-| 3b | quick chat and emotes, party, playing together, joining a friend (lobby.md §9–§10) |
+| 3b ✔ | quick chat and emotes, party, playing together, joining a friend ([lobby.md](docs/backend/lobby.md) §9–§10; D148, D149) |
 | 3c | the 2 Teams mode ([game-modes.md](docs/backend/game-modes.md) §6) |
 | 3d | equipment in battle ([economy-and-shop.md](docs/backend/economy-and-shop.md) §4.1) |
 | 3e | guilds ([guild.md](docs/backend/guild.md) §7) |

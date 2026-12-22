@@ -138,11 +138,13 @@ public final class Room {
      *
      * @param onlyReturning not null while draining or with the mode closed: then every account needs a tank or a held seat here,
      *                      otherwise this is the answer
+     * @param withAccount   not null when joining a friend: the friend's tank must be here. The seats are all seats of the room, as for
+     *                      every reservation: the soft cap is the lobby's rule for ordinary placements
      */
-    void reserve(List<Long> accounts, Reservation.Problem onlyReturning, CompletableFuture<Reservation> answer) {
+    void reserve(List<Long> accounts, Reservation.Problem onlyReturning, Long withAccount, CompletableFuture<Reservation> answer) {
         inbox.add(() -> {
             if (!answer.isDone()) { // the caller gave up (ROOM_BUSY): hold nothing
-                answer.complete(handleReserve(accounts, onlyReturning));
+                answer.complete(handleReserve(accounts, onlyReturning, withAccount));
             }
         });
     }
@@ -370,9 +372,12 @@ public final class Room {
 
     // ---------------------------------------------------------------- inbox handlers (worker thread)
 
-    private Reservation handleReserve(List<Long> accounts, Reservation.Problem onlyReturning) {
+    private Reservation handleReserve(List<Long> accounts, Reservation.Problem onlyReturning, Long withAccount) {
         if (closed) {
             return Reservation.refused(Reservation.Problem.ROOM_GONE);
+        }
+        if (withAccount != null && !players.containsKey(withAccount)) {
+            return Reservation.refused(Reservation.Problem.FRIEND_GONE);
         }
         held.values().removeIf(until -> until <= world.tick);
         if (onlyReturning != null) {

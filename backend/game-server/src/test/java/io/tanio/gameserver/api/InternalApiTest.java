@@ -69,6 +69,8 @@ class InternalApiTest {
         assertError(api.handle("POST", "/internal/reservations", body("{\"mode\":\"FFA\",\"accountIds\":[0]}"), "r3"), 400,
                 "VALIDATION_FAILED");
         assertError(api.handle("POST", "/internal/reservations", body("{broken"), "r4"), 400, "BAD_REQUEST");
+        assertError(api.handle("POST", "/internal/reservations", body("{\"mode\":\"FFA\",\"accountIds\":[1],\"withAccount\":2}"), "r4b"),
+                400, "VALIDATION_FAILED");
         assertError(api.handle("GET", "/internal/reservations", new byte[0], "r5"), 405, "METHOD_NOT_ALLOWED");
         assertError(api.handle("GET", "/internal/nothing", new byte[0], "r6"), 404, "NOT_FOUND");
         assertError(api.handle("PUT", "/internal/switches", body("{\"modes\":[\"FFA\"],\"botsEnabled\":true,\"botsFillTo\":21}"), "r7"),

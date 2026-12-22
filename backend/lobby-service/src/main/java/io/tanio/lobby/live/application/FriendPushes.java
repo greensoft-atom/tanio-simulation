@@ -22,6 +22,7 @@ class FriendPushes {
 
     private final Sockets sockets;
     private final PresenceBook presence;
+    private final PartyService parties;
     private final CardService cards;
     private final Clock clock;
 
@@ -48,6 +49,12 @@ class FriendPushes {
         presence.friendsParted(news.getA(), news.getB());
         sockets.push(news.getA(), "friend.removed", Collections.singletonMap("accountId", news.getB()));
         sockets.push(news.getB(), "friend.removed", Collections.singletonMap("accountId", news.getA()));
+    }
+
+    /** A block between two members of a party: one of them leaves it (lobby.md §10). The friendship's end came as FriendsParted. */
+    @TransactionalEventListener
+    public void blocked(FriendNews.Blocked news) {
+        parties.blocked(news.getBy(), news.getBlocked());
     }
 
     /** The new friend's card and presence; nothing while its card isn't visible (it shows up with the friend list later). */

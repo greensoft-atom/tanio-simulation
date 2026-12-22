@@ -38,6 +38,14 @@ class PlayLimiter {
         return allowed[0];
     }
 
+    /**
+     * For the members of a party besides the leader (lobby.md §10): only "not at the same time"; their own 2 s don't count, as they
+     * didn't call. After true, {@link #finished} must follow.
+     */
+    boolean tryRun(long accountId) {
+        return running.add(accountId);
+    }
+
     void finished(long accountId) {
         running.remove(accountId);
     }

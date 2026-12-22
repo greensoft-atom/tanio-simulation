@@ -1,0 +1,145 @@
+package io.tanio.lobby.live.application;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.tanio.lobby.social.application.CatalogService;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import lombok.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * Quick chat and emotes in the lobby (lobby.md §9, D140): only ids of the catalog, nothing stored, only receivers with a socket
+ * get them. Channels: friend:&lt;accountId&gt; and party; the guild channel comes with step 3e. A block ends the friendship, and a
+ * party never holds two players with a block between them (PartyBook), so nothing reaches a blocked player.
+ */
+@Service
+@RequiredArgsConstructor
+public class ChatService {
+
+    /** Quick chats and emotes together, per account. */
+    static final int MAX_MESSAGES = 5;
+    static final Duration WINDOW = Duration.ofSeconds(5);
+    private static final String FRIEND = "friend:";
+
+    private final Sockets sockets;
+    private final PresenceBook presence;
+    private final PartyBook parties;
+    private final CatalogService catalog;
+    private final Clock clock;
+    /** Account → the times of its last quick chats and emotes; a new socket of the account doesn't start again. */
+    private final Map<Long, Deque<Instant>> recent = new HashMap<>();
+
+    /** chat.quick {to, phraseId} or emote.send {to, emoteId}. */
+    void handle(LiveSocket socket, Long rid, String type, JsonNode data) {
+        boolean phrase = type.equals("chat.quick");
+        String idField = phrase ? "phraseId" : "emoteId";
+        JsonNode idNode = data.path(idField);
+        int id = idNode.canConvertToInt() ? idNode.asInt() : 0;
+        if (phrase ? !catalog.hasPhrase(id) : !catalog.hasEmote(id)) {
+            sockets.error(socket, rid, "VALIDATION_FAILED", idField + ": not in the catalog (GET /social/catalog)");
+            return;
+        }
+        long me = socket.getAccountId();
+        String to = data.path("to").asText("");
+        Receivers receivers = receivers(me, to);
+        if (receivers == null) {
+            sockets.error(socket, rid, "VALIDATION_FAILED", "to: friend:<accountId> of a friend, or party when you are in one");
+            return;
+        }
+        if (!count(me, clock.instant())) {
+            sockets.error(socket, rid, "CHAT_TOO_OFTEN", MAX_MESSAGES + " quick chats and emotes in " + WINDOW.getSeconds() + " s");
+            return;
+        }
+        Object message = phrase ? new Phrase(me, receivers.channel, id) : new Emote(me, receivers.channel, id);
+        sockets.push(receivers.accounts, phrase ? "chat.quick" : "emote", message);
+        sockets.ok(socket, rid, null);
+    }
+
+    /** Every second: forgets the accounts without a message in the last 5 s. */
+    synchronized void tick(Instant now) {
+        Iterator<Deque<Instant>> all = recent.values().iterator();
+        while (all.hasNext()) {
+            Deque<Instant> times = all.next();
+            forgetOld(times, now);
+            if (times.isEmpty()) {
+                all.remove();
+            }
+        }
+    }
+
+    /** @return false if this would be the 6th message within 5 s; then it doesn't count */
+    private synchronized boolean count(long accountId, Instant at) {
+        Deque<Instant> times = recent.computeIfAbsent(accountId, k -> new ArrayDeque<>(MAX_MESSAGES));
+        forgetOld(times, at);
+        if (times.size() >= MAX_MESSAGES) {
+            return false;
+        }
+        times.addLast(at);
+        return true;
+    }
+
+    private static void forgetOld(Deque<Instant> times, Instant now) {
+        while (!times.isEmpty() && !now.isBefore(times.peekFirst().plus(WINDOW))) {
+            times.removeFirst();
+        }
+    }
+
+    /** For tests: accounts with a message in the window. */
+    synchronized int size() {
+        return recent.size();
+    }
+
+    /** @return null if the channel is wrong, or the friend isn't one */
+    private Receivers receivers(long me, String to) {
+        if (to.equals("party")) {
+            PartyBook.Snapshot party = parties.of(me);
+            if (party == null) {
+                return null;
+            }
+            List<Long> others = new ArrayList<>(party.getMembers());
+            others.remove(Long.valueOf(me));
+            return new Receivers("party", others);
+        }
+        if (to.startsWith(FRIEND)) {
+            try {
+                long friend = Long.parseLong(to.substring(FRIEND.length()));
+                return presence.isFriend(me, friend) ? new Receivers("friend", Collections.singletonList(friend)) : null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    @Value
+    private static class Receivers {
+        String channel;
+        List<Long> accounts;
+    }
+
+    /** chat.quick {from, channel, phraseId}: channel friend or party. */
+    @Value
+    static class Phrase {
+        long from;
+        String channel;
+        int phraseId;
+    }
+
+    /** emote {from, channel, emoteId}. */
+    @Value
+    static class Emote {
+        long from;
+        String channel;
+        int emoteId;
+    }
+}

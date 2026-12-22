@@ -4,9 +4,11 @@ import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminCall;
 import io.tanio.common.data.Transactions;
 import io.tanio.lobby.live.application.CloseCode;
+import io.tanio.lobby.live.application.PartyService;
 import io.tanio.lobby.live.application.SocketInfo;
 import io.tanio.lobby.live.application.SocketService;
 import io.tanio.lobby.live.application.Sockets;
+import io.tanio.lobby.social.application.CatalogService;
 import io.tanio.lobby.social.application.FriendService;
 import io.tanio.lobby.social.application.Relations;
 import java.util.Collections;
@@ -15,7 +17,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.springframework.stereotype.Service;
 
-/** Admin endpoints of step 3a (administration.md §4.5): notices, sockets, a player's friends. Every change has an audit row. */
+/**
+ * Admin endpoints of the social part of the lobby (administration.md §4.5): notices, sockets, a player's friends (3a); the chat
+ * catalog and parties (3b). Every change has an audit row.
+ */
 @Service
 @RequiredArgsConstructor
 public class AdminSocialService {
@@ -23,6 +28,8 @@ public class AdminSocialService {
     private final SocketService socketService;
     private final Sockets sockets;
     private final FriendService friends;
+    private final PartyService parties;
+    private final CatalogService catalog;
     private final AdminAudit audit;
     private final Transactions transactions;
 
@@ -54,6 +61,36 @@ public class AdminSocialService {
             audit.write(by, "FRIEND_REMOVE", "ACCOUNT", accountId, "friendId", friendId);
             friends.remove(accountId, friendId);
         });
+    }
+
+    /**
+     * Switches a phrase or emote on or off; the lobby uses the new catalog at once, the phones see the new version in their next
+     * hello. @param kind phrases or emotes
+     * @return false if there is no such entry
+     */
+    public boolean setCatalogEntry(AdminCall by, String kind, int id, boolean enabled) {
+        boolean found = transactions.run(() -> {
+            if (!catalog.setEnabled(kind, id, enabled)) {
+                return false;
+            }
+            audit.write(by, "CATALOG_CHANGE", kind.equals("phrases") ? "CHAT_PHRASE" : "EMOTICON", id, "enabled", enabled);
+            return true;
+        });
+        catalog.changed();
+        return found;
+    }
+
+    public List<PartyService.PartyInfo> parties() {
+        return parties.list();
+    }
+
+    /** Every member gets party.gone with BROKEN. @return false if there is no such party */
+    public boolean breakParty(AdminCall by, long partyId) {
+        if (!parties.exists(partyId)) {
+            return false;
+        }
+        transactions.run(() -> audit.write(by, "PARTY_BREAK", "PARTY", partyId));
+        return parties.breakUp(partyId);
     }
 
     /** The push notify {kind, data} (lobby.md §3). */

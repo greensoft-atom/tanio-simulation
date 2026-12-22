@@ -106,7 +106,11 @@ public final class InternalApi {
         if (roomId != null && (roomId.isEmpty() || roomId.length() > LifeResult.MAX_ROOM_ID)) {
             throw new BadRequest("roomId: 1 to " + LifeResult.MAX_ROOM_ID + " characters, or none for a new room");
         }
-        CompletableFuture<Reservation> answer = rooms.reserve(mode, roomId, new ArrayList<>(unique));
+        Long withAccount = request.getWithAccount();
+        if (withAccount != null && (withAccount <= 0 || roomId == null)) {
+            throw new BadRequest("withAccount: an account id above 0, and only with a roomId");
+        }
+        CompletableFuture<Reservation> answer = rooms.reserve(mode, roomId, new ArrayList<>(unique), withAccount);
         timer.schedule(() -> answer.complete(null), RESERVATION_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         return answer.thenApply(r -> {
             if (r == null) {
@@ -129,6 +133,8 @@ public final class InternalApi {
                 return "This game-server takes no new players";
             case ROOM_LIMIT:
                 return "This game-server has its maximum of rooms";
+            case FRIEND_GONE:
+                return "The friend has no tank in this room any more";
             default:
                 return "The mode is switched off on this game-server";
         }
@@ -289,6 +295,8 @@ public final class InternalApi {
         /** None: a new room. */
         String roomId;
         List<Long> accountIds;
+        /** Joining a friend: the friend's tank must be in the room (409 FRIEND_GONE). */
+        Long withAccount;
     }
 
     @Value

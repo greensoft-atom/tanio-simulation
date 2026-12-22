@@ -14,7 +14,6 @@ import io.tanio.lobby.game.application.Switches;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,11 +77,14 @@ class HttpNodeApi implements NodeApi {
     }
 
     @Override
-    public Reservation reserve(GameNode node, String mode, String roomId, long accountId) {
+    public Reservation reserve(GameNode node, String mode, String roomId, List<Long> accountIds, Long withAccount) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("mode", mode);
         body.put("roomId", roomId);
-        body.put("accountIds", Collections.singletonList(accountId));
+        body.put("accountIds", accountIds);
+        if (withAccount != null) {
+            body.put("withAccount", withAccount);
+        }
         ResponseEntity<String> answer = call(reservations, node, HttpMethod.POST, "/internal/reservations", body);
         int status = answer.getStatusCodeValue();
         if (status == 409 || status == 503) {

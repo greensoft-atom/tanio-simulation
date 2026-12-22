@@ -310,6 +310,168 @@ class LobbySocketTest {
         assertThat(count("admin_audit WHERE action = 'SOCKET_CLOSE' AND target_id = ?", String.valueOf(a))).isEqualTo(1);
     }
 
+    @Test
+    void aPartyOfFourIsInOneRoomWithinASecond() throws Exception {
+        nodes.node(1);
+        gameNodes.pollAll();
+        long leader = player();
+        List<Long> others = Arrays.asList(player(), player(), player());
+        Client lead = open(leader);
+        assertThat(lead.next("hello").at("/d/catalogVersion").asText()).hasSize(16);
+        List<Client> members = new ArrayList<>();
+        for (Long other : others) {
+            friends.request(leader, null, null, other);
+            friends.request(other, null, null, leader);
+            Client member = open(other);
+            member.next("hello");
+            members.add(member);
+        }
+        int rid = 1;
+        for (int i = 0; i < others.size(); i++) {
+            lead.send("{\"t\":\"party.invite\",\"rid\":" + rid + ",\"d\":{\"accountId\":" + others.get(i) + "}}");
+            long inviteId = lead.next("ok").at("/d/inviteId").asLong();
+            JsonNode invited = members.get(i).next("party.invited").get("d");
+            assertThat(invited.get("inviteId").asLong()).isEqualTo(inviteId);
+            assertThat(invited.at("/from/accountId").asLong()).isEqualTo(leader);
+            members.get(i).send("{\"t\":\"party.accept\",\"rid\":" + (100 + rid) + ",\"d\":{\"inviteId\":" + inviteId + "}}");
+            members.get(i).next("ok");
+            rid++;
+        }
+        assertThat(partyOf(lead, 4).get("leader").asLong()).isEqualTo(leader);
+        assertThat(lead.pending()).isEmpty();
+
+        long start = System.nanoTime();
+        lead.send("{\"t\":\"party.play\",\"rid\":50,\"d\":{\"mode\":\"FFA\"}}");
+        String room = lead.next("match.found").at("/d/ticket").asText();
+        for (Client member : members) {
+            assertThat(member.next("match.found").at("/d/mode").asText()).isEqualTo("FFA");
+        }
+        assertThat(lead.next("ok").get("rid").asLong()).isEqualTo(50);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).as("lobby.md §10: within 1 s").isLessThan(Duration.ofSeconds(1));
+        assertThat(room).isNotEmpty();
+        String all = leader + "," + others.get(0) + "," + others.get(1) + "," + others.get(2);
+        assertThat(nodes.node(1).reservations).as("one reservation for all four").anyMatch(r -> r.endsWith(":" + all));
+
+        members.get(0).send("{\"t\":\"party.play\",\"rid\":51,\"d\":{\"mode\":\"FFA\"}}");
+        assertThat(members.get(0).next("error").at("/d/code").asText()).isEqualTo("PARTY_NOT_LEADER");
+    }
+
+    @Test
+    void quickChatAndEmotesReachFriendsAndThePartyButNeverABlockedPlayer() throws Exception {
+        long a = player();
+        long b = player();
+        long c = player();
+        friends.request(a, null, null, b);
+        friends.request(b, null, null, a);
+        friends.request(a, null, null, c);
+        friends.request(c, null, null, a);
+        Client first = open(a);
+        first.next("hello");
+        Client second = open(b);
+        second.next("hello");
+        Client third = open(c);
+        third.next("hello");
+        first.send("{\"t\":\"party.invite\",\"rid\":1,\"d\":{\"accountId\":" + b + "}}");
+        long inviteId = first.next("ok").at("/d/inviteId").asLong();
+        second.send("{\"t\":\"party.accept\",\"rid\":2,\"d\":{\"inviteId\":" + inviteId + "}}");
+        partyOf(second, 2);
+
+        first.send("{\"t\":\"chat.quick\",\"rid\":3,\"d\":{\"to\":\"friend:" + c + "\",\"phraseId\":1}}");
+        JsonNode chat = third.next("chat.quick").get("d");
+        assertThat(chat.get("from").asLong()).isEqualTo(a);
+        assertThat(chat.get("channel").asText()).isEqualTo("friend");
+        assertThat(chat.get("phraseId").asInt()).isEqualTo(1);
+        first.send("{\"t\":\"emote.send\",\"rid\":4,\"d\":{\"to\":\"party\",\"emoteId\":2}}");
+        assertThat(second.next("emote").at("/d/channel").asText()).isEqualTo("party");
+        first.send("{\"t\":\"chat.quick\",\"rid\":5,\"d\":{\"to\":\"friend:" + c + "\",\"phraseId\":999}}");
+        assertThat(first.next("error").at("/d/code").asText()).as("not in the catalog").isEqualTo("VALIDATION_FAILED");
+        for (int i = 0; i < 3; i++) {
+            first.send("{\"t\":\"emote.send\",\"rid\":" + (10 + i) + ",\"d\":{\"to\":\"party\",\"emoteId\":1}}");
+            first.next("ok");
+        }
+        first.send("{\"t\":\"emote.send\",\"rid\":20,\"d\":{\"to\":\"party\",\"emoteId\":1}}");
+        assertThat(first.next("error").at("/d/code").asText()).as("the 6th in 5 s").isEqualTo("CHAT_TOO_OFTEN");
+        clock.goForward(Duration.ofSeconds(5));
+
+        friends.block(b, a);
+        assertThat(second.next("party.gone").at("/d/reason").asText()).as("a member who blocks leaves").isEqualTo("LEFT");
+        assertThat(first.next("party.gone").at("/d/reason").asText()).isEqualTo("ENDED");
+        first.send("{\"t\":\"chat.quick\",\"rid\":30,\"d\":{\"to\":\"friend:" + b + "\",\"phraseId\":1}}");
+        assertThat(first.next("error").at("/d/code").asText()).isEqualTo("VALIDATION_FAILED");
+        first.send("{\"t\":\"emote.send\",\"rid\":31,\"d\":{\"to\":\"party\",\"emoteId\":1}}");
+        assertThat(first.next("error").at("/d/code").asText()).isEqualTo("VALIDATION_FAILED");
+        first.send("{\"t\":\"party.invite\",\"rid\":32,\"d\":{\"accountId\":" + b + "}}");
+        assertThat(first.next("error").at("/d/code").asText()).isEqualTo("PARTY_INVITE_NOT_POSSIBLE");
+        ping(second);
+        assertThat(second.pending()).as("nothing of the blocked player")
+                .noneMatch(f -> f.path("t").asText().matches("chat.quick|emote|party.invited"));
+    }
+
+    @Test
+    void aBlockOlderThanThePartyKeepsTwoPlayersApartAndMembersSeeEachOthersPresence() throws Exception {
+        long a = player();
+        long b = player();
+        long host = player();
+        long d = player();
+        friends.block(a, b); // long before the party
+        for (long other : new long[] {a, b, d}) {
+            friends.request(host, null, null, other);
+            friends.request(other, null, null, host);
+        }
+        friends.request(a, null, null, d);
+        friends.request(d, null, null, a);
+        Client blocker = open(a);
+        blocker.next("hello");
+        Client blocked = open(b);
+        blocked.next("hello");
+        Client leader = open(host);
+        leader.next("hello");
+        Client mover = open(d);
+        mover.next("hello");
+
+        leader.send("{\"t\":\"party.invite\",\"rid\":1,\"d\":{\"accountId\":" + a + "}}");
+        long toBlocker = leader.next("ok").at("/d/inviteId").asLong();
+        leader.send("{\"t\":\"party.invite\",\"rid\":2,\"d\":{\"accountId\":" + b + "}}");
+        long toBlocked = leader.next("ok").at("/d/inviteId").asLong();
+        blocked.send("{\"t\":\"party.accept\",\"rid\":3,\"d\":{\"inviteId\":" + toBlocked + "}}");
+        partyOf(blocked, 2);
+        blocker.send("{\"t\":\"party.accept\",\"rid\":4,\"d\":{\"inviteId\":" + toBlocker + "}}");
+        assertThat(blocker.next("error").at("/d/code").asText()).as("a member is blocked").isEqualTo("PARTY_INVITE_GONE");
+        leader.send("{\"t\":\"party.invite\",\"rid\":5,\"d\":{\"accountId\":" + a + "}}");
+        assertThat(leader.next("error").at("/d/code").asText()).isEqualTo("PARTY_INVITE_NOT_POSSIBLE");
+
+        leader.send("{\"t\":\"party.invite\",\"rid\":6,\"d\":{\"accountId\":" + d + "}}");
+        long toMover = leader.next("ok").at("/d/inviteId").asLong();
+        blocker.send("{\"t\":\"party.invite\",\"rid\":9,\"d\":{\"accountId\":" + d + "}}"); // before d is in a party
+        long toNew = blocker.next("ok").at("/d/inviteId").asLong();
+        mover.send("{\"t\":\"party.accept\",\"rid\":7,\"d\":{\"inviteId\":" + toMover + "}}");
+        JsonNode three = partyOf(blocked, 3);
+        assertThat(three.at("/members/2/card/accountId").asLong()).isEqualTo(d);
+        assertThat(three.at("/members/2/presence/status").asText()).isEqualTo("ONLINE");
+        clock.goForward(Duration.ofSeconds(2));
+        mover.send("{\"t\":\"presence.set\",\"rid\":8,\"d\":{\"status\":\"AWAY\"}}");
+        JsonNode away = blocked.next("presence").get("d");
+        assertThat(away.get("accountId").asLong()).as("a party member who isn't a friend").isEqualTo(d);
+        assertThat(away.get("status").asText()).isEqualTo("AWAY");
+
+        mover.send("{\"t\":\"party.accept\",\"rid\":10,\"d\":{\"inviteId\":" + toNew + "}}");
+        long old = three.get("partyId").asLong();
+        assertThat(mover.next("party.gone").at("/d/partyId").asLong()).isEqualTo(old);
+        JsonNode moved = mover.next("party").get("d");
+        assertThat(moved.get("partyId").asLong()).as("the new party comes after party.gone of the old").isNotEqualTo(old);
+        assertThat(moved.get("leader").asLong()).isEqualTo(a);
+    }
+
+    /** The newest party push with this many members. */
+    private static JsonNode partyOf(Client client, int size) throws InterruptedException {
+        while (true) {
+            JsonNode party = client.next("party").get("d");
+            if (party.get("members").size() == size) {
+                return party;
+            }
+        }
+    }
+
     /** The server closes the row last, after the presence. */
     private void awaitClosedRow(long account) throws InterruptedException {
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);

@@ -68,7 +68,12 @@ public final class RoomKit {
     }
 
     public Reservation reserve(String roomId, Long... accounts) {
-        CompletableFuture<Reservation> answer = manager.reserve(Mode.FFA, roomId, Arrays.asList(accounts));
+        return reserveWith(roomId, null, accounts);
+    }
+
+    /** Joining a friend: withAccount must have a tank in the room. */
+    public Reservation reserveWith(String roomId, Long withAccount, Long... accounts) {
+        CompletableFuture<Reservation> answer = manager.reserve(Mode.FFA, roomId, Arrays.asList(accounts), withAccount);
         if (!answer.isDone()) {
             ticks(1);
         }

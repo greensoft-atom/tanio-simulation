@@ -22,4 +22,9 @@ class PlayRequest {
     @NotNull
     @Min(1)
     private Integer gameDataVersion;
+
+    /** Joining a friend (lobby.md §10): its room, if it plays this mode now. */
+    @Schema(example = "1042")
+    @Min(1)
+    private Long friendId;
 }

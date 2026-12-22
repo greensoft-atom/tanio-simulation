@@ -103,14 +103,19 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PLAY_TOO_OFTEN` | 429 | `POST /play`: at most one call per 2 s |
 | `PLAY_NO_ROOM` | 503 | `POST /play`: no game-server takes players at the moment. Try again in a few seconds |
 | `PLAY_UNAVAILABLE` | 503 | `POST /play`: a service that the lobby needs doesn't answer. Try again in a few seconds |
-| `PLAY_FRIEND_NOT_IN_GAME` | 409 | `POST /play` with `friendId` (Phase 3): the friend plays no game of this mode now, or a block is between you |
-| `PLAY_FRIEND_ROOM_FULL` | 503 | `POST /play` with `friendId` (Phase 3): the friend's room has no seat, or its game-server is stopping |
+| `PLAY_FRIEND_NOT_IN_GAME` | 409 | `POST /play` with `friendId` (Phase 3): the friend plays no game of this mode now, or isn't your friend (a block ends a friendship) |
+| `PLAY_FRIEND_ROOM_FULL` | 503 | `POST /play` with `friendId` (Phase 3): the friend's room has no seat, or its game-server is down or stopping |
 | `FRIEND_ALREADY` | 409 | a friend request: you are friends already (an accept is idempotent and answers 200) |
 | `FRIEND_NOT_POSSIBLE` | 409 | a friend request: the other one has 200 friends, or a block is between you (one code, so a block can't be found out) |
 | `FRIEND_LIMIT` | 409 | you have 200 friends, or 50 open requests |
 | `FRIEND_REQUEST_NOT_FOUND` | 404 | the request was accepted, declined, cancelled or is older than 30 days, or its sender is banned or deleted |
 | `BLOCK_LIMIT` | 409 | 500 players are blocked already |
 | `CHAT_TOO_OFTEN` | 429 | lobby socket (Phase 3): more than 5 quick chats and emotes within 5 s |
+| `PARTY_NOT_LEADER` | 409 | lobby socket: only the leader invites, kicks, promotes and plays (`lobby.md` §10) |
+| `PARTY_FULL` | 409 | lobby socket: the party has 4 members |
+| `PARTY_INVITE_GONE` | 409 | lobby socket: the invite ran out (60 s) or was declined, or its sender no longer leads a party |
+| `PARTY_INVITE_NOT_POSSIBLE` | 409 | lobby socket: the player is offline, in a party, not a friend, or blocked (one code, so a block can't be found out) |
+| `PARTY_NOT_READY` | 409 | lobby socket, `party.play`: `accountIds` of the members that can't play now (no socket, a game or ticket, other game data, banned, or a `/play` running) |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
 
 **Rules for the client: requests that cost something**
@@ -217,21 +222,22 @@ Built in Phase 2 (`ranking.md`). Unknown board, mode or period: 400 `VALIDATION_
 
 | Method & path | Purpose |
 |---|---|
-| `POST /play` | `{mode, gameDataVersion}` → `{mode, wsPath, ticket, expiresAt}`: a seat in a room and the ticket for the game-server (Phase 2, `lobby.md` §4.1). Then `game-protocol.md` §2 |
+| `POST /play` | `{mode, gameDataVersion, friendId?}` → `{mode, wsPath, ticket, expiresAt}`: a seat in a room and the ticket for the game-server (Phase 2, `lobby.md` §4.1); with `friendId` a seat in the friend's room (step 3b, `lobby.md` §10). Then `game-protocol.md` §2 |
 
-Phase 3 (D137–D141, D144). The live part is the socket `/ws/lobby` (`lobby.md` §2–§3), presence included; everything stored is here:
+Phase 3 (D137–D141, D144; ✔ = built, D146–D149). The live part is the socket `/ws/lobby` (`lobby.md` §2–§3), presence included;
+everything stored is here:
 
 | Method & path | Purpose | Step |
 |---|---|---|
-| `POST /play` with `friendId` | a seat in the room of a friend (`lobby.md` §10) | 3b |
-| `GET /social/friends` | friends with their cards, by name (presence comes over the socket) | 3a |
-| `GET /social/friend-requests` | open requests, in and out | 3a |
-| `POST /social/friend-requests` | `{nickname, tag}` or `{accountId}` (`lobby.md` §8) | 3a |
-| `POST /social/friend-requests/{id}/accept\|decline` · `DELETE /social/friend-requests/{id}` | the receiver decides · the sender cancels | 3a |
-| `DELETE /social/friends/{accountId}` | remove a friend | 3a |
-| `GET /social/blocks` · `PUT /social/blocks/{accountId}` · `DELETE /social/blocks/{accountId}` | blocked players · block · unblock | 3a |
-| `GET /social/players/search?q=` | `Name#0042` or a nickname prefix (3+ characters), at most 20 | 3a |
-| `GET /social/catalog` | quick-chat phrases and emotes, with a version and an ETag | 3b |
+| `POST /play` with `friendId` | a seat in the room of a friend (`lobby.md` §10) | 3b ✔ |
+| `GET /social/friends` | friends with their cards, by name (presence comes over the socket) | 3a ✔ |
+| `GET /social/friend-requests` | open requests, in and out | 3a ✔ |
+| `POST /social/friend-requests` | `{nickname, tag}` or `{accountId}` (`lobby.md` §8) | 3a ✔ |
+| `POST /social/friend-requests/{id}/accept\|decline` · `DELETE /social/friend-requests/{id}` | the receiver decides · the sender cancels | 3a ✔ |
+| `DELETE /social/friends/{accountId}` | remove a friend | 3a ✔ |
+| `GET /social/blocks` · `PUT /social/blocks/{accountId}` · `DELETE /social/blocks/{accountId}` | blocked players · block · unblock | 3a ✔ |
+| `GET /social/players/search?q=` | `Name#0042` or a nickname prefix (3+ characters), at most 20 | 3a ✔ |
+| `GET /social/catalog` | quick-chat phrases and emotes, with a version and an ETag (`lobby.md` §9) | 3b ✔ |
 | `GET /social/guilds?query=&cursor=` · `GET /social/guilds/{id}` | search guilds · guild card (level, members, policy) | 3e |
 | `POST /social/guilds` | create `{name, tag, joinPolicy}` (level and gem cost checked; gems debited through player-service) | 3e |
 | `GET /social/guild` · `PATCH /social/guild` | my guild (members with presence and roles) · settings (leader) | 3e |

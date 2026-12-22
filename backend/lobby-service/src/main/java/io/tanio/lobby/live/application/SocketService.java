@@ -9,6 +9,7 @@ import io.tanio.lobby.live.domain.PresenceSession;
 import io.tanio.lobby.live.domain.PresenceSessionRepository;
 import io.tanio.lobby.social.application.CardInfo;
 import io.tanio.lobby.social.application.CardService;
+import io.tanio.lobby.social.application.CatalogService;
 import io.tanio.lobby.social.application.FriendRequests;
 import io.tanio.lobby.social.application.FriendService;
 import java.io.IOException;
@@ -31,8 +32,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 /**
- * The lobby socket (lobby.md §2, §3, D137): the check at the handshake, the connect with hello, the messages of 3a (auth, ping,
- * presence.set), the close, and a timer that checks silence and tokens and works out presence every second.
+ * The lobby socket (lobby.md §2, §3, D137): the check at the handshake, the connect with hello, the messages (auth, ping,
+ * presence.set here; quick chat and emotes in {@link ChatService}, party.* in {@link PartyService}), the close, and a timer that
+ * checks silence and tokens and works out presence and the parties every second.
  */
 @Slf4j
 @Service
@@ -44,6 +46,9 @@ public class SocketService {
 
     private final Sockets sockets;
     private final PresenceBook presence;
+    private final PartyService parties;
+    private final ChatService chat;
+    private final CatalogService catalog;
     private final FriendService friends;
     private final CardService cards;
     private final GameNodes nodes;
@@ -123,6 +128,7 @@ public class SocketService {
         }
         presence.opening(accountId, socket.id());
         presence.socketOpened(accountId, socket.id(), friends.friendIds(accountId), now);
+        parties.socketOpened(accountId);
         sockets.hello(socket, hello(accountId, now));
     }
 
@@ -144,7 +150,12 @@ public class SocketService {
         }
         Long rid = message.path("rid").canConvertToLong() ? message.get("rid").asLong() : null;
         JsonNode data = message.path("d");
-        switch (message.get("t").asText()) {
+        String type = message.get("t").asText();
+        if (type.startsWith("party.")) {
+            parties.handle(socket, rid, type, data);
+            return;
+        }
+        switch (type) {
             case "ping":
                 sockets.send(socket, "pong", null);
                 break;
@@ -154,8 +165,12 @@ public class SocketService {
             case "presence.set":
                 setPresence(socket, rid, data.path("status").asText(""), now);
                 break;
+            case "chat.quick":
+            case "emote.send":
+                chat.handle(socket, rid, type, data);
+                break;
             default:
-                sockets.error(socket, rid, "VALIDATION_FAILED", "Unknown message type " + cut(message.get("t").asText(), 40));
+                sockets.error(socket, rid, "VALIDATION_FAILED", "Unknown message type " + cut(type, 40));
         }
     }
 
@@ -168,6 +183,7 @@ public class SocketService {
         sockets.remove(socket);
         Instant now = clock.instant();
         presence.socketClosed(socket.getAccountId(), connectionId, now); // a replaced socket (4409) changes nothing there
+        parties.socketClosed(socket.getAccountId(), now); // the party keeps the member 60 s; a new socket ends that
         String reason = socket.getClosedBy() != null ? socket.getClosedBy().reason() : CloseCode.reasonOfClient(code);
         transactions.run(() -> rows.close(socket.getRowId(), now, reason));
     }
@@ -207,7 +223,14 @@ public class SocketService {
             }
             presence.tick(nodes.inGame(), now);
         } catch (RuntimeException e) {
-            log.error("The presence timer failed", e); // a bug of ours; the timer must go on
+            log.error("The presence timer failed", e); // a bug of ours, or MySQL for last_seen_at; the timer must go on
+        }
+        try { // on its own: a failed presence tick must not keep members in a party
+            Instant now = clock.instant();
+            parties.tick(now);
+            chat.tick(now);
+        } catch (RuntimeException e) {
+            log.error("The party timer failed", e);
         }
     }
 
@@ -233,13 +256,14 @@ public class SocketService {
         sockets.ok(socket, rid, null);
     }
 
-    /** My card, my friends with presence, my open requests, the open modes (lobby.md §3). */
+    /** My card, my friends with presence, my open requests, my party, the open modes, the catalog version (lobby.md §3). */
     private Hello hello(long accountId, Instant now) {
         List<FriendEntry> list = new ArrayList<>();
         for (CardInfo card : friends.friends(accountId)) {
             list.add(new FriendEntry(card, presence.of(card.getAccountId(), now)));
         }
-        return new Hello(cards.visible(accountId).orElse(null), list, friends.requests(accountId), switches.current().getModes(), now);
+        return new Hello(cards.visible(accountId).orElse(null), list, friends.requests(accountId), parties.of(accountId),
+                switches.current().getModes(), catalog.current().getVersion(), now);
     }
 
     /** @return null if it isn't a JSON object with a text t, or has more than the allowed bytes */
@@ -280,7 +304,11 @@ public class SocketService {
         CardInfo me;
         List<FriendEntry> friends;
         FriendRequests requests;
+        /** Null without a party. */
+        PartyService.PartyInfo party;
         List<String> modes;
+        /** GET /social/catalog again only when it differs from the kept one. */
+        String catalogVersion;
         Instant serverTime;
     }
 }

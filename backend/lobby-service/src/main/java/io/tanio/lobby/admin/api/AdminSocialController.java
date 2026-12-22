@@ -6,6 +6,7 @@ import io.tanio.common.admin.AdminCall;
 import io.tanio.common.admin.ReasonRequest;
 import io.tanio.common.security.CurrentAccount;
 import io.tanio.lobby.admin.application.AdminSocialService;
+import io.tanio.lobby.live.application.PartyService;
 import io.tanio.lobby.live.application.SocketInfo;
 import io.tanio.lobby.social.application.Relations;
 import java.util.Collections;
@@ -17,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -61,5 +63,26 @@ public class AdminSocialController {
             @Valid @RequestBody ReasonRequest request, HttpServletRequest http) {
         social.removeFriend(AdminCall.of(adminId, http, request), id, friendId);
         return Collections.singletonMap("done", true);
+    }
+
+    @Operation(summary = "Switch a quick-chat phrase or an emote on or off; the lobby uses it at once, phones after their next hello")
+    @PutMapping("/catalog/{kind:phrases|emotes}/{id}")
+    Map<String, Boolean> catalogEntry(@CurrentAccount Long adminId, @PathVariable("kind") String kind, @PathVariable("id") int id,
+            @Valid @RequestBody CatalogEntryRequest request, HttpServletRequest http) {
+        return Collections.singletonMap("found", social.setCatalogEntry(AdminCall.of(adminId, http, request), kind, id,
+                request.getEnabled()));
+    }
+
+    @Operation(summary = "The parties in the lobby's memory, the oldest first: leader and members with their cards")
+    @GetMapping("/parties")
+    List<PartyService.PartyInfo> parties() {
+        return social.parties();
+    }
+
+    @Operation(summary = "End a party: every member gets party.gone with BROKEN")
+    @PostMapping("/parties/{id}/break")
+    Map<String, Boolean> breakParty(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ReasonRequest request,
+            HttpServletRequest http) {
+        return Collections.singletonMap("broken", social.breakParty(AdminCall.of(adminId, http, request), id));
     }
 }
