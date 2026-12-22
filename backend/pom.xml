@@ -28,7 +28,8 @@
     <module>tanio-test</module>
     <module>identity-service</module>
     <module>player-service</module>
-    <!-- later: ranking-service, lobby-service, game-server, loadtest -->
+    <module>game-server</module>
+    <!-- later: ranking-service, lobby-service, loadtest -->
   </modules>
 
   <properties>

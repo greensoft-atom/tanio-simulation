@@ -124,6 +124,8 @@ public final class DevTool {
         addIfMissing("tanio.environment", "dev", "dev or production. Only dev allows test payments without money.");
         addIfMissing("tanio.payment.gateway", "stub", "Test payments: every order is paid at once, without money (economy-and-shop.md 3).");
         addIfMissing("tanio.payment.callback-secret", randomSecret(), "The secret that signs the messages of the payment API.");
+        addIfMissing("tanio.game.ticket-secret", randomSecret(),
+                "The secret that signs join tickets. The same value in lobby-service and every game-server.");
         Path privateKey = local.resolve("jwt-private.pem");
         Path publicKey = local.resolve("jwt-public.pem");
         if (!Files.exists(privateKey) || !Files.exists(publicKey)) {

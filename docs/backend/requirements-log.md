@@ -457,3 +457,28 @@ Result: D111–D119 are confirmed. Step 2a is built (D120): the library `tanio-g
 test vectors for the client (`protocol-vectors.json`). The class tree moved from `tanio-common` to `tanio-game`; player-service
 reads the same `classes.json` as the game-server, and `GET /config` takes the game data version from `version.json` (the setting
 `gamedata.version` is deleted by a change file).
+
+## R33 · 2026-12-22: step 2b, and all further steps without stopping
+
+Answer to the end of the message about R32: "Do you agree with decision D120, and shall I start step 2b, the game-server itself
+(connections, rooms, the tick, FFA)?".
+
+```text
+yes, go ahead st3p 2b.
+
+And please go to the all steps and phase by your review and decision and checking and design and critical thinkings and correct implementation, keep those in your mind.
+
+Please go none stop workings
+```
+
+Result: D120 is confirmed. The assistant goes through the steps of `architecture.md` §7 one after the other without waiting: it
+designs what is missing, decides (decisions "chosen by the assistant"), reviews each step critically, tests, documents, commits and
+pushes. It stops only for what needs the owner (money, outside accounts, facts only the owner knows).
+
+Later in the same round the owner added:
+
+```text
+and also, you should commit and push by your self.
+```
+
+Result: the assistant commits and pushes every step itself, as already agreed in R6, after a scan for secrets.

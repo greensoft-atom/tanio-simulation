@@ -1,7 +1,7 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.6** (2026-12-22, R24–R31, D93–D119). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
-§8). ✔ = coded and tested; the rest is the plan (§8).
+Status: **v1.7** (2026-12-22, R24–R33, D93–D127). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+§8), v1.7 the commands for game-servers (§4.6). ✔ = coded and tested; the rest is the plan (§8).
 How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -178,6 +178,21 @@ Phase 2 builds the first four rows and the switches; the rest comes with the lob
 | `POST /guilds/{id}/treasury` | `{amount, reason}`, + or − |
 | `POST /guilds/{id}/disband` | `{reason}` |
 | Contests (Phase 5): `GET`, `POST` `/contests` · `PUT /contests/{id}` · `POST /contests/{id}/publish` · `…/cancel` · `POST /contest-matches/{id}/decide` · `…/replay` | create and run contests (`guild-battles.md` §5) |
+
+### 4.6 game-server: commands on the server ✔ (step 2b)
+
+The admin API of the lobby (§4.5) shows and controls the game-servers for admins. Below it, every game-server has its internal
+API (`realtime-and-rooms.md` §10), reachable only from the server itself with `X-Internal-Token`. The command `tanio`
+(`env/tanio.sh` on the dev server, `bin/tanio` in a release) uses it:
+
+| Command | What it does |
+|---|---|
+| `tanio status` | every node: state, rooms (humans, bots, seats held, tick p99), workers, spool (files waiting, oldest, refused), switches |
+| `tanio drain <node> [minutes]` | no new players; rooms end when they're empty, at the latest after the minutes (default 15): `Notice` 5 and 1 minute before, then every life ends with `DRAIN` and is saved |
+| `tanio kick <node> <accountId> [ADMIN\|BANNED]` | the life ends with `KICKED` and is saved; the player gets `Kick ADMIN` or `BANNED` |
+
+`systemctl stop` without a drain also saves every life (`DRAIN`) and ends within 10 s; the results that ranking didn't take yet
+wait in `spool/` and are sent after the next start.
 
 ## 5. "I want to …"
 

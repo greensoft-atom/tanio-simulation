@@ -6,11 +6,11 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | Doc | Status | Content |
 |---|---|---|
 | [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R32) |
-| [decisions.md](decisions.md) | final | Decisions D1–D120 (D111–D119: the design of Phase 2; D120: step 2a) |
+| [decisions.md](decisions.md) | final | Decisions D1–D127 (D111–D119: the design of Phase 2; D120: step 2a; D121–D127: step 2b) |
 | [open-questions.md](open-questions.md) | all answered | Short answers to all questions, facts only the owner can give |
-| [architecture.md](architecture.md) | design v3.6 | Overview, flows, robustness, deployment, ops, phases |
-| [code-guide.md](code-guide.md) | v2.8 | **How the code is built**: layers, modules, patterns, three requests step by step, where new code goes |
-| [administration.md](administration.md) | v1.6, started | **How you run the game**: admin endpoints, database commands, what to do in typical situations |
+| [architecture.md](architecture.md) | design v3.7 | Overview, flows, robustness, deployment, ops, phases |
+| [code-guide.md](code-guide.md) | v2.9 | **How the code is built**: layers, modules, patterns, three requests step by step, where new code goes |
+| [administration.md](administration.md) | v1.7, started | **How you run the game**: admin endpoints, database commands, what to do in typical situations |
 | [services.md](services.md) | design v3.6 | Domains → services, communication (REST + outbox events), project layout, scaling |
 | [progression.md](progression.md) | design v2.1, started | Battle levels/stats/31-class tree/buffs (from the client); player level, grade, cannon features, class unlocks |
 | [progression-diagrams.md](progression-diagrams.md) | design v1 | All flows of level, grade, cannon, classes, exp and gems as diagrams |
@@ -23,9 +23,9 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | [guild.md](guild.md) | design v1 | Guild roles, membership, level/stats/board, treasury and payouts, leader commands |
 | [guild-battles.md](guild-battles.md) | design v1 | Guild vs guild: ranked wars, challenges, 4-guild clash, contests (season, points event, tournament), rewards, failure handling |
 | [liveops.md](liveops.md) | design v1.2 | Daily/overall quests, reward boxes (daily login, birthday, holiday), news |
-| [lobby.md](lobby.md) | design v3.3 | Presence, login activity, friends, party, guild channel, quick chat/emotes, matchmaking |
-| [realtime-and-rooms.md](realtime-and-rooms.md) | design v4.1 | **The game-server** (Phase 2): rooms, threads, the tick, view, bots, results and spool, internal API, operations, tests, load test |
-| [game-protocol.md](game-protocol.md) | v1.1, built | **The realtime protocol, the contract for the client**: messages and bytes, connection, prediction, limits, traffic |
+| [lobby.md](lobby.md) | design v3.4 | Presence, login activity, friends, party, guild channel, quick chat/emotes, matchmaking |
+| [realtime-and-rooms.md](realtime-and-rooms.md) | v5, built up to step 2b | **The game-server** (Phase 2): rooms, threads, the tick, view, bots, results and spool, internal API, operations, tests, load test |
+| [game-protocol.md](game-protocol.md) | v1.2, built | **The realtime protocol, the contract for the client**: messages and bytes, connection, prediction, limits, traffic |
 | [protocol-vectors.json](protocol-vectors.json) | made by the code | Every message and two packets as fields and bytes, for the client's tests (`game-protocol.md` §12) |
 | [game-data.md](game-data.md) | v1.0, built | **The game data files**: every field of classes, levels, movement, bullets, drones, buffs, shapes, modes; checks; how to change a value |
 | [ranking.md](ranking.md) | design v1.0 | Results, statistics, leaderboards (periods, seasons), copy of the card, rewards per life in player-service |

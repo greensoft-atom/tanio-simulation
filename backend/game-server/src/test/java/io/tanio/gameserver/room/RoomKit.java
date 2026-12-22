@@ -1,0 +1,138 @@
+package io.tanio.gameserver.room;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.tanio.game.data.Mode;
+import io.tanio.game.data.Stats;
+import io.tanio.game.protocol.ClientMessage;
+import io.tanio.game.protocol.Protocol;
+import io.tanio.game.result.LifeResult;
+import io.tanio.game.ticket.JoinTicket;
+import io.tanio.game.ticket.TicketCodec;
+import io.tanio.gameserver.sim.SimKit;
+import io.tanio.gameserver.world.Tank;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * A node with one room worker that the test runs by hand: one {@link #ticks} = 50 ms on the test clock and one tick of every room.
+ * No threads, so the test may look into the rooms between ticks.
+ */
+public final class RoomKit {
+
+    public static final String SECRET = "the-ticket-secret-of-the-tests-0123456789";
+    public static final int NODE = 1;
+
+    public final TestClock clock = new TestClock(Instant.parse("2026-12-22T10:00:00Z"));
+    public final TicketCodec codec = new TicketCodec(SECRET);
+    public final List<LifeResult> results = new ArrayList<>();
+    public final RoomManager manager;
+    private final int[] inputSeq = new int[1000];
+
+    public RoomKit() {
+        this(4);
+    }
+
+    public RoomKit(int maxRooms) {
+        manager = new RoomManager(NodeSettings.builder().node(NODE).workers(1).maxRooms(maxRooms).drainMinutes(15).protocolMinVersion(1)
+                .slowTickNanos(Long.MAX_VALUE).build(), SimKit.DATA, codec, clock, results::add);
+    }
+
+    /** One round per tick, the clock 50 ms ahead each time. */
+    public void ticks(int n) {
+        for (int i = 0; i < n; i++) {
+            clock.advance(Duration.ofMillis(1000 / Protocol.TICK_RATE));
+            manager.roundAll();
+        }
+    }
+
+    public void seconds(int n) {
+        ticks(n * Protocol.TICK_RATE);
+    }
+
+    public Reservation reserve(String roomId, Long... accounts) {
+        CompletableFuture<Reservation> answer = manager.reserve(Mode.FFA, roomId, Arrays.asList(accounts));
+        if (!answer.isDone()) {
+            ticks(1);
+        }
+        assertThat(answer).isDone();
+        return answer.join();
+    }
+
+    /** A new room with seats for the accounts. */
+    public Room newRoom(Long... accounts) {
+        Reservation r = reserve(null, accounts);
+        assertThat(r.isHeld()).as("reservation: %s", r.getProblem()).isTrue();
+        return manager.room(r.getRoomId());
+    }
+
+    public JoinTicket.JoinTicketBuilder ticket(long account, Room room) {
+        Instant now = clock.instant();
+        return JoinTicket.builder()
+                .id(UUID.randomUUID().toString())
+                .accountId(account)
+                .issuedAt(now)
+                .expiresAt(now.plus(JoinTicket.LIFETIME))
+                .node(NODE)
+                .roomId(room.id())
+                .mode(room.mode())
+                .nickname("player" + account)
+                .tag((int) (account % 10000))
+                .level(10)
+                .vipLevel(0)
+                .stars(0)
+                .bonusPct(Stats.of(0, 0, 0, 0, 0, 0, 0, 0))
+                .classMask(SimKit.ALL_CLASSES)
+                .look(new JoinTicket.Look("", "", ""));
+    }
+
+    public Admission hello(Connection connection, JoinTicket ticket) {
+        return hello(connection, codec.sign(ticket), Protocol.VERSION);
+    }
+
+    public Admission hello(Connection connection, String token, int version) {
+        return manager.admit(connection, new ClientMessage.Hello(version, token, "test"));
+    }
+
+    /** Hello with a good ticket, then one tick: the connection has its Welcome packet. */
+    public FakeConnection join(long account, Room room) {
+        FakeConnection connection = new FakeConnection("account " + account);
+        Admission admission = hello(connection, ticket(account, room).build());
+        assertThat(admission.isTaken()).as("admission: %s %s", admission.getRefuse(), admission.getText()).isTrue();
+        ticks(1);
+        assertThat(connection.model.welcomed).isTrue();
+        return connection;
+    }
+
+    public Tank tankOf(Room room, long account) {
+        for (int i = 0; i < room.world().tankIds.size(); i++) {
+            Tank tank = room.world().tanks[room.world().tankIds.get(i)];
+            if (tank.accountId() == account) {
+                return tank;
+            }
+        }
+        return null;
+    }
+
+    /** One Input as the client sends it every step; lastTick is the room's tick, so there is no lag. */
+    public void input(Room room, Connection connection, long account, int moveX, int moveZ, int aim, boolean fire) {
+        int seq = inputSeq[(int) (account % inputSeq.length)]++ & 0xFFFF;
+        room.input(connection, account, new ClientMessage.Input(seq, (int) room.world().tick & 0xFFFF, moveX, moveZ, aim & 0xFFFF,
+                fire ? ClientMessage.Input.FIRE : 0));
+    }
+
+    public List<LifeResult> resultsOf(long account) {
+        List<LifeResult> found = new ArrayList<>();
+        for (LifeResult r : results) {
+            if (r.getAccountId() == account) {
+                found.add(r);
+            }
+        }
+        return found;
+    }
+}

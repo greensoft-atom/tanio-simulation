@@ -25,8 +25,9 @@ The ZIP contains all Maven libraries, Lombok and the code.
 4. **Eclipse → Window → Preferences**:
    - *Java → Installed JREs*: add the JDK 1.8.0_292 and tick it.
    - *General → Workspace → Text file encoding*: **UTF-8**. The start data contains Korean text.
-5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Six
-   projects appear: `tanio-backend`, `tanio-game`, `tanio-common`, `tanio-test`, `identity-service`, `player-service`. Finish.
+5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Seven
+   projects appear: `tanio-backend`, `tanio-game`, `tanio-common`, `tanio-test`, `identity-service`, `player-service`,
+   `game-server`. Finish.
 6. **MySQL like production** (D110): add these lines to `C:\ProgramData\MySQL\MySQL Server 8.0\my.ini` under `[mysqld]`, then
    restart the service *MySQL80* (*Services* in Windows):
    ```ini
@@ -44,8 +45,9 @@ The ZIP contains all Maven libraries, Lombok and the code.
 
 | You want to | Do this |
 |---|---|
-| start everything | *Debug* → `all services`. After about 15 seconds both services run |
-| start one service | *Debug* → `identity-service` (port 8110) or `player-service` (port 8120). Breakpoints work |
+| start everything | *Debug* → `all services`. After about 15 seconds the services and the game-server run |
+| start one service | *Debug* → `identity-service` (port 8110), `player-service` (port 8120) or `game-server` (port 9101). Breakpoints work |
+| look into the game-server | `GET http://localhost:9101/internal/status` with the header `X-Internal-Token` (the value of `tanio.internal-token` in `backend\local\tanio.properties`). On Linux: `env/tanio.sh status`. Players can join after step 2d (`/play` in the lobby) |
 | try a request | open `http://localhost:8110/swagger-ui.html`: register, then login. Copy the `accessToken` |
 | use the token | open `http://localhost:8120/swagger-ui.html`, click *Authorize*, paste the token, call `GET /api/v1/me` |
 | run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3). The `…ApiTest` classes need MySQL. They use their own databases `tanio_test_…`, not your dev data |

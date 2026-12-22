@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.8** (2026-12-22, R23–R32). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.9** (2026-12-22, R23–R33). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -13,7 +13,7 @@ module there are three or four simple layers.
                           ├─► player-service   ─► tanio_player      profile, levels, gems, shop      started
                           ├─► ranking-service  ─► tanio_ranking     results, stats, leaderboards     planned
                           ├─► lobby-service    ─► tanio_social      friends, guilds, matchmaking     planned
-                          └─► game-server ×N      (no database)     rooms, movement, bullets, hits   planned
+                          └─► game-server ×N      (no database)     rooms, movement, bullets, hits   started
 
  tanio-common = a library inside every service. It isn't a service and has no business rules.
 ```
@@ -289,23 +289,29 @@ More rules:
    and the exception comes after it (`AuthService.login`, `SessionService.refresh`: a stolen token ends the session).
 4. After a deadlock the work runs again from the beginning. So change only the database in it, no fields and no lists outside.
 
-## 8. game-server (planned; its library `tanio-game` is built)
+## 8. game-server
 
 It has no layers like the web services, because it has other problems: it must be fast and regular.
 
 ```
- network threads (Netty) ──► inbox of the room ──► room thread, every 50 ms:
-                                                     1 read inputs
-                                                     2 movement → weapons → bullets, drones → collisions → damage → levels
-                                                     3 send each player what they can see
+ Netty I/O threads ──► inbox of the room ──► room worker, every 50 ms, for each of its rooms:
+ (Session: size,        (a queue of tasks)      1 inbox: joins, commands, lost connections
+  limits, decode)                               2–11 Simulation: inputs → weapons → movement → bullets, drones → collisions
+                                                     → damage → health → levels → shapes and gems → mode
+                                                12 lives: timers, ended lives → results into the spool queue
+                                                13 PacketBuilder: one packet per player with what is new in its view
 ```
 
-- **One thread owns a room**, so the game code needs no locks. One thread serves many rooms.
-- **One class per system** (`MovementSystem`, `WeaponSystem`, …), always in the same order.
-- The rules are plain Java without Spring and without database, so they can be tested directly.
-- Results leave over HTTP to `ranking-service`. If it's down, they wait in a file.
+- **One thread owns a room**, so the game code needs no locks. Every public method of `Room` only puts a task into its inbox.
+- **One class per system** (`MovementSystem`, `WeaponSystem`, …), always in the same order. They are plain Java: a test builds a
+  `World`, gives it inputs and runs ticks (`SimKit`, `RoomKit`).
+- **Packages instead of layers**, from top to bottom: `config`, `net`, `api`, `room`, `lobby`, `result`, `view`, `bot`, `sim`,
+  `mode`, `world`. A package uses only packages below it. Netty only in `net`, Spring only in `config` and the main class, no
+  `tanio-common`. `CodeRulesTest` checks this (D127).
+- **No garbage in the tick**: bullets are arrays per field, contacts a set of `long`s, packets a reused `PacketWriter`.
+- Results leave through files (`ResultSpool`) to `ranking-service`; if it's down, they wait.
 
-Details and packages: `realtime-and-rooms.md` §5. The shared library `tanio-game` (step 2a): game data (`game-data.md`), the protocol
+Details: `realtime-and-rooms.md` §5. The shared library `tanio-game` (step 2a): game data (`game-data.md`), the protocol
 (`game-protocol.md`, packages `io.tanio.game.protocol`), the join ticket (`io.tanio.game.ticket`) and the life result
 (`io.tanio.game.result`). It's plain Java: `CodeRulesTest` refuses Spring and `tanio-common` there.
 
@@ -351,7 +357,9 @@ clear message.
 | Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports, unclear transactions, `@Data` in requests. It also notices a service that isn't in the lists |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
 | Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, `PaymentApiTest`, `AdminPaymentApiTest`, `NightlyCheckTest`, `AccessApiTest`, `MyAccountApiTest`, `ProfileApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
-| Load test with 2,000 test players | game-server | planned (Phase 2) |
+| game-server without network (milliseconds) | `FormulaTest`, `ContactTest`, `WorldTest` (simulation), `RoomTest`, `PacketFlowTest` (rooms with fake connections: every packet is read back and checked against a client model), `ResultSpoolTest`, `RateLimitsTest`, `InternalApiTest` | in use |
+| game-server with network | `NettyServerTest`: a real server on a free port, a Netty WebSocket client and HTTP calls | in use |
+| Load test with 2,000 test players | game-server | planned (Phase 2, step 2f) |
 
 **Test tools for all services** are in the project `tanio-test`: `ServiceTest` (starts the service, sends requests, also many at the
 same moment), `TestDatabase`, `TestClock`. Each service has a small `ApiTest` on top of it that knows how its users log in. A new test

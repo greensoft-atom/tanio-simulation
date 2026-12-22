@@ -1,0 +1,468 @@
+package io.tanio.gameserver.room;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.tanio.game.data.Mode;
+import io.tanio.game.protocol.ClientMessage;
+import io.tanio.game.protocol.Codes;
+import io.tanio.game.protocol.MessageType;
+import io.tanio.game.protocol.Protocol;
+import io.tanio.game.protocol.RoomMessages;
+import io.tanio.game.protocol.SelfMessages;
+import io.tanio.game.result.EndReason;
+import io.tanio.game.result.LifeResult;
+import io.tanio.gameserver.lobby.GameSwitches;
+import io.tanio.gameserver.world.Tank;
+import io.tanio.gameserver.world.World;
+import java.time.Duration;
+import java.util.EnumSet;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Rooms with fake connections (realtime-and-rooms.md §4, §12 "Rooms"; game-protocol.md §2, §10). */
+class RoomTest {
+
+    private final RoomKit kit = new RoomKit();
+
+    // ---------------------------------------------------------------- join and packets
+
+    @Test
+    void aJoinGetsTheWelcomePacketWithTheWholeStateInOrder() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+
+        List<Integer> welcome = FakeConnection.types(c.packets.get(0));
+        assertThat(welcome.get(0)).isEqualTo(MessageType.WELCOME);
+        assertThat(welcome).containsSubsequence(MessageType.VIEW_RESET, MessageType.ROSTER_ADD, MessageType.SHAPE_ENTER,
+                MessageType.SELF_STATE, MessageType.SELF_MOTION, MessageType.LIFE_START);
+        assertThat(welcome.get(welcome.size() - 1)).isEqualTo(MessageType.LIFE_START);
+        RoomMessages.Welcome w = (RoomMessages.Welcome) c.packets.get(0).get(0);
+        assertThat(w.getRoomId()).isEqualTo(room.id());
+        assertThat(w.getMode()).isEqualTo(Mode.FFA.id());
+        assertThat(w.getGraceSeconds()).isEqualTo(30);
+        assertThat(c.model.roster).containsEntry(w.getYourTankId(), 42L);
+        SelfMessages.SelfState state = c.all(SelfMessages.SelfState.class).get(0);
+        assertThat(state.getHealth()).as("all groups in the first SelfState").isNotNull();
+
+        kit.ticks(1);
+        assertThat(c.last().get(0)).isInstanceOf(RoomMessages.Tick.class);
+        assertThat(((RoomMessages.Tick) c.last().get(0)).getTick()).isEqualTo(room.world().tick);
+    }
+
+    @Test
+    void anotherPlayerComesIntoTheRosterAndTheView() {
+        Room room = kit.newRoom(42L, 43L);
+        FakeConnection a = kit.join(42, room);
+        FakeConnection b = kit.join(43, room);
+        Tank ta = kit.tankOf(room, 42);
+        Tank tb = kit.tankOf(room, 43);
+        place(room, ta, 0, 0);
+        place(room, tb, 10, 0);
+
+        kit.ticks(4);
+
+        assertThat(a.model.roster).containsEntry(tb.id, 43L);
+        assertThat(a.model.tanks).containsExactly(tb.id);
+        assertThat(b.model.tanks).containsExactly(ta.id);
+
+        place(room, tb, 150, 150);
+        kit.ticks(4);
+        assertThat(a.model.tanks).as("out of view").isEmpty();
+    }
+
+    @Test
+    void pingGetsPongInTheNextTick() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+
+        room.command(c, 42, new ClientMessage.Ping(123456));
+        kit.ticks(1);
+
+        assertThat(c.last()).contains(new RoomMessages.Pong(123456));
+    }
+
+    @Test
+    void resyncSendsTheWholeViewAgain() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+        int shapes = c.model.shapes.size();
+
+        room.command(c, 42, new ClientMessage.Resync());
+        kit.ticks(1);
+
+        assertThat(FakeConnection.types(c.last())).contains(MessageType.VIEW_RESET, MessageType.SHAPE_ENTER);
+        assertThat(c.model.shapes).hasSize(shapes);
+    }
+
+    // ---------------------------------------------------------------- the end of a life
+
+    @Test
+    void aKillEndsTheLifeWithCreditAndAResult() {
+        Room room = kit.newRoom(42L, 43L);
+        FakeConnection a = kit.join(42, room);
+        FakeConnection b = kit.join(43, room);
+        Tank shooter = kit.tankOf(room, 42);
+        Tank victim = kit.tankOf(room, 43);
+
+        killWithBullets(room, a, shooter, victim);
+
+        SelfMessages.LifeEnd end = b.all(SelfMessages.LifeEnd.class).get(0);
+        assertThat(end.getReason()).isEqualTo(EndReason.KILLED.code());
+        assertThat(end.getKillerKind()).isEqualTo(Codes.KILLER_TANK);
+        assertThat(end.getKillerTankId()).isEqualTo(shooter.id);
+        assertThat(a.all(RoomMessages.TankDeath.class)).contains(new RoomMessages.TankDeath(victim.id, Codes.KILLER_TANK, shooter.id));
+        LifeResult result = kit.resultsOf(43).get(0);
+        assertThat(result.getEndReason()).isEqualTo("KILLED");
+        assertThat(result.getKillerAccountId()).isEqualTo(42L);
+        assertThat(result.getRoomId()).isEqualTo(room.id());
+        assertThat(result.problem(kit.clock.instant())).isNull();
+        assertThat(shooter.kills).isEqualTo(1);
+        assertThat(kit.resultsOf(42)).isEmpty();
+
+        room.command(b, 43, new ClientMessage.Respawn());
+        kit.ticks(1);
+        assertThat(victim.alive).isTrue();
+        assertThat(FakeConnection.types(b.last())).contains(MessageType.LIFE_START);
+    }
+
+    @Test
+    void aTakeoverContinuesTheLivingTank() {
+        Room room = kit.newRoom(42L);
+        FakeConnection first = kit.join(42, room);
+        Tank tank = kit.tankOf(room, 42);
+        kit.ticks(10);
+
+        FakeConnection second = kit.join(42, room);
+
+        assertThat(first.closeStatus).isEqualTo(Codes.Kick.DUPLICATE.closeStatus());
+        assertThat(first.all(RoomMessages.Kick.class).get(0).getReason()).isEqualTo(Codes.Kick.DUPLICATE.code());
+        assertThat(((RoomMessages.Welcome) second.packets.get(0).get(0)).getYourTankId()).isEqualTo(tank.id);
+        assertThat(kit.tankOf(room, 42)).isSameAs(tank);
+        assertThat(tank.alive).isTrue();
+        assertThat(kit.results).isEmpty();
+        assertThat(room.playerCount()).isEqualTo(1);
+    }
+
+    @Test
+    void aTakeoverOfADeadTankShowsTheLastLifeEnd() {
+        Room room = kit.newRoom(42L, 43L);
+        FakeConnection a = kit.join(42, room);
+        kit.join(43, room);
+        killWithBullets(room, a, kit.tankOf(room, 42), kit.tankOf(room, 43));
+
+        FakeConnection again = kit.join(43, room);
+
+        List<Integer> welcome = FakeConnection.types(again.packets.get(0));
+        assertThat(welcome).contains(MessageType.LIFE_END).doesNotContain(MessageType.LIFE_START);
+        assertThat(kit.resultsOf(43)).hasSize(1);
+    }
+
+    @Test
+    void leaveOutsideAFightEndsTheLifeAtOnce() {
+        Room room = kit.newRoom(42L, 43L);
+        FakeConnection a = kit.join(42, room);
+        FakeConnection b = kit.join(43, room);
+        int tankB = kit.tankOf(room, 43).id;
+
+        room.command(b, 43, new ClientMessage.Leave());
+        kit.ticks(1);
+
+        assertThat(b.closeStatus).isEqualTo(Codes.CLOSE_LEAVE);
+        assertThat(kit.resultsOf(43)).extracting(LifeResult::getEndReason).containsExactly("LEFT");
+        assertThat(a.model.roster).doesNotContainKey(tankB);
+        assertThat(kit.manager.roomOf(43)).isNull();
+    }
+
+    @Test
+    void leaveInAFightWaitsTenSecondsWithoutDamage() {
+        Room room = kit.newRoom(42L, 43L);
+        kit.join(42, room);
+        FakeConnection b = kit.join(43, room);
+        Tank tb = kit.tankOf(room, 43);
+        tb.lastTankDamageTick = room.world().tick; // hit by a tank just now
+
+        room.command(b, 43, new ClientMessage.Leave());
+        kit.ticks(1);
+        assertThat(b.closeStatus).isEqualTo(Codes.CLOSE_LEAVE);
+        assertThat(kit.resultsOf(43)).as("the tank stays in the fight").isEmpty();
+        assertThat(tb.alive).isTrue();
+
+        kit.seconds(10);
+        assertThat(kit.resultsOf(43)).extracting(LifeResult::getEndReason).containsExactly("LEFT");
+        assertThat(room.playerCount()).isEqualTo(1);
+    }
+
+    @Test
+    void aLostConnectionKeepsTheTank30SecondsForATakeover() {
+        Room room = kit.newRoom(42L, 43L);
+        kit.join(42, room);
+        FakeConnection b = kit.join(43, room);
+        Tank tb = kit.tankOf(room, 43);
+
+        room.connectionLost(b, 43);
+        kit.seconds(29);
+        assertThat(tb.alive).isTrue();
+        assertThat(tb.connected).isFalse();
+        FakeConnection back = kit.join(43, room);
+        assertThat(kit.tankOf(room, 43)).isSameAs(tb);
+        assertThat(back.closeStatus).isEqualTo(-1);
+
+        room.connectionLost(back, 43);
+        kit.seconds(31);
+        assertThat(kit.resultsOf(43)).extracting(LifeResult::getEndReason).containsExactly("DISCONNECTED");
+        assertThat(kit.tankOf(room, 43)).isNull();
+    }
+
+    @Test
+    void anOldConnectionCantTouchTheTankAfterATakeover() {
+        Room room = kit.newRoom(42L);
+        FakeConnection old = kit.join(42, room);
+        FakeConnection now = kit.join(42, room);
+
+        room.connectionLost(old, 42);
+        room.command(old, 42, new ClientMessage.Leave());
+        kit.ticks(1);
+
+        assertThat(kit.tankOf(room, 42).connected).isTrue();
+        assertThat(now.closeStatus).isEqualTo(-1);
+        assertThat(kit.results).isEmpty();
+    }
+
+    @Test
+    void anIdlePlayerIsKickedAfterFiveMinutes() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+
+        kit.seconds(60);
+        assertThat(kit.tankOf(room, 42).idle).isTrue();
+        assertThat(c.closeStatus).isEqualTo(-1);
+        kit.seconds(4 * 60);
+
+        assertThat(c.closeStatus).isEqualTo(Codes.Kick.IDLE.closeStatus());
+        assertThat(kit.resultsOf(42)).extracting(LifeResult::getEndReason).containsExactly("KICKED");
+        assertThat(kit.resultsOf(42).get(0).getActiveSeconds()).as("idle time doesn't count").isLessThanOrEqualTo(60);
+    }
+
+    @Test
+    void aDeadPlayerIsKickedAfterTwoMinutes() {
+        Room room = kit.newRoom(42L, 43L);
+        FakeConnection a = kit.join(42, room);
+        FakeConnection b = kit.join(43, room);
+        killWithBullets(room, a, kit.tankOf(room, 42), kit.tankOf(room, 43));
+
+        kit.seconds(2 * 60);
+
+        assertThat(b.closeStatus).isEqualTo(Codes.Kick.IDLE.closeStatus());
+        assertThat(kit.resultsOf(43)).as("only the death wrote a result").hasSize(1);
+        assertThat(kit.tankOf(room, 43)).isNull();
+    }
+
+    @Test
+    void aPlayerFarBehindIsKickedAsSlowAndKeepsTheTankLikeALostConnection() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+        kit.ticks(300);
+
+        long behind = room.world().tick - 250;
+        room.input(c, 42, new ClientMessage.Input(0, (int) behind & 0xFFFF, 0, 0, 0, 0));
+        kit.ticks(2);
+
+        assertThat(c.closeStatus).isEqualTo(Codes.Kick.SLOW.closeStatus());
+        assertThat(kit.tankOf(room, 42).alive).isTrue();
+        kit.seconds(31);
+        assertThat(kit.resultsOf(42)).extracting(LifeResult::getEndReason).containsExactly("DISCONNECTED");
+    }
+
+    @Test
+    void aPlayerWhoseConnectionIsFullIsKickedAsSlow() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+
+        c.writable = false;
+        kit.ticks(1);
+
+        assertThat(c.closeStatus).isEqualTo(Codes.Kick.SLOW.closeStatus());
+    }
+
+    // ---------------------------------------------------------------- reservations and Hello
+
+    @Test
+    void reservationsHoldSeatsUntilTheRoomIsFull() {
+        Room room = kit.newRoom(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 17L, 18L);
+        assertThat(kit.reserve(room.id(), 19L, 20L).isHeld()).isTrue();
+        assertThat(kit.reserve(room.id(), 21L).getProblem()).isEqualTo(Reservation.Problem.ROOM_FULL);
+        assertThat(kit.reserve(room.id(), 20L).isHeld()).as("a held seat needs no second seat").isTrue();
+
+        kit.join(1, room);
+        assertThat(kit.reserve(room.id(), 1L).isHeld()).as("an account with a tank needs no seat").isTrue();
+        kit.seconds(1); // the status is made once per second
+        assertThat(room.status().getHeld() + room.status().getHumans()).isEqualTo(20);
+
+        kit.seconds(31);
+        assertThat(room.status().getHeld()).as("unused seats are freed after 30 s").isZero();
+        assertThat(kit.reserve(room.id(), 21L).isHeld()).isTrue();
+    }
+
+    @Test
+    void reservationsAreRefusedWhenTheNodeCantTakeThem() {
+        RoomKit small = new RoomKit(1);
+        Room room = small.newRoom(1L);
+        assertThat(small.reserve(null, 2L).getProblem()).isEqualTo(Reservation.Problem.ROOM_LIMIT);
+        assertThat(small.reserve("1-99", 2L).getProblem()).isEqualTo(Reservation.Problem.ROOM_GONE);
+
+        small.manager.setSwitches(new GameSwitches(EnumSet.noneOf(Mode.class), true, 8));
+        assertThat(small.reserve(room.id(), 2L).getProblem()).isEqualTo(Reservation.Problem.MODE_CLOSED);
+
+        small.manager.setSwitches(new GameSwitches(EnumSet.of(Mode.FFA), true, 8));
+        small.manager.drain(15);
+        assertThat(small.reserve(room.id(), 2L).getProblem()).isEqualTo(Reservation.Problem.NODE_DRAINING);
+    }
+
+    @Test
+    void helloIsRefusedForWrongTicketsAndVersions() {
+        Room room = kit.newRoom(42L);
+        String good = kit.codec.sign(kit.ticket(42, room).build());
+
+        assertThat(refusal(kit.hello(new FakeConnection("v"), good, Protocol.VERSION + 1))).isEqualTo(Codes.Refuse.VERSION);
+        assertThat(refusal(kit.hello(new FakeConnection("t"), good + "x", Protocol.VERSION))).isEqualTo(Codes.Refuse.TICKET_INVALID);
+        assertThat(refusal(kit.hello(new FakeConnection("n"), kit.ticket(42, room).node(2).build())))
+                .isEqualTo(Codes.Refuse.WRONG_NODE);
+        assertThat(refusal(kit.hello(new FakeConnection("r"), kit.ticket(42, room).roomId("1-99").build())))
+                .isEqualTo(Codes.Refuse.ROOM_CLOSED);
+        assertThat(kit.hello(new FakeConnection("good"), good, Protocol.VERSION).isTaken()).isTrue();
+        assertThat(refusal(kit.hello(new FakeConnection("u"), good, Protocol.VERSION))).isEqualTo(Codes.Refuse.TICKET_USED);
+
+        String late = kit.codec.sign(kit.ticket(42, room).build());
+        kit.clock.advance(Duration.ofSeconds(31));
+        assertThat(refusal(kit.hello(new FakeConnection("e"), late, Protocol.VERSION))).isEqualTo(Codes.Refuse.TICKET_EXPIRED);
+    }
+
+    @Test
+    void aTicketForAnotherRoomEndsTheLifeInTheFirstRoom() {
+        Room first = kit.newRoom(42L);
+        FakeConnection c1 = kit.join(42, first);
+        Room second = kit.newRoom(42L);
+
+        FakeConnection c2 = kit.join(42, second);
+        kit.ticks(1);
+
+        assertThat(kit.tankOf(first, 42)).isNull();
+        assertThat(c1.closeStatus).isEqualTo(Codes.Kick.DUPLICATE.closeStatus());
+        assertThat(kit.resultsOf(42)).extracting(LifeResult::getEndReason).containsExactly("LEFT");
+        assertThat(kit.manager.roomOf(42)).isSameAs(second);
+        assertThat(c2.closeStatus).isEqualTo(-1);
+    }
+
+    // ---------------------------------------------------------------- the end of a room
+
+    @Test
+    void anEmptyRoomClosesAfterOneMinute() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+        room.command(c, 42, new ClientMessage.Leave());
+        kit.seconds(59);
+        assertThat(room.isClosed()).isFalse();
+
+        kit.seconds(2);
+        assertThat(room.isClosed()).isTrue();
+        assertThat(kit.manager.room(room.id())).isNull();
+        assertThat(kit.reserve(room.id(), 42L).getProblem()).isEqualTo(Reservation.Problem.ROOM_GONE);
+    }
+
+    @Test
+    void aDrainSendsNoticesAndThenEndsEveryLifeWithDrain() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+
+        kit.manager.drain(6);
+        kit.seconds(61);
+        kit.manager.everySecond();
+        kit.ticks(1);
+        assertThat(c.all(RoomMessages.Notice.class)).extracting(RoomMessages.Notice::getSeconds).containsExactly(299);
+        assertThat(room.isClosed()).as("a room with players plays on").isFalse();
+
+        kit.clock.advance(Duration.ofMinutes(5));
+        kit.manager.everySecond();
+        kit.ticks(1);
+
+        assertThat(c.closeStatus).isEqualTo(Codes.Kick.SERVER_STOP.closeStatus());
+        assertThat(kit.resultsOf(42)).extracting(LifeResult::getEndReason).containsExactly("DRAIN");
+        assertThat(kit.manager.state()).isEqualTo(RoomManager.State.STOPPED);
+        assertThat(room.isClosed()).isTrue();
+    }
+
+    @Test
+    void aRoomStopsAfterThreeFailedTicksAndEndsTheLivesWithRoomError() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+        World world = room.world();
+        world.tankIds.addSorted(250); // a tank id without a tank: every tick fails
+
+        kit.ticks(3);
+
+        assertThat(room.isClosed()).isTrue();
+        assertThat(c.closeStatus).isEqualTo(Codes.Kick.ROOM_CLOSED.closeStatus());
+        assertThat(kit.resultsOf(42)).extracting(LifeResult::getEndReason).containsExactly("ROOM_ERROR");
+        FakeConnection late = new FakeConnection("late");
+        assertThat(refusal(kit.hello(late, kit.ticket(42, room).build()))).isEqualTo(Codes.Refuse.ROOM_CLOSED);
+    }
+
+    @Test
+    void aClosedRoomStillAnswersLateMessagesForOneSecond() {
+        Room room = kit.newRoom(42L);
+        FakeConnection c = kit.join(42, room);
+        room.stop(EndReason.DRAIN, Codes.Kick.SERVER_STOP);
+        FakeConnection late = new FakeConnection("late");
+        room.join(late, kit.ticket(43, room).build(), false);
+
+        kit.ticks(2);
+
+        assertThat(c.closeStatus).isEqualTo(Codes.Kick.SERVER_STOP.closeStatus());
+        assertThat(late.all(RoomMessages.Refused.class)).extracting(RoomMessages.Refused::getCode)
+                .containsExactly(Codes.Refuse.ROOM_CLOSED.code());
+        kit.seconds(2);
+        assertThat(room.isGone()).isTrue();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static Codes.Refuse refusal(Admission admission) {
+        assertThat(admission.isTaken()).isFalse();
+        return admission.getRefuse();
+    }
+
+    /** Puts the tank there and moves shapes and gems near it far away, so that nothing is in the way. */
+    static void place(Room room, Tank tank, double x, double z) {
+        World world = room.world();
+        tank.x = x;
+        tank.z = z;
+        tank.vx = 0;
+        tank.vz = 0;
+        for (int slot = 0; slot < world.shapes.count(); slot++) {
+            if (Math.abs(world.shapes.x[slot] - x) < 40 && Math.abs(world.shapes.z[slot] - z) < 40) {
+                world.shapes.x[slot] = -190;
+                world.shapes.z[slot] = -190 + slot % 10;
+            }
+        }
+        for (int slot = 0; slot < world.gems.count(); slot++) {
+            if (Math.abs(world.gems.x[slot] - x) < 40 && Math.abs(world.gems.z[slot] - z) < 40) {
+                world.gems.x[slot] = 190;
+                world.gems.z[slot] = 190;
+            }
+        }
+        world.staticGridChanged = true;
+    }
+
+    /** The shooter stands below the victim and fires up until the victim (health 1) dies. */
+    private void killWithBullets(Room room, FakeConnection shooterConnection, Tank shooter, Tank victim) {
+        place(room, shooter, 0, 0);
+        place(room, victim, 0, 12);
+        victim.protectedNow = false;
+        victim.health = 1;
+        for (int i = 0; i < 60 && victim.alive; i++) {
+            kit.input(room, shooterConnection, shooter.accountId(), 0, 0, 0, true);
+            kit.ticks(1);
+        }
+        assertThat(victim.alive).as("the victim died").isFalse();
+    }
+}

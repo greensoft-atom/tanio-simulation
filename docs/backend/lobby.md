@@ -1,6 +1,6 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v3.3** (2026-12-22, R31). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
+Status: **DESIGN v3.4** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
 D111, D115, D116. Phase 2 builds only the matchmaking of §4.1–§4.3 and the list of §5; the rest comes in Phase 3.
 
 ## 1. What the lobby does
@@ -149,7 +149,7 @@ A ticket is about 600 bytes.
 - **Status**: the lobby asks every node `GET /internal/status` every second (`realtime-and-rooms.md` §10), with a timeout of 0.5 s.
   After 3 failures in a row the node counts as down: no placements there, and its players are removed from the list of §5.
 - **Switches** (D116): `mode.FFA.enabled`, `bots.enabled` and `bots.fill-to` are numbers in this service's `setting` table, changed
-  by the admin API. The status of a node contains a hash of the switches it has; if it differs, the lobby sends them
+  by the admin API. The status of a node contains the switches it has (D124); if they differ, the lobby sends them
   (`PUT /internal/switches`). A new or restarted node gets them within a second.
 - **Players online**: one row per node and minute in `ccu_history`, from the status.
 - A node that is draining or whose worker is slow (tick p99 above 40 ms) gets no new players.

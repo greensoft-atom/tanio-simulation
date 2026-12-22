@@ -88,6 +88,21 @@ class CodeRulesTest {
         assertThat(CodeRules.problems(String.format(game, "io.tanio.common.error.ApiException"))).hasSize(1);
     }
 
+    @Test
+    void theGameServerKeepsItsPackageOrder() {
+        String code = "package io.tanio.gameserver.%s;\n\nimport %s;\n\nclass A {\n}\n";
+        assertThat(CodeRules.problems(String.format(code, "room", "io.tanio.gameserver.sim.Simulation"))).isEmpty();
+        assertThat(CodeRules.problems(String.format(code, "net", "io.netty.channel.Channel"))).isEmpty();
+        assertThat(CodeRules.problems(String.format(code, "config", "org.springframework.context.annotation.Bean"))).isEmpty();
+        assertThat(CodeRules.problems(String.format(code, "sim", "io.tanio.game.data.Stat"))).isEmpty();
+        assertThat(CodeRules.problems(String.format(code, "sim", "io.tanio.gameserver.room.Room"))).hasSize(1);
+        assertThat(CodeRules.problems(String.format(code, "world", "io.netty.buffer.ByteBuf"))).hasSize(1);
+        assertThat(CodeRules.problems(String.format(code, "room", "org.springframework.stereotype.Component"))).hasSize(1);
+        assertThat(CodeRules.problems(String.format(code, "api", "io.tanio.common.error.ApiException"))).hasSize(1);
+        assertThat(CodeRules.problems(String.format(code, "tools", "java.util.List"))).hasSize(1);
+        assertThat(CodeRules.problems("package io.tanio.gameserver;\n\nimport org.springframework.boot.SpringApplication;\n")).isEmpty();
+    }
+
     /** The names of the services that have this file or folder: "player" for player-service. */
     private static List<String> services(String path) throws IOException {
         return projectsWith(path).stream()

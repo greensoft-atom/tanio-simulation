@@ -11,7 +11,8 @@ import java.util.regex.Pattern;
 
 /**
  * The structure rules of docs/backend/code-guide.md, checked by reading the import lines of a class.
- * Packages are always io.tanio.(service).(module).(layer), except in the libraries io.tanio.common and io.tanio.game.
+ * Packages are always io.tanio.(service).(module).(layer), except in the libraries io.tanio.common and io.tanio.game, and in the
+ * game-server, which has packages without layers (realtime-and-rooms.md §5.1).
  */
 final class CodeRules {
 
@@ -30,6 +31,12 @@ final class CodeRules {
     /** tanio-game is plain Java (D112): the game-server and the tools of the client need nothing else from it. */
     private static final List<String> NOT_IN_GAME = Arrays.asList("org.springframework.", "javax.persistence.", "javax.servlet.",
             "io.tanio.common.");
+    /**
+     * The packages of the game-server, top first. A package may only use packages further down. Netty is only in net, Spring only in
+     * config and the main class, so nothing of Spring runs in a tick.
+     */
+    static final List<String> GAME_SERVER_PACKAGES = Arrays.asList(
+            "config", "net", "api", "room", "lobby", "result", "view", "bot", "sim", "mode", "world");
     /** Never used in this project, see code-guide.md 5.3. */
     private static final List<String> NOT_USED = Arrays.asList("org.springframework.beans.factory.annotation.Autowired",
             "javax.persistence.OneToMany", "javax.persistence.ManyToOne", "javax.persistence.OneToOne", "javax.persistence.ManyToMany");
@@ -71,6 +78,10 @@ final class CodeRules {
             result.addAll(gameProblems(source));
             return result; // a library too
         }
+        if (self[2].equals("gameserver")) {
+            result.addAll(gameServerProblems(self, source));
+            return result;
+        }
         if (self.length < 4 || self[3].equals("config")) {
             return result; // the main class and the Spring settings of a service may use everything
         }
@@ -100,6 +111,36 @@ final class CodeRules {
             String used = imports.group(1);
             if (NOT_IN_GAME.stream().anyMatch(used::startsWith)) {
                 result.add(used + ": tanio-game is plain Java, without Spring and tanio-common (D112)");
+            }
+        }
+        return result;
+    }
+
+    private static List<String> gameServerProblems(String[] self, String source) {
+        List<String> result = new ArrayList<>();
+        String own = self.length > 3 ? self[3] : null; // null: the main class
+        if (own != null && (self.length != 4 || !GAME_SERVER_PACKAGES.contains(own))) {
+            result.add("the package must be io.tanio.gameserver.(one of " + GAME_SERVER_PACKAGES + ")");
+            return result;
+        }
+        Matcher imports = IMPORT.matcher(source);
+        while (imports.find()) {
+            String used = imports.group(1);
+            String problem = null;
+            if (used.startsWith("io.tanio.common.")) {
+                problem = "the game-server doesn't use tanio-common, only tanio-game (D112)";
+            } else if (used.startsWith("org.springframework.") && own != null && !own.equals("config")) {
+                problem = "Spring only in config and the main class: nothing of Spring runs in a tick";
+            } else if (used.startsWith("io.netty.") && !"net".equals(own)) {
+                problem = "Netty only in net";
+            } else if (used.startsWith("io.tanio.gameserver.") && own != null) {
+                String other = used.split("\\.")[3];
+                if (GAME_SERVER_PACKAGES.indexOf(other) < GAME_SERVER_PACKAGES.indexOf(own)) {
+                    problem = "the package " + own + " may only use packages below it: " + GAME_SERVER_PACKAGES;
+                }
+            }
+            if (problem != null) {
+                result.add(used + ": " + problem);
             }
         }
         return result;

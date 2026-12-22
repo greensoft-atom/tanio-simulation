@@ -1,0 +1,30 @@
+package io.tanio.gameserver.config;
+
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The two timer threads of a node: "node-timer" (drain, used tickets, reservation timeouts) and "results" (the spool, which may wait
+ * for ranking-service). They are separate, so a slow ranking-service never delays a drain.
+ */
+final class NodeTimers {
+
+    private final ScheduledExecutorService node = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "node-timer"));
+    private final ScheduledExecutorService results = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "results"));
+
+    ScheduledExecutorService node() {
+        return node;
+    }
+
+    ScheduledExecutorService results() {
+        return results;
+    }
+
+    void stop(long waitMillis) throws InterruptedException {
+        results.shutdown();
+        node.shutdown();
+        results.awaitTermination(waitMillis, TimeUnit.MILLISECONDS);
+        node.awaitTermination(waitMillis, TimeUnit.MILLISECONDS);
+    }
+}

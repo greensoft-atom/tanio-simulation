@@ -1,0 +1,82 @@
+package io.tanio.gameserver.world;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * What happened in this tick that the players must hear about: the views turn it into messages (game-protocol.md §5). Cleared
+ * at the start of every tick; the arrays are reused.
+ */
+public final class WorldEvents {
+
+    /** Volleys, one entry per field. Positions, aim and speed are the wire values that the server also simulates. */
+    public final IntList volleyTank = new IntList(64);
+    public final IntList volleyClass = new IntList(64);
+    public final IntList volleyLevel = new IntList(64);
+    public final IntList volleyFirstBullet = new IntList(64);
+    public final IntList volleyX = new IntList(64);
+    public final IntList volleyZ = new IntList(64);
+    public final IntList volleyAim = new IntList(64);
+    public final IntList volleySpeed = new IntList(64);
+    /** The input seq of the shooter's tick, for SelfVolley. */
+    public final IntList volleySeq = new IntList(64);
+    /** The range of the volley's bullets in whole units, rounded up: the view box is made larger by it. */
+    public final IntList volleyRange = new IntList(64);
+
+    /** Bullets that ended by a hit: protocol id, the end point in whole units and the range (rounded up). */
+    public final IntList bulletEndId = new IntList(64);
+    public final IntList bulletEndX = new IntList(64);
+    public final IntList bulletEndZ = new IntList(64);
+    public final IntList bulletEndRange = new IntList(64);
+
+    /** TankDeath: victim, killer kind, killer tank id. */
+    public final IntList deathVictim = new IntList(8);
+    public final IntList deathKillerKind = new IntList(8);
+    public final IntList deathKiller = new IntList(8);
+
+    /** Shapes whose health changed (each once). */
+    public final IntList shapeHit = new IntList(64);
+    /** Shapes destroyed, and by which tank (0 = none). */
+    public final IntList shapeDestroyed = new IntList(16);
+    public final IntList shapeDestroyedBy = new IntList(16);
+    /** Gems taken, and by which tank. */
+    public final IntList gemTaken = new IntList(4);
+    public final IntList gemTakenBy = new IntList(4);
+
+    /** Tanks that joined and left the room (RosterAdd, RosterRemove). */
+    public final IntList joined = new IntList(4);
+    public final IntList left = new IntList(4);
+    /** Lives that ended: LifeEnd and the results. */
+    public final List<EndedLife> endedLives = new ArrayList<>();
+    /** Tanks whose life started (LifeStart, and the drones with their places). */
+    public final IntList lifeStarted = new IntList(4);
+
+    public void clear() {
+        volleyTank.clear();
+        volleyClass.clear();
+        volleyLevel.clear();
+        volleyFirstBullet.clear();
+        volleyX.clear();
+        volleyZ.clear();
+        volleyAim.clear();
+        volleySpeed.clear();
+        volleySeq.clear();
+        volleyRange.clear();
+        bulletEndId.clear();
+        bulletEndX.clear();
+        bulletEndZ.clear();
+        bulletEndRange.clear();
+        deathVictim.clear();
+        deathKillerKind.clear();
+        deathKiller.clear();
+        shapeHit.clear();
+        shapeDestroyed.clear();
+        shapeDestroyedBy.clear();
+        gemTaken.clear();
+        gemTakenBy.clear();
+        joined.clear();
+        left.clear();
+        endedLives.clear();
+        lifeStarted.clear();
+    }
+}

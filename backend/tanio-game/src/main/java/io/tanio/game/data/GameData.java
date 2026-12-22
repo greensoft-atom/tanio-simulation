@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.Getter;
 import lombok.Value;
@@ -80,6 +81,11 @@ public final class GameData {
             throw new GameDataException(Collections.singletonList(VERSION_FILE + ": version must be 1 or more"));
         }
         return version;
+    }
+
+    /** The modes that have a file. */
+    public Set<Mode> modes() {
+        return modes.keySet();
     }
 
     /** @throws IllegalArgumentException if the mode has no file */

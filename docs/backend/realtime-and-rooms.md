@@ -1,7 +1,8 @@
 # Realtime: Game Server and Rooms
 
-Status: **DESIGN v4.1** (2026-12-22, R31–R32, D111–D120): the game-server of Phase 2, ready to be built; its library `tanio-game`
-is built (step 2a). The wire protocol is in
+Status: **v5** (2026-12-22, R31–R33, D111–D127): the game-server of Phase 2. Built: the library `tanio-game` (step 2a) and the
+game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D127). Bots, `/play` and presence follow in
+2c and 2d. The wire protocol is in
 `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
 is a starting value in a settings file or in game data; the load test and playtests tune them.
 
@@ -89,19 +90,23 @@ created by a reservation ──▶ OPEN ⇄ FULL ──▶ (no human for 60 s) �
 | `game-server` (Spring Boot without web + Netty) | the packages below |
 
 ```
-io.tanio.gameserver
+io.tanio.gameserver                 (packages from top to bottom; each uses only packages below it, D127)
   GameServerApplication
-  net/      NettyServer, GameSocketHandler (WebSocket ↔ messages), InternalHttpHandler (/internal/**), Session, RateLimits
-  room/     RoomManager (rooms of this node), Room (one world + its sessions), RoomWorker (the 50 ms loop), Reservations
-  world/    World, Tank, Bullets, Shapes, Gems, Drones, SpatialGrid, Contacts
-  sim/      TankStats (stat formula), Motion, WeaponSystem, MovementSystem, ProjectileSystem, CollisionSystem, DamageSystem,
-            HealthSystem, ProgressionSystem, SpawnSystem
+  config/   GameServerProperties, GameServerConfig (wiring), GameServerLifecycle (start, stop in order), NodeTimers, GameJson
+  net/      NettyServer (one port), Session (one WebSocket: size, limits, decode → room inbox), InternalHttpHandler (token),
+            RateLimits
+  api/      InternalApi (/internal/** as plain Java), ApiResponse
+  room/     RoomManager (rooms of the node, Hello checks, drain), Room (one world, its players, the tick), RoomWorker (the 50 ms
+            loop), Player, Connection (what a room needs of a connection), Reservation, Admission, RoomStatus, WorkerStatus
+  lobby/    GameSwitches (set by the lobby); later PresenceReporter (2d)
+  result/   LifeResults (builds a result), ResultSpool (files + sending), ResultSender, HttpResultSender
+  view/     ViewState (what one player knows), PacketBuilder, Leaderboard, RoomInfo
+  bot/      BotBrain (decisions), BotFill (how many bots) (2c)
+  sim/      Simulation (steps 2–11), InputSystem, WeaponSystem, MovementSystem, ProjectileSystem, CollisionSystem, DamageSystem,
+            HealthSystem, ProgressionSystem, SpawnSystem, Lives, TankStats (stat formula), Motion
   mode/     GameMode, FfaMode
-  bot/      BotBrain (decisions), BotFill (how many bots), BotNames
-  view/     ViewBox, ViewState (what one player knows), PacketBuilder
-  result/   LifeResults (builds a result), ResultSpool (file + sending)
-  lobby/    PresenceReporter, GameSwitches (set by the lobby)
-  config/   GameServerProperties, wiring
+  world/    World, Tank, Profile, Bullets, Shapes, Gems, DroneSwarm, SpatialGrid, ContactSet, InputBuffer, WorldEvents, EndedLife,
+            ViewBox (what a tank can see; bots use it too)
 ```
 
 - `world`, `sim`, `mode` and `bot` are plain Java: no Netty, no Spring, no clock of their own. A test can build a world, give it inputs
@@ -117,6 +122,7 @@ io.tanio.gameserver
 | Netty I/O | `io-threads` (2) | read a frame → check size and rate → decode → put it into the room's inbox; write the packets |
 | Room worker | `workers` (2) | runs the ticks of its rooms, every 50 ms |
 | Results | 1 | every second: new results into a spool file, then send the files (§9) |
+| Node timer | 1 | every second: drain time and notices, forgetting used ticket ids; gives up on reservations after 3 s |
 | Presence | 1 | every second: who entered or left a room → lobby, in one call |
 
 **Rule**: the state of a room is touched only by its worker thread, so the game code has no locks. Between threads there are only
@@ -175,7 +181,8 @@ Shared by all rooms and never changed: the game data (§7).
   flags), the shapes and gems it knows, and messages that must still be delivered.
 - Tanks are checked against the view box every tick (at most 28 tanks, a simple loop). Shapes and gems every 4 ticks, through the grid
   cells under the box.
-- The `PacketBuilder` writes one packet into a pooled Netty buffer, in the order of `game-protocol.md` §7, and only what changed.
+- The `PacketBuilder` writes one packet into the room's reused `PacketWriter`, in the order of `game-protocol.md` §7, and only what
+  changed; the connection copies it into a Netty buffer.
 - **Slow player**: the lag comes from `Input.lastTick` (`game-protocol.md` §9). Above 1 s of lag, positions go out only every 4th
   tick; above 10 s, or 256 KB waiting in Netty, `Kick SLOW`. One slow player never slows down the room.
 
@@ -185,6 +192,7 @@ Shared by all rooms and never changed: the game data (§7).
 - 3 failed ticks in a row: the room stops. All lives end with `ROOM_ERROR` (with the exp and gems they had), the results are written,
   players get `Kick ROOM_CLOSED` and can call `/play` again. The other rooms go on.
 - A worker whose ticks are slow (p99 above 40 ms) gets no new rooms, and the lobby stops placing players into its rooms (§10).
+- A closed room still runs its inbox for one second: a late join gets `Refused ROOM_CLOSED`, a late reservation `ROOM_GONE` (D122).
 
 ### 5.8 Performance rules
 
@@ -298,12 +306,12 @@ Every call needs the header `X-Internal-Token` (`services.md` §2). nginx never 
 | Method and path | Caller | What it does |
 |---|---|---|
 | `POST /internal/reservations` | lobby | `{mode, roomId?, accountIds}` → `{roomId, expiresAt}`. Without `roomId` a new room is made. An account that has a tank in the room needs no seat. 409 `ROOM_FULL`, `ROOM_GONE` (the room is closed), `NODE_DRAINING`, `ROOM_LIMIT`, `MODE_CLOSED` |
-| `GET /internal/status` | lobby every second, `tanio status` | node, state, game data version, players, bots, per room: mode, humans, bots, held seats, average player level, tick p99; per worker: tick p99; spool (files waiting, oldest, refused); hash of the switches |
-| `PUT /internal/switches` | lobby | `{modes, botsEnabled, botsFillTo}`, sent when the hash in the status differs (D116) |
+| `GET /internal/status` | lobby every second, `tanio status` | node, state, game data version, players, bots, per room: mode, humans, bots, held seats, average player level, tick p99; per worker: rooms, tanks, tick p99; spool (files waiting, oldest, refused); the switches (D124) |
+| `PUT /internal/switches` | lobby | `{modes, botsEnabled, botsFillTo}`, sent when the switches in the status differ (D116, D124) |
 | `GET /internal/sessions` | lobby, at its start | every account with a tank: room, connected or waiting |
-| `POST /internal/kick` | lobby (admin, ban) | `{accountId, reason}`: the life ends with `KICKED`, the player gets `Kick ADMIN` or `BANNED` |
-| `POST /internal/drain` | `tanio drain <node>` | stop taking players (§4) |
-| `GET /internal/health` | systemd checks, scripts | 200 when the server takes players or drains normally |
+| `POST /internal/kick` | lobby (admin, ban) | `{accountId, reason}` (`ADMIN` or `BANNED`): the life ends with `KICKED`, the player gets `Kick ADMIN` or `BANNED`. Answer `{found}` |
+| `POST /internal/drain` | `tanio drain <node>` | `{minutes?}` (default `drain-minutes`; a second call only shortens it): stop taking players (§4). Answer `{state, endsAt}` |
+| `GET /internal/health` | systemd checks, scripts | 200 `{status: UP, state}` while every room worker ran in the last 5 s, else 503 (D123) |
 
 **Called by the game-server**:
 
@@ -316,8 +324,8 @@ Example status (shortened):
 
 ```json
 {"node":1,"state":"OPEN","gameDataVersion":7,"players":312,"bots":41,"rooms":[{"id":"1-17","mode":"FFA","humans":14,"bots":0,
- "held":1,"avgLevel":23,"tickP99Ms":0.4}],"workers":[{"rooms":9,"tickP99Ms":3.1}],"spool":{"files":0,"oldestSec":0,"refused":0},
- "switches":"5c1e…"}
+ "held":1,"avgLevel":23,"tickP99Ms":0.4}],"workers":[{"number":1,"rooms":9,"tanks":120,"tickP99Ms":3.1}],
+ "spool":{"files":0,"oldestSec":0,"refused":0},"switches":{"modes":["FFA"],"botsEnabled":true,"botsFillTo":8}}
 ```
 
 ## 11. Settings and operations
@@ -332,6 +340,7 @@ Example status (shortened):
 | `tanio.game.max-rooms` | 72 | |
 | `tanio.game.drain-minutes` | 15 | |
 | `tanio.game.protocol.min-version` | 1 | oldest protocol version accepted (`game-protocol.md` §3.6) |
+| `tanio.game.slow-tick-warn` | 25ms | a tick of one room that takes longer is logged as WARN (at most once per 10 s per room) |
 | `tanio.game.spool-dir` | `/var/lib/tanio/spool/game-server-<node>` | §9 |
 | `tanio.ranking.url`, `tanio.lobby.url` | `http://127.0.0.1:8130,…` | the first that answers is used |
 | `tanio.game.ticket-secret`, `tanio.internal-token` | (secret file) | at least 32 characters; the same in lobby. Without them the server doesn't start |
@@ -343,9 +352,9 @@ Example status (shortened):
 
 - `GET /internal/status` (§10); `tanio status` shows it for all nodes. The admin sees all rooms through the lobby
   (`administration.md` §4.5).
-- JSON logs like the other services. INFO: room opened and closed, a player connected and left (account, room, duration, bytes,
-  reason). WARN: slow ticks with room id, slow players. ERROR: tick errors with seed and tick, unreadable spool lines, old spool files.
-  Nothing per tick or per message.
+- Plain text logs like the other services; every line about a room names its id (D127). INFO: room opened and closed, a player
+  connected and left (account, room, duration, bytes, reason). WARN: slow ticks with room id, slow players. ERROR: tick errors with
+  seed and tick, unreadable spool lines, old spool files. Nothing per tick or per message.
 
 **Deploy and restart**:
 

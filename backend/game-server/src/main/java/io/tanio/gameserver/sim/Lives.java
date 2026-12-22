@@ -1,0 +1,124 @@
+package io.tanio.gameserver.sim;
+
+import io.tanio.game.data.Cannon;
+import io.tanio.game.data.DroneSet;
+import io.tanio.game.data.Levels;
+import io.tanio.game.data.TankClass;
+import io.tanio.game.protocol.Protocol;
+import io.tanio.game.result.EndReason;
+import io.tanio.gameserver.world.EndedLife;
+import io.tanio.gameserver.world.Tank;
+import io.tanio.gameserver.world.World;
+import java.util.Arrays;
+
+/**
+ * The start and the end of a life (progression.md §2, realtime-and-rooms.md §9). A life starts as Simple at a level (1 at the
+ * join, the respawn level after a death) with that level's exp and points, protected for 10 s. Every end makes an
+ * {@link EndedLife}: the room turns it into LifeEnd and a result.
+ */
+public final class Lives {
+
+    private final World world;
+    private final TankStats stats;
+    private final SpawnSystem spawner;
+    private final Levels levels;
+    private final double droneSquareRadius;
+    private final double droneTriangleRadius;
+
+    public Lives(World world, TankStats stats, SpawnSystem spawner) {
+        this.world = world;
+        this.stats = stats;
+        this.spawner = spawner;
+        this.levels = world.battle.getLevels();
+        // a square drone hits like a circle of the same area (chosen by the assistant, D121)
+        this.droneSquareRadius = world.battle.getDrones().getSquareSide() / Math.sqrt(Math.PI);
+        this.droneTriangleRadius = world.battle.getDrones().getTriangleRadius();
+    }
+
+    public void start(Tank tank, int level) {
+        tank.life++;
+        tank.serial = world.nextSerial();
+        tank.alive = true;
+        tank.startedAt = world.now;
+        tank.startTick = world.tick;
+        tank.startLevel = level;
+        tank.level = level;
+        tank.maxLevel = level;
+        tank.exp = levels.totalExp(level);
+        tank.startExp = tank.exp;
+        Arrays.fill(tank.points, 0);
+        tank.unspent = levels.skillPointsAt(level);
+        tank.buff = Tank.NO_BUFF;
+        tank.tankClass = world.data.getClasses().root();
+        tank.maxHealth = 0;
+        tank.health = 0;
+        stats.update(tank);
+        tank.health = tank.maxHealth;
+        double[] place = spawner.tankPlace(tank.radius);
+        tank.x = place[0];
+        tank.z = place[1];
+        tank.prevX = tank.x;
+        tank.prevZ = tank.z;
+        tank.vx = 0;
+        tank.vz = 0;
+        tank.moveX = 0;
+        tank.moveZ = 0;
+        tank.firing = false;
+        tank.inputs.clearWaiting();
+        tank.fireClock = tank.reloadPeriod();
+        resetDrones(tank);
+        tank.protectedNow = true;
+        tank.protectionEndTick = world.tick + Math.round(world.battle.getTank().getProtectionSeconds() * Protocol.TICK_RATE);
+        tank.lastDamageTick = Long.MIN_VALUE / 2;
+        tank.lastTankDamageTick = Long.MIN_VALUE / 2;
+        tank.lastActivityTick = world.tick;
+        tank.idle = false;
+        tank.kills = 0;
+        tank.botKills = 0;
+        tank.shapes = 0;
+        tank.gems = 0;
+        tank.activeTicks = 0;
+        world.events.lifeStarted.add(tank.id);
+    }
+
+    /** The next life after a death: max(1, ⌊(level − 1) × 0.5⌋). */
+    public int respawnLevel(Tank tank) {
+        return levels.respawnLevel(tank.deathLevel);
+    }
+
+    /**
+     * Ends the life. Exp and gems are kept in the result whatever the reason.
+     *
+     * @param killer the tank whose bullet, drone or body killed, or null
+     * @return the ended life, or null if the tank wasn't alive
+     */
+    public EndedLife end(Tank tank, EndReason reason, int killerKind, Tank killer) {
+        if (!tank.alive) {
+            return null;
+        }
+        tank.alive = false;
+        tank.deathTick = world.tick;
+        tank.deathLevel = tank.level;
+        tank.drones.reset(0, 0);
+        long score = (long) Math.floor(tank.exp);
+        long earned = Math.max(0, score - (long) Math.floor(tank.startExp));
+        long killerAccount = killer == null || killer.isBot() ? 0 : killer.accountId();
+        EndedLife ended = new EndedLife(tank, reason, killerKind, killer == null ? 0 : killer.id, killerAccount, tank.startedAt, world.now,
+                score, earned, tank.maxLevel, tank.kills, tank.botKills, tank.shapes, tank.gems, tank.activeTicks / Protocol.TICK_RATE,
+                levels.respawnLevel(tank.level));
+        world.events.endedLives.add(ended);
+        return ended;
+    }
+
+    /** No drones; a drone class gets its new ones one by one from now on (tank-classes.md §8, rule 12). */
+    public void resetDrones(Tank tank) {
+        TankClass tankClass = tank.tankClass;
+        if (tankClass.getCannon() != Cannon.DRONES) {
+            tank.drones.reset(0, 0);
+            return;
+        }
+        DroneSet set = tankClass.getDrones();
+        tank.drones.reset(set.getCount(), set.getShape() == DroneSet.Shape.SQUARE ? droneSquareRadius : droneTriangleRadius);
+        tank.fireClock = 0;
+    }
+}

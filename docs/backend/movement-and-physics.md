@@ -238,6 +238,24 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
 
     A client with a higher frame rate uses `e^(−0.1 × Bullet Speed × frame time)`. An error halves every 0.5–0.9 s, so
     positions can't drift apart: in a simulation at 60 fps the difference was at most about 0.5 u.
+13. **Order in a tick** (D121): weapons before movement. A volley starts at the tank's position before this tick's move, rounded
+    as in the protocol; the barrel offsets are turned with the aim: right = (cos a, −sin a), ahead = (sin a, cos a), × scale.
+14. **Fire clock** (D87, D121): fire while `clock ≥ period − 1e-9`, then `clock −= period`; afterwards `clock += 0.05`. Without
+    firing the clock grows up to the period. The tolerance matters: twenty sums of 0.05 aren't exactly 1.0, and a reload of 0.5 s
+    would fire one tick late.
+15. **End of a bullet**: at an age of 5 s, or one tick after its distance reached the range. In that tick it stays at the range
+    and can still hit.
+16. **Drone places**: place i of n lies at i × 360°/n clockwise from up, so its direction is (sin, cos). The offsets of rule 12
+    aren't turned with the aim. A drone class gets its first drone one reload after the life starts, then one per reload; a
+    destroyed drone comes back one reload later at its place.
+17. **Hit shapes and contact order**: a square drone counts as a circle of the same area (r = side / √π). Circle against circle
+    uses the relative motion of the tick; a circle against a shape or gem is tested as a line against the box grown by the
+    radius. Contacts are handled in a fixed order: bullets by slot, drones by (tank, place), bodies by tank id, inside each group
+    by the time of first touch; each pair once.
+18. **Protection, push and credit**: a protected tank takes no damage and no push; a bullet or drone that hits it still pays its
+    cost, and a body contact with it does nothing to either side. A push goes away from the hitter's centre. When two tanks ram,
+    both damages are applied first, then deaths are resolved. Kills, exp and gems go only to the life that fired, so a bullet of
+    an ended life gives no credit.
 
 ## 11. Guide to the files
 

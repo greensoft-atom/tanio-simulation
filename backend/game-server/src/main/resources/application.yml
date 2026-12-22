@@ -1,0 +1,24 @@
+# The game-server (docs/backend/realtime-and-rooms.md, section 11). One process per node; the node number is set per process:
+#   java -jar game-server.jar --tanio.game.node=2 --tanio.game.port=9102
+# Secrets (tanio.game.ticket-secret, tanio.internal-token) are in tanio.properties of TANIO_CONFIG_DIR. Without them it doesn't start.
+spring:
+  application.name: game-server
+  main:
+    web-application-type: none          # Netty serves the WebSocket and /internal/**, there's no Tomcat (D112)
+    banner-mode: "off"
+  config.import:
+    - file:${TANIO_CONFIG_DIR:../local}/tanio.properties   # missing? Run "1 setup" in Eclipse or env/db.sh setup
+
+tanio.game:
+  node: 1                               # part of the WebSocket path /ws/game/<node> and of the room ids <node>-<number>
+  port: 9101                            # WebSocket and /internal/**
+  io-threads: 2                         # Netty: read, check and decode frames, write packets
+  workers: 2                            # threads that run the ticks of their rooms
+  max-rooms: 72
+  drain-minutes: 15                     # the longest a drain waits for the rooms to empty
+  protocol.min-version: 1               # the oldest protocol version that is accepted (game-protocol.md 3.6)
+  spool-dir: ${TANIO_SPOOL_DIR:../local/spool}/game-server-${tanio.game.node}   # production: /var/lib/tanio/spool
+  slow-tick-warn: 25ms                  # a tick of one room that takes longer is logged as WARN
+
+tanio.ranking.url: http://127.0.0.1:8130   # more than one, comma-separated: the first that answers is used
+tanio.lobby.url: http://127.0.0.1:8140

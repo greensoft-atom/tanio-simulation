@@ -1,0 +1,386 @@
+package io.tanio.gameserver.api;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.game.data.Mode;
+import io.tanio.game.protocol.Codes;
+import io.tanio.gameserver.lobby.GameSwitches;
+import io.tanio.gameserver.result.ResultSpool;
+import io.tanio.gameserver.room.Reservation;
+import io.tanio.gameserver.room.RoomManager;
+import io.tanio.gameserver.room.RoomStatus;
+import io.tanio.gameserver.room.WorkerStatus;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import lombok.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The endpoints of /internal/** (realtime-and-rooms.md §10) without HTTP details: {@code net} checks the token and calls
+ * {@link #handle}. Errors have the format of all services: {"error": {"code", "message", "requestId"}}.
+ */
+public final class InternalApi {
+
+    private static final Logger log = LoggerFactory.getLogger(InternalApi.class);
+
+    /** A room answers a reservation within a tick; this is only for a worker that hangs. */
+    static final long RESERVATION_TIMEOUT_MS = 3000;
+    static final int MAX_ACCOUNTS = 20;
+
+    private final RoomManager rooms;
+    private final ResultSpool spool;
+    private final ObjectMapper json;
+    private final ScheduledExecutorService timer;
+    private final int drainMinutes;
+
+    public InternalApi(RoomManager rooms, ResultSpool spool, ObjectMapper json, ScheduledExecutorService timer, int drainMinutes) {
+        this.rooms = rooms;
+        this.spool = spool;
+        this.json = json;
+        this.timer = timer;
+        this.drainMinutes = drainMinutes;
+    }
+
+    public CompletableFuture<ApiResponse> handle(String method, String path, byte[] body, String requestId) {
+        try {
+            switch (path) {
+                case "/internal/reservations":
+                    return "POST".equals(method) ? reserve(read(body, ReservationRequest.class), requestId) : notAllowed(requestId);
+                case "/internal/status":
+                    return "GET".equals(method) ? ok(status()) : notAllowed(requestId);
+                case "/internal/switches":
+                    return "PUT".equals(method) ? ok(switches(read(body, SwitchesRequest.class))) : notAllowed(requestId);
+                case "/internal/sessions":
+                    return "GET".equals(method) ? ok(sessions()) : notAllowed(requestId);
+                case "/internal/kick":
+                    return "POST".equals(method) ? ok(kick(read(body, KickRequest.class))) : notAllowed(requestId);
+                case "/internal/drain":
+                    return "POST".equals(method) ? ok(drain(body.length == 0 ? null : read(body, DrainRequest.class))) : notAllowed(requestId);
+                case "/internal/health":
+                    return "GET".equals(method) ? health() : notAllowed(requestId);
+                default:
+                    return error(404, "NOT_FOUND", "There's no " + path, requestId);
+            }
+        } catch (BadRequest e) {
+            return error(400, e.code, e.getMessage(), requestId);
+        } catch (RuntimeException e) {
+            log.error("Internal API: {} {} failed (request {})", method, path, requestId, e);
+            return error(500, "INTERNAL_ERROR", "Something went wrong; see the log of the game-server", requestId);
+        }
+    }
+
+    // ---------------------------------------------------------------- endpoints
+
+    private CompletableFuture<ApiResponse> reserve(ReservationRequest request, String requestId) {
+        Mode mode = Mode.ofName(request.getMode());
+        if (mode == null) {
+            throw new BadRequest("mode: unknown mode " + request.getMode());
+        }
+        List<Long> accounts = request.getAccountIds();
+        if (accounts == null || accounts.isEmpty() || accounts.size() > MAX_ACCOUNTS) {
+            throw new BadRequest("accountIds: 1 to " + MAX_ACCOUNTS + " accounts");
+        }
+        Set<Long> unique = new LinkedHashSet<>();
+        for (Long id : accounts) {
+            if (id == null || id <= 0) {
+                throw new BadRequest("accountIds: every id must be above 0");
+            }
+            unique.add(id);
+        }
+        String roomId = request.getRoomId();
+        if (roomId != null && (roomId.isEmpty() || roomId.length() > 32)) {
+            throw new BadRequest("roomId: 1 to 32 characters, or none for a new room");
+        }
+        CompletableFuture<Reservation> answer = rooms.reserve(mode, roomId, new ArrayList<>(unique));
+        timer.schedule(() -> answer.complete(null), RESERVATION_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        return answer.thenApply(r -> {
+            if (r == null) {
+                return response(503, error("ROOM_BUSY", "The room didn't answer in time", requestId));
+            }
+            if (!r.isHeld()) {
+                return response(409, error(r.getProblem().name(), problemText(r.getProblem()), requestId));
+            }
+            return response(200, new ReservationAnswer(r.getRoomId(), r.getExpiresAt()));
+        });
+    }
+
+    private static String problemText(Reservation.Problem problem) {
+        switch (problem) {
+            case ROOM_FULL:
+                return "The room has no free seat for all of the accounts";
+            case ROOM_GONE:
+                return "The room is closed";
+            case NODE_DRAINING:
+                return "This game-server takes no new players";
+            case ROOM_LIMIT:
+                return "This game-server has its maximum of rooms";
+            default:
+                return "The mode is switched off on this game-server";
+        }
+    }
+
+    NodeStatus status() {
+        List<RoomStatus> list = rooms.roomStatuses();
+        List<RoomRow> rows = new ArrayList<>(list.size());
+        int players = 0;
+        int bots = 0;
+        for (RoomStatus r : list) {
+            rows.add(new RoomRow(r.getId(), r.getMode(), r.getHumans(), r.getBots(), r.getHeld(), r.getAvgLevel(), r.getTickP99Ms()));
+            players += r.getHumans();
+            bots += r.getBots();
+        }
+        return new NodeStatus(rooms.node(), rooms.state().name(), rooms.drainEndsAt(), rooms.gameDataVersion(), players, bots, rows,
+                rooms.workerStatuses(), spool.status(), switchesView(rooms.switches()));
+    }
+
+    private SwitchesView switches(SwitchesRequest request) {
+        if (request.getModes() == null || request.getBotsEnabled() == null || request.getBotsFillTo() == null) {
+            throw new BadRequest("modes, botsEnabled and botsFillTo are needed");
+        }
+        Set<Mode> modes = EnumSet.noneOf(Mode.class);
+        for (String name : request.getModes()) {
+            Mode mode = Mode.ofName(name);
+            if (mode == null) {
+                throw new BadRequest("modes: unknown mode " + name);
+            }
+            modes.add(mode);
+        }
+        int fillTo = request.getBotsFillTo();
+        if (fillTo < 0 || fillTo > GameSwitches.MAX_FILL_TO) {
+            throw new BadRequest("botsFillTo: 0 to " + GameSwitches.MAX_FILL_TO);
+        }
+        GameSwitches switches = new GameSwitches(modes, request.getBotsEnabled(), fillTo);
+        rooms.setSwitches(switches);
+        return switchesView(switches);
+    }
+
+    private SessionsView sessions() {
+        List<SessionRow> rows = new ArrayList<>();
+        for (RoomStatus r : rooms.roomStatuses()) {
+            for (RoomStatus.Session s : r.getSessions()) {
+                rows.add(new SessionRow(s.getAccountId(), r.getId(), r.getMode(), s.isConnected()));
+            }
+        }
+        return new SessionsView(rows);
+    }
+
+    private KickAnswer kick(KickRequest request) {
+        if (request.getAccountId() == null || request.getAccountId() <= 0) {
+            throw new BadRequest("accountId must be above 0");
+        }
+        Codes.Kick reason;
+        if (request.getReason() == null || "ADMIN".equals(request.getReason())) {
+            reason = Codes.Kick.ADMIN;
+        } else if ("BANNED".equals(request.getReason())) {
+            reason = Codes.Kick.BANNED;
+        } else {
+            throw new BadRequest("reason: ADMIN or BANNED");
+        }
+        boolean found = rooms.kick(request.getAccountId(), reason);
+        if (found) {
+            log.info("Internal API: account {} kicked ({})", request.getAccountId(), reason);
+        }
+        return new KickAnswer(found);
+    }
+
+    private DrainAnswer drain(DrainRequest request) {
+        int minutes = request == null || request.getMinutes() == null ? drainMinutes : request.getMinutes();
+        if (minutes < 0 || minutes > 24 * 60) {
+            throw new BadRequest("minutes: 0 to 1440");
+        }
+        Instant end = rooms.drain(minutes);
+        return new DrainAnswer(rooms.state().name(), end);
+    }
+
+    private CompletableFuture<ApiResponse> health() {
+        boolean up = rooms.workersAlive();
+        return CompletableFuture.completedFuture(response(up ? 200 : 503,
+                new Health(up ? "UP" : "DOWN", rooms.state().name(), up ? null : "a room worker didn't run for 5 s")));
+    }
+
+    private static SwitchesView switchesView(GameSwitches s) {
+        List<String> modes = new ArrayList<>();
+        for (Mode mode : s.getModes()) {
+            modes.add(mode.name());
+        }
+        return new SwitchesView(modes, s.isBotsEnabled(), s.getBotsFillTo());
+    }
+
+    // ---------------------------------------------------------------- JSON
+
+    private <T> T read(byte[] body, Class<T> type) {
+        if (body.length == 0) {
+            throw new BadRequest("BAD_REQUEST", "The request needs a JSON body");
+        }
+        try {
+            return json.readValue(body, type);
+        } catch (IOException e) {
+            throw new BadRequest("BAD_REQUEST", "The request body isn't valid JSON, or a field has the wrong type");
+        }
+    }
+
+    private CompletableFuture<ApiResponse> ok(Object body) {
+        return CompletableFuture.completedFuture(response(200, body));
+    }
+
+    private CompletableFuture<ApiResponse> notAllowed(String requestId) {
+        return error(405, "METHOD_NOT_ALLOWED", "This method isn't allowed here", requestId);
+    }
+
+    private CompletableFuture<ApiResponse> error(int status, String code, String message, String requestId) {
+        return CompletableFuture.completedFuture(response(status, error(code, message, requestId)));
+    }
+
+    public ApiResponse errorResponse(int status, String code, String message, String requestId) {
+        return response(status, error(code, message, requestId));
+    }
+
+    private static ErrorBody error(String code, String message, String requestId) {
+        return new ErrorBody(new ErrorBody.Error(code, message, requestId));
+    }
+
+    private ApiResponse response(int status, Object body) {
+        try {
+            return new ApiResponse(status, json.writeValueAsBytes(body));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("can't write the answer", e);
+        }
+    }
+
+    private static final class BadRequest extends RuntimeException {
+        private final String code;
+
+        BadRequest(String message) {
+            this("VALIDATION_FAILED", message);
+        }
+
+        BadRequest(String code, String message) {
+            super(message, null, false, false);
+            this.code = code;
+        }
+    }
+
+    // ---------------------------------------------------------------- bodies
+
+    @Value
+    public static class ReservationRequest {
+        String mode;
+        /** None: a new room. */
+        String roomId;
+        List<Long> accountIds;
+    }
+
+    @Value
+    public static class ReservationAnswer {
+        String roomId;
+        Instant expiresAt;
+    }
+
+    @Value
+    public static class SwitchesRequest {
+        List<String> modes;
+        Boolean botsEnabled;
+        Integer botsFillTo;
+    }
+
+    @Value
+    public static class SwitchesView {
+        List<String> modes;
+        boolean botsEnabled;
+        int botsFillTo;
+    }
+
+    @Value
+    public static class KickRequest {
+        Long accountId;
+        /** ADMIN (default) or BANNED. */
+        String reason;
+    }
+
+    @Value
+    public static class KickAnswer {
+        /** False: the account has no tank on this node. */
+        boolean found;
+    }
+
+    @Value
+    public static class DrainRequest {
+        /** Default tanio.game.drain-minutes; 0 ends every life at once. */
+        Integer minutes;
+    }
+
+    @Value
+    public static class DrainAnswer {
+        String state;
+        Instant endsAt;
+    }
+
+    @Value
+    public static class NodeStatus {
+        int node;
+        String state;
+        /** Only while draining. */
+        Instant drainEndsAt;
+        int gameDataVersion;
+        int players;
+        int bots;
+        List<RoomRow> rooms;
+        List<WorkerStatus> workers;
+        ResultSpool.Status spool;
+        /** The lobby sends its switches when these differ (D116). */
+        SwitchesView switches;
+    }
+
+    @Value
+    public static class RoomRow {
+        String id;
+        String mode;
+        int humans;
+        int bots;
+        int held;
+        int avgLevel;
+        double tickP99Ms;
+    }
+
+    @Value
+    public static class SessionsView {
+        List<SessionRow> sessions;
+    }
+
+    @Value
+    public static class SessionRow {
+        long accountId;
+        String roomId;
+        String mode;
+        /** False: the connection is lost and the tank waits. */
+        boolean connected;
+    }
+
+    @Value
+    public static class Health {
+        String status;
+        String state;
+        String problem;
+    }
+
+    @Value
+    public static class ErrorBody {
+        Error error;
+
+        @Value
+        public static class Error {
+            String code;
+            String message;
+            String requestId;
+        }
+    }
+}

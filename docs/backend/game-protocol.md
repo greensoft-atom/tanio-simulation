@@ -1,6 +1,7 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.1** (2026-12-22, R31–R32, D113–D115, D120), protocol version **1**, built in `tanio-game` (step 2a). This is the
+Status: **v1.2** (2026-12-22, R31–R33, D113–D115, D120, D125), protocol version **1**, built in `tanio-game` (step 2a) and served by
+the game-server (step 2b). This is the
 contract between the game-server and the client: the client team builds against this page. How the server works inside:
 `realtime-and-rooms.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`.
 The old SFS2X protocol (`client-protocol.md`) is only a reference for game rules.
@@ -35,7 +36,7 @@ The old SFS2X protocol (`client-protocol.md`) is only a reference for game rules
 
 | Situation | What happens |
 |---|---|
-| No `Hello` within 5 s | the server closes the connection |
+| No `Hello` within 5 s | `Kick PROTOCOL_ERROR`, then the server closes the connection |
 | Ticket wrong, too old, used, for another node | `Refused` with a code (§10), then close |
 | The connection is lost | the tank stays in the room for **30 s**: it stands still, doesn't fire and can be hit. To come back, the client calls `POST /api/v1/play` again: the lobby sends a player who still has a tank to the same room, and the new connection takes the tank over. After 30 s the life ends (`DISCONNECTED`) with exp and gems saved |
 | The same account connects again (second phone, app restart) | the new connection takes over the tank, alive or dead. The old one gets `Kick DUPLICATE`. Every connection starts its input numbers at 0 (§8.1) |
@@ -330,9 +331,10 @@ The server's own send buffer isn't a good measure: the operating system and ngin
 
 | Limit | Value | When exceeded |
 |---|---|---|
-| Size of the first packet / of later packets from the client | 4 KB / 1 KB | close |
+| Size of the first packet / of later packets from the client | 4 KB / 1 KB | a frame above 4 KB: close with the WebSocket status 1009; a later packet above 1 KB: `Kick PROTOCOL_ERROR` |
+| Frames | one whole binary frame per packet | a text frame or a fragment → `Kick PROTOCOL_ERROR` |
 | `Input` | 30 per second | extra ones are dropped; more than 40 per second for 5 s → `Kick PROTOCOL_ERROR` |
-| Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Resync`) | 10 per second | extra ones are dropped |
+| Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Resync`) | 10 per second, `Resync` also at most 1 per 5 s | extra ones are dropped. `Leave` is never dropped |
 | `Ping` | 2 per second | extra ones are dropped |
 
 | `Refused` code | Name | Meaning |

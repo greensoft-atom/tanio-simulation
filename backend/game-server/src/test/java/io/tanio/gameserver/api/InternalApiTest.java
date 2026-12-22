@@ -1,0 +1,158 @@
+package io.tanio.gameserver.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.game.protocol.Codes;
+import io.tanio.game.result.LifeResult;
+import io.tanio.gameserver.config.GameJson;
+import io.tanio.gameserver.result.ResultSender;
+import io.tanio.gameserver.result.ResultSpool;
+import io.tanio.gameserver.room.FakeConnection;
+import io.tanio.gameserver.room.RoomKit;
+import io.tanio.gameserver.room.RoomManager;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The endpoints of /internal/** without the network (realtime-and-rooms.md §10). */
+class InternalApiTest {
+
+    private static final ObjectMapper JSON = GameJson.create();
+
+    @TempDir
+    Path spoolDir;
+
+    private final RoomKit kit = new RoomKit();
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+    private InternalApi api;
+
+    @BeforeEach
+    void create() {
+        ResultSender none = body -> new ResultSender.Answer(0, 0, Collections.emptyList());
+        ResultSpool spool = new ResultSpool(spoolDir, none, JSON, kit.clock);
+        spool.open();
+        api = new InternalApi(kit.manager, spool, JSON, timer, 15);
+    }
+
+    @AfterEach
+    void stop() {
+        timer.shutdownNow();
+    }
+
+    @Test
+    void aReservationMakesARoomAndAnswersWithItsId() throws IOException {
+        CompletableFuture<ApiResponse> answer = api.handle("POST", "/internal/reservations",
+                body("{\"mode\":\"FFA\",\"accountIds\":[42,42,43]}"), "r1");
+        kit.ticks(1);
+
+        JsonNode json = json(answer.join());
+        assertThat(answer.join().getStatus()).isEqualTo(200);
+        assertThat(json.get("roomId").asText()).isEqualTo("1-1");
+        assertThat(json.get("expiresAt").asText()).isEqualTo(kit.clock.instant().plus(Duration.ofSeconds(30)).toString());
+    }
+
+    @Test
+    void wrongRequestsGetTheErrorFormat() throws IOException {
+        assertError(api.handle("POST", "/internal/reservations", body("{\"mode\":\"SOCCER\",\"accountIds\":[1]}"), "r2"), 400,
+                "VALIDATION_FAILED");
+        assertError(api.handle("POST", "/internal/reservations", body("{\"mode\":\"FFA\",\"accountIds\":[0]}"), "r3"), 400,
+                "VALIDATION_FAILED");
+        assertError(api.handle("POST", "/internal/reservations", body("{broken"), "r4"), 400, "BAD_REQUEST");
+        assertError(api.handle("GET", "/internal/reservations", new byte[0], "r5"), 405, "METHOD_NOT_ALLOWED");
+        assertError(api.handle("GET", "/internal/nothing", new byte[0], "r6"), 404, "NOT_FOUND");
+        assertError(api.handle("PUT", "/internal/switches", body("{\"modes\":[\"FFA\"],\"botsEnabled\":true,\"botsFillTo\":21}"), "r7"),
+                400, "VALIDATION_FAILED");
+        assertError(api.handle("POST", "/internal/kick", body("{\"accountId\":5,\"reason\":\"ANGRY\"}"), "r8"), 400,
+                "VALIDATION_FAILED");
+    }
+
+    @Test
+    void aFullRoomAnswers409WithTheProblem() throws IOException {
+        Long[] twenty = new Long[20];
+        for (int i = 0; i < 20; i++) {
+            twenty[i] = 100L + i;
+        }
+        String roomId = kit.newRoom(twenty).id();
+
+        CompletableFuture<ApiResponse> answer = api.handle("POST", "/internal/reservations",
+                body("{\"mode\":\"FFA\",\"roomId\":\"" + roomId + "\",\"accountIds\":[1]}"), "r9");
+        kit.ticks(1);
+
+        assertError(answer, 409, "ROOM_FULL");
+    }
+
+    @Test
+    void switchesAreShownInTheStatus() throws IOException {
+        ApiResponse put = api.handle("PUT", "/internal/switches", body("{\"modes\":[],\"botsEnabled\":false,\"botsFillTo\":0}"), "r10")
+                .join();
+        assertThat(put.getStatus()).isEqualTo(200);
+
+        JsonNode status = json(api.handle("GET", "/internal/status", new byte[0], "r11").join());
+        assertThat(status.at("/switches/modes")).isEmpty();
+        assertThat(status.at("/switches/botsEnabled").asBoolean()).isFalse();
+        assertError(api.handle("POST", "/internal/reservations", body("{\"mode\":\"FFA\",\"accountIds\":[1]}"), "r12"), 409,
+                "MODE_CLOSED");
+    }
+
+    @Test
+    void sessionsKickAndDrain() throws IOException {
+        FakeConnection c = kit.join(42, kit.newRoom(42L));
+        kit.seconds(1);
+
+        JsonNode sessions = json(api.handle("GET", "/internal/sessions", new byte[0], "r13").join());
+        assertThat(sessions.at("/sessions/0/accountId").asLong()).isEqualTo(42);
+        assertThat(sessions.at("/sessions/0/connected").asBoolean()).isTrue();
+
+        assertThat(json(api.handle("POST", "/internal/kick", body("{\"accountId\":7}"), "r14").join()).get("found").asBoolean()).isFalse();
+        assertThat(json(api.handle("POST", "/internal/kick", body("{\"accountId\":42,\"reason\":\"BANNED\"}"), "r15").join())
+                .get("found").asBoolean()).isTrue();
+        kit.ticks(1);
+        assertThat(c.closeStatus).isEqualTo(Codes.Kick.BANNED.closeStatus());
+        assertThat(kit.resultsOf(42)).extracting(LifeResult::getEndReason).containsExactly("KICKED");
+
+        JsonNode drain = json(api.handle("POST", "/internal/drain", new byte[0], "r16").join());
+        assertThat(drain.get("state").asText()).isEqualTo("DRAINING");
+        assertThat(drain.get("endsAt").asText()).isEqualTo(kit.clock.instant().plus(Duration.ofMinutes(15)).toString());
+        JsonNode shorter = json(api.handle("POST", "/internal/drain", body("{\"minutes\":2}"), "r17").join());
+        assertThat(shorter.get("endsAt").asText()).isEqualTo(kit.clock.instant().plus(Duration.ofMinutes(2)).toString());
+        JsonNode longer = json(api.handle("POST", "/internal/drain", body("{\"minutes\":30}"), "r18").join());
+        assertThat(longer.get("endsAt").asText()).as("a drain only gets shorter").isEqualTo(shorter.get("endsAt").asText());
+        assertThat(kit.manager.state()).isEqualTo(RoomManager.State.DRAINING);
+    }
+
+    @Test
+    void healthIsUpWhileTheWorkersRun() throws IOException {
+        ApiResponse health = api.handle("GET", "/internal/health", new byte[0], "r19").join();
+        assertThat(health.getStatus()).isEqualTo(200);
+        assertThat(json(health).get("status").asText()).isEqualTo("UP");
+    }
+
+    private static byte[] body(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static JsonNode json(ApiResponse response) throws IOException {
+        return JSON.readTree(response.getBody());
+    }
+
+    private static void assertError(CompletableFuture<ApiResponse> answer, int status, String code) throws IOException {
+        assertThat(answer).isDone();
+        ApiResponse response = answer.join();
+        JsonNode json = json(response);
+        assertThat(response.getStatus()).as(json.toString()).isEqualTo(status);
+        assertThat(json.at("/error/code").asText()).isEqualTo(code);
+        assertThat(json.at("/error/requestId").asText()).startsWith("r");
+        assertThat(json.at("/error/message").asText()).isNotEmpty();
+    }
+}
