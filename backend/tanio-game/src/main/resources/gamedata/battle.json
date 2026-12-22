@@ -1,0 +1,48 @@
+{
+  "levels": {
+    "max": 70,
+    "expBands": [
+      {"lastLevel": 9, "totalExp": 250}, {"lastLevel": 19, "totalExp": 1500}, {"lastLevel": 29, "totalExp": 5000},
+      {"lastLevel": 39, "totalExp": 10000}, {"lastLevel": 49, "totalExp": 20000}, {"lastLevel": 59, "totalExp": 35000},
+      {"lastLevel": 69, "totalExp": 60000}],
+    "skillPoints": [
+      0, 2, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      0, 1, 0, 1, 0, 1, 0, 1, 0, 1,
+      0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+    "maxPointsPerStat": 10,
+    "classChoiceLevels": [15, 30, 45],
+    "buffLevel": 60,
+    "respawnLevelFactor": 0.5
+  },
+  "tank": {"radius": 2, "scaleAtLevel1": 0.5, "scalePerLevel": 0.011, "maxScale": 1, "healthPerLevel": 10,
+           "protectionSeconds": 10, "regenDelaySeconds": 5},
+  "movement": {"topSpeedPerMove": 0.44, "dragFactor": 0.88, "dragStepSeconds": 0.06, "speedLimitFactor": 0.5},
+  "bullets": {"lifetimeSeconds": 5, "range": 60, "extraStartSpeed": 10, "slowDown": 12, "radiusPerSize": 0.5, "push": 3,
+              "costTank": 3, "costShape": 1.5},
+  "contact": {"ramPush": 3, "shapeDamage": 3, "shapePush": 10},
+  "exp": {"killShare": 0.25, "killBonus": 10, "botKillShare": 0.5},
+  "drones": {"ringRadius": 9, "reach": 22.5, "offsetScale": 1.5, "approach": 0.1, "push": 3, "triangleRadius": 0.9,
+             "squareSide": 1.44,
+             "offsets": [
+               {"x": -0.01, "z": -0.56},
+               {"x": 0.03, "z": -0.04},
+               {"x": 0.07, "z": 0.26},
+               {"x": -0.65, "z": 0.29},
+               {"x": -0.26, "z": 0.88},
+               {"x": 0.44, "z": 0.28},
+               {"x": -0.43, "z": -0.73},
+               {"x": -0.73, "z": 0.54},
+               {"x": -0.43, "z": -0.58},
+               {"x": -0.61, "z": 0.87},
+               {"x": -0.55, "z": 0.46},
+               {"x": 0.75, "z": 0.6},
+               {"x": 0.4, "z": -0.33},
+               {"x": 0.59, "z": 0.44},
+               {"x": 0.56, "z": -0.71},
+               {"x": 0.21, "z": 0.12}]},
+  "gem": {"size": 2}
+}

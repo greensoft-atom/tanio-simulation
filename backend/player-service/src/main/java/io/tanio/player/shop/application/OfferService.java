@@ -2,7 +2,7 @@ package io.tanio.player.shop.application;
 
 import io.tanio.common.data.Json;
 import io.tanio.common.error.ApiException;
-import io.tanio.common.gamedata.TankClasses;
+import io.tanio.game.data.TankClasses;
 import io.tanio.player.shop.domain.Catalog;
 import io.tanio.player.shop.domain.ItemDefRepository;
 import io.tanio.player.shop.domain.ShopOffer;

@@ -1,0 +1,61 @@
+package io.tanio.game.ticket;
+
+import io.tanio.game.data.Mode;
+import io.tanio.game.data.Stats;
+import java.time.Duration;
+import java.time.Instant;
+import lombok.Builder;
+import lombok.NonNull;
+import lombok.Value;
+
+/**
+ * What a join ticket says (lobby.md §4.2): who joins, where, and what the roster and the tank need. The lobby makes it, the
+ * game-server reads it; {@link TicketCodec} turns it into a signed JWT and back. The node, room and single-use checks are the
+ * game-server's (game-protocol.md §2).
+ */
+@Value
+@Builder(toBuilder = true)
+public class JoinTicket {
+
+    /** A ticket is valid this long; the lobby holds the seat for the same time. */
+    public static final Duration LIFETIME = Duration.ofSeconds(30);
+
+    /** Claim jti: the ticket id, used once. */
+    @NonNull String id;
+    /** Claim sub. */
+    long accountId;
+    /** Claims iat and exp. A JWT keeps whole seconds, so the parts of a second are lost. */
+    @NonNull Instant issuedAt;
+    @NonNull Instant expiresAt;
+
+    /** Claims node, room, mode: where the ticket is valid. */
+    int node;
+    @NonNull String roomId;
+    @NonNull Mode mode;
+
+    /** Claims nick, tag, lvl, vip, stars: the name and badges for the roster. */
+    @NonNull String nickname;
+    int tag;
+    int level;
+    int vipLevel;
+    int stars;
+
+    /** Claim bonus: feature bonus + VIP bonus per stat in percent, already cut at the cap (progression.md §4.2). */
+    @NonNull Stats bonusPct;
+    /** Claim cls: bit n = the class with index n is unlocked on the account. */
+    long classMask;
+    /** Claim look. */
+    @NonNull Look look;
+
+    public boolean hasClass(int classIndex) {
+        return classIndex >= 0 && classIndex < 32 && (classMask & (1L << classIndex)) != 0;
+    }
+
+    /** The cosmetic items in use. An empty text means the default look. */
+    @Value
+    public static class Look {
+        @NonNull String avatar;
+        @NonNull String cannonShape;
+        @NonNull String skin;
+    }
+}

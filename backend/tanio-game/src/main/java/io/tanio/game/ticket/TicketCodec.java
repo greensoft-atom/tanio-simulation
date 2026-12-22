@@ -1,0 +1,209 @@
+package io.tanio.game.ticket;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import io.tanio.game.data.Mode;
+import io.tanio.game.data.Stat;
+import io.tanio.game.data.Stats;
+import io.tanio.game.protocol.Protocol;
+import io.tanio.game.ticket.TicketException.Reason;
+import java.nio.charset.StandardCharsets;
+import java.text.ParseException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Signs and reads join tickets: a JWT with HS256 and the claims of lobby.md §4.2. The lobby and the game-servers share the secret
+ * (setting tanio.game.ticket-secret). Thread-safe.
+ */
+public final class TicketCodec {
+
+    /** HS256 needs a key of at least 256 bits. */
+    public static final int MIN_SECRET_BYTES = 32;
+
+    private static final JWSHeader HEADER = new JWSHeader(JWSAlgorithm.HS256);
+
+    private static final String NODE = "node";
+    private static final String ROOM = "room";
+    private static final String MODE = "mode";
+    private static final String NICK = "nick";
+    private static final String TAG = "tag";
+    private static final String LEVEL = "lvl";
+    private static final String VIP = "vip";
+    private static final String STARS = "stars";
+    private static final String BONUS = "bonus";
+    private static final String CLASSES = "cls";
+    private static final String LOOK = "look";
+    private static final String AVATAR = "avatar";
+    private static final String CANNON_SHAPE = "cannonShape";
+    private static final String SKIN = "skin";
+
+    private static final long MAX_CLASS_MASK = 0xFFFF_FFFFL;
+
+    private final MACSigner signer;
+    private final MACVerifier verifier;
+
+    public TicketCodec(String secret) {
+        byte[] key = secret.getBytes(StandardCharsets.UTF_8);
+        if (key.length < MIN_SECRET_BYTES) {
+            throw new IllegalArgumentException("the ticket secret needs at least " + MIN_SECRET_BYTES + " bytes");
+        }
+        try {
+            signer = new MACSigner(key);
+            verifier = new MACVerifier(key);
+        } catch (JOSEException e) {
+            throw new IllegalArgumentException("the ticket secret can't be used: " + e.getMessage(), e);
+        }
+    }
+
+    public String sign(JoinTicket ticket) {
+        Map<String, Object> look = new LinkedHashMap<>();
+        look.put(AVATAR, ticket.getLook().getAvatar());
+        look.put(CANNON_SHAPE, ticket.getLook().getCannonShape());
+        look.put(SKIN, ticket.getLook().getSkin());
+
+        List<Double> bonus = new ArrayList<>();
+        for (double value : ticket.getBonusPct().toArray()) {
+            bonus.add(value);
+        }
+
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .jwtID(ticket.getId())
+                .subject(Long.toString(ticket.getAccountId()))
+                .issueTime(Date.from(ticket.getIssuedAt()))
+                .expirationTime(Date.from(ticket.getExpiresAt()))
+                .claim(NODE, ticket.getNode())
+                .claim(ROOM, ticket.getRoomId())
+                .claim(MODE, ticket.getMode().name())
+                .claim(NICK, ticket.getNickname())
+                .claim(TAG, ticket.getTag())
+                .claim(LEVEL, ticket.getLevel())
+                .claim(VIP, ticket.getVipLevel())
+                .claim(STARS, ticket.getStars())
+                .claim(BONUS, bonus)
+                .claim(CLASSES, ticket.getClassMask())
+                .claim(LOOK, look)
+                .build();
+        SignedJWT jwt = new SignedJWT(HEADER, claims);
+        try {
+            jwt.sign(signer);
+        } catch (JOSEException e) {
+            throw new IllegalStateException("can't sign a ticket", e);
+        }
+        return jwt.serialize();
+    }
+
+    /**
+     * Checks the signature and the time, then reads the claims.
+     *
+     * @throws TicketException INVALID for anything but a good ticket of ours, EXPIRED when its time is over
+     */
+    public JoinTicket read(String token, Instant now) throws TicketException {
+        if (token.length() > Protocol.MAX_TICKET) {
+            throw new TicketException(Reason.INVALID, "the ticket is longer than " + Protocol.MAX_TICKET);
+        }
+        JWTClaimsSet claims;
+        try {
+            SignedJWT jwt = SignedJWT.parse(token);
+            if (!JWSAlgorithm.HS256.equals(jwt.getHeader().getAlgorithm())) {
+                throw new TicketException(Reason.INVALID, "the ticket isn't signed with HS256");
+            }
+            if (!jwt.verify(verifier)) {
+                throw new TicketException(Reason.INVALID, "wrong signature");
+            }
+            claims = jwt.getJWTClaimsSet();
+        } catch (ParseException | JOSEException e) {
+            throw new TicketException(Reason.INVALID, "not a ticket: " + e.getMessage(), e);
+        }
+
+        JoinTicket ticket = toTicket(claims);
+        if (!now.isBefore(ticket.getExpiresAt())) {
+            throw new TicketException(Reason.EXPIRED, "the ticket expired at " + ticket.getExpiresAt());
+        }
+        return ticket;
+    }
+
+    private static JoinTicket toTicket(JWTClaimsSet claims) throws TicketException {
+        try {
+            Mode mode = Mode.ofName(string(claims, MODE));
+            if (mode == null) {
+                throw invalid("unknown mode " + claims.getClaim(MODE));
+            }
+            long classMask = number(claims, CLASSES).longValue();
+            if (classMask < 0 || classMask > MAX_CLASS_MASK) {
+                throw invalid("cls isn't a 32-bit mask");
+            }
+            return JoinTicket.builder()
+                    .id(required(claims.getJWTID(), "jti"))
+                    .accountId(Long.parseLong(required(claims.getSubject(), "sub")))
+                    .issuedAt(required(claims.getIssueTime(), "iat").toInstant())
+                    .expiresAt(required(claims.getExpirationTime(), "exp").toInstant())
+                    .node(number(claims, NODE).intValue())
+                    .roomId(string(claims, ROOM))
+                    .mode(mode)
+                    .nickname(string(claims, NICK))
+                    .tag(number(claims, TAG).intValue())
+                    .level(number(claims, LEVEL).intValue())
+                    .vipLevel(number(claims, VIP).intValue())
+                    .stars(number(claims, STARS).intValue())
+                    .bonusPct(bonus(claims))
+                    .classMask(classMask)
+                    .look(look(claims))
+                    .build();
+        } catch (ParseException | NumberFormatException | ClassCastException e) {
+            throw invalid("wrong claims: " + e.getMessage());
+        }
+    }
+
+    private static Stats bonus(JWTClaimsSet claims) throws ParseException, TicketException {
+        List<Object> list = required(claims.getListClaim(BONUS), BONUS);
+        if (list.size() != Stat.values().length) {
+            throw invalid("bonus needs " + Stat.values().length + " numbers");
+        }
+        double[] values = new double[list.size()];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = ((Number) required(list.get(i), BONUS)).doubleValue();
+        }
+        return Stats.of(values);
+    }
+
+    private static JoinTicket.Look look(JWTClaimsSet claims) throws ParseException, TicketException {
+        Map<String, Object> look = required(claims.getJSONObjectClaim(LOOK), LOOK);
+        return new JoinTicket.Look(
+                (String) required(look.get(AVATAR), AVATAR),
+                (String) required(look.get(CANNON_SHAPE), CANNON_SHAPE),
+                (String) required(look.get(SKIN), SKIN));
+    }
+
+    private static String string(JWTClaimsSet claims, String name) throws ParseException, TicketException {
+        return required(claims.getStringClaim(name), name);
+    }
+
+    private static Number number(JWTClaimsSet claims, String name) throws TicketException {
+        Object value = required(claims.getClaim(name), name);
+        if (!(value instanceof Number)) {
+            throw invalid(name + " isn't a number");
+        }
+        return (Number) value;
+    }
+
+    private static <T> T required(T value, String name) throws TicketException {
+        if (value == null) {
+            throw invalid("no " + name);
+        }
+        return value;
+    }
+
+    private static TicketException invalid(String message) {
+        return new TicketException(Reason.INVALID, message);
+    }
+}

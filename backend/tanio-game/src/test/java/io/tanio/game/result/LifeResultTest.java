@@ -1,0 +1,88 @@
+package io.tanio.game.result;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class LifeResultTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-22T10:00:00Z");
+    /** As in the services: ISO times, unknown fields of newer versions ignored. */
+    private static final ObjectMapper JSON = new ObjectMapper().registerModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+
+    static LifeResult.LifeResultBuilder result() {
+        return LifeResult.builder()
+                .lifeId(UUID.fromString("0190f3c4-5b6e-7c3a-9d2e-1f4a5b6c7d8e"))
+                .accountId(42L)
+                .mode("FFA")
+                .node(1)
+                .roomId("1-17")
+                .startedAt(NOW.minusSeconds(250))
+                .endedAt(NOW.minusSeconds(5))
+                .score(5040L)
+                .earned(4880L)
+                .maxLevel(30)
+                .kills(3)
+                .botKills(1)
+                .shapes(125)
+                .gems(4)
+                .activeSeconds(245)
+                .endReason(EndReason.KILLED.name())
+                .killerAccountId(77L);
+    }
+
+    @Test
+    void aGoodResultHasNoProblem() {
+        assertThat(result().build().problem(NOW)).isNull();
+        assertThat(result().killerAccountId(null).endReason("LEFT").build().problem(NOW)).isNull();
+        assertThat(result().endedAt(NOW.plusSeconds(59)).build().problem(NOW)).as("clocks differ a bit").isNull();
+    }
+
+    @Test
+    void theRulesOfRanking() {
+        assertThat(result().score(null).build().problem(NOW)).isEqualTo("no score");
+        assertThat(result().lifeId(null).build().problem(NOW)).isEqualTo("no lifeId");
+        assertThat(result().accountId(0L).build().problem(NOW)).isEqualTo("an id isn't above 0");
+        assertThat(result().killerAccountId(-1L).build().problem(NOW)).isEqualTo("an id isn't above 0");
+        assertThat(result().kills(-1).build().problem(NOW)).isEqualTo("a number is negative");
+        assertThat(result().endedAt(NOW.minusSeconds(300)).build().problem(NOW)).isEqualTo("endedAt is before startedAt");
+        assertThat(result().endedAt(NOW.plusSeconds(61)).build().problem(NOW)).isEqualTo("endedAt is in the future");
+        assertThat(result().startedAt(NOW.minus(Duration.ofDays(36))).endedAt(NOW.minus(Duration.ofDays(35)).minusSeconds(1))
+                .build().problem(NOW)).isEqualTo("older than 35 days");
+        assertThat(result().mode("SOCCER").build().problem(NOW)).isEqualTo("unknown mode SOCCER");
+        assertThat(result().endReason("EXPLODED").build().problem(NOW)).isEqualTo("unknown endReason EXPLODED");
+    }
+
+    @Test
+    void aResultIsOneLineOfJson() throws IOException {
+        LifeResult result = result().build();
+
+        String line = JSON.writeValueAsString(result);
+
+        assertThat(line).doesNotContain("\n")
+                .contains("\"lifeId\":\"0190f3c4-5b6e-7c3a-9d2e-1f4a5b6c7d8e\"")
+                .contains("\"startedAt\":\"2026-12-22T09:55:50Z\"")
+                .contains("\"endReason\":\"KILLED\"");
+        assertThat(JSON.readValue(line, LifeResult.class)).isEqualTo(result);
+    }
+
+    @Test
+    void aMissingFieldIsReadAndThenRefused() throws IOException {
+        String line = JSON.writeValueAsString(result().build()).replace("\"score\":5040,", "").replace("}", ",\"itemsUsed\":{}}");
+
+        LifeResult read = JSON.readValue(line, LifeResult.class);
+
+        assertThat(read.getScore()).isNull();
+        assertThat(read.problem(NOW)).isEqualTo("no score");
+    }
+}

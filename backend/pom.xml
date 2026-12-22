@@ -23,6 +23,7 @@
   <packaging>pom</packaging>
 
   <modules>
+    <module>tanio-game</module>
     <module>tanio-common</module>
     <module>tanio-test</module>
     <module>identity-service</module>
@@ -47,6 +48,11 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>io.tanio</groupId>
+        <artifactId>tanio-game</artifactId>
+        <version>${project.version}</version>
+      </dependency>
       <dependency>
         <groupId>io.tanio</groupId>
         <artifactId>tanio-common</artifactId>

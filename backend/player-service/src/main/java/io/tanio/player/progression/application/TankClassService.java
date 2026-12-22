@@ -1,8 +1,8 @@
 package io.tanio.player.progression.application;
 
 import io.tanio.common.error.ApiException;
-import io.tanio.common.gamedata.TankClass;
-import io.tanio.common.gamedata.TankClasses;
+import io.tanio.game.data.TankClass;
+import io.tanio.game.data.TankClasses;
 import io.tanio.player.profile.application.ProfileService;
 import io.tanio.player.profile.domain.Player;
 import io.tanio.player.progression.domain.PlayerTankClass;

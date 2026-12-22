@@ -2,6 +2,7 @@ package io.tanio.identity.account.application;
 
 import io.tanio.common.data.Settings;
 import io.tanio.common.error.ApiException;
+import io.tanio.game.data.GameData;
 import io.tanio.identity.account.domain.ClientVersion;
 import io.tanio.identity.account.domain.Role;
 import java.time.Clock;
@@ -12,26 +13,27 @@ import org.springframework.stereotype.Component;
 
 /**
  * Who may come in (D106): during maintenance only admins, and only clients that aren't too old. Both are switches in the
- * table setting, so an admin changes them without a restart.
+ * table setting, so an admin changes them without a restart. The game data version comes from the files of tanio-game, so it
+ * changes with a release (D112).
  */
 @Component
 public class AccessGate {
 
     private final IntSupplier maintenance;
     private final Supplier<String> minClientVersion;
-    private final IntSupplier gameDataVersion;
+    private final int gameDataVersion;
     private final Clock clock;
 
     public AccessGate(Settings settings, Clock clock) {
         this.maintenance = settings.number("maintenance");
         this.minClientVersion = settings.text("client.min-version");
-        this.gameDataVersion = settings.number("gamedata.version");
+        this.gameDataVersion = GameData.readVersion();
         this.clock = clock;
     }
 
     /** What the client asks before the login. */
     public ClientConfig config() {
-        return new ClientConfig(minClientVersion.get(), isMaintenance(), gameDataVersion.getAsInt(), clock.instant());
+        return new ClientConfig(minClientVersion.get(), isMaintenance(), gameDataVersion, clock.instant());
     }
 
     /** For a new account: nobody during maintenance. */

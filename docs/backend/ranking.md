@@ -40,8 +40,9 @@ nothing is lost: in the spool, then in the outbox.
 - Body: a list of at most 500 results in the format of `realtime-and-rooms.md` §9.
 - Answer 200: `{"stored": 12, "duplicates": 0, "refused": [{"lifeId": "…", "reason": "…"}]}`. The game-server keeps the refused
   results in `spool/refused/` and deletes the file (`realtime-and-rooms.md` §9).
-- **Checks**: all fields present, numbers not negative, `endedAt` ≥ `startedAt`, mode known, `endReason` known, `endedAt` not in the
-  future (1 min tolerance), not older than 35 days (it would be deleted by the purge at once and could then be stored twice). A refused
+- **Checks** (`LifeResult.problem` in `tanio-game`): all fields present, numbers not negative, ids above 0, `endedAt` ≥
+  `startedAt`, mode known, `endReason` known, `endedAt` not in the future (1 min tolerance), not older than 35 days (it would be
+  deleted by the purge at once and could then be stored twice). A refused
   result is a bug: ERROR in the log, a number on the status page. Sending it again at once wouldn't help; after the fix (for example
   a ranking that knows a new mode) the admin sends the refused file again, and nothing is lost.
 - **One transaction per result** (`transactions.run`), steps 1–4 of §2. Step 1 inserts the row; if the `life_id` exists already, the

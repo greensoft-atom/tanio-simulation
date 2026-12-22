@@ -25,8 +25,8 @@ The ZIP contains all Maven libraries, Lombok and the code.
 4. **Eclipse → Window → Preferences**:
    - *Java → Installed JREs*: add the JDK 1.8.0_292 and tick it.
    - *General → Workspace → Text file encoding*: **UTF-8**. The start data contains Korean text.
-5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Five
-   projects appear: `tanio-backend`, `tanio-common`, `tanio-test`, `identity-service`, `player-service`. Finish.
+5. **Import**: *File → Import → Maven → Existing Maven Projects*, root directory `C:\work\tanio-simulation\backend`. Six
+   projects appear: `tanio-backend`, `tanio-game`, `tanio-common`, `tanio-test`, `identity-service`, `player-service`. Finish.
 6. **MySQL like production** (D110): add these lines to `C:\ProgramData\MySQL\MySQL Server 8.0\my.ini` under `[mysqld]`, then
    restart the service *MySQL80* (*Services* in Windows):
    ```ini
@@ -91,10 +91,14 @@ The ZIP contains all Maven libraries, Lombok and the code.
 3. Make one more order and don't confirm it. Within 3 min the job `payment-verify` pays it (`GET /api/v1/admin/player/status`).
 4. As the admin: `GET /api/v1/admin/player/payments/orders/{id}` shows the order and the message of the test payment.
 
-nginx isn't needed on Windows. A change in `tanio-common` is visible in all services at once, without a build.
+nginx isn't needed on Windows. A change in `tanio-common` or `tanio-game` is visible in all services at once, without a build.
 
 **New code without internet**: run `env/windows-pack.sh code` on the dev server, copy the new `tanio-code.bundle` over the old
 one, then `git pull`. If your PC can reach the dev server over SSH, you can also use it directly as a Git remote.
+
+After a pull that adds a project (for example `tanio-game` in step 2a): *File → Import → Maven → Existing Maven Projects* again and
+tick only the new one, then *Project → Clean… → Clean all projects*. The clean removes files of the build that were deleted in the
+code; an old `gamedata/classes.json` in `tanio-common` would otherwise stop player-service with "Cannot map `null` into type `int`".
 
 ## 4. Change a table
 

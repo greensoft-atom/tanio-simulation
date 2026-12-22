@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.data.Json;
 import io.tanio.common.gamedata.Reward;
-import io.tanio.common.gamedata.TankClasses;
+import io.tanio.game.data.TankClasses;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;

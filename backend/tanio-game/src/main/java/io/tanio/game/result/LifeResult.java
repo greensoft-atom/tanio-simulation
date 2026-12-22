@@ -1,0 +1,97 @@
+package io.tanio.game.result;
+
+import io.tanio.game.data.Mode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.Builder;
+import lombok.Value;
+
+/**
+ * The result of one life (realtime-and-rooms.md §9). The game-server writes it as one JSON line into its spool and sends it to
+ * ranking-service, which checks it with {@link #problem(Instant)} (ranking.md §3).
+ *
+ * <p>The fields are objects, not numbers, so ranking can read a result with a missing field and refuse only that one result, not
+ * the whole call. For the same reason mode and end reason are texts: a game-server that knows a newer mode doesn't break the call.
+ */
+@Value
+@Builder
+public class LifeResult {
+
+    /** endedAt may be this much later than the clock of ranking-service */
+    public static final Duration FUTURE_TOLERANCE = Duration.ofMinutes(1);
+    /** older results are refused: the nightly purge would delete them at once, and then they could be stored twice */
+    public static final Duration MAX_AGE = Duration.ofDays(35);
+
+    /** time-ordered UUID (D67) made by the game-server; a second delivery is ignored */
+    UUID lifeId;
+    Long accountId;
+    /** {@link Mode} name */
+    String mode;
+    Integer node;
+    String roomId;
+    Instant startedAt;
+    /** the game day of a result is the day of endedAt (UTC) */
+    Instant endedAt;
+    /** battle exp at the end, as on the screen */
+    Long score;
+    /** exp gained in this life: score minus the exp at the start (D117) */
+    Long earned;
+    /** highest battle level */
+    Integer maxLevel;
+    Integer kills;
+    Integer botKills;
+    Integer shapes;
+    /** gems picked up, not their value */
+    Integer gems;
+    /** seconds alive and not idle */
+    Integer activeSeconds;
+    /** {@link EndReason} name */
+    String endReason;
+    /** null for bots, shapes and the other end reasons */
+    Long killerAccountId;
+
+    /** @return what is wrong with this result, or null if it can be stored */
+    public String problem(Instant now) {
+        String missing = missingField();
+        if (missing != null) {
+            return "no " + missing;
+        }
+        if (accountId <= 0 || node <= 0 || (killerAccountId != null && killerAccountId <= 0)) {
+            return "an id isn't above 0";
+        }
+        if (score < 0 || earned < 0 || maxLevel < 0 || kills < 0 || botKills < 0 || shapes < 0 || gems < 0
+                || activeSeconds < 0) {
+            return "a number is negative";
+        }
+        if (endedAt.isBefore(startedAt)) {
+            return "endedAt is before startedAt";
+        }
+        if (endedAt.isAfter(now.plus(FUTURE_TOLERANCE))) {
+            return "endedAt is in the future";
+        }
+        if (endedAt.isBefore(now.minus(MAX_AGE))) {
+            return "older than " + MAX_AGE.toDays() + " days";
+        }
+        if (Mode.ofName(mode) == null) {
+            return "unknown mode " + mode;
+        }
+        if (EndReason.ofName(endReason) == null) {
+            return "unknown endReason " + endReason;
+        }
+        return null;
+    }
+
+    private String missingField() {
+        Object[] values = {lifeId, accountId, mode, node, roomId, startedAt, endedAt, score, earned, maxLevel, kills, botKills,
+                shapes, gems, activeSeconds, endReason};
+        String[] names = {"lifeId", "accountId", "mode", "node", "roomId", "startedAt", "endedAt", "score", "earned", "maxLevel",
+                "kills", "botKills", "shapes", "gems", "activeSeconds", "endReason"};
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == null) {
+                return names[i];
+            }
+        }
+        return null;
+    }
+}

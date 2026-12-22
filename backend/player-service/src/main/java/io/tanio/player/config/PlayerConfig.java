@@ -1,7 +1,7 @@
 package io.tanio.player.config;
 
-import io.tanio.common.gamedata.TankClasses;
 import io.tanio.common.security.PublicPaths;
+import io.tanio.game.data.TankClasses;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

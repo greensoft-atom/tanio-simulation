@@ -1,0 +1,57 @@
+package io.tanio.game.protocol;
+
+/** The numbered codes of game-protocol.md §5 and §10. The WebSocket close status follows from them. */
+public final class Codes {
+
+    private Codes() {
+    }
+
+    /** Why the server doesn't take a connection. Close status 4000 + code. */
+    public enum Refuse {
+        VERSION(1), TICKET_INVALID(2), TICKET_EXPIRED(3), TICKET_USED(4), WRONG_NODE(5), ROOM_CLOSED(6), SERVER_STOPPING(7);
+
+        private final int code;
+
+        Refuse(int code) {
+            this.code = code;
+        }
+
+        public int code() {
+            return code;
+        }
+
+        public int closeStatus() {
+            return 4000 + code;
+        }
+    }
+
+    /** Why the server ends a connection. Close status 4100 + code. What happens to the life: game-protocol.md §10. */
+    public enum Kick {
+        DUPLICATE(1), IDLE(2), PROTOCOL_ERROR(3), SLOW(4), ROOM_CLOSED(5), SERVER_STOP(6), ADMIN(7), BANNED(8);
+
+        private final int code;
+
+        Kick(int code) {
+            this.code = code;
+        }
+
+        public int code() {
+            return code;
+        }
+
+        public int closeStatus() {
+            return 4100 + code;
+        }
+    }
+
+    /** Close status after Leave. */
+    public static final int CLOSE_LEAVE = 1000;
+
+    /** TankDeath.killerKind and LifeEnd.killerKind. */
+    public static final int KILLER_NONE = 0;
+    public static final int KILLER_TANK = 1;
+    public static final int KILLER_SHAPE = 2;
+
+    /** Notice.kind: the server stops in `seconds`. */
+    public static final int NOTICE_SERVER_STOP = 1;
+}

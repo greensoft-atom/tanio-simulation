@@ -1,6 +1,6 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v3.5** (2026-12-22). Implements D23, D91, D95, D111 and D112: domain-driven, separately buildable and deployable
+Status: **DESIGN v3.6** (2026-12-22). Implements D23, D91, D95, D111, D112 and D120: domain-driven, separately buildable and deployable
 projects, **without** a complex microservice setup. There's no message broker, no service mesh and no container platform: five
 Spring Boot / Netty processes, one MySQL server, and nginx.
 
@@ -97,8 +97,8 @@ An event class only gets new fields, never other meanings, because during a rele
 ```
 backend/
   pom.xml             main project: list of all projects, versions, Java 8 rules. Import this one in Eclipse
-  tanio-game/         plain Java, no Spring (Phase 2, D112): game data (resources/gamedata), realtime protocol, join ticket,
-                      the format of a life result. Used by game-server, loadtest and, through tanio-common, by the web services
+  tanio-game/         plain Java, no Spring (D112): game data (resources/gamedata), realtime protocol, join ticket, the format
+                      of a life result. Used by game-server, loadtest and the services that need one of these parts
   tanio-common/       shared code of the web services, no business rules: errors, login check, settings, database helpers,
                       events (outbox/inbox)
   tanio-test/         tools for the automatic tests of all services. Never in a release

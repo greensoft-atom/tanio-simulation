@@ -2,6 +2,7 @@ package io.tanio.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.tanio.game.data.GameData;
 import io.tanio.test.Answer;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,7 +17,7 @@ class AccessApiTest extends ApiTest {
         assertThat(config.getStatus()).isEqualTo(200);
         assertThat(config.text("minClientVersion")).isEqualTo("1.0.0");
         assertThat(config.text("maintenance")).isEqualTo("false");
-        assertThat(config.getBody().get("gameDataVersion").isInt()).isTrue();
+        assertThat(config.getBody().get("gameDataVersion").intValue()).as("from the files").isEqualTo(GameData.readVersion());
         assertThat(Duration.between(Instant.parse(config.text("serverTime")), clock.instant())).isLessThan(Duration.ofSeconds(5));
     }
 

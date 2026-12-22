@@ -1,0 +1,94 @@
+package io.tanio.game.data;
+
+import static io.tanio.game.data.GameDataTest.DATA;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumMap;
+import org.junit.jupiter.api.Test;
+
+/** A broken file stops the start, and the message names every problem, not only the first. */
+class BrokenGameDataTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Test
+    void brokenClasses() throws IOException {
+        ArrayNode rows = (ArrayNode) read(TankClasses.FILE);
+        ((ObjectNode) rows.get(3)).put("index", 7);
+        ((ObjectNode) rows.get(5)).put("parent", "Nobody");
+        ((ObjectNode) rows.get(0).get("base")).put("reload", 0);
+        for (int i = 0; i < rows.size(); i++) {
+            if ("Soultaker".equals(rows.get(i).get("id").asText())) {
+                ((ObjectNode) rows.get(i)).remove("drones");
+            }
+        }
+        TankClass[] classes = JSON.treeToValue(rows, TankClass[].class);
+
+        assertThatThrownBy(() -> new TankClasses(Arrays.asList(classes)))
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("classes.json HexaBackCanon: index must be 3")
+                .hasMessageContaining("classes.json Septa: wrong place in the tree")
+                .hasMessageContaining("classes.json SimpleCanon: base.reload must be more than 0")
+                .hasMessageContaining("classes.json Soultaker: a drone class needs drones");
+    }
+
+    @Test
+    void brokenRulesAndNames() throws IOException {
+        ObjectNode battle = (ObjectNode) read(BattleRules.FILE);
+        ((ObjectNode) battle.get("tank")).put("radius", 0);
+        ArrayNode offsets = (ArrayNode) battle.get("drones").get("offsets");
+        while (offsets.size() > 5) {
+            offsets.remove(offsets.size() - 1);
+        }
+        GameData data = new GameData(1, DATA.getClasses(), JSON.treeToValue(battle, BattleRules.class), DATA.getBuffs(),
+                DATA.getShapes(), new EnumMap<>(Mode.class), Arrays.asList("Hero", "Hero", "x", "1234"));
+
+        assertThatThrownBy(data::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("battle.json: tank: a size more than 0")
+                .hasMessageContaining("battle.json: drones.offsets needs one offset per place on the ring: 14")
+                .hasMessageContaining("modes/ffa.json: the file of FFA is needed")
+                .hasMessageContaining("bot-names.json: at least 50 names")
+                .hasMessageContaining("bot-names.json: a name is there twice")
+                .hasMessageContaining("\"x\" isn't a valid nickname")
+                .hasMessageContaining("\"1234\" isn't a valid nickname");
+    }
+
+    @Test
+    void brokenShapesAndBuffs() throws IOException {
+        ShapeType[] shapes = JSON.treeToValue(read(GameData.SHAPES_FILE), ShapeType[].class);
+        Buff[] buffs = JSON.treeToValue(read(GameData.BUFFS_FILE), Buff[].class);
+        GameData data = new GameData(1, DATA.getClasses(), DATA.getBattle(), Arrays.asList(buffs[1], buffs[0]),
+                Collections.singletonList(shapes[0]), DATA.getModes(), DATA.getBotNames());
+
+        assertThatThrownBy(data::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("buffs.json: buff #0: index 0")
+                .hasMessageContaining("shapes.json: the shares add up to 0.6, not 1");
+    }
+
+    @Test
+    void aTypingMistakeInAFileIsAnError() {
+        assertThatThrownBy(() -> GameFiles.read("test/unknown-field.json", GameData.VersionFile.class))
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("test/unknown-field.json can't be read")
+                .hasMessageContaining("versoin");
+        assertThatThrownBy(() -> GameFiles.read("test/no-such-file.json", GameData.VersionFile.class))
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("test/no-such-file.json is missing");
+    }
+
+    private static JsonNode read(String file) throws IOException {
+        try (InputStream in = GameData.class.getResourceAsStream(GameFiles.FOLDER + file)) {
+            return JSON.readTree(in);
+        }
+    }
+}

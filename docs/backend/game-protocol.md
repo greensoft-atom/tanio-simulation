@@ -1,8 +1,9 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **DESIGN v1.0** (2026-12-22, R31, D113–D115), protocol version **1**. This is the contract between the game-server and the
-client: the client team builds against this page. How the server works inside: `realtime-and-rooms.md`. Game rules: `tank-classes.md`,
-`movement-and-physics.md`, `progression.md` §2. The old SFS2X protocol (`client-protocol.md`) is only a reference for game rules.
+Status: **v1.1** (2026-12-22, R31–R32, D113–D115, D120), protocol version **1**, built in `tanio-game` (step 2a). This is the
+contract between the game-server and the client: the client team builds against this page. How the server works inside:
+`realtime-and-rooms.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`.
+The old SFS2X protocol (`client-protocol.md`) is only a reference for game rules.
 
 ## 1. Overview
 
@@ -384,9 +385,17 @@ for one position of one tank (`realtime-and-rooms.md` §2).
 
 ## 12. Test vectors
 
-Step 2a writes `docs/backend/protocol-vectors.json`: every message type as fields and as bytes (hex), made by the Java tests of
-`tanio-game`. The client's decoder and encoder must give the same bytes. Example, an `Input` with seq 258, last tick 1,000, moving
-right at full strength, aim 90°, firing:
+[`protocol-vectors.json`](protocol-vectors.json) has every message type as fields and as bytes (hex), several cases of some types
+(masks, empty lists, a dead player), and two whole packets in the order of §7: the `Welcome` packet and a busy tick. The client's
+decoder and encoder must give the same bytes. The Java code writes the file (`ProtocolVectors` in the tests of `tanio-game`), and
+`ProtocolVectorsTest` fails while the file differs from the code. So a change of the protocol is always a visible change of this
+file. To write it again on purpose: `mvn test -pl tanio-game -Dtest=ProtocolVectorsTest -Dtanio.vectors.write=true`, or run
+`ProtocolVectors` in Eclipse.
+
+`fields` uses the names of this page with the values on the wire. Two names differ: `shapeType` is `type` of `ShapeEnter`, and
+`mask` is written for `SelfState` and the items of `TankUpdate` although the code computes it from the fields that are present.
+
+Example, an `Input` with seq 258, last tick 1,000, moving right at full strength, aim 90°, firing:
 
 ```
 03 09  02 01  E8 03  7F  00  00 40  01

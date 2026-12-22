@@ -24,7 +24,10 @@ the client; admin endpoints for accounts, players, gems, items, offers, payment 
 
 Phase 2, the realtime core, is designed: the protocol for the client ([game-protocol.md](docs/backend/game-protocol.md)), the
 game-server ([realtime-and-rooms.md](docs/backend/realtime-and-rooms.md)), results and leaderboards
-([ranking.md](docs/backend/ranking.md)); steps and targets in `docs/backend/architecture.md` §7.
+([ranking.md](docs/backend/ranking.md)); steps and targets in `docs/backend/architecture.md` §7. Step 2a is built: the library
+`backend/tanio-game` with the checked game data files ([game-data.md](docs/backend/game-data.md)), the protocol reader and writer,
+the join ticket, the life result, and the test vectors for the client
+([protocol-vectors.json](docs/backend/protocol-vectors.json)).
 
 ## Dev quick start on the dev server (fully offline)
 

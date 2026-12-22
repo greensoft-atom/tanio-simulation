@@ -2,8 +2,8 @@ package io.tanio.player.shop.domain;
 
 import io.tanio.common.data.Json;
 import io.tanio.common.gamedata.Reward;
-import io.tanio.common.gamedata.TankClass;
-import io.tanio.common.gamedata.TankClasses;
+import io.tanio.game.data.TankClass;
+import io.tanio.game.data.TankClasses;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;

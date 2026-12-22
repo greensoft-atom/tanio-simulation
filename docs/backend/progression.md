@@ -10,7 +10,7 @@ Implements D19, D28, D44, D53, D54 and D74–D82 (requirements R3, R7, R12, R15,
   `docs/mobile-client/guides/diep_web.md`.
 
 Numbers marked **(default)** are starting values. Every number lives in data: the battle rules in
-`gamedata` JSON (in `tanio-common`), the persistent rules in `tanio_player` seed tables. They can be tuned
+`gamedata` JSON (in `tanio-game`, `game-data.md`), the persistent rules in `tanio_player` seed tables. They can be tuned
 without code changes.
 
 ## 1. Two layers
@@ -256,8 +256,8 @@ per life, not above battle level 42 **(default)**. Details of all equipment are 
 
 | Where | What |
 |---|---|
-| `gamedata/battle.json` | exp bands, skill-point rule, per-stat max, size growth |
-| `gamedata/classes.json` | 31 classes. Today: id, name, tier, parent. With the game-server also: base stats, per-point stats, shootForce, FOV, cannon type, barrels |
+| `gamedata/battle.json` | exp bands, skill points per level, per-stat max, class and buff levels, size growth, respawn level |
+| `gamedata/classes.json` | 31 classes: id, name, tier, parent, cannon type, base stats, per-point stats, recoil, FOV, view factor, barrels, drones |
 | `gamedata/buffs.json` | 4 buffs |
 | `tanio_player.player_level_rule` | per player level: grade, exp to the next level, feature points, class choices, gem gift, extra conditions |
 | `tanio_player.feature_rule` | per feature and feature level: required grade, price blue, price red, bonus % |

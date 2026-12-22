@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.7** (2026-12-22, R23–R30). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.8** (2026-12-22, R23–R32). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -216,6 +216,7 @@ locking this row, so everybody needs it. Four simple enums are also shared: `Cur
 | read or write a table | repository in `domain` |
 | refuse a request | `throw new ApiException(status, "CODE", "text")` |
 | change a number of the game | table `setting` or a rule table, not Java. In Java: `settings.number("…")` in the constructor |
+| change a number of a battle | a file in `tanio-game/src/main/resources/gamedata` and `version.json` + 1 (`game-data.md` §2) |
 | return a long list | `PageQuery` as parameter in the controller, `page.answer(…)` in the service |
 | call another service or a payment provider | an interface in `application` (what we need), the class that does it in `infra`. Call it outside the transaction (§7) |
 | compare numbers every night that must match | a bean that implements `NightlyCheck`, in the module of the tables. It only reports |
@@ -288,7 +289,7 @@ More rules:
    and the exception comes after it (`AuthService.login`, `SessionService.refresh`: a stolen token ends the session).
 4. After a deadlock the work runs again from the beginning. So change only the database in it, no fields and no lists outside.
 
-## 8. game-server (planned)
+## 8. game-server (planned; its library `tanio-game` is built)
 
 It has no layers like the web services, because it has other problems: it must be fast and regular.
 
@@ -304,8 +305,9 @@ It has no layers like the web services, because it has other problems: it must b
 - The rules are plain Java without Spring and without database, so they can be tested directly.
 - Results leave over HTTP to `ranking-service`. If it's down, they wait in a file.
 
-Details, packages and the shared library `tanio-game` (game data, protocol, ticket): `realtime-and-rooms.md` §5. The protocol:
-`game-protocol.md`.
+Details and packages: `realtime-and-rooms.md` §5. The shared library `tanio-game` (step 2a): game data (`game-data.md`), the protocol
+(`game-protocol.md`, packages `io.tanio.game.protocol`), the join ticket (`io.tanio.game.ticket`) and the life result
+(`io.tanio.game.result`). It's plain Java: `CodeRulesTest` refuses Spring and `tanio-common` there.
 
 ## 9. What `tanio-common` does for every service
 
@@ -326,7 +328,7 @@ Details, packages and the shared library `tanio-game` (game data, protocol, tick
 | Nightly checks | `NightlyCheck`, `NightlyChecks`, `OutboxCheck` | 04:30 UTC: every check of the service; problems as ERROR in the log, the count on the status page |
 | Environment | `tanio.environment` | `production` unless the local file says `dev`. Test parts (the test payment) refuse to start in production |
 | Long lists | `PageQuery`, `PageResponse` | `?limit=50&cursor=…` → `{items, nextCursor}` |
-| Game data | `TankClasses` (`gamedata/classes.json`), `Reward` | the tree of the 31 classes; the one format for all rewards in tables. Both are checked when they're read |
+| Rewards | `Reward` | the one format for all rewards in tables, checked when it's read. The class tree and all battle rules are in `tanio-game` (`game-data.md`) |
 | Days | `GameDay` | the date in the game time zone, for everything that counts "per day" |
 | Small helpers | `Json`, `Sha256` | JSON text ↔ object, hash, signature (HMAC) |
 | Database | `AssignedIdEntity`, `TimeUuid`, `LikePattern` | no extra SELECT before an insert when we set the id ourselves; ids that start with the time; safe search for the beginning of a name |
@@ -344,7 +346,8 @@ clear message.
 
 | Kind | Tests | State |
 |---|---|---|
-| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `CatalogTest`, `RewardTest`, `TankClassesTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest`, `PaymentOrderTest`, `NightlyChecksTest`, `Sha256Test`, `ClientVersionTest`, `NicknameTest` | in use; for every rule |
+| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `CatalogTest`, `RewardTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest`, `PaymentOrderTest`, `NightlyChecksTest`, `Sha256Test`, `ClientVersionTest`, `NicknameTest` | in use; for every rule |
+| Game data, protocol, ticket, result (`tanio-game`) | `GameDataTest`, `BrokenGameDataTest`, `PacketCodecTest`, `MessagesTest`, `ValuesTest`, `ProtocolVectorsTest`, `TicketCodecTest`, `LifeResultTest` | in use: the files have the client values, every message is written and read again, the test vectors (`game-protocol.md` §12) are up to date |
 | Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports, unclear transactions, `@Data` in requests. It also notices a service that isn't in the lists |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
 | Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, `PaymentApiTest`, `AdminPaymentApiTest`, `NightlyCheckTest`, `AccessApiTest`, `MyAccountApiTest`, `ProfileApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |

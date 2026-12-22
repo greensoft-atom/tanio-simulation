@@ -159,16 +159,15 @@ class AdminApiTest extends ApiTest {
     @Test
     void settings() throws Exception {
         User admin = newAdmin();
-        assertThat(get("/admin/identity/settings", admin.getAccessToken()).getBody().get("items")).hasSize(3);
+        assertThat(get("/admin/identity/settings", admin.getAccessToken()).getBody().get("items")).hasSize(2);
         assertThat(setting(admin, "client.min-version", "'0.9.0'").getStatus()).isEqualTo(200);
         assertThat(db.queryForObject("SELECT value FROM setting WHERE name = 'client.min-version'", String.class)).isEqualTo("\"0.9.0\"");
         assertThat(setting(admin, "client.min-version", "2").errorCode()).isEqualTo("SETTING_WRONG_TYPE");
         assertThat(setting(admin, "maintenance", "'yes'").errorCode()).isEqualTo("SETTING_WRONG_TYPE");
-        assertThat(setting(admin, "gamedata.version", "2").getStatus()).isEqualTo(200);
-        for (String wrong : new String[] {"2.5", "-1", "3000000000", "'2'", "[2]"}) {
-            assertThat(setting(admin, "gamedata.version", wrong).errorCode()).as(wrong).isEqualTo("SETTING_WRONG_TYPE");
+        assertThat(setting(admin, "maintenance", "0").getStatus()).isEqualTo(200);
+        for (String wrong : new String[] {"2.5", "-1", "3000000000", "'2'", "[2]", "null"}) {
+            assertThat(setting(admin, "maintenance", wrong).errorCode()).as(wrong).isEqualTo("SETTING_WRONG_TYPE");
         }
-        assertThat(setting(admin, "gamedata.version", "null").errorCode()).isEqualTo("SETTING_WRONG_TYPE");
         assertThat(setting(admin, "no.such.setting", "1").errorCode()).isEqualTo("SETTING_NOT_FOUND");
         JsonNode history = get("/admin/identity/audit?targetType=SETTING&targetId=client.min-version", admin.getAccessToken()).getBody().get("items");
         assertThat(history.at("/0/details").toString()).isEqualTo("{\"new\":\"0.9.0\",\"old\":\"1.0.0\"}");

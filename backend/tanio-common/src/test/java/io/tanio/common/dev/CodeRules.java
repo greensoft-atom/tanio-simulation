@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 
 /**
  * The structure rules of docs/backend/code-guide.md, checked by reading the import lines of a class.
- * Packages are always io.tanio.(service).(module).(layer).
+ * Packages are always io.tanio.(service).(module).(layer), except in the libraries io.tanio.common and io.tanio.game.
  */
 final class CodeRules {
 
@@ -27,6 +27,9 @@ final class CodeRules {
             "io.tanio.player.payment.domain.OrderStatus");
     /** What each layer may use inside its own module. */
     private static final Map<String, List<String>> LAYERS = new HashMap<>();
+    /** tanio-game is plain Java (D112): the game-server and the tools of the client need nothing else from it. */
+    private static final List<String> NOT_IN_GAME = Arrays.asList("org.springframework.", "javax.persistence.", "javax.servlet.",
+            "io.tanio.common.");
     /** Never used in this project, see code-guide.md 5.3. */
     private static final List<String> NOT_USED = Arrays.asList("org.springframework.beans.factory.annotation.Autowired",
             "javax.persistence.OneToMany", "javax.persistence.ManyToOne", "javax.persistence.OneToOne", "javax.persistence.ManyToMany");
@@ -64,6 +67,10 @@ final class CodeRules {
         if (self[2].equals("common")) {
             return result; // the library has no modules
         }
+        if (self[2].equals("game")) {
+            result.addAll(gameProblems(source));
+            return result; // a library too
+        }
         if (self.length < 4 || self[3].equals("config")) {
             return result; // the main class and the Spring settings of a service may use everything
         }
@@ -81,6 +88,18 @@ final class CodeRules {
             String problem = problemOf(imports.group(1), self, modules);
             if (problem != null) {
                 result.add(imports.group(1) + ": " + problem);
+            }
+        }
+        return result;
+    }
+
+    private static List<String> gameProblems(String source) {
+        List<String> result = new ArrayList<>();
+        Matcher imports = IMPORT.matcher(source);
+        while (imports.find()) {
+            String used = imports.group(1);
+            if (NOT_IN_GAME.stream().anyMatch(used::startsWith)) {
+                result.add(used + ": tanio-game is plain Java, without Spring and tanio-common (D112)");
             }
         }
         return result;

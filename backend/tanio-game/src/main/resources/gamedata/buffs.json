@@ -1,0 +1,6 @@
+[
+  {"index": 0, "id": "FRENZY", "name": "Frenzy", "bonus": {"bodyDamage": 0.4, "bulletSpeed": 0.1, "bulletDamage": 0.4, "penetration": 0.1}},
+  {"index": 1, "id": "AGILITY", "name": "Agility", "bonus": {"bulletSpeed": 0.1, "reload": 0.3, "movementSpeed": 0.4}},
+  {"index": 2, "id": "PROTECTION", "name": "Protection", "bonus": {"maxHealth": 0.4, "healthRegen": 0.2, "penetration": 0.2}},
+  {"index": 3, "id": "MEDICATION", "name": "Medication", "bonus": {"maxHealth": 0.2, "healthRegen": 0.4, "penetration": 0.2}}
+]

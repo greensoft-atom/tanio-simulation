@@ -2,7 +2,7 @@ package io.tanio.player.progression.application;
 
 import io.tanio.common.data.Settings;
 import io.tanio.common.gamedata.Reward;
-import io.tanio.common.gamedata.TankClasses;
+import io.tanio.game.data.TankClasses;
 import io.tanio.player.progression.domain.FeatureRule;
 import io.tanio.player.progression.domain.LevelTable;
 import java.util.List;

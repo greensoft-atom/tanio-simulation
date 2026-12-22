@@ -1,0 +1,15 @@
+{
+  "mode": "FFA",
+  "mapHalfSize": 200,
+  "tankBorder": 199,
+  "seats": 20,
+  "softCap": 18,
+  "respawn": true,
+  "shapes": 400,
+  "shapeFreeDistance": 3,
+  "shapeTankDistance": 15,
+  "gems": 12,
+  "gemRespawnSeconds": {"min": 10, "max": 20},
+  "tankSpawn": {"freeDistance": 5, "tankDistance": 30, "tankDistanceLater": 15, "tries": 50},
+  "bots": {"allowed": true, "joinSeconds": {"min": 2, "max": 5}}
+}

@@ -16,7 +16,7 @@ class CodeRulesTest {
 
     private static final Path BACKEND = DevTool.findBackend();
 
-    /** Reads the code of all services and of tanio-common. If this fails, the message names the class and the rule. */
+    /** Reads the code of all services and of the libraries. If this fails, the message names the class and the rule. */
     @Test
     void theCodeKeepsTheRules() throws IOException {
         List<Path> projects = projectsWith("src/main/java/io/tanio");
@@ -77,6 +77,15 @@ class CodeRulesTest {
         assertThat(CodeRules.problems(String.format(service, "@Transactional(propagation = Propagation.MANDATORY)"))).isEmpty();
         assertThat(problems("shop.api", "lombok.Data")).contains("passwords");
         assertThat(problems("shop.domain", "lombok.Data")).as("ids of two columns need it").isEmpty();
+    }
+
+    @Test
+    void tanioGameIsPlainJava() {
+        String game = "package io.tanio.game.protocol;\n\nimport %s;\n\nclass A {\n}\n";
+        assertThat(CodeRules.problems(String.format(game, "com.fasterxml.jackson.annotation.JsonInclude"))).isEmpty();
+        assertThat(CodeRules.problems(String.format(game, "io.tanio.game.data.Mode"))).isEmpty();
+        assertThat(CodeRules.problems(String.format(game, "org.springframework.stereotype.Component"))).hasSize(1);
+        assertThat(CodeRules.problems(String.format(game, "io.tanio.common.error.ApiException"))).hasSize(1);
     }
 
     /** The names of the services that have this file or folder: "player" for player-service. */

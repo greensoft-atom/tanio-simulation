@@ -94,7 +94,7 @@ arrive.
 | Strength | the same rules as a player: starts at level 1, earns exp, same damage and speed. No hidden help, no persistent bonus, no equipment |
 | Behaviour | the state table in `movement-and-physics.md` §9 |
 | Marking | a small robot icon next to the name. Players should know it |
-| Reward for killing a bot | half the battle exp, 5 player exp instead of 15; counts for quests, but not on the kills board |
+| Reward for killing a bot | half the battle exp (`exp.botKillShare`, `game-data.md` §3.3); player exp only through `earned` (D117); counts for quests, but not on the kills board |
 | Boards | bots appear in the top 10 inside the room, never in ranking-service |
 
 A bot is a `BotController` inside the game-server that creates the same input commands as a client. The room doesn't need special

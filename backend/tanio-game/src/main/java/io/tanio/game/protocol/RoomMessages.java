@@ -1,0 +1,286 @@
+package io.tanio.game.protocol;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import lombok.Value;
+
+/** Server messages about the connection and the room (game-protocol.md §5.1). */
+public final class RoomMessages {
+
+    private RoomMessages() {
+    }
+
+    /** The answer to Hello. The same packet has the full state (game-protocol.md §7). */
+    @Value
+    public static class Welcome implements ServerMessage {
+        int protocolVersion;
+        int tickRate;
+        long tick;
+        /** Mode.id() */
+        int mode;
+        int mapHalfSize;
+        String roomId;
+        int yourTankId;
+        /** How long a tank waits after a lost connection. */
+        int graceSeconds;
+        long gameDataVersion;
+        /** Bit n = class n is unlocked on the account. */
+        long unlockedClasses;
+
+        static Welcome read(PacketReader r) {
+            return new Welcome(r.u16(), r.u8(), r.u32(), r.u8(), r.u16(), r.str(Protocol.MAX_TEXT), r.u8(), r.u8(), r.u32(), r.u32());
+        }
+
+        @Override
+        public int type() {
+            return MessageType.WELCOME;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u16(protocolVersion).u8(tickRate).u32(tick).u8(mode).u16(mapHalfSize).str(roomId).u8(yourTankId)
+                    .u8(graceSeconds).u32(gameDataVersion).u32(unlockedClasses).end();
+        }
+    }
+
+    /** The server doesn't take the connection; it closes with 4000 + code. */
+    @Value
+    public static class Refused implements ServerMessage {
+        /** Codes.Refuse */
+        int code;
+        String text;
+
+        @Override
+        public int type() {
+            return MessageType.REFUSED;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(code).str(text).end();
+        }
+    }
+
+    /** The server ends the connection; it closes with 4100 + reason. */
+    @Value
+    public static class Kick implements ServerMessage {
+        /** Codes.Kick */
+        int reason;
+        String text;
+
+        @Override
+        public int type() {
+            return MessageType.KICK;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(reason).str(text).end();
+        }
+    }
+
+    /** First message of every tick packet. */
+    @Value
+    public static class Tick implements ServerMessage {
+        long tick;
+        /** The last Input of this connection used for your tank; 65,535 before the first one. */
+        int ackSeq;
+
+        public static void write(PacketWriter w, long tick, int ackSeq) {
+            w.begin(MessageType.TICK).u32(tick).u16(ackSeq).end();
+        }
+
+        @Override
+        public int type() {
+            return MessageType.TICK;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            write(w, tick, ackSeq);
+        }
+    }
+
+    @Value
+    public static class Pong implements ServerMessage {
+        long clientTime;
+
+        public static void write(PacketWriter w, long clientTime) {
+            w.begin(MessageType.PONG).u32(clientTime).end();
+        }
+
+        @Override
+        public int type() {
+            return MessageType.PONG;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            write(w, clientTime);
+        }
+    }
+
+    /** Kind 1: the server stops in `seconds`. The client shows its own text. */
+    @Value
+    public static class Notice implements ServerMessage {
+        int kind;
+        int seconds;
+
+        @Override
+        public int type() {
+            return MessageType.NOTICE;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(kind).u16(seconds).end();
+        }
+    }
+
+    /** Forget all tanks, shapes, gems, bullets and drones of the view; the full view follows. */
+    @Value
+    public static class ViewReset implements ServerMessage {
+        @Override
+        public int type() {
+            return MessageType.VIEW_RESET;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).end();
+        }
+    }
+
+    /** Tanks that joined the room: everyone gets them, because the leaderboard shows tanks out of view. */
+    @Value
+    public static class RosterAdd implements ServerMessage {
+        List<RosterEntry> tanks;
+
+        static RosterAdd read(PacketReader r) {
+            int n = r.count();
+            List<RosterEntry> tanks = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                int outer = r.beginItem();
+                tanks.add(new RosterEntry(r.u8(), r.u32(), r.str(Protocol.MAX_TEXT), r.u16(), r.u8(), r.u8(), r.u8(),
+                        r.str(Protocol.MAX_TEXT), r.str(Protocol.MAX_TEXT), r.str(Protocol.MAX_TEXT)));
+                r.endItem(outer);
+            }
+            return new RosterAdd(Collections.unmodifiableList(tanks));
+        }
+
+        @Override
+        public int type() {
+            return MessageType.ROSTER_ADD;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type());
+            w.beginList();
+            for (RosterEntry tank : tanks) {
+                w.beginItem();
+                w.u8(tank.tankId).u32(tank.accountId).str(tank.nickname).u16(tank.tag).u8(tank.flags).u8(tank.team).u8(tank.stars)
+                        .str(tank.avatar).str(tank.cannonShape).str(tank.skin);
+                w.endItem();
+            }
+            Lists.end(w, tanks.size());
+        }
+    }
+
+    @Value
+    public static class RosterEntry {
+        public static final int FLAG_BOT = 1;
+
+        int tankId;
+        /** 0 for a bot */
+        long accountId;
+        String nickname;
+        int tag;
+        int flags;
+        /** 0 = no team */
+        int team;
+        int stars;
+        /** Item codes; empty = the standard look. */
+        String avatar;
+        String cannonShape;
+        String skin;
+    }
+
+    /** Tanks that left the room. Always the last message of a packet. */
+    @Value
+    public static class RosterRemove implements ServerMessage {
+        List<Integer> tankIds;
+
+        @Override
+        public int type() {
+            return MessageType.ROSTER_REMOVE;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            Lists.writeU8s(w, type(), tankIds);
+        }
+    }
+
+    /** The top 10 of the room and your own place, once per second. */
+    @Value
+    public static class Leaderboard implements ServerMessage {
+        List<LeaderboardRow> rows;
+        /** 0 = dead */
+        int myRank;
+        long myScore;
+
+        static Leaderboard read(PacketReader r) {
+            int n = r.u8();
+            List<LeaderboardRow> rows = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                rows.add(new LeaderboardRow(r.u8(), r.vu()));
+            }
+            return new Leaderboard(Collections.unmodifiableList(rows), r.u8(), r.vu());
+        }
+
+        @Override
+        public int type() {
+            return MessageType.LEADERBOARD;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(rows.size());
+            for (LeaderboardRow row : rows) {
+                w.u8(row.tankId).vu(row.score);
+            }
+            w.u8(myRank).vu(myScore).end();
+        }
+    }
+
+    @Value
+    public static class LeaderboardRow {
+        int tankId;
+        long score;
+    }
+
+    /** For the kill feed, to everyone in the room. */
+    @Value
+    public static class TankDeath implements ServerMessage {
+        int victimId;
+        /** Codes.KILLER_NONE, KILLER_TANK, KILLER_SHAPE */
+        int killerKind;
+        int killerTankId;
+
+        public static void write(PacketWriter w, int victimId, int killerKind, int killerTankId) {
+            w.begin(MessageType.TANK_DEATH).u8(victimId).u8(killerKind).u8(killerTankId).end();
+        }
+
+        @Override
+        public int type() {
+            return MessageType.TANK_DEATH;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            write(w, victimId, killerKind, killerTankId);
+        }
+    }
+}

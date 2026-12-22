@@ -9,8 +9,9 @@ all tables were correct; recoil, bullet type and fire timing were added).
 | `docs/mobile-client/extracted/tank-classes.json` | all 31 classes: parent, base stats, per-point stats, recoil, FOV, icon, and every barrel (position, angle, bullet size) |
 | `docs/mobile-client/extracted/extract_tank_classes.py` | the script that creates the JSON from the client files; `--check` verifies that the JSON still matches |
 
-The JSON is an exact copy of the client values, data bugs included. `gamedata/classes.json` in `tanio-common`
-has the tree already (id, name, tier, parent), with the fixes of §7. The other values follow with the game-server.
+The JSON is an exact copy of the client values, data bugs included. `gamedata/classes.json` in `tanio-game` has all values of
+the classes, with the fixes of §7 and our added fields (`viewFactor`, drone count and shape; `game-data.md` §3.2). A test compares
+it with this JSON.
 
 ## 1. Where the data lives in the client
 

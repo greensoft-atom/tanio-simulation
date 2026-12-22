@@ -443,3 +443,17 @@ An independent review of the design found 3 blockers, 7 important and 8 small po
 The biggest changes: `Volley` carries class and level; a reconnect is `/play` and a takeover (no resume message); input numbers
 start again on every connection; slow players are found by the tick in `Input`; the lobby remembers unused tickets, so one account
 can't have tanks on two nodes; no fixed player exp per kill (kill farming); `ProfileChanged` carries `hidden` (D113–D118).
+
+## R32 · 2026-12-22: step 2a, the library tanio-game
+
+Answer to the end of the message about R31: "Please confirm decisions D111–D119 … Shall I start coding step 2a?".
+
+```text
+yes, go ahead step 2a
+```
+
+Result: D111–D119 are confirmed. Step 2a is built (D120): the library `tanio-game` with the game data files and their checks
+(`game-data.md`), the protocol reader and writer with all messages of `game-protocol.md`, the join ticket, the life result, and the
+test vectors for the client (`protocol-vectors.json`). The class tree moved from `tanio-common` to `tanio-game`; player-service
+reads the same `classes.json` as the game-server, and `GET /config` takes the game data version from `version.json` (the setting
+`gamedata.version` is deleted by a change file).

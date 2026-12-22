@@ -1,6 +1,7 @@
 # Realtime: Game Server and Rooms
 
-Status: **DESIGN v4.0** (2026-12-22, R31, D111–D119): the game-server of Phase 2, ready to be built. The wire protocol is in
+Status: **DESIGN v4.1** (2026-12-22, R31–R32, D111–D120): the game-server of Phase 2, ready to be built; its library `tanio-game`
+is built (step 2a). The wire protocol is in
 `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
 is a starting value in a settings file or in game data; the load test and playtests tune them.
 
@@ -213,7 +214,8 @@ The server simulates everything, so the client can't send positions, damage, hit
 
 ## 7. Game data (shared by server and client)
 
-The rules of a battle live in JSON files in `tanio-game` (`resources/gamedata`). The client ships the same files.
+The rules of a battle live in JSON files in `tanio-game` (`resources/gamedata`). The client ships the same files. Every field and
+every check: `game-data.md`.
 
 | File | Content | Source |
 |---|---|---|
@@ -232,7 +234,7 @@ The rules of a battle live in JSON files in `tanio-game` (`resources/gamedata`).
 - `version.json` is the `gameDataVersion` of `Welcome`, of the node status and of `GET /api/v1/config` (D112). During a release the
   nodes are updated one after the other, so for some minutes they have different versions; the lobby places a client only on a node
   with the client's version (`lobby.md` §4.1).
-- `TankClasses` (today in `tanio-common`) moves to `tanio-game`; player-service reads the same `classes.json`.
+- player-service reads the same `classes.json` (`TankClasses` of `tanio-game`), identity-service the same `version.json`.
 
 ## 8. Bots (`game-modes.md` §5)
 
