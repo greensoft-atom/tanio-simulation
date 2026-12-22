@@ -1,7 +1,7 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.2** (2026-12-22, R31–R33, D113–D115, D120, D125), protocol version **1**, built in `tanio-game` (step 2a) and served by
-the game-server (step 2b). This is the
+Status: **v1.3** (2026-12-22, R31–R33, D113–D115, D120, D125, D128), protocol version **1**, built in `tanio-game` (step 2a) and
+served by the game-server (step 2b). This is the
 contract between the game-server and the client: the client team builds against this page. How the server works inside:
 `realtime-and-rooms.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`.
 The old SFS2X protocol (`client-protocol.md`) is only a reference for game rules.
@@ -136,7 +136,7 @@ Every kind of thing has its own ids, valid inside one room:
 | `0x07` | **Respawn** | — | only while dead. A new life starts at the respawn level |
 | `0x08` | **Leave** | — | ends the life (reason `LEFT`, exp and gems are saved; during a fight a bit later, §2), then the server closes |
 | `0x09` | **Ping** | `u32 clientTime` | any client clock in ms; at most 2 per second |
-| `0x0A` | **Resync** | — | the client found a tank, shape or gem id that it doesn't know (a bug). The server sends `ViewReset` and the full view. At most 1 per 5 s. An unknown bullet id isn't a bug (§9) |
+| `0x0A` | **Resync** | — | the client found a tank, shape or gem id that it doesn't know (a bug). The server sends `ViewReset`, the whole roster and the full view. At most 1 per 5 s. An unknown bullet id isn't a bug (§9) |
 | `0x10`–`0x1F` | reserved | | later: UseItem, QuickChat, Emote, GuildCommand (`realtime-and-rooms.md` §2) |
 
 A command that isn't allowed at this moment (class not offered, no point left, dead, …) is ignored. The client learns the real state
@@ -154,7 +154,7 @@ from `SelfState`.
 | `0x43` | **Tick** | `u32 tick`, `u16 ackSeq` | first message of every tick packet. `ackSeq` = the last `Input` of this connection used for your tank; 65,535 before the first one (§8.1) |
 | `0x44` | **Pong** | `u32 clientTime` | answer to `Ping`, in the next tick packet |
 | `0x45` | **Notice** | `u8 kind`, `u16 seconds` | everyone. Kind 1 = the server stops in `seconds`. The client shows its own text |
-| `0x46` | **ViewReset** | — | you: forget all tanks, shapes, gems, bullets and drones of the view. The full view follows in the same packet |
+| `0x46` | **ViewReset** | — | you: forget the roster and all tanks, shapes, gems, bullets and drones of the view. `RosterAdd` of every tank and the full view follow in the same packet (D128) |
 | `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look |
 | `0x49` | **RosterRemove** | `vu n`, n × `u8 tankId` | everyone, when a tank leaves the room. Always last in the packet (§7) |
 | `0x4A` | **Leaderboard** | `u8 n` (≤ 10), n × {`u8 tankId`, `vu score`}, `u8 myRank` (0 = dead), `vu myScore` | everyone, once per second. Bots are included |
@@ -253,7 +253,9 @@ The server writes the messages in this order, so a client can handle them one by
 
 **Welcome packet**: `Welcome`, `ViewReset`, `RosterAdd` (all tanks), the full view (enters, `Drones` of your own tank too),
 `SelfState` (all bits), then `SelfMotion` and `LifeStart` if your tank is alive, or `LifeEnd` again if it is dead and waits for
-`Respawn` (a takeover after a death). It replaces the first tick packet.
+`Respawn` (a takeover after a death). It replaces the first tick packet. **It can come again on the same connection** after an
+error inside the room (a tick that failed, so its events were lost): the client starts over with it, like after a new connection,
+but keeps the numbers of its `Input` (D128).
 
 ## 8. Timing, input and prediction
 
@@ -320,6 +322,8 @@ The server writes the messages in this order, so a client can handle them one by
   shape or gem id, it sends `Resync`.
 
 **Slow connection**: the server measures how far behind a client is: lag = the current tick − `Input.lastTick`. Normal is 2–6 ticks.
+`lastTick` counts only after the Welcome packet was sent and only if it isn't older than that packet: an `Input` sent before the
+Welcome arrived (with `lastTick` 0, or the number of an earlier connection) says nothing about the lag (D128).
 The server's own send buffer isn't a good measure: the operating system and nginx hold several hundred KB before it fills.
 
 | Lag | What the server does |

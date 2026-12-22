@@ -1,7 +1,7 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5** (2026-12-22, R31–R33, D111–D127): the game-server of Phase 2. Built: the library `tanio-game` (step 2a) and the
-game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D127). Bots, `/play` and presence follow in
+Status: **v5.1** (2026-12-22, R31–R33, D111–D128): the game-server of Phase 2. Built: the library `tanio-game` (step 2a) and the
+game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128). Bots, `/play` and presence follow in
 2c and 2d. The wire protocol is in
 `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
 is a starting value in a settings file or in game data; the load test and playtests tune them.
@@ -188,9 +188,12 @@ Shared by all rooms and never changed: the game data (§7).
 
 ### 5.7 Failures inside a room
 
-- Every tick runs inside `try/catch`. The error is logged with room id, seed and tick number.
+- Every tick runs inside `try/catch`. The error is logged with room id, seed and tick number. The events of a failed tick were
+  never sent, so every connected player gets a Welcome packet again in the next tick, with everything (D128). A life that ended
+  is reported once, even if the tick failed after it.
 - 3 failed ticks in a row: the room stops. All lives end with `ROOM_ERROR` (with the exp and gems they had), the results are written,
-  players get `Kick ROOM_CLOSED` and can call `/play` again. The other rooms go on.
+  players get `Kick ROOM_CLOSED` and can call `/play` again. A player that can't be removed after the error still has its
+  connection closed, so nothing waits for a room that no longer ticks. The other rooms go on.
 - A worker whose ticks are slow (p99 above 40 ms) gets no new rooms, and the lobby stops placing players into its rooms (§10).
 - A closed room still runs its inbox for one second: a late join gets `Refused ROOM_CLOSED`, a late reservation `ROOM_GONE` (D122).
 
@@ -284,7 +287,8 @@ result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
 1 take the new results from the queue → write them into a new file  spool/results-<time>.jsonl  → flush to disk
 2 send the files, oldest first, to ranking: POST /internal/results (at most 500 results per call)
      200 → results that ranking refused go into spool/refused/results-<time>.jsonl, then the file is deleted
-     error or no answer → stop here, try again after 1, 2, 4 … 60 s
+     400, 413, 422 → ranking refuses the whole file: it goes into spool/refused/, the next file is sent (D128)
+     other error or no answer → stop here, try again after 1, 2, 4 … 60 s
 ```
 
 - There is one way for every result, so the path for "ranking is down" is the same path that runs every second, and it's tested all
@@ -292,6 +296,7 @@ result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
 - If the game-server is killed, the files are still there and are sent at the next start. Only lives that were running at that moment
   are lost; that's why deploys drain (§4).
 - A line that can't be read (the process stopped in the middle of writing) is skipped with an ERROR log.
+- If a file can't be written (disk full), its results stay in memory and are written first in the next second (D128).
 - The status (§11) shows the files waiting and the age of the oldest one. Older than 5 minutes → an ERROR in the log every minute.
 - A refused result is a bug, for example a new mode that ranking doesn't know yet. It's never deleted: after the fix, the admin moves
   the file from `spool/refused/` back to `spool/`, and it's sent again (`administration.md` §5). The status shows the number of
@@ -361,7 +366,8 @@ Example status (shortened):
 | Action | Steps |
 |---|---|
 | New version | `tanio drain <node>` → wait until the node is empty or `drain-minutes` passed → stop → start the new JAR. With two nodes, one after the other: players move to the other node with `/play` |
-| `systemctl stop` without drain | the server ends all lives with `DRAIN`, writes the results, and exits within 10 s |
+| `systemctl stop` without drain | the server ends all lives with `DRAIN`, writes the results, and exits within 10 s: rooms 3 s, workers 1 s together, the spool thread 1 s (a file is deleted only after ranking took it, so nothing is lost), the port 3 s (D128) |
+| Start fails (the port is taken) | what has started is stopped again and the process ends with an error, so systemd sees the failure. Worker and timer threads are daemon threads (D128) |
 | Crash or `kill -9` | the running lives are lost; the spool files are sent after the restart. Players call `/play` again |
 
 ## 12. Tests and load test

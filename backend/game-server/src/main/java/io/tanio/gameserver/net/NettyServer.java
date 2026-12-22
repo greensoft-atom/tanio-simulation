@@ -16,6 +16,7 @@ import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolConfig;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import io.netty.handler.timeout.IdleStateHandler;
 import io.netty.util.concurrent.DefaultThreadFactory;
+import io.netty.util.concurrent.Future;
 import io.tanio.game.protocol.Protocol;
 import io.tanio.gameserver.api.InternalApi;
 import io.tanio.gameserver.room.RoomManager;
@@ -93,16 +94,24 @@ public final class NettyServer {
     }
 
     /** Closes the port and every connection, at most within the time. */
+    /** Closes the port and the connections; all within `waitMillis`. */
     public void stop(long waitMillis) {
+        long end = System.currentTimeMillis() + waitMillis;
         if (serverChannel != null) {
-            serverChannel.close().awaitUninterruptibly(waitMillis);
+            serverChannel.close().awaitUninterruptibly(left(end));
         }
         long quiet = Math.min(200, waitMillis / 4);
-        if (ioGroup != null) {
-            ioGroup.shutdownGracefully(quiet, waitMillis / 2, TimeUnit.MILLISECONDS).awaitUninterruptibly(waitMillis);
+        Future<?> io = ioGroup == null ? null : ioGroup.shutdownGracefully(quiet, Math.max(quiet, left(end) / 2), TimeUnit.MILLISECONDS);
+        Future<?> accept = acceptGroup == null ? null : acceptGroup.shutdownGracefully(0, quiet, TimeUnit.MILLISECONDS);
+        if (io != null) {
+            io.awaitUninterruptibly(left(end));
         }
-        if (acceptGroup != null) {
-            acceptGroup.shutdownGracefully(0, quiet, TimeUnit.MILLISECONDS).awaitUninterruptibly(waitMillis);
+        if (accept != null) {
+            accept.awaitUninterruptibly(left(end));
         }
+    }
+
+    private static long left(long end) {
+        return Math.max(1, end - System.currentTimeMillis());
     }
 }

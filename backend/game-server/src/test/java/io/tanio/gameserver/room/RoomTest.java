@@ -15,8 +15,10 @@ import io.tanio.gameserver.lobby.GameSwitches;
 import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 
 /** Rooms with fake connections (realtime-and-rooms.md §4, §12 "Rooms"; game-protocol.md §2, §10). */
@@ -405,6 +407,86 @@ class RoomTest {
         assertThat(kit.resultsOf(42)).extracting(LifeResult::getEndReason).containsExactly("ROOM_ERROR");
         FakeConnection late = new FakeConnection("late");
         assertThat(refusal(kit.hello(late, kit.ticket(42, room).build()))).isEqualTo(Codes.Refuse.ROOM_CLOSED);
+    }
+
+    @Test
+    void aFailedTickSendsEveryPlayerAWelcomeAgain() {
+        Room room = kit.newRoom(42L, 43L);
+        FakeConnection a = kit.join(42, room);
+        FakeConnection b = kit.join(43, room);
+        kit.ticks(2);
+        World world = room.world();
+        world.tankIds.addSorted(250); // one tick fails
+        kit.ticks(1);
+        world.tankIds.remove(250);
+
+        kit.ticks(1);
+
+        assertThat(room.isClosed()).isFalse();
+        assertThat(a.all(RoomMessages.Welcome.class)).hasSize(2);
+        assertThat(b.all(RoomMessages.Welcome.class)).hasSize(2);
+        assertThat(a.model.roster).containsOnlyKeys(kit.tankOf(room, 42).id, kit.tankOf(room, 43).id);
+    }
+
+    @Test
+    void aResyncSendsTheWholeRosterAgain() {
+        Room room = kit.newRoom(42L, 43L);
+        FakeConnection a = kit.join(42, room);
+        kit.join(43, room);
+        kit.ticks(2);
+        room.command(a, 42, new ClientMessage.Resync());
+
+        kit.ticks(1);
+
+        assertThat(a.all(RoomMessages.ViewReset.class)).hasSize(2); // Welcome and Resync
+        assertThat(a.model.roster).containsOnlyKeys(kit.tankOf(room, 42).id, kit.tankOf(room, 43).id);
+    }
+
+    @Test
+    void anInputSentBeforeTheWelcomeArrivedIsNoLag() {
+        Room room = kit.newRoom(42L);
+        kit.seconds(15); // the tick is far from 0, so lastTick 0 would be a lag of 300 ticks
+        FakeConnection c = new FakeConnection("early");
+        assertThat(kit.hello(c, kit.ticket(42, room).build()).isTaken()).isTrue();
+        room.input(c, 42, new ClientMessage.Input(0, 0, 0, 0, 0, 0)); // in the same packet as Hello: nothing received yet
+        kit.ticks(1);
+        room.input(c, 42, new ClientMessage.Input(1, 0, 0, 0, 0, 0)); // sent before the Welcome arrived
+
+        kit.seconds(2);
+
+        assertThat(c.all(RoomMessages.Kick.class)).isEmpty();
+        assertThat(c.closeStatus).isEqualTo(-1);
+    }
+
+    @Test
+    void twoHellosForTwoRoomsInOneTickLeaveOneTank() {
+        Room first = kit.newRoom(42L);
+        Room second = kit.newRoom(42L);
+        FakeConnection a = new FakeConnection("a");
+        FakeConnection b = new FakeConnection("b");
+        assertThat(kit.hello(a, kit.ticket(42, first).build()).isTaken()).isTrue();
+        assertThat(kit.hello(b, kit.ticket(42, second).build()).isTaken()).isTrue();
+
+        kit.ticks(2);
+
+        assertThat(kit.tankOf(first, 42)).isNull();
+        assertThat(kit.tankOf(second, 42)).isNotNull();
+        assertThat(a.all(RoomMessages.Kick.class)).extracting(RoomMessages.Kick::getReason).containsExactly(Codes.Kick.DUPLICATE.code());
+        assertThat(kit.manager.kick(42, Codes.Kick.ADMIN)).isTrue();
+        kit.ticks(1);
+        assertThat(kit.tankOf(second, 42)).isNull();
+    }
+
+    @Test
+    void aReservationThatTheCallerGaveUpHoldsNoSeat() {
+        Room room = kit.newRoom(42L);
+        CompletableFuture<Reservation> answer = new CompletableFuture<>();
+        answer.complete(Reservation.refused(Reservation.Problem.ROOM_GONE)); // as if the 3 s were over
+        room.reserve(Collections.singletonList(43L), answer);
+
+        kit.seconds(1);
+
+        assertThat(room.status().getHeld()).isEqualTo(1);
     }
 
     @Test

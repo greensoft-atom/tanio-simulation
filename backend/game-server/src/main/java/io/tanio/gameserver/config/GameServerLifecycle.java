@@ -11,13 +11,15 @@ import org.springframework.context.SmartLifecycle;
 /**
  * Starts the parts after Spring made them, and stops them in order (realtime-and-rooms.md §11): the rooms end every life with DRAIN
  * and kick the players, the results go into the spool file (they are sent at the next start if ranking can't take them now), then
- * the port closes. All within 10 s.
+ * the port closes. All within 10 s (D123): every step gets at most its share, and the whole stop at most {@link #STOP_MILLIS}.
+ * If the start fails (the port is taken), everything that started is stopped again, so the process ends instead of hanging.
  */
 final class GameServerLifecycle implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(GameServerLifecycle.class);
+    static final long STOP_MILLIS = 9000;
     private static final long ROOMS_STOP_MILLIS = 3000;
-    private static final long TIMERS_STOP_MILLIS = 2000;
+    private static final long TIMERS_STOP_MILLIS = 1000;
     private static final long NETTY_STOP_MILLIS = 3000;
 
     private final RoomManager rooms;
@@ -36,14 +38,19 @@ final class GameServerLifecycle implements SmartLifecycle {
     @Override
     public void start() {
         spool.open();
-        rooms.start();
-        timers.node().scheduleAtFixedRate(() -> safely("node timer", rooms::everySecond), 1, 1, TimeUnit.SECONDS);
-        timers.results().scheduleWithFixedDelay(() -> safely("spool", spool::runOnce), 1, 1, TimeUnit.SECONDS);
         try {
+            rooms.start();
+            timers.node().scheduleAtFixedRate(() -> safely("node timer", rooms::everySecond), 1, 1, TimeUnit.SECONDS);
+            timers.results().scheduleWithFixedDelay(() -> safely("spool", spool::runOnce), 1, 1, TimeUnit.SECONDS);
             netty.start();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            stopParts();
             throw new IllegalStateException("interrupted while opening the port", e);
+        } catch (Exception e) { // Netty throws the BindException of a taken port without declaring it
+            log.error("The start failed ({}); stopping what was started", e.toString());
+            stopParts();
+            throw e instanceof RuntimeException ? (RuntimeException) e : new IllegalStateException("The game-server can't start: " + e, e);
         }
         running = true;
     }
@@ -52,6 +59,12 @@ final class GameServerLifecycle implements SmartLifecycle {
     public void stop() {
         running = false;
         log.info("Stopping: every life ends with DRAIN");
+        stopParts();
+        log.info("Stopped; {} result files wait in the spool", spool.status().getFiles());
+    }
+
+    private void stopParts() {
+        long end = System.currentTimeMillis() + STOP_MILLIS;
         try {
             rooms.shutdown(ROOMS_STOP_MILLIS);
             timers.stop(TIMERS_STOP_MILLIS);
@@ -59,8 +72,7 @@ final class GameServerLifecycle implements SmartLifecycle {
             Thread.currentThread().interrupt();
         }
         spool.flush();
-        netty.stop(NETTY_STOP_MILLIS);
-        log.info("Stopped; {} result files wait in the spool", spool.status().getFiles());
+        netty.stop(Math.max(500, Math.min(NETTY_STOP_MILLIS, end - System.currentTimeMillis())));
     }
 
     @Override

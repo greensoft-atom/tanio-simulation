@@ -67,7 +67,8 @@ public final class ClientModel {
             welcomed = true;
             ownTankId = ((RoomMessages.Welcome) m).getYourTankId();
             roster.clear();
-        } else if (m instanceof RoomMessages.ViewReset) {
+        } else if (m instanceof RoomMessages.ViewReset) { // the roster too: all of it follows (game-protocol.md §4)
+            roster.clear();
             tanks.clear();
             shapes.clear();
             gems.clear();

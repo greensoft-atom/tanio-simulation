@@ -1,6 +1,6 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v3.7** (2026-12-22), after decisions D1–D127 (`decisions.md`; owner's words in `requirements-log.md`). Phase 1 is
+Status: **DESIGN v3.7** (2026-12-22), after decisions D1–D128 (`decisions.md`; owner's words in `requirements-log.md`). Phase 1 is
 done, Phase 2 is designed and steps 2a and 2b are built (§7). `open-questions.md` lists the few facts that are still missing.
 
 | Topic | Doc |
@@ -145,7 +145,7 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | Step | What | Admin part | Done when |
    |---|---|---|---|
    | 2a ✔ | `tanio-game`: game data files from the client values with their checks (`game-data.md`), protocol reader and writer, join ticket, life result, test vectors (`game-protocol.md` §12). `/config` takes the game data version from the files | | every file is checked at start; every message is written and read again. Done 2026-12-22 (D120) |
-   | 2b ✔ | game-server: Netty, connections, rooms and workers, the tick with all systems of FFA, view and packets, spool, drain (`realtime-and-rooms.md`) | status, drain, kick (`/internal/**`, `env/tanio.sh`) | the formula tests give the client's numbers; room and connection tests. Done 2026-12-22 (D121–D127) |
+   | 2b ✔ | game-server: Netty, connections, rooms and workers, the tick with all systems of FFA, view and packets, spool, drain (`realtime-and-rooms.md`) | status, drain, kick (`/internal/**`, `env/tanio.sh`) | the formula tests give the client's numbers; room and connection tests. Done 2026-12-22 (D121–D128) |
    | 2c | bots (`realtime-and-rooms.md` §8) | switches `bots.enabled`, `bots.fill-to` | a room with one test player fills up to 8 tanks; bots farm, hunt and flee |
    | 2d | lobby-service with matchmaking only (`lobby.md` §4.1–§4.3), battle profile in player-service, nginx routes | players online, rooms, kick, `mode.FFA.enabled`, players per minute | login → `/play` → play through nginx; a second connection takes the tank over |
    | 2e | ranking-service (`ranking.md`), events `ResultRecorded`, `ProfileChanged`, `AccountStatusChanged` to ranking and lobby, rewards in player-service | results of a player, clear boards, `season.first-day`, `battle.*` | a life gives exp and gems within 2 s and shows on the boards; ranking down for a minute loses nothing |

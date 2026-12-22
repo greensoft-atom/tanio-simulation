@@ -6,6 +6,7 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.websocketx.BinaryWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.CloseWebSocketFrame;
@@ -55,6 +56,8 @@ final class Session extends ChannelInboundHandlerAdapter implements Connection {
     private Room room;
     private long accountId;
     private volatile boolean closing;
+    /** Leave was read: whatever follows is ignored (I/O thread only). */
+    private boolean leaving;
 
     Session(RoomManager rooms) {
         this.rooms = rooms;
@@ -139,7 +142,7 @@ final class Session extends ChannelInboundHandlerAdapter implements Connection {
             return;
         }
         try {
-            if (closing) {
+            if (closing || leaving) {
                 return;
             }
             WebSocketFrame frame = (WebSocketFrame) msg;
@@ -196,6 +199,10 @@ final class Session extends ChannelInboundHandlerAdapter implements Connection {
             } else {
                 room.command(this, accountId, message);
             }
+            if (type == MessageType.LEAVE) {
+                leaving = true; // the room closes the connection in its next tick
+                return;
+            }
         }
     }
 
@@ -242,6 +249,8 @@ final class Session extends ChannelInboundHandlerAdapter implements Connection {
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         if (cause instanceof IOException) {
             log.debug("Connection {}: {}", describe(), cause.toString()); // reset by the peer and the like
+        } else if (cause instanceof DecoderException) {
+            log.info("Connection {} closed: {}", describe(), cause.toString()); // a broken or too big frame: the client's fault
         } else {
             log.warn("Connection {} failed", describe(), cause);
         }

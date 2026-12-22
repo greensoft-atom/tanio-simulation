@@ -70,18 +70,31 @@ final class RoomWorker {
         return !running || nowNanos - lastRoundAt < TimeUnit.SECONDS.toNanos(5);
     }
 
+    /** A daemon thread: a worker that hangs never keeps the process alive after the stop. */
     void start() {
         running = true;
         thread = new Thread(this::loop, "room-worker-" + number);
+        thread.setDaemon(true);
         thread.start();
     }
 
-    void stop(long waitMillis) throws InterruptedException {
+    /** The loop ends after its round; all workers are asked first, then awaited, so they stop at the same time. */
+    void requestStop() {
         running = false;
         if (thread != null) {
             LockSupport.unpark(thread);
+        }
+    }
+
+    void awaitStop(long waitMillis) throws InterruptedException {
+        if (thread != null) {
             thread.join(waitMillis);
         }
+    }
+
+    void stop(long waitMillis) throws InterruptedException {
+        requestStop();
+        awaitStop(waitMillis);
     }
 
     private void loop() {

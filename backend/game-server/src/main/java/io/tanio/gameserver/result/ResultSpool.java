@@ -62,6 +62,8 @@ public final class ResultSpool {
     private final ObjectMapper json;
     private final Clock clock;
     private final Queue<LifeResult> queue = new ConcurrentLinkedQueue<>();
+    /** Taken from the queue but not yet in a file, because the last write failed: written first next time. */
+    private final List<LifeResult> unwritten = new ArrayList<>();
 
     private long backoffMs;
     private Instant nextTry = Instant.MIN;
@@ -126,7 +128,7 @@ public final class ResultSpool {
             updateStatus(files);
             warnIfOld(now);
         } catch (IOException | RuntimeException e) {
-            log.error("Spool: a run failed; the results stay in {}", dir, e);
+            log.error("Spool: a run failed; it tries again in a second ({})", dir, e);
         }
     }
 
@@ -142,22 +144,23 @@ public final class ResultSpool {
 
     // ---------------------------------------------------------------- 1 write
 
-    /** The spool thread and the stop may both write; the sending is only done by the spool thread. */
+    /**
+     * The spool thread and the stop may both write; the sending is only done by the spool thread. If a write fails (disk full), the
+     * results stay in memory and are written first next time.
+     */
     private synchronized void writeNew() throws IOException {
-        List<LifeResult> batch = new ArrayList<>();
         LifeResult result;
         while ((result = queue.poll()) != null) {
-            batch.add(result);
-            if (batch.size() == MAX_PER_FILE) {
-                write(batch);
-                batch.clear();
-            }
+            unwritten.add(result);
         }
-        if (!batch.isEmpty()) {
+        while (!unwritten.isEmpty()) {
+            List<LifeResult> batch = unwritten.subList(0, Math.min(MAX_PER_FILE, unwritten.size()));
             write(batch);
+            batch.clear();
         }
     }
 
+    /** A .tmp file first, then the rename, so a sender never sees half a file; a failed write leaves no file. */
     private void write(List<LifeResult> results) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(results.size() * 400);
         for (LifeResult r : results) {
@@ -166,20 +169,32 @@ public final class ResultSpool {
         }
         String name = PREFIX + NAME_TIME.format(clock.instant()) + "-" + String.format("%03d", fileNumber++ % 1000) + SUFFIX;
         Path tmp = dir.resolve(name + TMP);
-        try (FileChannel channel = FileChannel.open(tmp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            ByteBuffer buffer = ByteBuffer.wrap(bytes.toByteArray());
-            while (buffer.hasRemaining()) {
-                channel.write(buffer);
+        try {
+            try (FileChannel channel = FileChannel.open(tmp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                ByteBuffer buffer = ByteBuffer.wrap(bytes.toByteArray());
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                channel.force(true);
             }
-            channel.force(true);
+            Files.move(tmp, dir.resolve(name), StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // a .tmp file that stays is sent after the next start; ranking-service drops the results it has already
+            }
+            throw e;
         }
-        Files.move(tmp, dir.resolve(name), StandardCopyOption.ATOMIC_MOVE);
     }
 
     // ---------------------------------------------------------------- 2 send
 
     private void sendAll(List<Path> files) throws IOException {
         for (Path file : files) {
+            if (!Files.exists(file)) {
+                continue; // an admin moved it
+            }
             if (!send(file)) {
                 backoffMs = backoffMs == 0 ? FIRST_BACKOFF_MS : Math.min(MAX_BACKOFF_MS, backoffMs * 2);
                 nextTry = clock.instant().plusMillis(backoffMs);
@@ -219,6 +234,14 @@ public final class ResultSpool {
                     log.warn("Spool: ranking-service can't take results ({}); they wait in {}", e.getMessage(), dir);
                 }
                 return false;
+            } catch (ResultSender.RejectedException e) {
+                Path target = refusedDir.resolve(file.getFileName());
+                Files.write(target, (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND);
+                Files.delete(file);
+                log.error("Spool: ranking-service refused the whole file {} ({}); it is kept in {}; after the fix move it back to {}",
+                        file.getFileName(), e.getMessage(), target, dir);
+                return true;
             }
             keepRefused(file, lines, lifeIds, answer);
         }

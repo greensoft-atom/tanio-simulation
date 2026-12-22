@@ -9,9 +9,20 @@ public interface ResultSender {
 
     /**
      * @param body a JSON array of at most 500 results
-     * @throws IOException when no ranking-service answered with 200: the results stay in the spool
+     * @throws IOException       when no ranking-service answered with 200: the results stay in the spool and are sent again
+     * @throws RejectedException when ranking-service refused the whole body (400, 413, 422): sending it again can't help
      */
-    Answer send(byte[] body) throws IOException;
+    Answer send(byte[] body) throws IOException, RejectedException;
+
+    /** Ranking-service refused the whole body; the spool keeps it in refused/ and goes on with the next file. */
+    class RejectedException extends Exception {
+
+        private static final long serialVersionUID = 1L;
+
+        public RejectedException(String message) {
+            super(message);
+        }
+    }
 
     /** The answer of ranking-service. */
     @Value

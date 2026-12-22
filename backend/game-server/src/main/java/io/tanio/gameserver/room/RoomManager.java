@@ -48,6 +48,8 @@ public final class RoomManager {
 
     /** A worker whose rounds take longer gets no new rooms while another worker is faster. */
     private static final double SLOW_WORKER_MS = 40;
+    /** All workers together get this long to finish their round at the stop. */
+    private static final long WORKER_STOP_MILLIS = 1000;
     /** A used ticket id is kept this long after the ticket expired; it can't be used after it anyway. */
     private static final Duration USED_TICKET_KEEP = Duration.ofMinutes(1);
     private static final int NOTICE_EARLY_SECONDS = 5 * 60;
@@ -108,7 +110,9 @@ public final class RoomManager {
      * closed, then stops the workers.
      */
     public void shutdown(long waitMillis) throws InterruptedException {
-        state = State.STOPPED;
+        synchronized (roomCreation) {
+            state = State.STOPPED;
+        }
         for (Room room : rooms.values()) {
             room.stop(EndReason.DRAIN, Codes.Kick.SERVER_STOP);
         }
@@ -120,7 +124,11 @@ public final class RoomManager {
             log.warn("Node {}: {} rooms didn't close in time; their running lives are lost", settings.getNode(), rooms.size());
         }
         for (RoomWorker worker : workers) {
-            worker.stop(1000);
+            worker.requestStop();
+        }
+        long workersEnd = System.currentTimeMillis() + WORKER_STOP_MILLIS;
+        for (RoomWorker worker : workers) {
+            worker.awaitStop(Math.max(1, workersEnd - System.currentTimeMillis()));
         }
     }
 
@@ -140,6 +148,9 @@ public final class RoomManager {
         Room room;
         if (roomId == null) {
             synchronized (roomCreation) {
+                if (state != State.OPEN) { // the stop may have come since the check above
+                    return done(Reservation.Problem.NODE_DRAINING);
+                }
                 if (rooms.size() >= settings.getMaxRooms()) {
                     return done(Reservation.Problem.ROOM_LIMIT);
                 }
@@ -258,7 +269,8 @@ public final class RoomManager {
             return Admission.refused(Codes.Refuse.TICKET_INVALID, "the ticket is for another mode");
         }
         long account = ticket.getAccountId();
-        Room other = accountRooms.get(account);
+        // set here, not by the room's worker: a second Hello within the same tick sees it and moves the first tank away
+        Room other = accountRooms.put(account, room);
         if (other != null && other != room) {
             other.moveAway(account);
         }
@@ -312,10 +324,6 @@ public final class RoomManager {
 
     void result(LifeResult result) {
         results.accept(result);
-    }
-
-    void accountEntered(long accountId, Room room) {
-        accountRooms.put(accountId, room);
     }
 
     void accountLeft(long accountId, Room room) {

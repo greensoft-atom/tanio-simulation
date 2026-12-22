@@ -149,6 +149,50 @@ class ResultSpoolTest {
         assertThat(spool.status().getFiles()).isEqualTo(1);
     }
 
+    @Test
+    void aFailedWriteKeepsTheResultsAndWritesThemNextTime() throws IOException {
+        ResultSpool spool = spool();
+        List<LifeResult> first = results(3);
+        first.forEach(spool::add);
+        assertThat(dir.toFile().setWritable(false)).isTrue(); // like a full disk
+        try {
+            spool.runOnce();
+            assertThat(ranking.calls).isZero();
+        } finally {
+            assertThat(dir.toFile().setWritable(true)).isTrue();
+        }
+        List<LifeResult> second = results(2);
+        second.forEach(spool::add);
+
+        spool.runOnce();
+
+        List<LifeResult> all = new ArrayList<>(first);
+        all.addAll(second);
+        assertThat(ranking.lifeIds).containsExactlyElementsOf(ids(all));
+        assertThat(spoolFiles()).isEmpty();
+    }
+
+    @Test
+    void aFileThatRankingRefusesAsAWholeGoesToRefusedAndTheNextIsSent() throws IOException {
+        ResultSpool spool = spool();
+        List<LifeResult> bad = results(2);
+        bad.forEach(spool::add);
+        spool.flush();
+        clock.advance(Duration.ofSeconds(1));
+        List<LifeResult> good = results(3);
+        good.forEach(spool::add);
+        ranking.rejectCalls = 1;
+
+        spool.runOnce();
+
+        assertThat(ranking.lifeIds).containsExactlyElementsOf(ids(good));
+        assertThat(spoolFiles()).isEmpty();
+        List<Path> refused = list(dir.resolve("refused"));
+        assertThat(refused).hasSize(1);
+        assertThat(Files.readAllLines(refused.get(0), StandardCharsets.UTF_8)).hasSize(2);
+        assertThat(spool.status().getRefused()).isEqualTo(1);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private List<LifeResult> results(int n) {
@@ -181,16 +225,22 @@ class ResultSpoolTest {
     /** ranking-service: takes everything but the ids in `refuse`, or is down. */
     static final class FakeRanking implements ResultSender {
         boolean down;
+        /** The next calls that refuse the whole body (like 400 or 413). */
+        int rejectCalls;
         int calls;
         final List<String> lifeIds = new ArrayList<>();
         final List<Integer> sizes = new ArrayList<>();
         final Set<String> refuse = new HashSet<>();
 
         @Override
-        public Answer send(byte[] body) throws IOException {
+        public Answer send(byte[] body) throws IOException, RejectedException {
             calls++;
             if (down) {
                 throw new IOException("connection refused");
+            }
+            if (rejectCalls > 0) {
+                rejectCalls--;
+                throw new RejectedException("answered 413");
             }
             JsonNode array = JSON.readTree(body);
             List<Refused> refused = new ArrayList<>();

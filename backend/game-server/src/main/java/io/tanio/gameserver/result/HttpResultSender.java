@@ -33,7 +33,7 @@ public final class HttpResultSender implements ResultSender {
     }
 
     @Override
-    public Answer send(byte[] body) throws IOException {
+    public Answer send(byte[] body) throws IOException, RejectedException {
         IOException last = null;
         for (int i = 0; i < urls.size(); i++) {
             int index = (current + i) % urls.size();
@@ -48,7 +48,11 @@ public final class HttpResultSender implements ResultSender {
         throw last;
     }
 
-    private Answer post(String baseUrl, byte[] body) throws IOException {
+    /**
+     * 400, 413 and 422 refuse the body itself, so another try or another instance can't help. Every other answer (401 and 403 for a
+     * wrong token, 404 for a wrong url, 429, 5xx) is a problem of the setup or of the moment: the results wait.
+     */
+    private Answer post(String baseUrl, byte[] body) throws IOException, RejectedException {
         HttpURLConnection http = (HttpURLConnection) new URL(baseUrl + PATH).openConnection();
         try {
             http.setRequestMethod("POST");
@@ -62,6 +66,9 @@ public final class HttpResultSender implements ResultSender {
                 out.write(body);
             }
             int status = http.getResponseCode();
+            if (status == 400 || status == 413 || status == 422) {
+                throw new RejectedException(baseUrl + PATH + " answered " + status);
+            }
             if (status != 200) {
                 throw new IOException(baseUrl + PATH + " answered " + status);
             }

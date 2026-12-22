@@ -63,6 +63,8 @@ public final class ViewState {
     EndedLife lastLifeEnd;
     /** The newest Input.lastTick: the lag is the tick minus it (game-protocol.md §9). */
     int clientTick = -1;
+    /** The low 16 bits of the tick of the last Welcome packet. */
+    int welcomeTick;
 
     public ViewState(int shapes, int gems) {
         shapeKnown = new boolean[shapes];
@@ -110,8 +112,14 @@ public final class ViewState {
         lastLifeEnd = ended;
     }
 
+    /**
+     * Input.lastTick. Ignored until the Welcome packet is sent and while it's older than that packet: a client that sends inputs
+     * before its Welcome arrives, or the old numbers of a previous connection, isn't slow.
+     */
     public void clientTick(int lastTick) {
-        clientTick = lastTick;
+        if (!welcomePending && (short) (lastTick - welcomeTick) >= 0) {
+            clientTick = lastTick;
+        }
     }
 
     public boolean isWelcomePending() {

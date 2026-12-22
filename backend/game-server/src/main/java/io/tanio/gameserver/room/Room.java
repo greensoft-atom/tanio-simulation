@@ -131,7 +131,11 @@ public final class Room {
 
     /** Holds a seat for 30 s for each account that has no tank here (POST /internal/reservations). */
     void reserve(List<Long> accounts, CompletableFuture<Reservation> answer) {
-        inbox.add(() -> answer.complete(handleReserve(accounts)));
+        inbox.add(() -> {
+            if (!answer.isDone()) { // the caller gave up (ROOM_BUSY): hold nothing
+                answer.complete(handleReserve(accounts));
+            }
+        });
     }
 
     /** A checked ticket for this room (game-protocol.md §2). */
@@ -187,6 +191,7 @@ public final class Room {
             failedTicks++;
             log.error("Room {}: tick {} failed ({} in a row; seed {})", id, world.tick, failedTicks, world.seed, e);
             safely(this::handleEndedLives);
+            safely(this::startViewsAgain);
             if (failedTicks >= FAILED_TICKS_TO_STOP) {
                 safely(() -> stopAll(EndReason.ROOM_ERROR, Codes.Kick.ROOM_CLOSED));
                 if (!closed) {
@@ -259,20 +264,37 @@ public final class Room {
         handleEndedLives();
     }
 
+    /** Each life at most once: a life that fails here is logged and dropped, so a run after a failed tick sends no result twice. */
     private void handleEndedLives() {
         List<EndedLife> ended = world.events.endedLives;
         for (int i = 0; i < ended.size(); i++) {
             EndedLife life = ended.get(i);
-            Tank tank = life.getTank();
-            if (!tank.isBot()) {
-                manager.result(LifeResults.of(life, manager.settings().getNode(), id, mode));
-            }
-            Player p = byTank[tank.id];
-            if (p != null && p.tank == tank) {
-                p.view.lifeEnded(life);
+            try {
+                Tank tank = life.getTank();
+                if (!tank.isBot()) {
+                    manager.result(LifeResults.of(life, manager.settings().getNode(), id, mode));
+                }
+                Player p = byTank[tank.id];
+                if (p != null && p.tank == tank) {
+                    p.view.lifeEnded(life);
+                }
+            } catch (RuntimeException e) {
+                log.error("Room {}: the end of a life of {} can't be handled", id, life.getTank(), e);
             }
         }
         ended.clear();
+    }
+
+    /**
+     * After a failed tick the events of that tick were never sent (who joined, left, died, started a life). Every connected player
+     * gets a Welcome packet again, with everything, so no client keeps a wrong picture (game-protocol.md §2).
+     */
+    private void startViewsAgain() {
+        for (Player p : players.values()) {
+            if (p.connection != null) {
+                p.view.restart();
+            }
+        }
     }
 
     /** Step 13: one packet for every connected player. */
@@ -352,6 +374,7 @@ public final class Room {
     private void handleJoin(Connection connection, JoinTicket ticket, boolean draining) {
         long account = ticket.getAccountId();
         if (closed) {
+            manager.accountLeft(account, this);
             refuse(connection, Codes.Refuse.ROOM_CLOSED, "the room is closed");
             return;
         }
@@ -362,11 +385,13 @@ public final class Room {
         }
         boolean hadSeat = held.remove(account) != null;
         if (!hadSeat && (draining || players.size() + held.size() >= rules.getSeats())) {
+            manager.accountLeft(account, this);
             refuse(connection, draining ? Codes.Refuse.SERVER_STOPPING : Codes.Refuse.ROOM_CLOSED, "no seat in this room");
             return;
         }
         int tankId = world.freeTankId();
         if (tankId == 0) {
+            manager.accountLeft(account, this);
             refuse(connection, Codes.Refuse.ROOM_CLOSED, "no seat in this room");
             return;
         }
@@ -377,7 +402,6 @@ public final class Room {
         p = new Player(tank, new ViewState(world.shapes.count(), world.gems.count()), connection, world.tick);
         players.put(account, p);
         byTank[tankId] = p;
-        manager.accountEntered(account, this);
         log.info("Room {}: account {} joined as tank {} ({})", id, account, tankId, connection.describe());
     }
 
@@ -512,21 +536,33 @@ public final class Room {
         held.clear();
         scratch.clear();
         scratch.addAll(players.values());
+        String text = kick == Codes.Kick.SERVER_STOP ? "the server stops" : "the room stopped after an error";
         for (Player p : scratch) {
-            sim.lives().end(p.tank, reason, Codes.KILLER_NONE, null);
+            safely(() -> sim.lives().end(p.tank, reason, Codes.KILLER_NONE, null));
             if (p.connection != null) {
-                sendKick(p.connection, kick, kick == Codes.Kick.SERVER_STOP ? "the server stops" : "the room stopped after an error");
+                Connection connection = p.connection;
+                safely(() -> sendKick(connection, kick, text));
             }
-            remove(p, reason.name());
+            safely(() -> remove(p, reason.name()));
         }
-        handleEndedLives();
+        safely(this::handleEndedLives);
         close(reason.name());
     }
 
-    /** No more ticks; the manager forgets the room at once, the worker a second later. */
+    /**
+     * No more ticks; the manager forgets the room at once, the worker a second later. A connection that is still open (a player that
+     * couldn't be removed after an error) is closed, so nothing waits for a room that no longer ticks.
+     */
     private void close(String why) {
         closed = true;
         manager.roomClosed(this);
+        for (Player p : players.values()) {
+            if (p.connection != null) {
+                Connection connection = p.connection;
+                p.connection = null;
+                safely(() -> connection.close(Codes.Kick.ROOM_CLOSED.closeStatus(), "the room is closed"));
+            }
+        }
         safely(this::publishStatus);
         log.info("Room {} closed ({}) after {} min", id, why, world.tick / (60 * Protocol.TICK_RATE));
     }

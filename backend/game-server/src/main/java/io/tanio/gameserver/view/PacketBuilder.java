@@ -34,6 +34,7 @@ import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.ViewBox;
 import io.tanio.gameserver.world.World;
 import io.tanio.gameserver.world.WorldEvents;
+import java.util.List;
 
 /**
  * Writes the packet of one player for this tick (realtime-and-rooms.md §5.6): only what is new for this player, in the order of
@@ -115,8 +116,14 @@ public final class PacketBuilder {
         if (reset) {
             w.begin(MessageType.VIEW_RESET).end();
         }
-        // 3 RosterAdd
-        rosterAdd(w, welcome ? world.tankIds : world.events.joined, welcome ? -1 : own.id);
+        // 3 RosterAdd: everybody after a reset, else who joined
+        if (welcome) {
+            rosterAdd(w, world.tankIds, -1);
+        } else if (reset) {
+            rosterAddAll(w);
+        } else {
+            rosterAdd(w, world.events.joined, own.id);
+        }
 
         decideTanks(v, own, reset);
         boolean things = reset || (tick + own.id) % THINGS_EVERY == 0;
@@ -174,6 +181,9 @@ public final class PacketBuilder {
                 leaderboard(w, own);
             }
             writeIds(w, MessageType.ROSTER_REMOVE, world.events.left);
+        }
+        if (welcome) {
+            v.welcomeTick = (int) tick & 0xFFFF;
         }
         v.welcomePending = false;
         v.resyncPending = false;
@@ -302,18 +312,38 @@ public final class PacketBuilder {
         int count = 0;
         for (int i = 0; i < ids.size(); i++) {
             Tank tank = world.tank(ids.get(i));
-            if (tank == null || tank.id == except) {
-                continue;
+            if (tank != null && tank.id != except) {
+                rosterEntry(w, tank);
+                count++;
             }
-            Profile p = tank.profile;
-            w.beginItem();
-            w.u8(tank.id).u32(p.getAccountId()).str(p.getNickname()).u16(p.getTag())
-                    .u8(p.isBot() ? RoomMessages.RosterEntry.FLAG_BOT : 0).u8(0).u8(Math.min(255, p.getStars()))
-                    .str(p.getAvatar()).str(p.getCannonShape()).str(p.getSkin());
-            w.endItem();
-            count++;
         }
         endList(w, count);
+    }
+
+    /**
+     * After Resync (ViewReset forgets the roster too): every tank, and the tanks that left in this tick, so that a TankDeath of this
+     * packet still has its name; their RosterRemove comes last, as always.
+     */
+    private void rosterAddAll(PacketWriter w) {
+        w.begin(MessageType.ROSTER_ADD);
+        w.beginList();
+        for (int i = 0; i < world.tankIds.size(); i++) {
+            rosterEntry(w, world.tanks[world.tankIds.get(i)]);
+        }
+        List<Tank> left = world.events.leftTanks;
+        for (int i = 0; i < left.size(); i++) {
+            rosterEntry(w, left.get(i));
+        }
+        endList(w, world.tankIds.size() + left.size());
+    }
+
+    private static void rosterEntry(PacketWriter w, Tank tank) {
+        Profile p = tank.profile;
+        w.beginItem();
+        w.u8(tank.id).u32(p.getAccountId()).str(p.getNickname()).u16(p.getTag())
+                .u8(p.isBot() ? RoomMessages.RosterEntry.FLAG_BOT : 0).u8(0).u8(Math.min(255, p.getStars()))
+                .str(p.getAvatar()).str(p.getCannonShape()).str(p.getSkin());
+        w.endItem();
     }
 
     private void tankEnters(PacketWriter w, ViewState v) {

@@ -133,6 +133,7 @@ public final class World {
         tankIds.remove(tank.id);
         idFreedAt[tank.id] = tick;
         events.left.add(tank.id);
+        events.leftTanks.add(tank);
     }
 
     public int tankCount() {

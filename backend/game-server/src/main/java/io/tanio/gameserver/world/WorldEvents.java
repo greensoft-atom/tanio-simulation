@@ -46,6 +46,8 @@ public final class WorldEvents {
     /** Tanks that joined and left the room (RosterAdd, RosterRemove). */
     public final IntList joined = new IntList(4);
     public final IntList left = new IntList(4);
+    /** The tanks of {@link #left}: a packet that sends the whole roster still names them, because RosterRemove comes last. */
+    public final List<Tank> leftTanks = new ArrayList<>(4);
     /** Lives that ended: LifeEnd and the results. */
     public final List<EndedLife> endedLives = new ArrayList<>();
     /** Tanks whose life started (LifeStart, and the drones with their places). */
@@ -76,6 +78,7 @@ public final class WorldEvents {
         gemTakenBy.clear();
         joined.clear();
         left.clear();
+        leftTanks.clear();
         endedLives.clear();
         lifeStarted.clear();
     }
