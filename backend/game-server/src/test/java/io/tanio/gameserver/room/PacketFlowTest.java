@@ -3,17 +3,20 @@ package io.tanio.gameserver.room;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.tanio.game.protocol.ClientMessage;
+import io.tanio.game.protocol.RoomMessages;
 import io.tanio.game.protocol.ServerMessage;
 import io.tanio.game.protocol.ViewMessages;
 import io.tanio.gameserver.world.Tank;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.SplittableRandom;
 import org.junit.jupiter.api.Test;
 
 /**
- * Eight players play wildly for three minutes in a small part of the map: they move, aim, fire, pick stats and classes, die,
- * respawn, ask for Resync and connect again. Every packet must read back exactly, and the client model must never meet an id it
- * doesn't know (game-protocol.md §7, §9).
+ * Eight players and up to four bots play wildly for three minutes in a small part of the map: they move, aim, fire, pick stats and
+ * classes, die, respawn, ask for Resync and connect again; bots join, die and leave. Every packet must read back exactly, and the
+ * client model must never meet an id it doesn't know (game-protocol.md §7, §9).
  */
 class PacketFlowTest {
 
@@ -22,6 +25,7 @@ class PacketFlowTest {
     @Test
     void everyPacketFitsWhatTheClientKnows() {
         RoomKit kit = new RoomKit();
+        kit.bots(true, PLAYERS + 4);
         Long[] accounts = new Long[PLAYERS];
         for (int i = 0; i < PLAYERS; i++) {
             accounts[i] = 100L + i;
@@ -68,6 +72,9 @@ class PacketFlowTest {
                     takeovers++;
                 }
             }
+            if (tick % 20 == 0) {
+                pullBotsIn(room, random);
+            }
             kit.ticks(1);
         }
 
@@ -90,6 +97,52 @@ class PacketFlowTest {
         assertThat(volleys).as("players saw volleys of others").isGreaterThan(100);
         assertThat(enters).as("tanks came into view").isGreaterThan(PLAYERS);
         assertThat(maxMessages).as("messages in one packet").isLessThan(200);
+        int botDeaths = 0;
+        for (FakeConnection c : connections) {
+            botDeaths += botsThatDiedAndLeftInOnePacket(c);
+        }
+        assertThat(botDeaths).as("bots died and left in the same packet").isGreaterThan(0);
+    }
+
+    /** Bots that went far away come back into the middle, so they fight and die there. */
+    private static void pullBotsIn(Room room, SplittableRandom random) {
+        for (int i = 0; i < room.world().tankIds.size(); i++) {
+            Tank tank = room.world().tanks[room.world().tankIds.get(i)];
+            if (tank.isBot() && (Math.abs(tank.x) > 50 || Math.abs(tank.z) > 50)) {
+                tank.x = random.nextInt(-30, 30);
+                tank.z = random.nextInt(-30, 30);
+                tank.vx = 0;
+                tank.vz = 0;
+            }
+        }
+    }
+
+    /** TankDeath of a bot and its RosterRemove in the same packet: the kill feed can still name it. */
+    private static int botsThatDiedAndLeftInOnePacket(FakeConnection c) {
+        Set<Integer> bots = new HashSet<>();
+        int found = 0;
+        for (List<ServerMessage> packet : c.packets) {
+            Set<Integer> died = new HashSet<>();
+            for (ServerMessage m : packet) {
+                if (m instanceof RoomMessages.RosterAdd) {
+                    for (RoomMessages.RosterEntry e : ((RoomMessages.RosterAdd) m).getTanks()) {
+                        if (e.getAccountId() == 0) {
+                            assertThat(e.getFlags() & RoomMessages.RosterEntry.FLAG_BOT).isNotZero();
+                            bots.add(e.getTankId());
+                        }
+                    }
+                } else if (m instanceof RoomMessages.TankDeath && bots.contains(((RoomMessages.TankDeath) m).getVictimId())) {
+                    died.add(((RoomMessages.TankDeath) m).getVictimId());
+                } else if (m instanceof RoomMessages.RosterRemove) {
+                    for (int id : ((RoomMessages.RosterRemove) m).getTankIds()) {
+                        if (died.contains(id)) {
+                            found++;
+                        }
+                    }
+                }
+            }
+        }
+        return found;
     }
 
     /** ang16 toward the nearest living tank; up (+z) is 0 and the angle goes clockwise. */

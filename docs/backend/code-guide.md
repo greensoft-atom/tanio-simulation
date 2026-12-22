@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.9** (2026-12-22, R23–R33). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.10** (2026-12-22, R23–R33). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -298,7 +298,7 @@ It has no layers like the web services, because it has other problems: it must b
  (Session: size,        (a queue of tasks)      1 inbox: joins, commands, lost connections
   limits, decode)                               2–11 Simulation: inputs → weapons → movement → bullets, drones → collisions
                                                      → damage → health → levels → shapes and gems → mode
-                                                12 lives: timers, ended lives → results into the spool queue
+                                                12 lives: timers, bots join and leave, ended lives → results into the spool queue
                                                 13 PacketBuilder: one packet per player with what is new in its view
 ```
 
@@ -310,6 +310,8 @@ It has no layers like the web services, because it has other problems: it must b
   `tanio-common`. `CodeRulesTest` checks this (D127).
 - **No garbage in the tick**: bullets are arrays per field, contacts a set of `long`s, packets a reused `PacketWriter`.
 - Results leave through files (`ResultSpool`) to `ranking-service`; if it's down, they wait.
+- **Bots** (`bot`, step 2c) are tanks without a connection: `Bots` decides who joins and leaves, `BotBrain` sets their input right
+  after the inbox. They use the room's random, so a room with the same seed and the same inputs plays the same game (D129).
 
 Details: `realtime-and-rooms.md` §5. The shared library `tanio-game` (step 2a): game data (`game-data.md`), the protocol
 (`game-protocol.md`, packages `io.tanio.game.protocol`), the join ticket (`io.tanio.game.ticket`) and the life result
@@ -357,7 +359,7 @@ clear message.
 | Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports, unclear transactions, `@Data` in requests. It also notices a service that isn't in the lists |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
 | Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, `PaymentApiTest`, `AdminPaymentApiTest`, `NightlyCheckTest`, `AccessApiTest`, `MyAccountApiTest`, `ProfileApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
-| game-server without network (milliseconds) | `FormulaTest`, `ContactTest`, `WorldTest` (simulation), `RoomTest`, `PacketFlowTest` (rooms with fake connections: every packet is read back and checked against a client model), `ResultSpoolTest`, `RateLimitsTest`, `InternalApiTest` | in use |
+| game-server without network (milliseconds) | `FormulaTest`, `ContactTest`, `WorldTest` (simulation), `BotsTest` (bots in a world: fill, farm, hunt, run, border, drones, leave, same seed), `RoomTest`, `BotRoomTest`, `PacketFlowTest` (rooms with fake connections: every packet is read back and checked against a client model; bots join, die and leave), `ResultSpoolTest`, `RateLimitsTest`, `InternalApiTest` | in use |
 | game-server with network | `NettyServerTest`: a real server on a free port, a Netty WebSocket client and HTTP calls | in use |
 | Load test with 2,000 test players | game-server | planned (Phase 2, step 2f) |
 

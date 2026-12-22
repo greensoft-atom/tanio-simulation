@@ -9,12 +9,14 @@ import io.tanio.game.protocol.Protocol;
 import io.tanio.game.result.LifeResult;
 import io.tanio.game.ticket.JoinTicket;
 import io.tanio.game.ticket.TicketCodec;
+import io.tanio.gameserver.lobby.GameSwitches;
 import io.tanio.gameserver.sim.SimKit;
 import io.tanio.gameserver.world.Tank;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -41,6 +43,12 @@ public final class RoomKit {
     public RoomKit(int maxRooms) {
         manager = new RoomManager(NodeSettings.builder().node(NODE).workers(1).maxRooms(maxRooms).drainMinutes(15).protocolMinVersion(1)
                 .slowTickNanos(Long.MAX_VALUE).build(), SimKit.DATA, codec, clock, results::add);
+        bots(false, GameSwitches.DEFAULT_FILL_TO); // a test of rooms sees only its own players; bot tests switch them on
+    }
+
+    /** The switches bots.enabled and bots.fill-to, as the lobby sets them. */
+    public void bots(boolean enabled, int fillTo) {
+        manager.setSwitches(new GameSwitches(EnumSet.of(Mode.FFA), enabled, fillTo));
     }
 
     /** One round per tick, the clock 50 ms ahead each time. */

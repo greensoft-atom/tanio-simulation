@@ -1,7 +1,7 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.7** (2026-12-22, R24–R33, D93–D127). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
-§8), v1.7 the commands for game-servers (§4.6). ✔ = coded and tested; the rest is the plan (§8).
+Status: **v1.8** (2026-12-22, R24–R33, D93–D129). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+§8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`. ✔ = coded and tested; the rest is the plan (§8).
 How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -190,6 +190,7 @@ API (`realtime-and-rooms.md` §10), reachable only from the server itself with `
 | `tanio status` | every node: state, rooms (humans, bots, seats held, tick p99), workers, spool (files waiting, oldest, refused), switches |
 | `tanio drain <node> [minutes]` | no new players; rooms end when they're empty, at the latest after the minutes (default 15): `Notice` 5 and 1 minute before, then every life ends with `DRAIN` and is saved |
 | `tanio kick <node> <accountId> [ADMIN\|BANNED]` | the life ends with `KICKED` and is saved; the player gets `Kick ADMIN` or `BANNED` |
+| `tanio bots <node> on\|off [fill-to]` ✔ step 2c | bots on or off, and the tanks (0–20) that a room with humans is filled up to. Off: no new bot, the bots there leave at their next death. Once the lobby runs (2d), its settings `bots.enabled` and `bots.fill-to` win: it sends them to every node whose status shows other values |
 
 `systemctl stop` without a drain also saves every life (`DRAIN`) and ends within 10 s; the results that ranking didn't take yet
 wait in `spool/` and are sent after the next start.

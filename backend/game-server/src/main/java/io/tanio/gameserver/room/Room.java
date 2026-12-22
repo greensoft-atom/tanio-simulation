@@ -11,6 +11,8 @@ import io.tanio.game.protocol.Protocol;
 import io.tanio.game.protocol.RoomMessages;
 import io.tanio.game.result.EndReason;
 import io.tanio.game.ticket.JoinTicket;
+import io.tanio.gameserver.bot.Bots;
+import io.tanio.gameserver.lobby.GameSwitches;
 import io.tanio.gameserver.mode.GameMode;
 import io.tanio.gameserver.result.LifeResults;
 import io.tanio.gameserver.sim.Simulation;
@@ -62,6 +64,7 @@ public final class Room {
     private final Clock clock;
     private final World world;
     private final Simulation sim;
+    private final Bots bots;
     private final ModeRules rules;
     private final Queue<Runnable> inbox = new ConcurrentLinkedQueue<>();
     private final Map<Long, Player> players = new HashMap<>();
@@ -93,6 +96,7 @@ public final class Room {
         this.rules = data.mode(mode);
         this.world = new World(data, rules, seed);
         this.sim = new Simulation(world, GameMode.of(mode));
+        this.bots = new Bots(world, sim);
         this.packets = new PacketBuilder(world, sim.progression(), leaderboard,
                 new RoomInfo(id, mode.id(), (int) rules.getMapHalfSize(), data.getVersion(), GRACE_SECONDS));
         this.slowTickNanos = manager.settings().getSlowTickNanos();
@@ -212,6 +216,7 @@ public final class Room {
         world.now = clock.instant();
         world.events.clear();
         runInbox();
+        bots.think();
         sim.step();
         lives();
         send();
@@ -231,7 +236,7 @@ public final class Room {
         }
     }
 
-    /** Step 12: timers of players, then the lives that ended → LifeEnd and results. */
+    /** Step 12: timers of players, bots join and leave (§8), then the lives that ended → LifeEnd and results. */
     private void lives() {
         scratch.clear();
         scratch.addAll(players.values());
@@ -261,6 +266,8 @@ public final class Room {
                 lose(p);
             }
         }
+        GameSwitches switches = manager.switches();
+        bots.update(players.size(), switches.isBotsEnabled(), switches.getBotsFillTo(), rules.getSeats());
         handleEndedLives();
     }
 

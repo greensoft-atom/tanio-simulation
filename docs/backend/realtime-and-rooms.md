@@ -1,8 +1,8 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5.1** (2026-12-22, R31–R33, D111–D128): the game-server of Phase 2. Built: the library `tanio-game` (step 2a) and the
-game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128). Bots, `/play` and presence follow in
-2c and 2d. The wire protocol is in
+Status: **v5.2** (2026-12-22, R31–R33, D111–D129): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
+game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), and the bots (step 2c, D129). `/play`
+and presence follow in 2d. The wire protocol is in
 `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
 is a starting value in a settings file or in game data; the load test and playtests tune them.
 
@@ -101,7 +101,8 @@ io.tanio.gameserver                 (packages from top to bottom; each uses only
   lobby/    GameSwitches (set by the lobby); later PresenceReporter (2d)
   result/   LifeResults (builds a result), ResultSpool (files + sending), ResultSender, HttpResultSender
   view/     ViewState (what one player knows), PacketBuilder, Leaderboard, RoomInfo
-  bot/      BotBrain (decisions), BotFill (how many bots) (2c)
+  bot/      Bots (who joins and leaves, the room's entry point), BotBrain (the input of a bot), Bot (the mind of one bot),
+            BotPlan (how a bot spends its skill points)
   sim/      Simulation (steps 2–11), InputSystem, WeaponSystem, MovementSystem, ProjectileSystem, CollisionSystem, DamageSystem,
             HealthSystem, ProgressionSystem, SpawnSystem, Lives, TankStats (stat formula), Motion
   mode/     GameMode, FfaMode
@@ -137,7 +138,7 @@ seed and the same inputs gives the same result:
 | # | Step | What happens |
 |---|---|---|
 | 1 | Inbox | joins, takeovers, lost connections; commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Leave`) in arrival order |
-| 2 | Inputs | one input per human tank from its buffer (`game-protocol.md` §8.1); `BotBrain` makes the input of each bot |
+| 2 | Inputs | `BotBrain` sets the input of each bot (right after the inbox); one input per human tank from its buffer (`game-protocol.md` §8.1) |
 | 3 | Weapons | reload clocks with the time left over (D87); volleys with rounded origin, aim and speed (`game-protocol.md` §3.4); recoil into the velocity; drones appear and come back |
 | 4 | Movement | velocity and position of each tank (`movement-and-physics.md` §10, rule 1), border |
 | 5 | Projectiles | bullet positions from their start tick (formula of `movement-and-physics.md` §3); drones (rule 12); bullets end by lifetime and range |
@@ -145,9 +146,9 @@ seed and the same inputs gives the same result:
 | 7 | Damage | contacts in a fixed order: bullets by id, then drones, then bodies. Penetration, push, kill credit, exp for kills and shapes |
 | 8 | Health | regeneration after 5 s without damage; end of the spawn protection |
 | 9 | Progression | exp → battle level, skill points, class choice at 15/30/45, buff at 60 |
-| 10 | Spawner | shapes and gems come back; bots join or leave (§8) |
+| 10 | Spawner | shapes and gems come back |
 | 11 | Mode | rules of the mode (FFA: none) |
-| 12 | Lives | ended lives → results (§9); 30 s timers of lost connections; idle timers |
+| 12 | Lives | 30 s timers of lost connections, idle timers; bots join and leave (§8); ended lives → results (§9) |
 | 13 | Send | for every player: what is new in the view → one packet → write (§5.6) |
 
 A tick that takes too long doesn't break anything: the next one starts at once. If a worker is more than 2 ticks behind, it skips the
@@ -247,20 +248,34 @@ every check: `game-data.md`.
   with the client's version (`lobby.md` §4.1).
 - player-service reads the same `classes.json` (`TankClasses` of `tanio-game`), identity-service the same `version.json`.
 
-## 8. Bots (`game-modes.md` §5)
+## 8. Bots (`game-modes.md` §5) ✔ step 2c (D129)
 
-- A bot is a tank without a connection. `BotBrain` makes its input in every tick with the state table of `movement-and-physics.md` §9:
-  it looks for targets once per second (30 u around it, tanks before shapes) and steers, aims and fires like a player. It reads the
-  world directly, but only what a player would see in its view box.
-- **Honest**: the same stats, start level, exp and rules as a player; no hidden help, no equipment. Skill points follow one of a few
-  plans chosen at random (for example bullets, body, speed), so bots look different. A class choice is a random child; bots may use
-  every class.
-- **How many** (`BotFill`, once per second): a room with at least one human is filled up to `bots.fill-to` (8) tanks, one bot every
-  2–5 s. A bot that dies doesn't come back while the room has 8 tanks. If a human needs a seat in a full room, the bot with the lowest
-  level leaves at once. Without humans there are no bots.
-- **Marking**: `RosterAdd` flag "bot", account 0. Name from `bot-names.json` with a random tag.
+- A bot is a tank without a connection. `BotBrain` sets its move, aim and fire in every tick with the state table of
+  `movement-and-physics.md` §9. Once per second it looks for a target within 30 u that a player at its place could see (the view box
+  of its class): tanks before shapes, the nearest first; a tank with spawn protection isn't a target. A target that died or was
+  destroyed starts a new search at once.
+- **Honest**: the same stats, start level, exp and rules as a player; no hidden help, no persistent bonus, no equipment, the
+  standard look. It aims at where the enemy is, not where it will be. Skill points follow one of four plans chosen at the join
+  (bullets, body, speed, balanced: a weight per stat), spent within a second of a level-up. A class choice is a random allowed
+  child, at once; a buff at random from level 60. Bots may use every class.
+- **How many** (`Bots.update`, every tick, step 12):
+
+  | Rule | Value |
+  |---|---|
+  | Join | while the room has at least one human, fewer than `bots.fill-to` (8) tanks and `bots.enabled`: one bot every 2–5 s (`modes/ffa.json` `bots.joinSeconds`), the first 2–5 s after the first human |
+  | Death | the bot leaves in the same tick. `TankDeath` comes before `RosterRemove` in that packet, so the kill feed still names it. A new bot comes 2–5 s later if the room still has fewer than `fill-to` tanks |
+  | Seats | bots take no seat: the seat check counts humans and held seats only. A room never has more than `seats` (20) tanks: when a human joins a full room, the bot with the lowest level leaves at once (of equal ones the newest) |
+  | No humans | every bot leaves at once; then the room closes after 60 s like an empty room |
+  | `bots.enabled` false | no new bot; the bots that are there leave at their next death |
+
+- **Marking**: `RosterAdd` with account 0 and the flag "bot". Name from `bot-names.json`, not used by another tank of the room if
+  one is found in 10 tries; a random tag 1000–9999.
 - **No results**: a bot's life writes nothing. A human who kills a bot counts it in `botKills` and gets half the battle exp.
-- The switch `bots.enabled` turns them off at once: bots leave at their next death.
+- **Same game for the same seed**: every chance of a bot comes from the room's random, so a test can replay a room.
+- **Admin**: the switches `bots.enabled` and `bots.fill-to` (0–20) come from the lobby (D116, 2d); until then
+  `tanio bots <node> on|off [fill-to]` (`administration.md` §4.6). The status shows the bots per room and per node (§10).
+- **Cost**: a bot thinks in a few microseconds per tick; the search once per second looks at the tanks of the room and the shapes
+  of the grid cells within 30 u.
 
 ## 9. Life results
 

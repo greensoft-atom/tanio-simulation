@@ -89,7 +89,7 @@ arrive.
 |---|---|
 | Modes | FFA and 2 Teams. Never in match modes, guild modes or contests |
 | Number | a room with at least 1 human is filled up to **8 tanks**. A room without humans has no bots |
-| When humans join | a bot that dies doesn't come back while the room has 8 or more tanks. So bots normally don't disappear in front of a player. Only if a human needs the seat, the bot with the lowest level leaves at once |
+| When humans join | a bot that dies doesn't come back while the room has 8 or more tanks. So bots normally don't disappear in front of a player. A room has at most `seats` (20) tanks: if a human joins a full room, the bot with the lowest level leaves at once (D129) |
 | 2 Teams | a new bot goes to the smaller team |
 | Strength | the same rules as a player: starts at level 1, earns exp, same damage and speed. No hidden help, no persistent bonus, no equipment |
 | Behaviour | the state table in `movement-and-physics.md` §9 |
@@ -97,5 +97,5 @@ arrive.
 | Reward for killing a bot | half the battle exp (`exp.botKillShare`, `game-data.md` §3.3); player exp only through `earned` (D117); counts for quests, but not on the kills board |
 | Boards | bots appear in the top 10 inside the room, never in ranking-service |
 
-A bot is a `BotController` inside the game-server that creates the same input commands as a client. The room doesn't need special
-rules for it, and the same code is useful for development before the client is ready.
+A bot is a tank inside the game-server whose `BotBrain` sets the same input as a client (built in step 2c, D129). The room
+doesn't need special rules for it, and the same code is useful for development before the client is ready.
