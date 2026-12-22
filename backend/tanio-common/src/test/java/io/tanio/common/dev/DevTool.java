@@ -120,7 +120,10 @@ public final class DevTool {
             onlyForMe(settingsFile);
             System.out.println("Created " + settingsFile);
         }
-        addInternalToken();
+        addIfMissing("tanio.internal-token", randomSecret(), "The secret for calls between our own services. The same value for all of them.");
+        addIfMissing("tanio.environment", "dev", "dev or production. Only dev allows test payments without money.");
+        addIfMissing("tanio.payment.gateway", "stub", "Test payments: every order is paid at once, without money (economy-and-shop.md 3).");
+        addIfMissing("tanio.payment.callback-secret", randomSecret(), "The secret that signs the messages of the payment API.");
         Path privateKey = local.resolve("jwt-private.pem");
         Path publicKey = local.resolve("jwt-public.pem");
         if (!Files.exists(privateKey) || !Files.exists(publicKey)) {
@@ -140,14 +143,17 @@ public final class DevTool {
         }
     }
 
-    /** The secret for calls between our services. Files of an older version get it added. */
-    private void addInternalToken() throws IOException {
-        if (settings().getProperty("tanio.internal-token", "").isEmpty()) {
-            String token = new BigInteger(256, new SecureRandom()).toString(36);
-            Files.write(settingsFile, ("\n# The secret for calls between our own services. The same value for all of them.\n"
-                    + "tanio.internal-token=" + token + "\n").getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
-            System.out.println("Added tanio.internal-token to " + settingsFile);
+    /** New settings of a newer version are added to an older file. What is there already stays as it is. */
+    private void addIfMissing(String name, String value, String comment) throws IOException {
+        if (!settings().containsKey(name)) {
+            Files.write(settingsFile, ("\n# " + comment + "\n" + name + "=" + value + "\n").getBytes(StandardCharsets.UTF_8),
+                    StandardOpenOption.APPEND);
+            System.out.println("Added " + name + " to " + settingsFile);
         }
+    }
+
+    private static String randomSecret() {
+        return new BigInteger(256, new SecureRandom()).toString(36);
     }
 
     private static void writePem(Path file, String type, byte[] key) throws IOException {

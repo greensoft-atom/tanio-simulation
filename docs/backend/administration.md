@@ -1,6 +1,6 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.3** (2026-12-21, R24–R28, D93–D101). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
+Status: **v1.4** (2026-12-22, R24–R29, D93–D105). Confirmed by the owner. ✔ = coded and tested; the rest is the plan (§8).
 How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -29,7 +29,8 @@ You change tables by hand, in `schema.sql` (D21). Three commands do the rest (`d
 
 `check` also works for the production database, without touching it: it reads a small file with the structure (`database.md` §3.2).
 
-While the servers run, these jobs work alone: delete old rows, compare balances with the history, send events again, backup
+While the servers run, these jobs work alone: delete old rows (04:00 UTC), compare balances with the history and look for payments
+that need a person (`nightly-checks`, 04:30 UTC), ask about open payments (`payment-verify`, every minute), send events again, backup
 (`database.md` §7, §10, §11). Their last result is on the status page (§4.1). You only act when it shows an error.
 
 ## 3. Rules for every admin endpoint
@@ -112,9 +113,14 @@ refuses every change. Only reading, for example the own profile, still works unt
 | ✔ `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or −, at most 1,000. For corrections. Every item of the shop, without its required level. Needs an `Idempotency-Key`. Details below the table |
 | `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and items. The player opens it. This is the normal way to say sorry |
 | `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`; the next change is free |
-| `GET /payments/orders?accountId=&status=` | orders, for example all in `REVIEW` |
-| `POST /payments/orders/{id}/accept` | `{reason}`: an order in `REVIEW` (wrong amount) is credited after all |
-| `POST /payments/orders/{id}/refuse` | `{reason}`: it's closed without gems. The money goes back in the payment system |
+| ✔ `GET /payments/orders?accountId=&status=` | orders, newest first. For example all in `REVIEW`, or all of one player |
+| ✔ `GET /payments/orders/{id}` | the order and every message of the payment API about it, as it arrived. The proof in a dispute |
+| ✔ `POST /payments/orders/{id}/accept` | `{reason}`: an order in `REVIEW` (another amount was paid) gets its gems after all. Needs an `Idempotency-Key` |
+| ✔ `POST /payments/orders/{id}/refuse` | `{reason}`: an order in `REVIEW` is closed without gems (`REFUSED`). Then give the money back in the payment system |
+
+Everything else with payments is booked alone (`economy-and-shop.md` §3). Gem packs are changed with an SQL file. To stop new orders,
+for example while the payment API has problems: `PUT /settings/payment.enabled` with `{value: 0, reason}`. Payments that arrive are
+still booked.
 
 **Giving and taking items** (`itemId` from `GET /offers`):
 
@@ -170,7 +176,9 @@ The server checks the content before saving: prices above 0, end after start, re
 | Situation | Do this |
 |---|---|
 | A player forgot the password | `GET /identity/accounts?username=` → check that it's really the owner (creation date, devices) → `POST …/password` |
-| A player paid but got no gems | `GET /player/payments/orders?accountId=` → `REVIEW`: accept or refuse. No paid order there: ask the payment provider |
+| A player paid but got no gems | `GET /player/payments/orders?accountId=` → `REVIEW`: accept or refuse. `CREATED`: the job asks every minute; if it stays, the payment API has a problem (log, status page). No order there: ask the payment provider |
+| The nightly check reports payments | `PAID_TWICE`: pay the second payment back in the payment system. `TX_ID_USED` or `UNKNOWN_ORDER`: `GET …/orders/{id}` and ask the payment provider |
+| The nightly check reports a wallet | somebody changed `wallet` by hand, or a bug. The line names the player and both numbers. Correct it with `POST …/gems`, so the history explains it |
 | A player says that gems are missing | `GET /player/players?nickname=` → `GET /player/players/{id}/wallet-history`: every gem has a reason there. Really our mistake → `POST …/gems` |
 | A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` |
 | Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION`: everybody gets a box at the next login |
@@ -188,8 +196,8 @@ the rules stay in the modules that own them.
 
 ```
  io.tanio.common.admin            AdminCall (who, from where, why) · AdminAudit · status, audit, settings, events
- io.tanio.player.admin.api            AdminPlayerController, AdminOfferController, and their requests
- io.tanio.player.admin.application    AdminPlayerService, AdminOfferService, PlayerDetails
+ io.tanio.player.admin.api            AdminPlayerController, AdminOfferController, AdminPaymentController, and their requests
+ io.tanio.player.admin.application    AdminPlayerService, AdminOfferService, AdminPaymentService, PlayerDetails
 ```
 
 Two examples from the code. A ban (`AdminAccountService`):
@@ -237,7 +245,7 @@ accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, 
 | ✔ 1 | token refresh, logout, password change | common part (audit, status, settings), accounts: search, ban, logout, password |
 | ✔ 2 | events between services; cannon upgrades, wallet | a ban works in all services at once; player page, history, gems; dead events |
 | ✔ 3a | shop, exp and levels, tank classes | items, offers, purchases |
-| 3b (next) | payment | orders, a check of all balances every night |
+| ✔ 3b | payment, nightly checks | orders: list, details, accept, refuse; the switch `payment.enabled` |
 | 4 | ranking, lobby, guilds | boards, online, kick, notices, guilds |
 | 5 | quests, reward boxes, news | boxes, quests, campaigns, news; web page |
 | 6 | contests | contests |

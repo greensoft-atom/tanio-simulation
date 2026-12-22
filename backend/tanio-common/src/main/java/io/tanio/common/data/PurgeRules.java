@@ -14,6 +14,11 @@ public class PurgeRules {
 
     private Map<String, Rule> rules = new TreeMap<>();
 
+    /** After so many days the first rows of this table may be gone. 0 = no rule, nothing is deleted. */
+    public int shortestDays(String table) {
+        return rules.values().stream().filter(rule -> rule.getTable().equals(table)).mapToInt(Rule::getDays).min().orElse(0);
+    }
+
     @Getter
     @Setter
     public static class Rule {

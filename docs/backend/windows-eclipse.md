@@ -65,6 +65,15 @@ The ZIP contains all Maven libraries, Lombok and the code.
 3. `GET /api/v1/me/tank-classes`: one free choice. `POST /api/v1/me/tank-classes/Hunter/unlock` uses it.
 4. As the admin: `GET /api/v1/admin/player/offers`, then `PUT …/offers/{id}` with another price. The old price is refused from now on.
 
+**Try buying gems** with the test payment (it pays every order at once; it only works because `1 setup` wrote
+`tanio.environment=dev` into your local file):
+
+1. As the player: `GET /api/v1/payments/products`, then `POST /api/v1/payments/orders` with `{"productId": 1}`. The answer has the
+   order id and `paymentUrl` `stub:order/<id>`: there's no real payment page.
+2. `POST /api/v1/payments/orders/{id}/confirm`: status `PAID`, 1,200 blue gems more. Call it again: nothing changes.
+3. Make one more order and don't confirm it. Within 3 min the job `payment-verify` pays it (`GET /api/v1/admin/player/status`).
+4. As the admin: `GET /api/v1/admin/player/payments/orders/{id}` shows the order and the message of the test payment.
+
 nginx isn't needed on Windows. A change in `tanio-common` is visible in all services at once, without a build.
 
 **New code without internet**: run `env/windows-pack.sh code` on the dev server, copy the new `tanio-code.bundle` over the old
@@ -94,7 +103,8 @@ first try on Red Hat 9 looks like this:
 
 ```bash
 sudo mkdir -p /etc/tanio                       # this server's settings, the same files as in backend/local
-#   tanio.properties  (database user and password, tanio.internal-token, tanio.swagger=false, tanio.db.ssl-mode=REQUIRED)
+#   tanio.properties  (database user and password, tanio.internal-token, tanio.swagger=false, tanio.db.ssl-mode=REQUIRED;
+#                      never tanio.environment=dev or tanio.payment.gateway=stub there: the test payment gives gems for free)
 #   jwt-private.pem   (only identity-service needs it)      jwt-public.pem
 mysql -u root -p -e "CREATE DATABASE tanio_player CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
 mysql -u root -p --default-character-set=utf8mb4 tanio_player < schema.sql     # then seed.sql; the same for tanio_identity

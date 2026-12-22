@@ -12,6 +12,18 @@ spring:
 
 server.port: 8120
 
+# Payment (docs/backend/economy-and-shop.md, section 3). The secret and the choice of the API are in tanio.properties:
+#   tanio.payment.gateway=none|stub  (stub: test payments without money, only with tanio.environment=dev)
+#   tanio.payment.callback-secret=…  (from the payment provider)
+# An admin switches new orders off with the setting payment.enabled.
+tanio.payment:
+  order-lifetime: 30m          # then EXPIRED. A payment that arrives later still counts
+  verify-every: 1m             # the job payment-verify asks the payment API about open orders
+  verify-after: 2m             # that are older than this
+  verify-batch: 100            # orders per run of the job
+  max-open-orders: 5           # per player at the same time
+  callback-max-age: 5m         # an older callback is refused, so a recorded one can't be sent again
+
 # wallet_tx: payments and admin changes are kept for ever, so they aren't in this list
 tanio.purge.rules:
   inbox: {table: processed_event, time: processed_at, days: 14}

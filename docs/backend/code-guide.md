@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.5** (2026-12-21, R23–R28). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.6** (2026-12-22, R23–R29). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -47,7 +47,7 @@ There are **two kinds of services**, and they are built differently:
          ▼
        MySQL
 
- infra  (planned)      clients of other services, payment provider: everything outside MySQL
+ infra                adapters for everything outside MySQL: the payment API now, clients of other services later
  config                Spring settings and beans of the service
 ```
 
@@ -56,7 +56,7 @@ There are **two kinds of services**, and they are built differently:
 | `api` | `…Controller`, `…Request`, sometimes `…Response` | application, domain (only simple values) | contain rules, use a repository, return an entity |
 | `application` | `…Service` and helpers, result objects | domain, other modules' services | know HTTP requests or JSON |
 | `domain` | entities, enums, value objects, repositories | only domain | know controllers, services or HTTP |
-| `infra` | HTTP clients, adapters | application, domain | contain rules |
+| `infra` | adapters: a class that implements an interface (a "port") of `application` and talks to the outside | application, domain | contain rules |
 
 The one exception: a service may throw `ApiException` with an HTTP status. One extra translation step would only add code.
 
@@ -74,7 +74,7 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 | `admin` | everything an admin can do (`administration.md`) | | **started** |
 | `me` | answers that need several modules: own profile, later the public card. Creates a new player | | **started** |
 | `liveops` | login calendar, quests, reward boxes, news | `player_login_calendar`, `daily_login_rule`, `quest_def`, `player_quest`, `reward_campaign`, `reward_box`, `news` | **started** |
-| `payment` | orders for real money | `payment_product`, `payment_order`, `payment_event` | planned |
+| `payment` | orders for real money, the messages of the payment API | `payment_product`, `payment_order`, `payment_event` | **exists** |
 | `shop` | offers, purchases, inventory, loadout; giving rewards (`RewardService`) | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory` | **exists** |
 | `progression` | cannon features, exp and level-up, tank classes, daily limits | `player_level_rule`, `player_feature`, `player_tank_class`, `feature_rule`, `player_daily` | **exists** |
 | `wallet` | gems, history, converting, VIP | `wallet`, `wallet_tx`, `vip_rule` | **exists** |
@@ -84,7 +84,8 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 
 **What one module may use of another**: its `…Service` classes and the read-only objects they return (`WalletInfo`, `WalletEntry`,
 `CannonInfo`), never a repository or an entity. There's one exception, the entity `Player`: every change of a player starts with
-locking this row, so everybody needs it. Three simple enums are also shared: `Currency`, `WalletReason` and `UnlockSource`. The list is in `CodeRules`.
+locking this row, so everybody needs it. Four simple enums are also shared: `Currency`, `WalletReason`, `UnlockSource` and
+`OrderStatus`. The list is in `CodeRules`.
 
 **Account id or `Player`?** A service often has the same read twice, and the parameter says who calls it:
 
@@ -173,12 +174,14 @@ locking this row, so everybody needs it. Three simple enums are also shared: `Cu
 | **Idempotency key** (table `idempotent_request`) | `IdempotentRequests`, used in the controllers | the phone sends "upgrade" twice after a bad connection, but the player pays once |
 | **Ledger** (history of a balance) | `Wallet.change` always returns the `WalletTx` row | every gem can be explained; the same thing can't be booked twice |
 | **Repeat after a deadlock** | `Transactions` | the player doesn't see an error that a second try solves |
+| **Ports and adapters**: interface + implementations | only where a part is really exchanged: `PaymentGateway` in `payment/application`, `StubPaymentGateway` and `NoPaymentGateway` in `payment/infra`. The real provider will be a third class | the payment code doesn't change when the provider does; the tests use their own `TestPaymentGateway` |
+| **One writer of a status** | only `PaymentRecorder` changes the status of an order, whoever brings the news (callback, confirm, job, admin) | one place for "may this order still be paid?"; parallel news are booked once |
+| **Read-only checks** | `NightlyCheck` beans, run by `NightlyChecks` | numbers that must match are compared every night; a person decides what to repair |
 
 ### 5.2 Planned
 
 | Pattern | For what |
 |---|---|
-| **Ports and adapters**: interface + implementations | only where a part is really exchanged: `PaymentGateway` (test version now, real provider later) |
 | **Game loop, spatial grid, one thread per room** | game-server (§8) |
 
 ### 5.3 Not used on purpose
@@ -214,7 +217,8 @@ locking this row, so everybody needs it. Three simple enums are also shared: `Cu
 | refuse a request | `throw new ApiException(status, "CODE", "text")` |
 | change a number of the game | table `setting` or a rule table, not Java. In Java: `settings.number("…")` in the constructor |
 | return a long list | `PageQuery` as parameter in the controller, `page.answer(…)` in the service |
-| call another service or a payment provider | `infra` (planned) |
+| call another service or a payment provider | an interface in `application` (what we need), the class that does it in `infra`. Call it outside the transaction (§7) |
+| compare numbers every night that must match | a bean that implements `NightlyCheck`, in the module of the tables. It only reports |
 | share technical code between services | `tanio-common`, never game rules |
 
 **Names**: `…Controller`, `…Request`, `…Response`, `…Service`, `…Repository`. `…Info` = read-only object for other modules. Entities
@@ -278,7 +282,8 @@ deadlock. `CodeRulesTest` finds it. The single exception, a separate transaction
 More rules:
 
 1. The lock on the player row comes first (`database.md` §5).
-2. No HTTP call and no password check inside a transaction.
+2. No HTTP call and no password check inside a transaction. Example: `PaymentService.order` saves the order, the transaction ends,
+   then it asks the payment API for the payment page.
 3. An `ApiException` undoes everything. If something must be saved although the request is refused, the transaction returns a result
    and the exception comes after it (`AuthService.login`, `SessionService.refresh`: a stolen token ends the session).
 4. After a deadlock the work runs again from the beginning. So change only the database in it, no fields and no lists outside.
@@ -317,10 +322,12 @@ Details: `realtime-and-rooms.md` §5.
 | Repeated requests | `IdempotentRequests` | the same `Idempotency-Key` gets the first answer |
 | Transactions | `Transactions` | the only place that starts one; runs the work again after a deadlock (§7) |
 | Old rows | `PurgeJob`, `PurgeRules` | deletes them every night at 04:00 UTC, rules in the YAML files |
+| Nightly checks | `NightlyCheck`, `NightlyChecks`, `OutboxCheck` | 04:30 UTC: every check of the service; problems as ERROR in the log, the count on the status page |
+| Environment | `tanio.environment` | `production` unless the local file says `dev`. Test parts (the test payment) refuse to start in production |
 | Long lists | `PageQuery`, `PageResponse` | `?limit=50&cursor=…` → `{items, nextCursor}` |
 | Game data | `TankClasses` (`gamedata/classes.json`), `Reward` | the tree of the 31 classes; the one format for all rewards in tables. Both are checked when they're read |
 | Days | `GameDay` | the date in the game time zone, for everything that counts "per day" |
-| Small helpers | `Json`, `Sha256` | JSON text ↔ object, hash |
+| Small helpers | `Json`, `Sha256` | JSON text ↔ object, hash, signature (HMAC) |
 | Database | `AssignedIdEntity`, `TimeUuid`, `LikePattern` | no extra SELECT before an insert when we set the id ourselves; ids that start with the time; safe search for the beginning of a name |
 
 The file `backend/lombok.config` belongs to the code: with it, Jackson can read our `@Value` classes back from JSON (events, stored
@@ -336,10 +343,10 @@ clear message.
 
 | Kind | Tests | State |
 |---|---|---|
-| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `CatalogTest`, `RewardTest`, `TankClassesTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest` | in use; for every rule |
+| Rules, without Spring and database (milliseconds) | `AccountTest`, `PlayerTest`, `LevelTableTest`, `FeatureTableTest`, `VipTableTest`, `CatalogTest`, `RewardTest`, `TankClassesTest`, `RegisterRequestTest`, `CachedTest`, `PageQueryTest`, `TimeUuidTest`, `PaymentOrderTest`, `NightlyChecksTest`, `Sha256Test` | in use; for every rule |
 | Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports, unclear transactions, `@Data` in requests. It also notices a service that isn't in the lists |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
-| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
+| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, `PaymentApiTest`, `AdminPaymentApiTest`, `NightlyCheckTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
 | Load test with 2,000 test players | game-server | planned (Phase 2) |
 
 **Test tools for all services** are in the project `tanio-test`: `ServiceTest` (starts the service, sends requests, also many at the
@@ -360,7 +367,7 @@ stays. If MySQL isn't running, these tests are skipped and the build says so.
 | 5 | The repeat after a deadlock (`database.md` §5) wasn't written | ✔ solved 2026-12-21: `Transactions` |
 | 6 | No automatic test of a whole service with a real MySQL | ✔ solved 2026-12-21 (§10) |
 | 7 | A ban wasn't sent to the other services | ✔ solved 2026-12-21: events. Reading still works until the access token ends (at most 30 min), changes don't |
-| 8 | Nobody compares the balances with the gem history every night (`database.md` §11) | planned with the payment |
+| 8 | Nobody compares the balances with the gem history every night (`database.md` §11) | ✔ solved 2026-12-22: `WalletCheck` and the other nightly checks |
 | 9 | Players got no exp, so they stayed at level 1 | ✔ exp boxes and level-ups since 2026-12-21. Exp from battles comes with the results of the game-server |
 
 **Review of 2026-12-21** (R27): all main code read by the author and by an independent reader. All 11 points were repaired on the same

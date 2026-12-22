@@ -230,7 +230,7 @@ CREATE TABLE payment_order (
   currency      VARCHAR(4) COLLATE ascii_bin NOT NULL,   -- copied
   amount_minor  BIGINT NOT NULL,                         -- copied
   real_currency VARCHAR(3) COLLATE ascii_bin NOT NULL,   -- copied
-  status        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- CREATED, PAID, FAILED, EXPIRED, REVERSED, REVIEW (wrong amount: nothing credited, an admin looks)
+  status        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- CREATED, PAID, FAILED, EXPIRED, REVERSED, REVIEW (wrong amount: nothing credited, an admin looks), REFUSED
   payment_tx_id VARCHAR(100) COLLATE ascii_bin NULL,     -- id from the payment API
   status_note   VARCHAR(255) NULL,
   created_at    DATETIME(3) NOT NULL,
@@ -251,7 +251,7 @@ CREATE TABLE payment_event (
   order_id   BIGINT NULL,                             -- empty if the order is unknown
   source     VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- CALLBACK, CONFIRM, JOB
   payload    JSON NOT NULL,
-  outcome    VARCHAR(24) COLLATE ascii_bin NOT NULL,  -- CREDITED, ALREADY_DONE, WRONG_AMOUNT, ...
+  outcome    VARCHAR(24) COLLATE ascii_bin NOT NULL,  -- list in the Java enum PaymentOutcome
   created_at DATETIME(3) NOT NULL,
   PRIMARY KEY (id),
   KEY ix_order_id (order_id)
@@ -432,7 +432,7 @@ CREATE TABLE setting (
 
 -- Makes sure that only one of the two instances runs a job.
 CREATE TABLE job_lock (
-  name         VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example outbox:lobby, payment-verify, purge
+  name         VARCHAR(60) COLLATE ascii_bin NOT NULL,  -- for example outbox:lobby, payment-verify, purge, nightly-checks
   owner        VARCHAR(60) COLLATE ascii_bin NULL,      -- host + process
   locked_until DATETIME(3) NOT NULL,                    -- after this time another instance may take the job
   last_run_at  DATETIME(3) NULL,

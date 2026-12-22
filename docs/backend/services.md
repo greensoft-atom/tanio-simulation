@@ -133,7 +133,7 @@ io.tanio.player
     domain/                      JPA entities (aggregates), value objects, domain events, repository interfaces
     infra/                       clients to other services, mappers, adapters
   liveops/      (quests, reward boxes, news; same layers in every module)
-  payment/      (orders, PaymentGateway + stub)
+  payment/      (orders, messages of the payment API; infra: the test payment)
   shop/         (offers, purchases, inventory, loadout, giving rewards)
   progression/  (exp, level, features, tank classes)
   wallet/       (gems, history, vip)

@@ -4,18 +4,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
+import io.tanio.common.data.Sha256;
 import io.tanio.test.Answer;
 import io.tanio.test.ServiceTest;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-/** Base of the tests of this service: requests as any player or as an admin, without a real access token. */
+/**
+ * Base of the tests of this service: requests as any player or as an admin, without a real access token. Payments go to
+ * {@link TestPaymentGateway}; the job that asks about open orders only runs when a test calls it.
+ */
+@Import(TestPaymentGateway.class)
+@TestPropertySource(properties = {"tanio.environment=dev", "tanio.payment.gateway=stub", "tanio.payment.verify-every=1h",
+        "tanio.payment.callback-secret=" + ApiTest.PAYMENT_SECRET})
 abstract class ApiTest extends ServiceTest {
 
     static final long ADMIN = 999_999;
+    static final String PAYMENT_SECRET = "test-payment-secret";
     private static final AtomicLong NEXT_ACCOUNT = new AtomicLong(1000);
 
     /** @param values for places like {name} in the path; they're written correctly for a URL */
@@ -90,6 +101,34 @@ abstract class ApiTest extends ServiceTest {
     void switchOff(long offer, String itemCode) throws Exception {
         assertThat(put(ADMIN, "/admin/player/offers/" + offer, "{'itemId': " + item(itemCode) + ", 'priceRed': 1, 'enabled': false, 'reason': 'only a test'}")
                 .getStatus()).isEqualTo(200);
+    }
+
+    /** Orders a gem pack. @return the id of the order */
+    long newOrder(long account, long productId) throws Exception {
+        Answer answer = post(account, "/payments/orders", "{'productId': " + productId + "}");
+        assertThat(answer.getStatus()).as(answer.getBody().toString()).isEqualTo(200);
+        return answer.at("order.id").asLong();
+    }
+
+    /** A message of the payment API, in the format of our contract. */
+    static String paymentMessage(long orderId, String txId, String status, long amountMinor) {
+        return "{\"orderId\": " + orderId + ", \"paymentTxId\": \"" + txId + "\", \"status\": \"" + status + "\", \"amountMinor\": "
+                + amountMinor + ", \"realCurrency\": \"USD\", \"occurredAt\": \"2026-12-22T10:00:00Z\"}";
+    }
+
+    /** Sent and signed like the payment API does it. */
+    Answer paymentCallback(String body) throws Exception {
+        String now = String.valueOf(clock.instant().getEpochSecond());
+        return paymentCallback(body, now, Sha256.hmac(PAYMENT_SECRET, now + "." + body));
+    }
+
+    /** Without a login: the signature is the protection. */
+    Answer paymentCallback(String body, String timestamp, String signature) throws Exception {
+        MockHttpServletRequestBuilder request = MockMvcRequestBuilders.post("/api/v1/payments/callback");
+        if (timestamp != null) {
+            request.header("X-Timestamp", timestamp).header("X-Signature", signature);
+        }
+        return send(request, body);
     }
 
     /** An admin changes a number of the table setting. */

@@ -23,7 +23,8 @@ final class CodeRules {
     /** Domain classes that other modules may use too: the player row and simple lists of words. Everything else stays inside its module. */
     private static final String SHARED_ENTITY = "io.tanio.player.profile.domain.Player";
     private static final List<String> SHARED_WORDS = Arrays.asList("io.tanio.player.wallet.domain.Currency",
-            "io.tanio.player.wallet.domain.WalletReason", "io.tanio.player.progression.domain.UnlockSource");
+            "io.tanio.player.wallet.domain.WalletReason", "io.tanio.player.progression.domain.UnlockSource",
+            "io.tanio.player.payment.domain.OrderStatus");
     /** What each layer may use inside its own module. */
     private static final Map<String, List<String>> LAYERS = new HashMap<>();
     /** Never used in this project, see code-guide.md 5.3. */

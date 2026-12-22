@@ -7,12 +7,16 @@ import io.tanio.common.data.GameDay;
 import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.data.JobRunner;
 import io.tanio.common.data.Json;
+import io.tanio.common.data.NightlyCheck;
+import io.tanio.common.data.NightlyChecks;
 import io.tanio.common.data.PurgeJob;
 import io.tanio.common.data.PurgeRules;
 import io.tanio.common.data.Transactions;
 import io.tanio.common.events.Outbox;
+import io.tanio.common.events.OutboxCheck;
 import java.time.Clock;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.TimeZone;
 import javax.persistence.EntityManagerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -74,6 +78,17 @@ public class TanioData {
     @Bean
     PurgeJob purgeJob(PurgeRules rules, JdbcTemplate jdbc, JobRunner jobs, Clock clock) {
         return new PurgeJob(rules, jdbc, jobs, clock);
+    }
+
+    /** Every bean of the type NightlyCheck is run, also those of the service. */
+    @Bean
+    NightlyChecks nightlyChecks(List<NightlyCheck> checks, JobRunner jobs) {
+        return new NightlyChecks(checks, jobs);
+    }
+
+    @Bean
+    OutboxCheck outboxCheck(Outbox outbox, Clock clock) {
+        return new OutboxCheck(outbox, clock);
     }
 
     @Bean

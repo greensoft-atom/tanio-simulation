@@ -104,13 +104,24 @@ public class WalletService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void change(Player player, Currency currency, long delta, WalletReason reason, String refId) {
-        profiles.checkLocked(player);
-        Wallet wallet = wallets.findById(new Wallet.Key(player.getAccountId(), currency)).orElseThrow(() -> noWallet(currency));
+        Wallet wallet = lockedWallet(player, currency);
         if (delta < 0 && !wallet.canPay(-delta)) {
             throw new ApiException(HttpStatus.CONFLICT, "SHOP_INSUFFICIENT_FUNDS",
                     "Not enough " + currency + " gems: " + wallet.getBalance() + " of " + -delta);
         }
         history.save(wallet.change(delta, reason, refId, clock.instant()));
+    }
+
+    /**
+     * Takes gems back after the real money went back (a refund), also if the player has spent them already. That's the only
+     * case in which a balance goes below 0; then the player can't buy anything until it's 0 or more again.
+     *
+     * @param player locked by the caller
+     * @param gems   above 0
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void takeBack(Player player, Currency currency, long gems, WalletReason reason, String refId) {
+        history.save(lockedWallet(player, currency).change(-gems, reason, refId, clock.instant()));
     }
 
     /**
@@ -123,6 +134,11 @@ public class WalletService {
         change(player, currency, -price, reason, refId);
         long points = currency == Currency.RED ? price * vipPointsPerRed.getAsInt() : price;
         player.addVipPoints(points, vipTable.get().levelAt(player.getVipPoints() + points), clock.instant());
+    }
+
+    private Wallet lockedWallet(Player player, Currency currency) {
+        profiles.checkLocked(player);
+        return wallets.findById(new Wallet.Key(player.getAccountId(), currency)).orElseThrow(() -> noWallet(currency));
     }
 
     private static long balance(List<Wallet> wallets, Currency currency) {

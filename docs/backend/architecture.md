@@ -133,7 +133,7 @@ In every phase, the admin endpoints are built together with their feature (`admi
    Eclipse on Windows ✔ (`windows-eclipse.md`), game data extracted from client assets.
 1. **Identity + Player** (in progress): register ✔, login ✔, own profile ✔, refresh/logout ✔, events between services ✔, wallet and
    VIP points ✔, cannon upgrades ✔, exp and level-up ✔, class unlocks ✔, catalog, shop, inventory, loadout ✔, admin endpoints for all of
-   these ✔; next: payment orders (stub gateway), nightly check of the balances, `GET /config`, nickname change.
+   these ✔, payment orders with a test payment ✔, nightly checks of balances and payments ✔; next: `GET /config`, nickname change.
 2. **Realtime core**: protocol, game-server, FFA mode, bots, tickets, results → ranking → rewards; load test
    at 2,000 CCU.
 3. **Lobby + Guild, first public test**: presence, friends, party, quick chat/emotes, matchmaking, guilds (treasury,

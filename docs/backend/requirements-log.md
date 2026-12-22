@@ -397,3 +397,17 @@ fix all 11 point and start the shop after tha
 
 Result: D98–D99, all 11 points are repaired (`code-guide.md` §11). Then the shop: catalog, purchase, inventory, loadout, exp and level-ups,
 tank classes, and the admin endpoints for items, purchases and offers (D100–D102).
+
+## R29 · 2026-12-22: build the payment
+
+Answer to the question "Shall I build the payment part next, as it is designed there?" (orders for gem packs with a test payment,
+the admin endpoints for orders, a nightly check of all gem balances; `economy-and-shop.md` §3).
+
+```text
+Yes, please go ahead, but please keep code to be clean and easy to read and maintainable and scaleable and administratable
+```
+
+Result: D103–D105. Gem packs, orders, the test payment, the signed message of the payment API, a job that asks about open orders, the
+admin endpoints for orders (list, details, accept, refuse) and the switch `payment.enabled`. Every night the job `nightly-checks`
+compares all gem balances with their history and looks for payments and events that need a person (`economy-and-shop.md` §3,
+`database.md` §11).

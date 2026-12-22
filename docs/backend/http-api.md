@@ -1,6 +1,6 @@
 # HTTP API
 
-Status: **DESIGN v3.7 (draft), part of it exists**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **DESIGN v3.8 (draft), part of it exists**. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -37,6 +37,7 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 | shop | `GET /shop/catalog`, `POST /shop/purchase` |
 | inventory | `GET /me/inventory`, `PUT /me/loadout` |
 | tank classes | `GET /me/tank-classes`, `POST /me/tank-classes/{classId}/unlock` |
+| payment | `GET /payments/products`, `POST /payments/orders`, `POST /payments/orders/{orderId}/confirm`, `POST /payments/callback` |
 | admin | the endpoints marked in `administration.md` §4 |
 
 Everything else in this file is the plan. The exact fields are on the Swagger page of each service:
@@ -53,6 +54,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `AUTH_BANNED` | 403 | the account is banned: at the login with the right password, and at every request that changes something |
 | `AUTH_WRONG_PASSWORD` | 403 | password change: the old password is wrong. Counts like a wrong login |
 | `AUTH_USERNAME_TAKEN` | 409 | |
+| `PAYMENT_BAD_SIGNATURE` | 401 | only the payment callback: wrong signature, or the timestamp is more than 5 min away |
 | `AUTH_LOCKED` | 423 | 10 wrong passwords within 15 min; locked for 15 min |
 | `AUTH_TOO_MANY_ATTEMPTS` | 429 | 50 wrong logins from one IP within 15 min |
 | `FEATURE_NOT_FOUND` | 404 | the features are 0–7 |
@@ -67,6 +69,11 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `SHOP_ALREADY_OWNED` | 409 | a look that the player has already, also as a part of a package |
 | `SHOP_LIMIT_REACHED` | 409 | this offer was bought `limitPerAccount` times |
 | `SHOP_DAILY_LIMIT` | 409 | no more exp boxes today. Possible again on the next game day |
+| `PAYMENT_PRODUCT_NOT_FOUND`, `PAYMENT_ORDER_NOT_FOUND` | 404 | also for the order of another player |
+| `PAYMENT_TOO_MANY_ORDERS` | 429 | 5 orders are open. They're closed after 30 min |
+| `PAYMENT_OFF` | 503 | an admin switched new orders off, or no payment API is connected. `GET /payments/products` says `available: false` |
+| `PAYMENT_UNAVAILABLE` | 503 | the payment API doesn't answer. Try again later |
+| `PAYMENT_BAD_MESSAGE` | 400 | only the payment callback: a field is missing |
 | `CLASS_NOT_FOUND` | 404 | there's no tank class with this id |
 | `CLASS_ALREADY_UNLOCKED` | 409 | |
 | `CLASS_PARENT_MISSING` | 409 | the class before it in the tree must be unlocked first |
@@ -79,6 +86,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `ACCOUNT_NOT_FOUND`, `EVENT_NOT_FOUND`, `SETTING_NOT_FOUND`, `ITEM_NOT_FOUND` | 404 | only admin endpoints |
 | `ACCOUNT_WRONG_STATUS`, `ACCOUNT_IS_ADMIN` | 409 | only admin endpoints: for example the account is banned already |
 | `SETTING_WRONG_TYPE`, `SHOP_OFFER_INVALID` | 400 | only admin endpoints. The message says what is wrong |
+| `PAYMENT_WRONG_STATUS` | 409 | only admin endpoints: only an order in `REVIEW` can be accepted or refused |
 | `ITEM_CANT_BE_TAKEN`, `CLASS_HAS_CHILDREN` | 409 | only admin endpoints: an exp box was opened already; another unlocked class needs this one |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
 
@@ -100,6 +108,17 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 3. Hide or grey out what can't be bought: `requiredLevel` is too high; the look is in the inventory; the class is in `unlocked`; the
    number in `limitedOffersBought` equals `limitPerAccount`. The server checks everything again.
 4. `received` in the answer of a purchase is for the window "You received …". `level` has the new player level, also after an exp box.
+
+**Rules for the client: buying gems**
+
+1. `GET /payments/products`. If `available` is false, show "not possible at the moment" instead of the packs. The price is
+   `amountMinor` in the smallest unit: 199 USD = 1.99 USD.
+2. `POST /payments/orders` with the `productId`. Open `paymentUrl` in the browser. Nothing is paid before that, so no `Idempotency-Key`
+   is needed: a second order that isn't paid simply ends after 30 min.
+3. When the player comes back to the game, `POST /payments/orders/{orderId}/confirm`. The answer has the order and the new gems.
+   `CREATED` = not paid yet: ask again a few seconds later, at most for a minute, then say "we'll add the gems as soon as the payment
+   arrives". The server books it alone, also if the game is closed.
+4. Confirm can be called as often as needed; the gems are never given twice.
 
 ## identity-service: `/api/v1/auth`
 
@@ -137,10 +156,10 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | | `POST /me/tank-classes/{classId}/unlock` | spend a class choice (parent must be unlocked) → the same answer as `GET`. Needs an `Idempotency-Key`. With gems: buy its offer in the shop |
 | Wallet | `GET /me/wallet` · `GET /me/wallet/history?cursor=&limit=` | `{blue, red, bluePerRed}` · every gem movement with its reason, newest first |
 | | `POST /me/wallet/convert` | `{redAmount, expectedBlue}` → red −n, blue +n × rate (D29) → `{blue, red}`. `expectedBlue` = `redAmount` × `bluePerRed`, as the player saw it |
-| Payment | `GET /payments/products` | gem packs: id, gems, color, real price |
-| | `POST /payments/orders` | `{productId}` → `{orderId, amount, currency, paymentUrl}` |
-| | `POST /payments/orders/{orderId}/confirm` | after the payment page: asks the payment API if there was no callback yet (stub: success) → credits once → `{status, wallet}` |
-| | `POST /payments/callback` | only for the payment API: signed, no JWT (`economy-and-shop.md` §3) |
+| Payment | `GET /payments/products` | `{available, products: [{id, code, gems, currency, amountMinor, realCurrency}]}` |
+| | `POST /payments/orders` | `{productId}` → `{order, paymentUrl}`. `order`: `{id, gems, currency, amountMinor, realCurrency, status, createdAt, expiresAt, …}` |
+| | `POST /payments/orders/{orderId}/confirm` | after the payment page: asks the payment API if it isn't paid yet (test payment: paid) → books once → `{order, wallet}` |
+| | `POST /payments/callback` | only for the payment API: signed, no JWT → `{outcome}` (`economy-and-shop.md` §3) |
 | Shop | `GET /shop/catalog` | `{items: [{id, category, code, name: {en, ko}, attributes, requiredLevel, enabled}], offers: [{id, itemId, quantity, priceBlue, priceRed, discountPct, startsAt, endsAt, limitPerAccount, sort, enabled}]}`, with `ETag`. An empty price = not sold for these gems |
 | | `POST /shop/purchase` | `{offerId, currency, expectedPrice}` → checks → pay and get in one transaction → `{purchaseId, received: {items: [{itemId, quantity, owned}], tankClasses, exp, blue, red}, wallet, vipLevel, level: {level, grade, exp, expToNext, freeFeaturePoints, freeClassChoices}}`. Exp boxes and packages are opened at once (D37) |
 | Inventory | `GET /me/inventory` | `{items: [{itemId, quantity}], limitedOffersBought: {offerId: times}, expBoxesLeftToday}`. The last one is empty if there's no daily limit |

@@ -1,8 +1,8 @@
 # Economy: Gems, Wallet, Payment, Shop, Equipment, VIP
 
-Status: **DESIGN v1.4**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82, D97, D100 and D101 (requirements R7, R12, R15, R16).
-**In the code**: wallet, ledger, converting and VIP points (§1, §2, §7), shop, inventory and loadout (§4, §5). Payment (§3) and
-equipment in battle (§4.1) are the plan.
+Status: **DESIGN v1.5**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82, D97, D100, D101, D103 and D104 (requirements R7,
+R12, R15, R16). **In the code**: wallet, ledger, converting and VIP points (§1, §2, §7), payment (§3), shop, inventory and loadout
+(§4, §5). Equipment in battle (§4.1) is the plan.
 Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `wallet`, `shop` and `payment`, schema
 `tanio_player`. Numbers marked **(default)** are starting values in seed data; they can be changed without code changes.
 
@@ -38,38 +38,81 @@ Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`,
 
 ## 3. Payment (our own payment API, R7)
 
-For now we implement only our side: create an order, and when the payment API says it succeeded,
-credit the wallet exactly once. The payment API is behind an interface, and the dev stub always
-answers SUCCESS. The contract below is ours (D56). If the real API looks different, only the adapter class changes.
+We implement only our side: create an order, and when the payment API says it was paid, give the gems exactly once. The payment
+API is behind the interface `PaymentGateway`; today there's a test version that pays every order without money. The contract below
+is ours (D56). If the real API looks different, only one new class in `payment/infra` is needed.
 
 ```
 1. Client → POST /api/v1/payments/orders {productId}           (productId = a gem pack in payment_product)
-   player-service: payment_order(id, account, product, amount, currency, status=CREATED)
-   ← {orderId, amount, currency, paymentUrl}
+   player-service: payment_order(…, status CREATED), then PaymentGateway.start(order)
+   ← {order, paymentUrl}
 2. Client opens paymentUrl in the browser; the player pays there (outside this backend)
 3. Payment API → POST /api/v1/payments/callback                (server to server, signed)
-   {orderId, paymentTxId, status: PAID|FAILED|REFUNDED, amount, currency, occurredAt}
-   player-service: check signature, order, amount and currency → one transaction:
-   order PAID (unique payment_tx_id) + credit gems + wallet_tx(PAYMENT)
+   {orderId, paymentTxId, status: PAID|FAILED|REFUNDED, amountMinor, realCurrency, occurredAt}
+   ← {outcome}
 4. Client → POST /api/v1/payments/orders/{orderId}/confirm     (when the player comes back to the game)
-   still CREATED → PaymentGateway.verify(orderId) asks the payment API → same transaction as step 3
-   ← {status, wallet}
+   not paid yet → PaymentGateway.verify(order) asks the payment API
+   ← {order, wallet}
+5. Job payment-verify, every minute: asks about every order that is open for more than 2 min; closes it after 30 min
 ```
 
-- **Signature**: headers `X-Timestamp` and `X-Signature` = HMAC-SHA256 over `timestamp + "." + body`, with a shared secret
-  from `/etc/tanio`. A callback with a wrong signature or a timestamp more than 5 min old is refused. nginx can also limit
-  this path to the IPs of the payment API.
-- **Lost callbacks**: a job asks `verify` for every order that has been `CREATED` for more than 2 min. Orders expire after
-  30 min, with one last check at that moment.
-  Callback, confirm and job use the same transaction, so a payment is credited once, whoever comes first. A payment that
-  arrives after the expiry is still credited.
-- **Amounts** come from `payment_product` on the server, never from the client. If the paid amount or currency is
-  different, nothing is credited and the order gets the status `REVIEW` for an admin. Gems and price are copied into the order when
-  it is created, so a later change of the pack doesn't matter.
-- **Refund or chargeback** (`REFUNDED`) → order REVERSED + `wallet_tx(PAYMENT_REVERSAL)`. The balance may become negative.
-  Then the player can't buy anything until the balance is 0 or more.
-- `PaymentGateway` has two implementations: `StubPaymentGateway` (dev, always SUCCESS) and later `HttpPaymentGateway`.
-  With the production profile the service **doesn't start** if the stub is configured.
+**In the code**: everything of this section. The module `payment`: `PaymentService` (packs, order, confirm, job), `PaymentCallbacks`
+(signature), `PaymentRecorder` (the only class that changes the status of an order and so gives or takes gems), `PaymentGateway` with
+`StubPaymentGateway` and `NoPaymentGateway`. The HTTP calls to the payment API are made outside a transaction; what they return is
+booked in one transaction: lock the player, read the order, change it, gems and history row, store the message.
+
+**Status of an order**
+
+| Status | Meaning | Gems |
+|---|---|---|
+| `CREATED` | waiting for the payment | no |
+| `PAID` | paid, the gems are given | yes |
+| `FAILED` | the payment API says it failed. A later payment still counts | no |
+| `EXPIRED` | nothing came within 30 min. A later payment still counts | no |
+| `REVIEW` | paid, but another amount or currency than the price. An admin decides (`administration.md` §4.3) | no |
+| `REFUSED` | an admin closed a `REVIEW` order. The money goes back in the payment system | no |
+| `REVERSED` | refunded: the money went back, and the gems were taken back | taken back |
+
+**What a message of the payment API changes** (the outcome is stored with the message in `payment_event`):
+
+| Message | Order is … | Outcome |
+|---|---|---|
+| PAID, right amount | `CREATED`, `FAILED`, `EXPIRED` | `CREDITED`: order `PAID`, gems given |
+| PAID, other amount or currency | `CREATED`, `FAILED`, `EXPIRED` | `WRONG_AMOUNT`: order `REVIEW`, no gems |
+| PAID with the same payment id | `PAID`, `REVIEW`, `REFUSED`, `REVERSED` | `ALREADY_DONE` |
+| PAID with another payment id | `PAID`, `REVIEW`, `REFUSED`, `REVERSED` | `PAID_TWICE`: nothing. An admin pays the second payment back |
+| PAID with a payment id that paid another order | `CREATED`, `FAILED`, `EXPIRED` | `TX_ID_USED`: nothing |
+| FAILED | `CREATED` · other | `FAILED` · `IGNORED` |
+| REFUNDED of the payment that paid it | `PAID` · `REVERSED` | `REVERSED`: gems taken back · `ALREADY_DONE` |
+| REFUNDED of another payment, or of an order without gems | any | `IGNORED` |
+| anything | there's no such order | `UNKNOWN_ORDER`, stored without an order |
+
+`PAID_TWICE`, `TX_ID_USED` and `UNKNOWN_ORDER` are errors in the log and are counted by the nightly check (`database.md` §11).
+
+- **Signature**: headers `X-Timestamp` (seconds since 1970) and `X-Signature` = HMAC-SHA256 over `timestamp + "." + body`, as hex,
+  with the secret `tanio.payment.callback-secret` from `/etc/tanio`. A wrong signature or a timestamp more than 5 min away is refused
+  (401) and isn't stored. nginx can also limit this path to the IPs of the payment API.
+- **Every signed callback is stored**, also one that changes nothing. An answer to our own question is stored only if it isn't
+  "nothing yet", otherwise the job would write a row every minute.
+- **Lost callbacks**: the job asks again; confirm asks when the player comes back. Callback, confirm and job lock the same player
+  row, so a payment is booked once, whoever comes first.
+- **Amounts** come from `payment_product` on the server, never from the client. Gems and price are copied into the order when it is
+  created, so a later change of the pack doesn't matter.
+- **Refund** → the gems are taken back, also if the player has spent them. The balance may become negative; then the player can't
+  buy anything until it is 0 or more.
+- At most 5 open orders per player (`PAYMENT_TOO_MANY_ORDERS`), against a client that makes orders without end.
+- Buying gems gives no VIP points; spending them does (§7).
+
+**Settings**
+
+| Where | Name | Meaning |
+|---|---|---|
+| `tanio.properties` | `tanio.payment.gateway` | `none`: nobody can buy gems (the default). `stub`: test payments without money, only with `tanio.environment=dev` (D104). Later the real API |
+| `tanio.properties` | `tanio.payment.callback-secret` | from the payment provider. Empty: every callback is refused |
+| `application.yml` | `tanio.payment.*` | order lifetime 30 min, the job every minute for orders older than 2 min, 100 per run, 5 open orders, callbacks 5 min |
+| table `setting` | `payment.enabled` | 0 = an admin stopped new orders, for example during a problem with the payment API. Payments that arrive are still booked |
+
+- **The test payment** (`stub`): `paymentUrl` is `stub:order/<id>`, there's no page. The client calls confirm, and the order is paid.
 - Gem packs **(default, USD)**. Buying blue directly is always cheaper than buying red and converting it:
 
 | Blue pack | 1,200 | 3,000 | 8,000 | Red pack | 100 | 300 | 1,000 |

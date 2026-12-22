@@ -1,6 +1,7 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v4.3**. Implements D3, D21, D66–D73, D92, D95 and D96. Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
+Status: **DESIGN v4.4**. Implements D3, D21, D66–D73, D92, D95, D96 and D105.
+Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
 
 | Doc | Content |
 |---|---|
@@ -387,17 +388,23 @@ MySQL must never be reachable from the internet: the MySQL 8.0 line gets no secu
 
 ## 11. Nightly checks
 
-After the purge, a job compares numbers that must match, and writes an error into the log if they don't. It never
-repairs anything by itself.
+After the purge, at 04:30 UTC, the job `nightly-checks` compares numbers that must match. Every problem is an ERROR in the log, and
+the status page shows how many each check found. It never repairs anything by itself (D105).
+
+**In the code**: wallets, payments and events. Each is a bean of the type `NightlyCheck`; a new check needs no other change. The
+guild checks come with the lobby.
 
 | Check | Must be |
 |---|---|
-| `wallet.balance` | = `balance_after` of the newest ledger row |
+| `wallet.balance` | = `balance_after` of the newest ledger row. Only if that row is younger than the shortest purge time of `wallet_tx` (35 days), because newer rows of an inactive player may be deleted already. 1,000 players per query |
 | `guild.treasury_blue` | = `balance_after` of the newest treasury row |
 | `guild.member_count` | = number of `guild_member` rows |
 | `player.guild_id` | = `guild_member` (compared through the internal API) |
 | outbox | no `DEAD` rows, no `PENDING` rows older than 10 min |
-| payments | no `REVIEW` orders, no `CREATED` orders older than 1 h |
+| payments | no `REVIEW` orders, no `CREATED` orders older than 1 h, no message of the last day that a person must clear up (`economy-and-shop.md` §3) |
+
+**Measured** on 2026-12-22 (MySQL 8.0.28, 630,000 ledger rows): the wallet query for 1,000 players with 60 rows each takes 0.1 s. It
+reads the unique key of `wallet_tx` only, so the time grows with the rows per player: 100,000 players need about 10 s to 1 min.
 
 ## 12. To do in Phase 1
 
@@ -407,6 +414,6 @@ repairs anything by itself.
 | 2 | ✔ done 2026-12-21: `tanio-common` with `job_lock`, outbox relay, inbox, `idempotent_request`, purge job, repeat after a deadlock, UUID v7 |
 | 3 | ✔ done 2026-12-21: `DevTool` with `reset`, `apply` and `check` (§3) |
 | 4 | `env/mysql-dev.sh`: same isolation level, lock timeout and binlog as production |
-| 5 | the nightly checks of §11, first the one for the wallets |
+| 5 | ✔ done 2026-12-22: the nightly checks of §11 for wallets, payments and events |
 | 6 | nginx: `/api/v1/players/{id}/stats` must go to ranking-service. Today it goes to player-service |
 | 7 | Production (Phase 3, with the release scripts): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 |

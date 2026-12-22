@@ -8,10 +8,10 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class PlayerConfig {
 
-    /** Nothing is open yet. News and the payment callback will be added here. */
+    /** Paths without login. The payment callback is protected by its signature. Later also the news. */
     @Bean
     PublicPaths publicPaths() {
-        return new PublicPaths();
+        return new PublicPaths("/api/v1/payments/callback");
     }
 
     @Bean
