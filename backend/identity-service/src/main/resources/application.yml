@@ -12,10 +12,11 @@ spring:
 
 server.port: 8110
 
-# Events go to these services. Production has two instances: write both into /etc/tanio/tanio.properties,
+# Events go to these services. Production has two instances of player: write both into /etc/tanio/tanio.properties,
 # tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121
 tanio.events.receivers:
   player: ${tanio.player.url:http://127.0.0.1:8120}
+  lobby: ${tanio.lobby.url:http://127.0.0.1:8140}
 
 tanio.purge.rules:
   login-history: {table: login_history, time: created_at, days: 90}

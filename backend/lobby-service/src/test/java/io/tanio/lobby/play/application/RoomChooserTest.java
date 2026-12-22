@@ -1,0 +1,109 @@
+package io.tanio.lobby.play.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.tanio.lobby.game.application.GameNode;
+import io.tanio.lobby.game.application.NodeStatus;
+import io.tanio.lobby.game.application.NodeView;
+import io.tanio.lobby.game.application.Switches;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+/** Step 3 of /play: which rooms and nodes are asked, in which order (lobby.md §4.1). */
+class RoomChooserTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-22T12:00:00Z");
+    private static final int CAP = 18;
+    private final RecentHolds holds = new RecentHolds();
+
+    @Test
+    void fewHumansFullestFirstThenTheNearestLevelThenNewRooms() {
+        NodeView one = node(1, "OPEN", 1, 2.0, room("1-1", 3, 0, 10), room("1-2", 9, 1, 50), room("1-3", 14, 0, 40),
+                room("1-4", 13, 0, 25), room("1-5", 18, 0, 30), roomOf("TEAMS2", "1-6", 1));
+        NodeView two = node(2, "OPEN", 1, 2.0, room("2-1", 10, 0, 90));
+        assertThat(targets(choose(Arrays.asList(one, two), 30)))
+                .containsExactly("1/1-2", "2/2-1", "1/1-1", "1/1-4", "1/1-3", "2/new", "1/new");
+    }
+
+    @Test
+    void recentHoldsCountUntilTheStatusShowsThem() {
+        NodeView one = node(1, "OPEN", 1, 2.0, room("1-1", 17, 0, 10));
+        NodeView two = node(2, "OPEN", 1, 2.0);
+        holds.add(1, "1-1", NOW.minusSeconds(1));
+        holds.add(2, "2-9", NOW.minusSeconds(1));
+        holds.add(2, "2-9", NOW.minusSeconds(1));
+        assertThat(targets(choose(Arrays.asList(one, two), 10))).as("17 + 1 is full; node 1 has 18 players, node 2 has 2").containsExactly("2/new", "1/new");
+        assertThat(targets(RoomChooser.choose(Arrays.asList(one, two), "FFA", CAP, 1, 10, holds, NOW.plusSeconds(2))))
+                .as("after 3 s").containsExactly("1/1-1", "2/new", "1/new");
+    }
+
+    @Test
+    void onlyNodesThatAreUpOpenFastAndRunTheMode() {
+        NodeView draining = node(1, "DRAINING", 1, 2.0, room("1-1", 5, 0, 10));
+        NodeView slow = node(2, "OPEN", 1, 41.0, room("2-1", 5, 0, 10));
+        NodeView noFfa = node(3, "OPEN", 1, 2.0);
+        noFfa = new NodeView(noFfa.getNode(), true, 0, NOW, status(3, "OPEN", 1, 2.0, Collections.singletonList("TEAMS2")), null);
+        NodeView down = new NodeView(node(4, "OPEN", 1, 2.0).getNode(), false, 3, NOW, node(4, "OPEN", 1, 2.0).getStatus(), null);
+        NodeView good = node(5, "OPEN", 1, 40.0);
+        assertThat(targets(choose(Arrays.asList(draining, slow, noFfa, down, good), 10))).containsExactly("5/new");
+    }
+
+    @Test
+    void noNodeOrTheWrongGameData() {
+        NodeView down = new NodeView(new GameNode(1, "http://x"), false, 0, null, null, null);
+        assertThat(choose(Collections.singletonList(down), 10).getProblem()).isEqualTo(RoomChooser.Problem.NO_NODE);
+        NodeView old = node(2, "OPEN", 2, 2.0);
+        assertThat(choose(Arrays.asList(down, old), 10).getProblem()).isEqualTo(RoomChooser.Problem.GAME_DATA_MISMATCH);
+        NodeView full = node(3, "DRAINING", 1, 2.0);
+        RoomChooser.Choice none = choose(Arrays.asList(old, full), 10);
+        assertThat(none.getProblem()).as("the version fits, but the node is draining").isNull();
+        assertThat(none.getTargets()).isEmpty();
+    }
+
+    private RoomChooser.Choice choose(List<NodeView> nodes, int level) {
+        return RoomChooser.choose(nodes, "FFA", CAP, 1, level, holds, NOW);
+    }
+
+    private static List<String> targets(RoomChooser.Choice choice) {
+        assertThat(choice.getProblem()).isNull();
+        return choice.getTargets().stream()
+                .map(t -> t.getNode().getId() + "/" + (t.getRoomId() == null ? "new" : t.getRoomId()))
+                .collect(Collectors.toList());
+    }
+
+    private static NodeView node(int id, String state, int version, double workerMs, NodeStatus.RoomRow... rooms) {
+        NodeStatus status = new NodeStatus(id, state, version, sum(rooms), 0, Collections.singletonList("FFA"), Arrays.asList(rooms),
+                Collections.singletonList(new NodeStatus.WorkerRow(1, rooms.length, 0, workerMs)), switches());
+        return new NodeView(new GameNode(id, "http://node-" + id), true, 0, NOW, status, null);
+    }
+
+    private static NodeStatus status(int id, String state, int version, double workerMs, List<String> playable) {
+        return new NodeStatus(id, state, version, 0, 0, playable, new ArrayList<>(),
+                Collections.singletonList(new NodeStatus.WorkerRow(1, 0, 0, workerMs)), switches());
+    }
+
+    private static Switches switches() {
+        return new Switches(Collections.singletonList("FFA"), true, 8);
+    }
+
+    private static int sum(NodeStatus.RoomRow... rooms) {
+        int humans = 0;
+        for (NodeStatus.RoomRow r : rooms) {
+            humans += r.getHumans();
+        }
+        return humans;
+    }
+
+    private static NodeStatus.RoomRow room(String id, int humans, int held, int avgLevel) {
+        return new NodeStatus.RoomRow(id, "FFA", humans, 0, held, avgLevel, 1.0);
+    }
+
+    private static NodeStatus.RoomRow roomOf(String mode, String id, int humans) {
+        return new NodeStatus.RoomRow(id, mode, humans, 0, 0, 10, 1.0);
+    }
+}

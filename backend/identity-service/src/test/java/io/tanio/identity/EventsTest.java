@@ -44,6 +44,11 @@ class EventsTest extends ApiTest {
         assertThat(outbox("SENT")).isEqualTo(4);
         relay();
         assertThat(receiver.arrived).as("nothing is sent twice").hasSize(4);
+
+        receiver.reset();
+        relay("lobby");
+        assertThat(receiver.arrived).as("the lobby gets only the bans: a banned player leaves the game")
+                .containsExactly("AccountStatusChanged:" + player.getId(), "AccountStatusChanged:" + player.getId());
     }
 
     @Test
@@ -150,8 +155,12 @@ class EventsTest extends ApiTest {
     }
 
     private void relay() {
-        assertThat(relays).hasSize(1);
-        relays.get(0).run();
+        relay("player");
+    }
+
+    private void relay(String receiverName) {
+        assertThat(relays).extracting(OutboxRelay::receiver).containsExactly("lobby", "player");
+        relays.stream().filter(r -> r.receiver().equals(receiverName)).findFirst().get().run();
     }
 
     private void event(long account, String type) {
@@ -160,11 +169,12 @@ class EventsTest extends ApiTest {
     }
 
     private List<String> payloads(User user) {
-        return db.queryForList("SELECT payload FROM outbox WHERE aggregate_id = ? ORDER BY id", String.class, user.getId());
+        return db.queryForList("SELECT payload FROM outbox WHERE aggregate_id = ? AND destination = 'player' ORDER BY id", String.class,
+                user.getId());
     }
 
     private int outbox(String status) {
-        return count("outbox WHERE status = ?", status);
+        return count("outbox WHERE status = ? AND destination = 'player'", status);
     }
 
     private String job() {

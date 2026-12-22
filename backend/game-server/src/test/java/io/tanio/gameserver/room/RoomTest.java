@@ -321,6 +321,20 @@ class RoomTest {
     }
 
     @Test
+    void aPlayerWithATankMayComeBackWhileDrainingOrWithTheModeClosed() {
+        Room room = kit.newRoom(1L, 2L);
+        kit.join(1, room);
+        kit.manager.setSwitches(new GameSwitches(EnumSet.noneOf(Mode.class), true, 8));
+        assertThat(kit.reserve(room.id(), 1L).isHeld()).as("back to the own tank").isTrue();
+        assertThat(kit.reserve(room.id(), 2L).getProblem()).as("a held seat isn't a tank").isEqualTo(Reservation.Problem.MODE_CLOSED);
+
+        kit.manager.drain(15);
+        assertThat(kit.reserve(room.id(), 1L).isHeld()).isTrue();
+        assertThat(kit.reserve(room.id(), 3L).getProblem()).isEqualTo(Reservation.Problem.NODE_DRAINING);
+        assertThat(kit.reserve(null, 1L).getProblem()).as("not in a new room").isEqualTo(Reservation.Problem.NODE_DRAINING);
+    }
+
+    @Test
     void helloIsRefusedForWrongTicketsAndVersions() {
         Room room = kit.newRoom(42L);
         String good = kit.codec.sign(kit.ticket(42, room).build());

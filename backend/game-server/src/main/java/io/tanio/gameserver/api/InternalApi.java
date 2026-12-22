@@ -138,8 +138,12 @@ public final class InternalApi {
             players += r.getHumans();
             bots += r.getBots();
         }
-        return new NodeStatus(rooms.node(), rooms.state().name(), rooms.drainEndsAt(), rooms.gameDataVersion(), players, bots, rows,
-                rooms.workerStatuses(), spool.status(), switchesView(rooms.switches()));
+        List<String> playable = new ArrayList<>();
+        for (Mode mode : rooms.playable()) {
+            playable.add(mode.name());
+        }
+        return new NodeStatus(rooms.node(), rooms.state().name(), rooms.drainEndsAt(), rooms.gameDataVersion(), players, bots, playable,
+                rows, rooms.workerStatuses(), spool.status(), switchesView(rooms.switches()));
     }
 
     private SwitchesView switches(SwitchesRequest request) {
@@ -333,6 +337,8 @@ public final class InternalApi {
         int gameDataVersion;
         int players;
         int bots;
+        /** The modes this node can run: a game data file and the code. The lobby places players only there. */
+        List<String> playable;
         List<RoomRow> rooms;
         List<WorkerStatus> workers;
         ResultSpool.Status spool;

@@ -1,0 +1,17 @@
+package io.tanio.lobby;
+
+import io.tanio.common.config.TanioData;
+import io.tanio.common.config.TanioSettings;
+import io.tanio.common.config.TanioWeb;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Import;
+
+@SpringBootApplication
+@Import({TanioWeb.class, TanioData.class, TanioSettings.class})
+public class LobbyServiceApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(LobbyServiceApplication.class, args);
+    }
+}

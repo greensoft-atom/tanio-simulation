@@ -27,6 +27,7 @@ abstract class ApiTest extends ServiceTest {
     static void receiver(DynamicPropertyRegistry settings) {
         // Nobody listens on port 1, so the second address is used: that's how two instances of a service work.
         settings.add("tanio.events.receivers.player", () -> "http://127.0.0.1:1," + TestReceiver.INSTANCE.address());
+        settings.add("tanio.events.receivers.lobby", TestReceiver.INSTANCE::address);
     }
 
     @Value

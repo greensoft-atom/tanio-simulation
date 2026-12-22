@@ -1,8 +1,8 @@
 # Administration: Admin API, Database, Server
 
-Status: **v1.8** (2026-12-22, R24–R33, D93–D129). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
-§8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`. ✔ = coded and tested; the rest is the plan (§8).
-How the code is built: `code-guide.md`. All database rules: `database.md`.
+Status: **v1.9** (2026-12-22, R24–R33, D93–D131). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+§8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d).
+✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
 changed with an SQL file; servers are controlled with commands on the server.
@@ -164,14 +164,16 @@ Settings: `season.first-day` (ranking, `ranking.md` §5.2); the exp per life `ba
 
 ### 4.5 lobby: game-servers, online players, guilds, contests
 
-Phase 2 builds the first four rows and the switches; the rest comes with the lobby socket and the guilds.
+Phase 2 builds the rows with ✔ and the switches (step 2d, D131); the rest comes with the lobby socket and the guilds.
 
 | Method and path | What it does |
 |---|---|
-| `GET /online` | players online, per mode and per game-server |
-| `GET /rooms` | every room of every game-server: mode, humans, bots, seats held, average level, tick time; per node: state, game data version, spool (waiting, refused) |
-| `GET /ccu?days=7` | players online per node and minute, from `ccu_history` |
-| `POST /players/{id}/kick` | `{reason}`: ends the connection; in a game the life ends with `KICKED` and is saved. The player may come back (to stop that: ban) |
+| `GET /online` ✔ | players with a tank, of them `waiting` (the connection is lost); per mode; per node: up, players, bots, rooms |
+| `GET /rooms` ✔ | every game-server: address, WebSocket path, up, failed polls, last answer, and its last status as it came: rooms (mode, humans, bots, seats held, average level, tick time), workers, spool, switches, `playable`. A node that is down shows its last status |
+| `GET /ccu?days=7` ✔ | players online per node and minute, from `ccu_history`, oldest first; `days` 1–31 |
+| `GET /players/{id}` ✔ | where the player is: `inGame` (node, room, mode, connected, since) or `joining` (a ticket of the last 40 s) |
+| `POST /players/{id}/kick` ✔ | `{reason}`: asks every node that is up; in a game the life ends with `KICKED` and is saved. The player may come back (to stop that: ban in identity, which kicks too). Answer `{found, foundOn, failedOn}`; in the audit as `PLAYER_KICK` |
+| `PUT /settings/{name}` ✔ | the switches `mode.<MODE>.enabled` (0/1, one per mode), `bots.enabled` (0/1), `bots.fill-to` (0–20); the nodes get them within a second (§4.1) |
 | `POST /notices` | `{text, reason}`: a message to everybody online |
 | `GET /guilds?name=` · `GET /guilds/{id}` | search · members, treasury, history |
 | `PUT /guilds/{id}/name` | `{name, tag, reason}` for a bad name |

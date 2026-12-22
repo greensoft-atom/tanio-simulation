@@ -28,6 +28,11 @@ public class VipTable {
         }
     }
 
+    /** The bonus on every stat in battle for this VIP level, in percent (progression.md §4.2). A level above the table has the top one. */
+    public int statBonusPct(int vipLevel) {
+        return rules.get(Math.max(0, Math.min(vipLevel, rules.size() - 1))).getStatBonusPct();
+    }
+
     /** The highest level that these points are enough for. */
     public int levelAt(long points) {
         int level = 0;

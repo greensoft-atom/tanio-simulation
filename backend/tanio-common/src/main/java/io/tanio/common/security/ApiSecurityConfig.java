@@ -2,6 +2,7 @@ package io.tanio.common.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.error.ErrorResponse;
+import io.tanio.common.web.RequestIdFilter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -63,9 +64,19 @@ public class ApiSecurityConfig {
                 .build();
     }
 
-    /** For the client that calls another service. */
+    /**
+     * For the client that calls another service: the secret, and the id of the request that is being handled, so both logs show
+     * the same id.
+     */
     public static RestTemplateBuilder withInternalToken(RestTemplateBuilder builder, String token) {
-        return builder.defaultHeader(INTERNAL_TOKEN_HEADER, token);
+        return builder.defaultHeader(INTERNAL_TOKEN_HEADER, token)
+                .additionalInterceptors((request, body, execution) -> {
+                    String id = RequestIdFilter.currentId();
+                    if (id != null && !request.getHeaders().containsKey(RequestIdFilter.HEADER)) {
+                        request.getHeaders().set(RequestIdFilter.HEADER, id);
+                    }
+                    return execution.execute(request, body);
+                });
     }
 
     @Bean

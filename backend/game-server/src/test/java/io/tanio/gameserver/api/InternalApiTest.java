@@ -101,6 +101,7 @@ class InternalApiTest {
         JsonNode status = json(api.handle("GET", "/internal/status", new byte[0], "r11").join());
         assertThat(status.at("/switches/modes")).isEmpty();
         assertThat(status.at("/switches/botsEnabled").asBoolean()).isFalse();
+        assertThat(status.at("/playable").toString()).as("what the node can run, also while the switch is off").isEqualTo("[\"FFA\"]");
         assertError(api.handle("POST", "/internal/reservations", body("{\"mode\":\"FFA\",\"accountIds\":[1]}"), "r12"), 409,
                 "MODE_CLOSED");
     }

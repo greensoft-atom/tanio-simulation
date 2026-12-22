@@ -1,8 +1,8 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5.3** (2026-12-22, R31–R33, D111–D130): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
-game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), and the bots (step 2c, D129, D130). `/play`
-and presence follow in 2d. The wire protocol is in
+Status: **v5.4** (2026-12-22, R31–R33, D111–D131): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
+game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), the bots (step 2c, D129, D130), and
+the lobby that places players (step 2d, D131). The wire protocol is in
 `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
 is a starting value in a settings file or in game data; the load test and playtests tune them.
 
@@ -98,7 +98,7 @@ io.tanio.gameserver                 (packages from top to bottom; each uses only
   api/      InternalApi (/internal/** as plain Java), ApiResponse
   room/     RoomManager (rooms of the node, Hello checks, drain), Room (one world, its players, the tick), RoomWorker (the 50 ms
             loop), Player, Connection (what a room needs of a connection), Reservation, Admission, RoomStatus, WorkerStatus
-  lobby/    GameSwitches (set by the lobby); later PresenceReporter (2d)
+  lobby/    GameSwitches (set by the lobby). The lobby polls status and sessions; the node never calls it (D131)
   result/   LifeResults (builds a result), ResultSpool (files + sending), ResultSender, HttpResultSender
   view/     ViewState (what one player knows), PacketBuilder, Leaderboard, RoomInfo
   bot/      Bots (who joins and leaves, the room's entry point), BotBrain (the input of a bot), Bot (the mind of one bot),
@@ -124,11 +124,10 @@ io.tanio.gameserver                 (packages from top to bottom; each uses only
 | Room worker | `workers` (2) | runs the ticks of its rooms, every 50 ms |
 | Results | 1 | every second: new results into a spool file, then send the files (§9) |
 | Node timer | 1 | every second: drain time and notices, forgetting used ticket ids; gives up on reservations after 3 s |
-| Presence | 1 | every second: who entered or left a room → lobby, in one call |
 
 **Rule**: the state of a room is touched only by its worker thread, so the game code has no locks. Between threads there are only
-queues: the room inbox (I/O → worker), the result queue (worker → results), the presence queue (worker → presence). A new room goes to
-the worker with the fewest tanks and stays there.
+queues: the room inbox (I/O → worker), the result queue (worker → results). A new room goes to the worker with the fewest tanks
+and stays there.
 
 ### 5.3 The tick
 
@@ -327,10 +326,10 @@ Every call needs the header `X-Internal-Token` (`services.md` §2). nginx never 
 
 | Method and path | Caller | What it does |
 |---|---|---|
-| `POST /internal/reservations` | lobby | `{mode, roomId?, accountIds}` → `{roomId, expiresAt}`. Without `roomId` a new room is made. An account that has a tank in the room needs no seat. 409 `ROOM_FULL`, `ROOM_GONE` (the room is closed), `NODE_DRAINING`, `ROOM_LIMIT`, `MODE_CLOSED` |
-| `GET /internal/status` | lobby every second, `tanio status` | node, state, game data version, players, bots, per room: mode, humans, bots, held seats, average player level, tick p99; per worker: rooms, tanks, tick p99; spool (files waiting, oldest, refused); the switches (D124) |
+| `POST /internal/reservations` | lobby | `{mode, roomId?, accountIds}` → `{roomId, expiresAt}`. Without `roomId` a new room is made. An account that has a tank in the room needs no seat and is taken also while draining or with the mode switched off (D131). 409 `ROOM_FULL`, `ROOM_GONE` (the room is closed), `NODE_DRAINING`, `ROOM_LIMIT`, `MODE_CLOSED` |
+| `GET /internal/status` | lobby every second, `tanio status` | node, state, game data version, players, bots, `playable` (the modes this node can run), per room: mode, humans, bots, held seats, average player level, tick p99; per worker: rooms, tanks, tick p99; spool (files waiting, oldest, refused); the switches (D124) |
 | `PUT /internal/switches` | lobby | `{modes, botsEnabled, botsFillTo}`, sent when the switches in the status differ (D116, D124) |
-| `GET /internal/sessions` | lobby, at its start | every account with a tank: room, connected or waiting |
+| `GET /internal/sessions` | lobby every second (D131) | every account with a tank: room, mode, connected or waiting |
 | `POST /internal/kick` | lobby (admin, ban) | `{accountId, reason}` (`ADMIN` or `BANNED`): the life ends with `KICKED`, the player gets `Kick ADMIN` or `BANNED`. Answer `{found}` |
 | `POST /internal/drain` | `tanio drain <node>` | `{minutes?}` (default `drain-minutes`; a second call only shortens it): stop taking players (§4). Answer `{state, endsAt}` |
 | `GET /internal/health` | systemd checks, scripts | 200 `{status: UP, state}` while every room worker ran in the last 5 s, else 503 (D123) |
@@ -340,7 +339,8 @@ Every call needs the header `X-Internal-Token` (`services.md` §2). nginx never 
 | Call | When | If it fails |
 |---|---|---|
 | `POST <ranking>/internal/results` | every second, from the spool | the files wait (§9) |
-| `POST <lobby>/internal/presence` | every second: `[{accountId, roomId, mode, state: ENTERED\|LEFT, at}]` | the batch is kept and sent with the next one (at most 10,000 entries, the newest per account). The lobby rebuilds its list at its start (`lobby.md` §5) |
+
+The lobby isn't called: it asks for `status` and `sessions` every second (D131), so nothing waits for the lobby.
 
 Example status (shortened):
 
@@ -364,7 +364,7 @@ Example status (shortened):
 | `tanio.game.protocol.min-version` | 1 | oldest protocol version accepted (`game-protocol.md` §3.6) |
 | `tanio.game.slow-tick-warn` | 25ms | a tick of one room that takes longer is logged as WARN (at most once per 10 s per room) |
 | `tanio.game.spool-dir` | `/var/lib/tanio/spool/game-server-<node>` | §9 |
-| `tanio.ranking.url`, `tanio.lobby.url` | `http://127.0.0.1:8130,…` | the first that answers is used |
+| `tanio.ranking.url` | `http://127.0.0.1:8130,…` | the first that answers is used. The game-server never calls the lobby: the lobby polls (D131) |
 | `tanio.game.ticket-secret`, `tanio.internal-token` | (secret file) | at least 32 characters; the same in lobby. Without them the server doesn't start |
 
 **Switches that admins change while the game runs** are in lobby's `setting` table and are sent to every game-server (D116):

@@ -63,9 +63,8 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | lobby → player | `POST /internal/players/{id}/wallet/debit` (idempotent by key) | guild creation fee: must fail at once when funds are short |
 | lobby → game-server | `POST /internal/reservations` | hold seats in a room of a mode (a new room if needed), or a closed room for a guild match |
 | lobby → game-server | `GET /internal/status` (every second) · `PUT /internal/switches` (when changed) | rooms, seats and load per node · mode and bot switches (D116) |
-| lobby → game-server | `GET /internal/sessions` (at lobby start) · `POST /internal/kick` | rebuild "who plays where" · admin kick, ban |
+| lobby → game-server | `GET /internal/sessions` (every second, D131) · `POST /internal/kick` | "who plays where" · admin kick, ban |
 | game-server → ranking | `POST /internal/results` (every second from the spool file; idempotent by lifeId) | hand over results (`realtime-and-rooms.md` §9) |
-| game-server → lobby | `POST /internal/presence` (every second, one batch) | "player X entered/left room R" |
 
 ### Asynchronous domain events (outbox)
 

@@ -21,4 +21,4 @@ tanio.game:
   slow-tick-warn: 25ms                  # a tick of one room that takes longer is logged as WARN
 
 tanio.ranking.url: http://127.0.0.1:8130   # more than one, comma-separated: the first that answers is used
-tanio.lobby.url: http://127.0.0.1:8140
+# The lobby asks this server for /internal/status and /internal/sessions every second; this server never calls the lobby (D131).

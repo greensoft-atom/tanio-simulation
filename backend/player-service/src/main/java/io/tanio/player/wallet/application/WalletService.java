@@ -45,6 +45,11 @@ public class WalletService {
 
     // ---------------------------------------------------------------- read
 
+    /** The VIP bonus on every stat in battle, in percent. */
+    public int vipStatBonusPct(Player player) {
+        return vipTable.get().statBonusPct(player.getVipLevel());
+    }
+
     public WalletInfo info(Long accountId) {
         return info(profiles.get(accountId));
     }

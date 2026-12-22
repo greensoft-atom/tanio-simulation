@@ -9,13 +9,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Tells the other services what happened to an account. Always part of the transaction of the change itself.
- * When lobby-service and ranking-service exist, they are added here.
+ * When ranking-service exists, it is added here.
  */
 @Component
 @RequiredArgsConstructor
 class AccountEvents {
 
     private static final String PLAYER = "player";
+    /** A banned or deleted account leaves its game at once. */
+    private static final String LOBBY = "lobby";
 
     private final Outbox outbox;
 
@@ -25,6 +27,6 @@ class AccountEvents {
 
     /** Lock the account before, so that a ban and its end arrive in the right order. */
     void statusChanged(Account account) {
-        outbox.publish(account.getId(), new AccountStatusChanged(account.getStatus()), PLAYER);
+        outbox.publish(account.getId(), new AccountStatusChanged(account.getStatus()), PLAYER, LOBBY);
     }
 }

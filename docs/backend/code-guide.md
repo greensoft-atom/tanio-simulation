@@ -1,6 +1,6 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.10** (2026-12-22, R23–R33). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
+Status: **v2.11** (2026-12-22, R23–R33). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
 services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
@@ -12,7 +12,7 @@ module there are three or four simple layers.
  Unity client ──► nginx ──┬─► identity-service ─► tanio_identity    accounts, login, tokens          started
                           ├─► player-service   ─► tanio_player      profile, levels, gems, shop      started
                           ├─► ranking-service  ─► tanio_ranking     results, stats, leaderboards     planned
-                          ├─► lobby-service    ─► tanio_social      friends, guilds, matchmaking     planned
+                          ├─► lobby-service    ─► tanio_social      friends, guilds, matchmaking     started
                           └─► game-server ×N      (no database)     rooms, movement, bullets, hits   started
 
  tanio-common = a library inside every service. It isn't a service and has no business rules.
@@ -98,6 +98,10 @@ locking this row, so everybody needs it. Four simple enums are also shared: `Cur
 - Because all modules are in one service and one database, one transaction can change all of them. Example: buying an upgrade
   changes gems and the feature level together.
 - `identity-service` is small and has two modules: `admin` above `account`.
+- `lobby-service` (step 2d) has four: `events` (a ban kicks the player), `admin` (players online, rooms, kick), `play` (`/play`: room
+  choice, ticket; the battle profile from player-service over HTTP) and `game` (the game-servers: polling, who plays where,
+  `ccu_history`). Calls to other servers are interfaces in `application` (`NodeApi`, `BattleProfiles`) with the HTTP code in
+  `infra`, so the tests use fakes and never open a port.
 - The test `CodeRulesTest` checks the order and the layers in every build. If somebody breaks a rule, the build stops and says:
   `WalletService.java: io.tanio.player.shop.application.LoadoutService: the module wallet may only use modules below it`.
 

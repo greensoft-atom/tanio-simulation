@@ -139,10 +139,11 @@ public final class RoomManager {
      * a tick; the caller should give up after a few seconds.
      */
     public CompletableFuture<Reservation> reserve(Mode mode, String roomId, List<Long> accountIds) {
-        if (state != State.OPEN) {
+        boolean returning = haveTanksIn(roomId, accountIds);
+        if (state != State.OPEN && !(state == State.DRAINING && returning)) {
             return done(Reservation.Problem.NODE_DRAINING);
         }
-        if (!playable.contains(mode) || !switches.isOpen(mode)) {
+        if (!returning && (!playable.contains(mode) || !switches.isOpen(mode))) {
             return done(Reservation.Problem.MODE_CLOSED);
         }
         Room room;
@@ -170,6 +171,20 @@ public final class RoomManager {
         CompletableFuture<Reservation> answer = new CompletableFuture<>();
         room.reserve(new ArrayList<>(accountIds), answer);
         return answer;
+    }
+
+    /** A player whose connection was lost may come back to its tank, also while draining or when the mode was closed (D131). */
+    private boolean haveTanksIn(String roomId, List<Long> accountIds) {
+        if (roomId == null) {
+            return false;
+        }
+        Room room = rooms.get(roomId);
+        for (Long account : accountIds) {
+            if (room == null || accountRooms.get(account) != room) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static CompletableFuture<Reservation> done(Reservation.Problem problem) {
@@ -339,6 +354,11 @@ public final class RoomManager {
 
     public State state() {
         return state;
+    }
+
+    /** The modes this node can run: a game data file and the code (GameMode.isBuilt). */
+    public Set<Mode> playable() {
+        return playable;
     }
 
     /** Null when not draining. */

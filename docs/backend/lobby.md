@@ -1,7 +1,8 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v3.4** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
-D111, D115, D116. Phase 2 builds only the matchmaking of §4.1–§4.3 and the list of §5; the rest comes in Phase 3.
+Status: **DESIGN v3.5** (2026-12-22, R31, R33). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44, D52,
+D111, D115, D116, D131. Phase 2 builds only the matchmaking of §4.1–§4.4 and the list of §5: **built in step 2d** (D131). The rest
+comes in Phase 3.
 
 ## 1. What the lobby does
 
@@ -94,12 +95,13 @@ enough. The lobby socket, parties and the queues of match modes come in Phase 3 
 
 | # | Step | Refused with |
 |---|---|---|
-| 1 | body `{mode, gameDataVersion}`. At most one call per 2 s per account; the mode exists and is switched on (`mode.<MODE>.enabled`) | 429 `PLAY_TOO_OFTEN`, 400 `VALIDATION_FAILED`, 409 `PLAY_MODE_CLOSED` |
-| 2 | the account has a tank in a game (§5), or a ticket of the last 40 s that wasn't used yet → that node and room. The game-server needs no free seat for it. If the room is gone (409 `ROOM_GONE`), go on with step 3 | |
-| 3 | otherwise choose a room by the rules above, only on nodes with the client's `gameDataVersion`, from the node status (§4.3) plus the seats this lobby reserved since then. No room with a free seat → a new room on the node with the fewest players | 409 `PLAY_GAME_DATA_MISMATCH` (no node has this version) |
-| 4 | `POST /internal/reservations` on that node. 409 → the next room of step 3, at most 3 tries | 503 `PLAY_NO_ROOM` |
-| 5 | `GET <player>/internal/players/{id}/battle-profile` (§4.2). The player is created if it doesn't exist yet | 403 `AUTH_BANNED`, 503 `PLAY_UNAVAILABLE` |
-| 6 | sign the ticket. Remember account → node and room until the presence of the account arrives (§5), at most 40 s | |
+| 1 | body `{mode, gameDataVersion}`. At most one call per 2 s per account; the mode is a known mode | 429 `PLAY_TOO_OFTEN`, 400 `VALIDATION_FAILED` |
+| 2 | `GET <player>/internal/players/{id}/battle-profile` (§4.2). The player is created if it doesn't exist yet. First, so a banned account gets nothing, not even its own room | 403 `AUTH_BANNED`, 503 `PLAY_UNAVAILABLE` |
+| 3 | the account has a tank in a game (§5), or a ticket of the last 40 s that wasn't used yet → a reservation in that room, if its node is up and has the client's version. The node needs no free seat for it and takes it also while draining or with the mode switched off. Refused or failed → step 4 | |
+| 4 | the mode is switched on (`mode.<MODE>.enabled`) | 409 `PLAY_MODE_CLOSED` |
+| 5 | choose rooms by the rules above (in detail: §4.4) from the node status (§4.3) plus the seats this lobby reserved in the last 3 s. Then a new room on the node with the fewest players | 503 `PLAY_NO_ROOM` (no node is up), 409 `PLAY_GAME_DATA_MISMATCH` (no node has this version) |
+| 6 | `POST /internal/reservations`. Any refusal or failed call → the next room of step 5, at most 3 tries | 503 `PLAY_NO_ROOM` |
+| 7 | sign the ticket. Remember account → node and room until the node lists the account (§5), at most 40 s | |
 
 Step 2 is what makes "one tank per account" hold across nodes: the game-server only sees its own tanks, and presence comes up to a
 second late, so without the remembered tickets two quick calls could get tickets for two nodes. The lobby runs as one instance
@@ -145,27 +147,44 @@ A ticket is about 600 bytes.
 
 ### 4.3 What the lobby knows about the game-servers
 
-- The nodes are in the settings file: `tanio.game.nodes` with id, internal address and WebSocket path.
-- **Status**: the lobby asks every node `GET /internal/status` every second (`realtime-and-rooms.md` §10), with a timeout of 0.5 s.
-  After 3 failures in a row the node counts as down: no placements there, and its players are removed from the list of §5.
-- **Switches** (D116): `mode.FFA.enabled`, `bots.enabled` and `bots.fill-to` are numbers in this service's `setting` table, changed
-  by the admin API. The status of a node contains the switches it has (D124); if they differ, the lobby sends them
-  (`PUT /internal/switches`). A new or restarted node gets them within a second.
-- **Players online**: one row per node and minute in `ccu_history`, from the status.
-- A node that is draining or whose worker is slow (tick p99 above 40 ms) gets no new players.
+- The nodes are in the settings file: `tanio.game.nodes` with `id` and the internal `url`; the WebSocket path is `/ws/game/<id>`.
+  More settings: `poll-every` 1 s, `poll-timeout` 0.5 s, `down-after` 3, `reserve-timeout` 4 s (a reservation waits for a tick).
+- **Status and sessions**: the lobby asks every node `GET /internal/status` and `GET /internal/sessions` every second
+  (`realtime-and-rooms.md` §10), one thread per node. After 3 failures in a row the node counts as down: no placements there, and
+  its players and tickets are removed from the list of §5. Its last status stays visible for the admin.
+- **Switches** (D116, D131): `mode.<MODE>.enabled` (one row per mode), `bots.enabled` (0 or 1) and `bots.fill-to` (above 20 counts
+  as 20) are numbers in this service's `setting` table, changed by the admin API. The status of a node contains the switches it has
+  (D124); if they differ, the lobby sends them (`PUT /internal/switches`). A new or restarted node gets them within a second.
+- **Players online**: one row per node that is up and minute in `ccu_history`, from the status, kept 400 days.
+- A node that is draining, whose workers are all slow (tick p99 above 40 ms), or that doesn't list the mode in `playable` (the modes
+  it can run) gets no new players.
 - **Game data version**: the status shows it. During a release the nodes are updated one after the other, so old and new clients
   each find a node with their version (`realtime-and-rooms.md` §7).
 
+### 4.4 Room choice in detail, ban and kick
+
+| Rule | Detail |
+|---|---|
+| Nodes | up, the client's game data version, `OPEN`, the mode in `playable`, at least one worker at or below 40 ms |
+| Taken seats of a room | humans + held seats (status) + reservations of this lobby in the last 3 s (the status shows them up to 2 s later). Only rooms below the soft cap |
+| Order of rooms | below 12 taken: the fullest first. Then the rooms with 12 or more: the nearest average level first. Ties: node id, room id |
+| New rooms | after the rooms, on every usable node: the fewest players (plus recent reservations) first, then the fewest rooms |
+| Tries | at most 3 reservations; a refusal (`ROOM_FULL`, `ROOM_GONE`, …) or a failed call tries the next target |
+| Ban | identity sends `AccountStatusChanged` to the lobby too. `BANNED` → `POST /internal/kick` with `BANNED` on every node that is up, `DELETED` → `ADMIN`. A node that didn't answer while no node had the account: the event fails and comes again |
+| Kick by an admin | also asks every node that is up; written into the audit (`PLAYER_KICK`) |
+
 ## 5. Presence while in a game
 
-The game-server reports `ENTERED` and `LEFT` (account, node, room, mode) to the lobby, every second in one call
-(`realtime-and-rooms.md` §10). The lobby keeps them in memory (`InGameDirectory`): who has a tank where.
+The lobby asks every node for its sessions every second (§4.3; D131: the game-server never calls the lobby). It keeps them in memory
+(`InGameDirectory`): who has a tank where, connected or waiting for its player.
 
-- Phase 2 uses the list, together with the tickets not used yet (§4.1, step 6), for "one tank per account" and for the admin's list
+- A node's newest list replaces its old one. If two nodes list one account (its old tank waits on one, it plays on the other), a
+  fresh ticket for another node wins (the player is on the way there), otherwise the connected tank.
+- Phase 2 uses the list, together with the tickets not used yet (§4.1, step 7), for "one tank per account" and for the admin's list
   of players online.
 - From Phase 3 it also sets presence: IN_GAME, then back to ONLINE (if the lobby socket is still connected) or OFFLINE. The client
   keeps the lobby socket open during matches so it can still receive friend and party messages.
-- After a lobby restart the list is rebuilt from `GET /internal/sessions` of every node. A node that is down has no players.
+- After a lobby restart the first poll fills the list again. A node that is down has no players.
 
 ## 6. Data (`tanio_social`)
 

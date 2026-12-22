@@ -1,0 +1,34 @@
+tanio.service: lobby   # the name in admin paths: /api/v1/admin/lobby
+
+spring:
+  application.name: lobby-service
+  config.import:
+    - classpath:tanio-common.yml
+    - file:${TANIO_CONFIG_DIR:../local}/tanio.properties   # missing? Run "1 setup" in Eclipse or env/db.sh setup
+  datasource:
+    url: jdbc:mysql://${tanio.db.host}/tanio_social?${tanio.db.params}
+    username: ${tanio.db.user}
+    password: ${tanio.db.password}
+
+server.port: 8140
+
+# The game-servers (docs/backend/lobby.md, section 4.3). The WebSocket path of node n is always /ws/game/n.
+# Production: the list is in /etc/tanio/tanio.properties, one pair of lines per node:
+#   tanio.game.nodes[0].id=1
+#   tanio.game.nodes[0].url=http://10.0.0.21:9101
+# The secret tanio.game.ticket-secret is in tanio.properties too, with the same value as on every game-server.
+tanio.game:
+  nodes:
+    - {id: 1, url: "http://127.0.0.1:9101"}
+  poll-every: 1s          # GET /internal/status and /internal/sessions of every node
+  poll-timeout: 500ms
+  down-after: 3           # failed polls in a row; then nobody is placed there, and its players count as gone
+  reserve-timeout: 4s     # a game-server answers within a tick, or after 3 s with ROOM_BUSY
+
+# player-service, for the battle profile. Production has two instances: write both into /etc/tanio/tanio.properties,
+# tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121 (the first that answers is used)
+tanio.player.url: http://127.0.0.1:8120
+
+tanio.purge.rules:
+  inbox: {table: processed_event, time: processed_at, days: 14}
+  ccu: {table: ccu_history, time: at_minute, days: 400}   # more than a year, to compare with the same month last year

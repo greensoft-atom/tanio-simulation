@@ -29,6 +29,7 @@
     <module>identity-service</module>
     <module>player-service</module>
     <module>game-server</module>
+    <module>lobby-service</module>
     <!-- later: ranking-service, lobby-service, loadtest -->
   </modules>
 

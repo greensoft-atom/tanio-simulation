@@ -43,6 +43,11 @@ public class OutboxRelay {
     private Instant pausedUntil = Instant.EPOCH;
     private boolean working = true;
 
+    /** The name in tanio.events.receivers. */
+    public String receiver() {
+        return receiver;
+    }
+
     /** Called twice per second. Without new events it only reads one index. */
     public void run() {
         if (clock.instant().isBefore(pausedUntil)) {

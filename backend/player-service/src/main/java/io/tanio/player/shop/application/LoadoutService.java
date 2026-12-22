@@ -4,6 +4,8 @@ import io.tanio.common.data.Transactions;
 import io.tanio.common.error.ApiException;
 import io.tanio.player.profile.application.ProfileService;
 import io.tanio.player.profile.domain.Player;
+import io.tanio.player.shop.domain.Catalog;
+import io.tanio.player.shop.domain.Item;
 import io.tanio.player.shop.domain.ItemCategory;
 import io.tanio.player.shop.domain.Loadout;
 import io.tanio.player.shop.domain.LoadoutRepository;
@@ -38,6 +40,18 @@ public class LoadoutService {
     public LoadoutInfo info(Player player) {
         Loadout loadout = get(player);
         return new LoadoutInfo(loadout.getAvatarItemId(), loadout.getCannonShapeItemId(), loadout.getSkinItemId(), loadout.slots());
+    }
+
+    /** The look for the battle as item codes (lobby.md §4.2); empty = the standard look. */
+    public LookCodes lookCodes(Player player) {
+        Loadout loadout = get(player);
+        Catalog items = catalog.get();
+        return new LookCodes(code(items, loadout.getAvatarItemId()), code(items, loadout.getCannonShapeItemId()),
+                code(items, loadout.getSkinItemId()));
+    }
+
+    private static String code(Catalog items, Long itemId) {
+        return itemId == null ? "" : items.item(itemId).map(Item::getCode).orElse("");
     }
 
     /** The player changes everything at once: what is empty becomes the standard look or an empty slot. */

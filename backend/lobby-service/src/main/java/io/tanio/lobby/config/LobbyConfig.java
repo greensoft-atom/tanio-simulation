@@ -1,0 +1,33 @@
+package io.tanio.lobby.config;
+
+import io.tanio.common.security.PublicPaths;
+import io.tanio.game.data.GameData;
+import io.tanio.game.ticket.TicketCodec;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class LobbyConfig {
+
+    /** Every path needs a login; /internal/** needs the internal token. */
+    @Bean
+    PublicPaths publicPaths() {
+        return new PublicPaths();
+    }
+
+    /** The rules of the modes (seats, soft cap) and the class ids for the tickets. */
+    @Bean
+    GameData gameData() {
+        return GameData.load();
+    }
+
+    /** Signs join tickets with the secret that every game-server has too (lobby.md §4.2). */
+    @Bean
+    TicketCodec ticketCodec(@Value("${tanio.game.ticket-secret:}") String secret) {
+        if (secret.isEmpty()) {
+            throw new IllegalStateException("tanio.game.ticket-secret is missing in tanio.properties. Run \"1 setup\" in Eclipse or env/db.sh setup");
+        }
+        return new TicketCodec(secret);
+    }
+}
