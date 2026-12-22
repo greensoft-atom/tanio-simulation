@@ -4,15 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.tanio.test.Answer;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /** Events of identity: a banned or deleted account leaves its game at once, and gets no new ticket (D132). */
 class EventsTest extends ApiTest {
-
-    private static final Instant NOON = Instant.parse("2026-12-22T12:00:00Z");
 
     @Test
     void aBannedPlayerIsKickedOnEveryNode() throws Exception {
@@ -50,15 +45,5 @@ class EventsTest extends ApiTest {
         events(status(703, "ACTIVE"));
         clock.goForward(Duration.ofSeconds(2));
         assertThat(play(703).getStatus()).as("the ban ended").isEqualTo(200);
-    }
-
-    private Answer events(String... events) throws Exception {
-        return send(MockMvcRequestBuilders.post("/internal/events").header("X-Internal-Token", "test-token"),
-                "{'events': [" + String.join(",", events) + "]}");
-    }
-
-    private static String status(long account, String status) {
-        return "{'eventId': '" + UUID.randomUUID() + "', 'type': 'AccountStatusChanged', 'aggregateId': " + account
-                + ", 'occurredAt': '" + NOON + "', 'payload': {'status': '" + status + "'}}";
     }
 }

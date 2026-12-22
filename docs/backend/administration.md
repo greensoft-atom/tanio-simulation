@@ -168,7 +168,7 @@ the exp per life `battle.score-per-exp`, `battle.exp-per-minute`, `battle.exp-ca
 
 ### 4.5 lobby: game-servers, online players, guilds, contests
 
-Phase 2 builds the rows with ✔ and the switches (step 2d, D131); Phase 3 the rest, in the step named in the row (D136).
+Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3 the rest, in the step named in the row (D136); ✔ = built.
 
 | Method and path | What it does |
 |---|---|
@@ -178,9 +178,9 @@ Phase 2 builds the rows with ✔ and the switches (step 2d, D131); Phase 3 the r
 | `GET /players/{id}` ✔ | where the player is: `inGame` (node, room, mode, connected, since) or `joining` (a ticket of the last 40 s) |
 | `POST /players/{id}/kick` ✔ | `{reason}`: asks every node that is up; in a game the life ends with `KICKED` and is saved. The player may come back (to stop that: ban in identity, which kicks too). Answer `{found, foundOn, failedOn}`; in the audit as `PLAYER_KICK` |
 | `PUT /settings/{name}` ✔ | the switches `mode.<MODE>.enabled` (0/1, one per mode), `bots.enabled` (0/1), `bots.fill-to` (0–20); the nodes get them within a second (§4.1) |
-| `POST /notices` (3a) | `{text, reason}`: a message to everybody with a socket (`notify NOTICE`) |
-| `GET /sockets` · `POST /sockets/{accountId}/close` (3a) | sockets online (account, since, client version, presence) · `{reason}`: close it with 4410 |
-| `GET /players/{id}/friends` · `DELETE /players/{id}/friends/{friendId}` (3a) | a player's friends, requests and blocks · `{reason}`: remove a friendship |
+| `POST /notices` ✔ | `{text, reason}`: a message to everybody with a socket (`notify NOTICE`); answer `{receivers}`; audit `NOTICE` |
+| `GET /sockets` · `POST /sockets/{accountId}/close` ✔ | sockets online, the oldest first (account, since, IP, client and game data version, last message, presence) · `{reason}`: close it with 4410, answer `{closed}`; audit `SOCKET_CLOSE`. To keep a player out: ban |
+| `GET /players/{id}/friends` · `POST /players/{id}/friends/{friendId}/remove` ✔ | a player's friends, open requests and blocks, also hidden players, and how many blocked the player · `{reason}`: end a friendship, both get `friend.removed`; audit `FRIEND_REMOVE` |
 | `PUT /catalog/{phrases\|emotes}/{id}` (3b) | `{enabled, reason}`: switch an entry on or off. Guild commands come in Phase 4 |
 | `GET /parties` · `POST /parties/{id}/break` (3b) | parties online · `{reason}`: end a party |
 | `GET /guilds?name=` · `GET /guilds/{id}` (3e) | search · members and history |

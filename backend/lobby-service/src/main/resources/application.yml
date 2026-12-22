@@ -29,6 +29,17 @@ tanio.game:
 # tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121 (the first that answers is used)
 tanio.player.url: http://127.0.0.1:8120
 
+# The lobby socket and presence (docs/backend/lobby.md, sections 2 and 7). Limits of a socket: 4 KB per message (4400), 20 messages per
+# second (4429), 256 KB or 10 s of data a phone didn't take (1008).
+tanio.lobby:
+  silence-limit: 45s      # no message for this long: closed with 4408 (the client pings every 15 s)
+  token-grace: 60s        # the newest access token expired this long ago: closed with 4401
+  offline-after: 10s      # a closed socket: ONLINE or AWAY for this long, then OFFLINE
+  presence-every: 1s      # presence worked out and pushed, sockets checked
+  push-every: 1s          # one presence push per account at most this often
+
 tanio.purge.rules:
   inbox: {table: processed_event, time: processed_at, days: 14}
+  presence: {table: presence_session, time: connected_at, days: 90}
+  friend-requests: {table: friend_request, time: created_at, days: 30}   # open 30 days, then gone
   ccu: {table: ccu_history, time: at_minute, days: 400}   # more than a year, to compare with the same month last year

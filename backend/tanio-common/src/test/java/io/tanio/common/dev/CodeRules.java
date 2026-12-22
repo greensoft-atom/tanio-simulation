@@ -45,7 +45,7 @@ final class CodeRules {
         MODULES.put("identity", Arrays.asList("admin", "account"));
         MODULES.put("player", Arrays.asList(
                 "events", "admin", "me", "liveops", "payment", "shop", "progression", "wallet", "profile"));
-        MODULES.put("lobby", Arrays.asList("events", "admin", "play", "game"));
+        MODULES.put("lobby", Arrays.asList("events", "admin", "live", "play", "social", "game"));
         MODULES.put("ranking", Arrays.asList("events", "admin", "results", "stats", "boards"));
         LAYERS.put("api", Arrays.asList("api", "application", "domain"));
         LAYERS.put("infra", Arrays.asList("infra", "application", "domain"));
@@ -54,7 +54,7 @@ final class CodeRules {
     }
 
     private static final Pattern WRONG_TRANSACTION =
-            Pattern.compile("@Transactional(?!\\(propagation = Propagation\\.MANDATORY\\))");
+            Pattern.compile("@Transactional\\b(?!\\(propagation = Propagation\\.MANDATORY\\))");
     private static final Pattern PACKAGE = Pattern.compile("^package ([\\w.]+);", Pattern.MULTILINE);
     private static final Pattern IMPORT = Pattern.compile("^import (?:static )?([\\w.*]+);", Pattern.MULTILINE);
 

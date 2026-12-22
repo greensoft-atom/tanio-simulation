@@ -28,10 +28,10 @@ Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled)
 | # | Step |
 |---|---|
 | 1 | The client logs in over HTTP (identity-service) and gets an access JWT (30 min) |
-| 2 | It opens `wss://<host>/ws/lobby?access_token=<jwt>&game_data=<version>`. Unity's WebSocket clients can't always set headers, so the token is in the query string; nginx doesn't log the query string of this location. nginx passes it to lobby-service: Spring WebSocket on its Tomcat, no other process |
+| 2 | It opens `wss://<host>/ws/lobby?access_token=<jwt>&game_data=<version>&client=<app version>` (`client` is optional and only stored in `presence_session`; without `game_data` the handshake answers 400). Unity's WebSocket clients can't always set headers, so the token is in the query string; nginx doesn't log the query string of this location. nginx passes it to lobby-service: Spring WebSocket on its Tomcat, no other process |
 | 3 | The handshake checks the JWT like every REST call (RS256 public key, expiry) and that the player card isn't hidden (banned or deleted). Refused with HTTP 401 or 403 before the upgrade |
 | 4 | One socket per account: an older socket of the same account is closed with 4409. Its end changes nothing else: presence, party and the `presence_session` of the new socket go on |
-| 5 | The lobby sends `hello` (§3); from then on it pushes |
+| 5 | The lobby sends `hello` (§3); from then on it pushes. Pushes that come during the connect wait and follow `hello`, so nothing overtakes it |
 | 6 | The socket lives longer than one access token: after each refresh the client sends `auth {accessToken}` of the same account. A socket whose newest token expired more than 60 s ago is closed with 4401. So a logout or a ban works within 31 minutes, as on REST; a ban that reaches the lobby (`AccountStatusChanged`) closes it at once with 4403 |
 | 7 | Heartbeat: `ping` every 15 s; 45 s without any message closes the socket with 4408 |
 | 8 | After a socket closed, presence turns OFFLINE only after 10 s without a new socket of the account (§7), and the party keeps the place for 60 s (§10). So a phone that changes networks doesn't flicker for its friends |
@@ -39,6 +39,7 @@ Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled)
 | Close code | Meaning | The client |
 |---|---|---|
 | 4400 | a message that can't be read, or more than 4 KB | reports a bug, reconnects |
+| 1009 | a frame over 8 KB: Tomcat closes it before the lobby reads it | reports a bug, reconnects |
 | 4401 | the token expired | refreshes, reconnects |
 | 4403 | banned or deleted | goes to the login |
 | 4408 | 45 s silence | reconnects |
@@ -46,7 +47,8 @@ Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled)
 | 4410 | closed by an admin | reconnects after a minute |
 | 4429 | more than 20 messages in a second | reconnects after a few seconds |
 | 1001 | the lobby stops (restart, release) | reconnects after 2–5 s |
-| 1008 | the phone doesn't take its data (256 KB or 10 s unsent) | reconnects after a few seconds |
+| 1008 | the phone doesn't take its data (256 KB or 10 s unsent, or one send blocked 5 s) | reconnects after a few seconds |
+| 1011 | a fault of the lobby, for example the database didn't answer (the handshake answers 503 then) | reconnects after a few seconds |
 
 Limits per socket: a text frame up to 4 KB, 20 messages per second, and at most 256 KB or 10 s of data that couldn't be sent (a
 slow phone is closed with 1008 instead of filling the memory).
@@ -57,8 +59,8 @@ slow phone is closed with 1008 instead of filling the memory).
 { "t": "chat.quick", "rid": 17, "d": { "to": "party", "phraseId": 12 } }
 ```
 
-`t` = type, `rid` = request id, `d` = data. A message with a `rid` gets `ok {rid, d?}` or `error {rid, code, message}`, with the
-codes of the REST API (`http-api.md`). Pushes have no `rid`.
+`t` = type, `rid` = request id, `d` = data. A message with a `rid` gets `ok {rid, d?}` or `error {rid, d: {code, message}}`, with the
+codes of the REST API (`http-api.md`). An unknown `t` gets `error` with `VALIDATION_FAILED`. Pushes have no `rid`.
 
 **What is stored goes over REST, what lives only in memory goes over the socket** (D137). Friends, requests, blocks, search, the
 catalog and guilds are REST calls under `/api/v1/social/**` (validated, idempotent, in Swagger, `http-api.md`). Presence, chat,
@@ -76,9 +78,9 @@ emotes and the party are socket messages. A change made over REST is pushed over
 
 | Lobby → client | When |
 |---|---|
-| `hello {me, friends, requests, party?, modes, catalogVersion, serverTime}` | after the connect: own card, friends with cards and presence, open requests in and out, the party if it still exists, the open modes |
+| `hello {me, friends, requests, party?, modes, catalogVersion, serverTime}` | after the connect: own card, friends `[{card, presence}]`, open requests `{incoming, outgoing}` (as `friend.request`), the open modes; from 3b also the party if it still exists and the catalog version |
 | `presence {accountId, status, mode?, roomId?}` | a friend, party member or guild member changed (§7) |
-| `friend.request {id, from}` · `friend.added {card, presence}` · `friend.removed {accountId}` · `friend.request.gone {id}` | §8 |
+| `friend.request {id, card, createdAt}` (the sender's card) · `friend.added {card, presence}` · `friend.removed {accountId}` · `friend.request.gone {id}` | §8 |
 | `chat.quick {from, channel, phraseId}` · `emote {from, channel, emoteId}` | §9 |
 | `party.invited {inviteId, from, members}` · `party {partyId, leader, members}` · `party.gone {partyId, reason}` | §10 |
 | `match.found {mode, wsPath, ticket, expiresAt}` | after `party.play`, to each member (§10) |
@@ -258,11 +260,11 @@ by re-inviting.
 |---|---|
 | Friends | at most 200; a friendship is two rows of `friendship`, written and deleted together |
 | Request | by `nickname#tag` or by account id; at most 50 open outgoing requests; open for 30 days. A request to someone who already asked you makes you friends at once |
-| Refused | an unknown name or account, or a hidden card: 404 `PLAYER_NOT_FOUND`; yourself: `VALIDATION_FAILED`; already friends: `FRIEND_ALREADY`; blocked in either direction, or the other one has 200 friends: `FRIEND_NOT_POSSIBLE`, one code for both, so a block can't be found out; 200 own friends or 50 open requests: `FRIEND_LIMIT` |
-| Accept, decline, cancel, remove | accept or decline by the receiver, cancel by the sender, remove by either friend. Each one pushes to both sides. A request that is gone: 404 `FRIEND_REQUEST_NOT_FOUND` |
+| Refused | an unknown name or account, or a hidden card: 404 `PLAYER_NOT_FOUND`; yourself: `VALIDATION_FAILED`; already friends: `FRIEND_ALREADY`; blocked in either direction, or the other one has 200 friends: `FRIEND_NOT_POSSIBLE`, one code for both, so a block can't be found out; 200 own friends or 50 open requests: `FRIEND_LIMIT`. Order: friends already → the other one's open request (friends at once, if both have room) → my open request (the same answer) → my limits → block → the other one's limit. So `FRIEND_LIMIT` never depends on a block, and a request can't exist next to a block (the block deleted it) |
+| Accept, decline, cancel, remove | accept or decline by the receiver, cancel by the sender, remove by either friend. Each one pushes to both sides. A request that is gone, or whose sender is banned or deleted now: 404 `FRIEND_REQUEST_NOT_FOUND`. Accept checks the limits again |
 | Locks | every change between two players locks both cards, the lower account id first: an exception to rule 3 of `database.md` §5, named there. So the limits hold, and two crossing requests become one friendship. A card that hasn't arrived yet is made empty (version 0, not visible) so it can be locked |
 | Block | at most 500 (`BLOCK_LIMIT`). Deletes the friendship and the open requests in both directions, and the party invites. Presence is hidden both ways; chat, emotes, invites and requests of a blocked player are dropped without telling it. Two members of one party: §10 |
-| Cards | `player_card`: nickname, tag, avatar, level, VIP, guild (3e); filled by `ProfileChanged` (player), which player-service also sends for a new player. There's no production data from before (D133), so nothing else fills it. Hidden cards (banned or deleted) are never shown |
+| Cards | `player_card`: nickname, tag, avatar, level, VIP, guild (3e); filled by `ProfileChanged` (player), which player-service also sends for a new player. There's no production data from before (D133), so nothing else fills it. Hidden cards (banned or deleted) are never shown, with one exception: the own block list, so a block can be lifted |
 | Search | `GET /social/players/search?q=`: `Name#0042` exactly, otherwise a nickname prefix of 3 or more characters; at most 20; never hidden cards and never the one who searches. A player who blocked you is found like anybody else; a request to it gets `FRIEND_NOT_POSSIBLE`. So neither the search nor the request shows a block |
 
 ## 9. Quick chat, emotes, catalog (Phase 3, D140)

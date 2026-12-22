@@ -1,0 +1,407 @@
+package io.tanio.lobby;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.lobby.game.application.GameNodes;
+import io.tanio.lobby.live.application.SocketService;
+import io.tanio.lobby.social.application.FriendService;
+import io.tanio.test.NeedsMySql;
+import io.tanio.test.TestClock;
+import io.tanio.test.TestDatabase;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+
+/**
+ * The lobby socket through a real Tomcat (lobby.md §2, §3, §7): handshake, hello, messages, limits, presence between friends, the
+ * close codes, and the admin endpoints of step 3a. Tokens are "t.account.expiry" here, read by a test decoder.
+ */
+@NeedsMySql
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"spring.main.banner-mode=off",
+        "tanio.internal-token=test-token", "tanio.events.every=1h", "tanio.game.poll-every=1h", "tanio.lobby.presence-every=1h",
+        "tanio.game.nodes[0].id=1", "tanio.game.nodes[0].url=http://node-1.test:9101", "tanio.game.ticket-secret=" + ApiTest.TICKET_SECRET})
+@Import({LobbySocketTest.Config.class, FakeNodes.class, FakeProfiles.class})
+class LobbySocketTest {
+
+    private static final long ADMIN = 999_999;
+    private static final AtomicLong NEXT_ACCOUNT = new AtomicLong(5000);
+
+    @LocalServerPort
+    int port;
+    @Autowired
+    TestClock clock;
+    @Autowired
+    JdbcTemplate db;
+    @Autowired
+    SocketService service;
+    @Autowired
+    FriendService friends;
+    @Autowired
+    FakeNodes nodes;
+    @Autowired
+    GameNodes gameNodes;
+    @Autowired
+    TestRestTemplate http;
+    @Autowired
+    ObjectMapper json;
+    private final List<Client> clients = new ArrayList<>();
+
+    @TestConfiguration
+    static class Config {
+        @Bean
+        @Primary
+        TestClock testClock() {
+            return new TestClock();
+        }
+
+        /** "t.42.1767000000" → account 42, expires then; account 999999 is an admin. Dots: a Bearer header allows no colon. */
+        @Bean
+        @Primary
+        JwtDecoder testTokens() {
+            return token -> {
+                String[] parts = token.split("\\.");
+                if (parts.length != 3 || !parts[0].equals("t")) {
+                    throw new BadJwtException("not a test token");
+                }
+                return Jwt.withTokenValue(token).header("alg", "none").subject(parts[1]).claim("sid", "s" + parts[1])
+                        .claim("roles", parts[1].equals(String.valueOf(ADMIN)) ? Collections.singletonList("ADMIN")
+                                : Collections.singletonList("PLAYER"))
+                        .issuedAt(Instant.EPOCH).expiresAt(Instant.ofEpochSecond(Long.parseLong(parts[2]))).build();
+            };
+        }
+    }
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry settings) throws Exception {
+        String name = TestDatabase.create("_socket");
+        settings.add("spring.datasource.url", () -> "jdbc:mysql://${tanio.db.host}/" + name + "?${tanio.db.params}");
+    }
+
+    @AfterEach
+    void closeAll() throws Exception {
+        for (Client client : clients) {
+            if (client.session != null && client.session.isOpen()) {
+                client.session.close();
+            }
+        }
+    }
+
+    @Test
+    void theHandshakeChecksTokenBanAndGameData() throws Exception {
+        long a = player();
+        assertThatThrownBy(() -> connect("/ws/lobby?game_data=1")).hasStackTraceContaining("[401]");
+        assertThatThrownBy(() -> connect("/ws/lobby?game_data=1&access_token=nonsense")).hasStackTraceContaining("[401]");
+        assertThatThrownBy(() -> connect("/ws/lobby?access_token=" + token(a))).hasStackTraceContaining("[400]");
+        long banned = player();
+        db.update("UPDATE player_card SET hidden = TRUE WHERE account_id = ?", banned);
+        assertThatThrownBy(() -> open(banned)).hasStackTraceContaining("[403]");
+        assertThat(open(a).next("hello").at("/d/me/name").asText()).isEqualTo("P" + a + "#0042");
+    }
+
+    @Test
+    void helloPingAndAnswers() throws Exception {
+        long a = player();
+        long b = player();
+        friends.request(a, null, null, b);
+        friends.request(b, null, null, a);
+        long c = player();
+        friends.request(c, null, null, a);
+        Client client = open(a);
+        JsonNode hello = client.next("hello").get("d");
+        assertThat(hello.at("/friends/0/card/accountId").asLong()).isEqualTo(b);
+        assertThat(hello.at("/friends/0/presence/status").asText()).isEqualTo("OFFLINE");
+        assertThat(hello.at("/requests/incoming/0/card/accountId").asLong()).isEqualTo(c);
+        assertThat(hello.at("/modes/0").asText()).isEqualTo("FFA");
+        assertThat(hello.has("serverTime")).isTrue();
+
+        client.send("{\"t\":\"ping\"}");
+        assertThat(client.next("pong")).isNotNull();
+        client.send("{\"t\":\"dance\",\"rid\":7}");
+        JsonNode error = client.next("error");
+        assertThat(error.get("rid").asLong()).isEqualTo(7);
+        assertThat(error.at("/d/code").asText()).isEqualTo("VALIDATION_FAILED");
+        client.send("{\"t\":\"presence.set\",\"rid\":8,\"d\":{\"status\":\"AWAY\"}}");
+        assertThat(client.next("ok").get("rid").asLong()).isEqualTo(8);
+        assertThat(count("presence_session WHERE account_id = ? AND disconnected_at IS NULL AND client_version = '1.0.3'", a))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void friendsSeeEachOtherAndGetThePushesOfRestChanges() throws Exception {
+        long a = player();
+        long b = player();
+        Client first = open(a);
+        first.next("hello");
+        Client second = open(b);
+        second.next("hello");
+
+        friends.request(b, null, null, a);
+        assertThat(first.next("friend.request").at("/d/card/accountId").asLong()).isEqualTo(b);
+        friends.request(a, null, null, b);
+        assertThat(first.next("friend.request.gone").at("/d/id").asLong()).isPositive();
+        JsonNode added = first.next("friend.added").get("d");
+        assertThat(added.at("/card/accountId").asLong()).isEqualTo(b);
+        assertThat(added.at("/presence/status").asText()).isEqualTo("ONLINE");
+        assertThat(second.next("friend.added").at("/d/card/accountId").asLong()).isEqualTo(a);
+
+        nodes.node(1).room("1-7", 1, 0, 20);
+        nodes.node(1).session(b, "1-7", true);
+        gameNodes.pollAll();
+        clock.goForward(Duration.ofSeconds(2));
+        service.tick();
+        JsonNode inGame = first.next("presence").get("d");
+        assertThat(inGame.get("status").asText()).isEqualTo("IN_GAME");
+        assertThat(inGame.get("roomId").asText()).isEqualTo("1-7");
+
+        nodes.node(1).sessions.clear();
+        gameNodes.pollAll();
+        second.session.close();
+        second.closed.get(5, TimeUnit.SECONDS);
+        awaitClosedRow(b); // the client may hear the close before the server has handled it
+        clock.goForward(Duration.ofSeconds(2));
+        service.tick();
+        assertThat(first.next("presence").at("/d/status").asText()).as("10 s after the socket").isEqualTo("ONLINE");
+        clock.goForward(Duration.ofSeconds(11));
+        service.tick();
+        assertThat(first.next("presence").at("/d/status").asText()).isEqualTo("OFFLINE");
+        assertThat(db.queryForObject("SELECT last_seen_at IS NOT NULL FROM player_card WHERE account_id = ?", Boolean.class, b)).isTrue();
+
+        friends.remove(a, b);
+        assertThat(first.next("friend.removed").at("/d/accountId").asLong()).isEqualTo(b);
+    }
+
+    @Test
+    void aSecondSocketReplacesTheFirstWithoutGoingOffline() throws Exception {
+        long a = player();
+        long b = player();
+        friends.request(a, null, null, b);
+        friends.request(b, null, null, a);
+        Client watcher = open(b);
+        watcher.next("hello");
+        Client first = open(a);
+        first.next("hello");
+        assertThat(watcher.next("presence").at("/d/status").asText()).isEqualTo("ONLINE");
+
+        Client second = open(a);
+        second.next("hello");
+        assertThat(first.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(4409);
+        clock.goForward(Duration.ofSeconds(30));
+        service.tick();
+        second.send("{\"t\":\"ping\"}");
+        second.next("pong");
+        assertThat(watcher.pending()).as("no OFFLINE and no new ONLINE").noneMatch(f -> f.path("t").asText().equals("presence"));
+        assertThat(db.queryForObject("SELECT disconnect_reason FROM presence_session WHERE account_id = ? AND disconnected_at IS NOT NULL",
+                String.class, a)).isEqualTo("REPLACED");
+    }
+
+    @Test
+    void limitsSilenceAndTokens() throws Exception {
+        Client big = open(player());
+        big.next("hello");
+        char[] text = new char[5000];
+        Arrays.fill(text, 'x');
+        big.send("{\"t\":\"ping\",\"d\":\"" + new String(text) + "\"}");
+        assertThat(big.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(4400);
+
+        Client chatty = open(player());
+        chatty.next("hello");
+        for (int i = 0; i < 25; i++) {
+            chatty.send("{\"t\":\"ping\"}");
+        }
+        assertThat(chatty.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(4429);
+
+        Client silent = open(player());
+        silent.next("hello");
+        clock.goForward(Duration.ofSeconds(46));
+        service.tick();
+        assertThat(silent.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(4408);
+
+        long d = player();
+        Client renewing = connect("/ws/lobby?game_data=1&access_token=" + token(d, Duration.ofSeconds(30)));
+        renewing.next("hello");
+        long e = player();
+        Client expiring = connect("/ws/lobby?game_data=1&access_token=" + token(e, Duration.ofSeconds(30)));
+        expiring.next("hello");
+        clock.goForward(Duration.ofSeconds(40));
+        renewing.send("{\"t\":\"auth\",\"rid\":1,\"d\":{\"accessToken\":\"" + token(d, Duration.ofMinutes(30)) + "\"}}");
+        assertThat(renewing.next("ok").get("rid").asLong()).isEqualTo(1);
+        ping(expiring);
+        clock.goForward(Duration.ofSeconds(40));
+        ping(renewing);
+        ping(expiring);
+        clock.goForward(Duration.ofSeconds(15)); // 95 s: both first tokens expired more than 60 s ago, nobody was silent 45 s
+        service.tick();
+        assertThat(expiring.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(4401);
+        ping(renewing);
+    }
+
+    @Test
+    void aBanClosesTheSocketAtOnce() throws Exception {
+        long a = player();
+        Client client = open(a);
+        client.next("hello");
+        String event = "{\"eventId\": \"" + UUID.randomUUID() + "\", \"type\": \"AccountStatusChanged\", \"aggregateId\": " + a
+                + ", \"occurredAt\": \"2026-12-22T12:00:00Z\", \"payload\": {\"status\": \"BANNED\"}}";
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Internal-Token", "test-token");
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        http.postForEntity("/internal/events", new HttpEntity<>("{\"events\": [" + event + "]}", headers), String.class);
+        assertThat(client.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(4403);
+        assertThatThrownBy(() -> open(a)).as("the lobby remembers the ban").hasStackTraceContaining("[403]");
+    }
+
+    @Test
+    void adminNoticeListAndClose() throws Exception {
+        long a = player();
+        Client client = open(a);
+        client.next("hello");
+        ResponseEntity<String> notice = admin("/api/v1/admin/lobby/notices",
+                "{\"text\": \"Restart in 10 minutes\", \"reason\": \"weekly restart\"}");
+        assertThat(notice.getStatusCodeValue()).isEqualTo(200);
+        JsonNode notify = client.next("notify").get("d");
+        assertThat(notify.get("kind").asText()).isEqualTo("NOTICE");
+        assertThat(notify.at("/data/text").asText()).isEqualTo("Restart in 10 minutes");
+
+        JsonNode list = json.readTree(http.exchange("/api/v1/admin/lobby/sockets", HttpMethod.GET,
+                new HttpEntity<>(adminHeaders()), String.class).getBody());
+        assertThat(list.findValuesAsText("accountId")).contains(String.valueOf(a));
+
+        assertThat(admin("/api/v1/admin/lobby/sockets/" + a + "/close", "{\"reason\": \"test of the close\"}").getBody())
+                .contains("\"closed\":true");
+        assertThat(client.closed.get(5, TimeUnit.SECONDS).getCode()).isEqualTo(4410);
+        assertThat(count("admin_audit WHERE action = 'SOCKET_CLOSE' AND target_id = ?", String.valueOf(a))).isEqualTo(1);
+    }
+
+    /** The server closes the row last, after the presence. */
+    private void awaitClosedRow(long account) throws InterruptedException {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (count("presence_session WHERE account_id = ? AND disconnected_at IS NULL", account) > 0) {
+            assertThat(System.nanoTime()).as("the server has not closed the row of " + account).isLessThan(until);
+            Thread.sleep(10);
+        }
+    }
+
+    private static void ping(Client client) throws Exception {
+        client.send("{\"t\":\"ping\"}");
+        client.next("pong");
+    }
+
+    private long player() {
+        long account = NEXT_ACCOUNT.incrementAndGet();
+        db.update("INSERT INTO player_card (account_id, nickname, tag, profile_version) VALUES (?, ?, 42, 1)", account, "P" + account);
+        return account;
+    }
+
+    private String token(long account) {
+        return token(account, Duration.ofMinutes(30));
+    }
+
+    private String token(long account, Duration valid) {
+        return "t." + account + "." + clock.instant().plus(valid).getEpochSecond();
+    }
+
+    private Client open(long account) throws Exception {
+        return connect("/ws/lobby?game_data=1&client=1.0.3&access_token=" + token(account));
+    }
+
+    private Client connect(String path) throws Exception {
+        Client client = new Client();
+        client.session = new StandardWebSocketClient().doHandshake(client, "ws://localhost:" + port + path).get(5, TimeUnit.SECONDS);
+        clients.add(client);
+        return client;
+    }
+
+    private ResponseEntity<String> admin(String path, String body) {
+        HttpHeaders headers = adminHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return http.postForEntity(path, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private HttpHeaders adminHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token(ADMIN));
+        return headers;
+    }
+
+    private int count(String sql, Object... values) {
+        return db.queryForObject("SELECT COUNT(*) FROM " + sql, Integer.class, values);
+    }
+
+    /** A phone: the frames it got, and how its socket closed. */
+    private final class Client extends TextWebSocketHandler {
+
+        private final BlockingQueue<JsonNode> frames = new LinkedBlockingQueue<>();
+        private final CompletableFuture<CloseStatus> closed = new CompletableFuture<>();
+        private WebSocketSession session;
+
+        @Override
+        protected void handleTextMessage(WebSocketSession s, TextMessage message) throws Exception {
+            frames.add(json.readTree(message.getPayload()));
+        }
+
+        @Override
+        public void afterConnectionClosed(WebSocketSession s, CloseStatus status) {
+            closed.complete(status);
+        }
+
+        void send(String text) throws Exception {
+            session.sendMessage(new TextMessage(text));
+        }
+
+        /** The next frame of this type; frames of other types before it are dropped. */
+        JsonNode next(String type) throws InterruptedException {
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (System.nanoTime() < end) {
+                JsonNode frame = frames.poll(100, TimeUnit.MILLISECONDS);
+                if (frame != null && frame.path("t").asText().equals(type)) {
+                    return frame;
+                }
+            }
+            throw new AssertionError("No frame " + type + " within 5 s");
+        }
+
+        List<JsonNode> pending() {
+            List<JsonNode> result = new ArrayList<>();
+            frames.drainTo(result);
+            return result;
+        }
+    }
+}

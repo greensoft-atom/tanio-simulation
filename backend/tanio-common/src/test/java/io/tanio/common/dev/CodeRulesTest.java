@@ -75,6 +75,7 @@ class CodeRulesTest {
         assertThat(CodeRules.problems(String.format(service, "@Transactional"))).hasSize(1);
         assertThat(CodeRules.problems(String.format(service, "@Transactional(noRollbackFor = ApiException.class)"))).hasSize(1);
         assertThat(CodeRules.problems(String.format(service, "@Transactional(propagation = Propagation.MANDATORY)"))).isEmpty();
+        assertThat(CodeRules.problems(String.format(service, "@TransactionalEventListener"))).as("runs after a commit, starts none").isEmpty();
         assertThat(problems("shop.api", "lombok.Data")).contains("passwords");
         assertThat(problems("shop.domain", "lombok.Data")).as("ids of two columns need it").isEmpty();
     }

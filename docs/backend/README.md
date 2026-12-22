@@ -6,7 +6,7 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | Doc | Status | Content |
 |---|---|---|
 | [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R33) |
-| [decisions.md](decisions.md) | final | Decisions D1–D145 (D111–D119: the design of Phase 2; D120: step 2a; D121–D128: step 2b; D129–D130: step 2c; D131–D132: step 2d; D133–D134: step 2e; D135: step 2f; D136–D145: the design of Phase 3) |
+| [decisions.md](decisions.md) | final | Decisions D1–D147 (D111–D119: the design of Phase 2; D120: step 2a; D121–D128: step 2b; D129–D130: step 2c; D131–D132: step 2d; D133–D134: step 2e; D135: step 2f; D136–D145: the design of Phase 3; D146–D147: step 3a) |
 | [open-questions.md](open-questions.md) | all answered | Short answers to all questions, facts only the owner can give |
 | [architecture.md](architecture.md) | design v4.2 | Overview, flows, robustness, deployment, ops, phases |
 | [code-guide.md](code-guide.md) | v2.12 | **How the code is built**: layers, modules, patterns, three requests step by step, where new code goes |

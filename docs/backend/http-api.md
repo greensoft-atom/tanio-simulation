@@ -105,10 +105,10 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PLAY_UNAVAILABLE` | 503 | `POST /play`: a service that the lobby needs doesn't answer. Try again in a few seconds |
 | `PLAY_FRIEND_NOT_IN_GAME` | 409 | `POST /play` with `friendId` (Phase 3): the friend plays no game of this mode now, or a block is between you |
 | `PLAY_FRIEND_ROOM_FULL` | 503 | `POST /play` with `friendId` (Phase 3): the friend's room has no seat, or its game-server is stopping |
-| `FRIEND_ALREADY` | 409 | a friend request or accept: you are friends already |
+| `FRIEND_ALREADY` | 409 | a friend request: you are friends already (an accept is idempotent and answers 200) |
 | `FRIEND_NOT_POSSIBLE` | 409 | a friend request: the other one has 200 friends, or a block is between you (one code, so a block can't be found out) |
 | `FRIEND_LIMIT` | 409 | you have 200 friends, or 50 open requests |
-| `FRIEND_REQUEST_NOT_FOUND` | 404 | the request was accepted, declined, cancelled or is older than 30 days |
+| `FRIEND_REQUEST_NOT_FOUND` | 404 | the request was accepted, declined, cancelled or is older than 30 days, or its sender is banned or deleted |
 | `BLOCK_LIMIT` | 409 | 500 players are blocked already |
 | `CHAT_TOO_OFTEN` | 429 | lobby socket (Phase 3): more than 5 quick chats and emotes within 5 s |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |

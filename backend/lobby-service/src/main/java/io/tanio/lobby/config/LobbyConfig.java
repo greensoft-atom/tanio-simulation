@@ -10,10 +10,13 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class LobbyConfig {
 
-    /** Every path needs a login; /internal/** needs the internal token. */
+    /**
+     * Every path needs a login; /internal/** needs the internal token. The lobby socket checks its token itself at the handshake,
+     * because it comes in the query string (lobby.md §2).
+     */
     @Bean
     PublicPaths publicPaths() {
-        return new PublicPaths();
+        return new PublicPaths("/ws/lobby");
     }
 
     /** The rules of the modes (seats, soft cap) and the class ids for the tickets. */

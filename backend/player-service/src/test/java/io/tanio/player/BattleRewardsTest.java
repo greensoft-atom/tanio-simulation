@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-/** ResultRecorded of ranking: exp and arena gems per life (ranking.md §7), and ProfileChanged back to ranking (ranking.md §6). */
+/** ResultRecorded of ranking: exp and arena gems per life (ranking.md §7), and ProfileChanged to ranking and lobby (ranking.md §6). */
 class BattleRewardsTest extends ApiTest {
 
     @Autowired
@@ -149,7 +149,7 @@ class BattleRewardsTest extends ApiTest {
         assertThat(cards.get(2)).contains("NewName");
         assertThat(cards.get(3)).contains("\"status\": \"BANNED\"");
         assertThat(db.queryForList("SELECT DISTINCT destination FROM outbox WHERE aggregate_id = ? AND type = 'ProfileChanged'",
-                String.class, account)).containsExactly("ranking");
+                String.class, account)).containsExactlyInAnyOrder("ranking", "lobby");
         assertThat(db.queryForObject("SELECT MAX(JSON_EXTRACT(payload, '$.profileVersion')) FROM outbox WHERE aggregate_id = ?",
                 Long.class, account)).isEqualTo(player("profile_version", account));
     }
@@ -170,9 +170,10 @@ class BattleRewardsTest extends ApiTest {
         assertThat(db.queryForObject("SELECT status FROM player WHERE account_id = ?", String.class, first)).isEqualTo("ACTIVE");
     }
 
+    /** The cards sent to ranking; lobby gets the same ones. */
     private List<String> cards(long account) {
-        return db.queryForList("SELECT payload FROM outbox WHERE aggregate_id = ? AND type = 'ProfileChanged' ORDER BY id", String.class,
-                account);
+        return db.queryForList("SELECT payload FROM outbox WHERE aggregate_id = ? AND type = 'ProfileChanged' AND destination = 'ranking'"
+                + " ORDER BY id", String.class, account);
     }
 
     private Answer events(String... events) throws Exception {

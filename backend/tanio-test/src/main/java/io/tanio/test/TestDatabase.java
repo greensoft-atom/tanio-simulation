@@ -36,9 +36,18 @@ public final class TestDatabase {
     }
 
     /** @return the name, for example tanio_test_player */
-    static String create() throws SQLException {
+    public static String create() throws SQLException {
+        return create("");
+    }
+
+    /**
+     * @param suffix for a test class with its own Spring context (a real port, for example): its own database, so it doesn't drop
+     *        the one of the other tests, whose context stays open
+     * @return the name, for example tanio_test_lobby_socket
+     */
+    public static String create(String suffix) throws SQLException {
         String service = Paths.get("").toAbsolutePath().getFileName().toString().replace("-service", "");
-        String name = "tanio_test_" + service;
+        String name = "tanio_test_" + service + suffix;
         try (Connection db = connect(); Statement sql = db.createStatement()) {
             sql.execute("DROP DATABASE IF EXISTS " + name);
             sql.execute("CREATE DATABASE " + name + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");

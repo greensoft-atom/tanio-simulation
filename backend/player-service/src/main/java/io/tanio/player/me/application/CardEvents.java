@@ -8,12 +8,13 @@ import io.tanio.player.shop.application.LoadoutService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** ProfileChanged for ranking (ranking.md §6): name, tag, avatar, level, VIP level, status, version. */
+/** ProfileChanged for ranking (ranking.md §6) and lobby (lobby.md §8): name, tag, avatar, level, VIP level, status, version. */
 @Component
 @RequiredArgsConstructor
 class CardEvents implements ProfileCards {
 
     static final String RANKING = "ranking";
+    static final String LOBBY = "lobby";
 
     private final LoadoutService loadouts;
     private final Outbox outbox;
@@ -21,6 +22,6 @@ class CardEvents implements ProfileCards {
     @Override
     public void changed(Player player) {
         outbox.publish(player.getAccountId(), new ProfileChanged(player.getNickname(), player.getTag(), loadouts.lookCodes(player).getAvatar(),
-                player.getLevel(), player.getVipLevel(), player.getStatus(), player.getProfileVersion()), RANKING);
+                player.getLevel(), player.getVipLevel(), player.getStatus(), player.getProfileVersion()), RANKING, LOBBY);
     }
 }

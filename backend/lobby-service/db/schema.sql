@@ -10,21 +10,20 @@
 -- Players, friends, presence
 -- ====================================================================================================
 
--- The same copy as in ranking, plus last_seen_at.
+-- The copy of the public card, filled by ProfileChanged (lobby.md §8). Like the one in ranking, plus last_seen_at.
 CREATE TABLE player_card (
   account_id      BIGINT NOT NULL,
   nickname        VARCHAR(32) NOT NULL,
   tag             INT NOT NULL,
-  avatar          VARCHAR(40) COLLATE ascii_bin NULL,
+  avatar          VARCHAR(40) COLLATE ascii_bin NULL,  -- item code
   level           INT NOT NULL DEFAULT 1,
-  total_exp       BIGINT NOT NULL DEFAULT 0,
   vip_level       INT NOT NULL DEFAULT 0,
   guild_id        BIGINT NULL,
-  hidden          BOOLEAN NOT NULL DEFAULT FALSE,
-  profile_version BIGINT NOT NULL DEFAULT 0,
+  hidden          BOOLEAN NOT NULL DEFAULT FALSE,      -- banned or deleted: never shown to others
+  profile_version BIGINT NOT NULL DEFAULT 0,           -- an older ProfileChanged is ignored
   last_seen_at    DATETIME(3) NULL,                    -- written when the player goes offline
   PRIMARY KEY (account_id),
-  KEY ix_nickname_tag (nickname, tag)
+  KEY ix_nickname_tag (nickname, tag)                  -- search: Name#0042 exactly, or a name prefix
 );
 
 -- Two rows per friendship (A -> B and B -> A), written and deleted in one transaction. So "my friends" needs one
@@ -48,11 +47,13 @@ CREATE TABLE friend_request (
   KEY ix_created_at (created_at)
 );
 
+-- At most 500 per account.
 CREATE TABLE block (
   account_id         BIGINT NOT NULL,
   blocked_account_id BIGINT NOT NULL,
   created_at         DATETIME(3) NOT NULL,
-  PRIMARY KEY (account_id, blocked_account_id)
+  PRIMARY KEY (account_id, blocked_account_id),
+  KEY ix_blocked_account_id (blocked_account_id)   -- a deleted account leaves the lists of others; admins see who blocked a player
 );
 
 -- One online period. Kept: 90 days.
@@ -63,7 +64,7 @@ CREATE TABLE presence_session (
   disconnected_at   DATETIME(3) NULL,                        -- empty = online. After a lobby restart, open rows are closed with LOBBY_RESTART
   ip                VARCHAR(45) COLLATE ascii_bin NOT NULL,
   client_version    VARCHAR(20) COLLATE ascii_bin NOT NULL,
-  disconnect_reason VARCHAR(24) COLLATE ascii_bin NULL,
+  disconnect_reason VARCHAR(24) COLLATE ascii_bin NULL,       -- CLIENT, LOST, LOBBY_RESTART, or a close of the lobby: BAD_MESSAGE, TOKEN_EXPIRED, BANNED, SILENT, REPLACED, ADMIN, TOO_MANY_MESSAGES, SLOW, LOBBY_STOP
   PRIMARY KEY (id),
   KEY ix_account_id_connected_at (account_id, connected_at),
   KEY ix_connected_at (connected_at),

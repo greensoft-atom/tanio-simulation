@@ -3,7 +3,7 @@ package io.tanio.common.events;
 import lombok.Value;
 
 /**
- * player → ranking (later lobby): what others see of a player changed. Sent whenever {@code player.profile_version} rises
+ * player → ranking and lobby: what others see of a player changed. Sent whenever {@code player.profile_version} rises
  * (ranking.md §6, D118, D133); a receiver ignores a version it has seen already. The account id is the aggregate id.
  */
 @Value

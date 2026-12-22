@@ -12,9 +12,10 @@ spring:
 
 server.port: 8120
 
-# Where the events of this service go (ProfileChanged → ranking, ranking.md §6)
+# Where the events of this service go (ProfileChanged → ranking and lobby, ranking.md §6, lobby.md §8)
 tanio.events.receivers:
   ranking: ${tanio.ranking.url:http://127.0.0.1:8130}
+  lobby: ${tanio.lobby.url:http://127.0.0.1:8140}
 
 # Payment (docs/backend/economy-and-shop.md, section 3). The secret and the choice of the API are in tanio.properties:
 #   tanio.payment.gateway=none|stub  (stub: test payments without money, only with tanio.environment=dev)

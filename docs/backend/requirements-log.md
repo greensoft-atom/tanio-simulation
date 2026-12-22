@@ -482,3 +482,18 @@ and also, you should commit and push by your self.
 ```
 
 Result: the assistant commits and pushes every step itself, as already agreed in R6, after a scan for secrets.
+
+## R34 · 2026-12-22: can the work go on with the editor window closed?
+
+Asked during step 3a:
+
+```text
+can I close this vscode window and this claude session could be closed? I want your all doing works and jobs and further schedules works to be done by yourself, background if this window forced to closed.
+```
+
+Answer: no. Closing the editor window ends the assistant's session; the files on disk stay, so nothing is lost, but the work
+stops. To let it go on without the window: close the window first (so two sessions never change the same files), then on the
+server start a terminal multiplexer (`tmux new -s claude`), go to the project folder and resume the same conversation with the
+Claude Code command line (`claude --resume`, the program inside the editor extension's folder), with the same permission mode;
+detach with Ctrl-b d and come back with `tmux attach -t claude`. Cloud sessions can't do this work, as it needs this server's
+MySQL and offline tools. Result: no change to the plan; the assistant keeps working through Phase 3 as agreed in R33.

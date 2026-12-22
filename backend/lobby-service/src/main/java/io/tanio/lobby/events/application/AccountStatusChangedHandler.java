@@ -6,13 +6,17 @@ import io.tanio.common.events.Event;
 import io.tanio.common.events.EventHandler;
 import io.tanio.lobby.game.application.GameNodes;
 import io.tanio.lobby.game.application.KickResult;
+import io.tanio.lobby.live.application.CloseCode;
+import io.tanio.lobby.live.application.SocketService;
+import io.tanio.lobby.social.application.FriendService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
  * identity → lobby: a banned or deleted account leaves its game at once and gets no new ticket (administration.md §5, "A player
- * cheats"; D132). A node that doesn't answer the kick now kicks the account at its next poll, so this never fails.
+ * cheats"; D132). A node that doesn't answer the kick now kicks the account at its next poll, so this never fails. Its lobby socket
+ * is closed with 4403 (lobby.md §2); a deleted account also leaves every friend list, request and block (§8).
  */
 @Slf4j
 @Component
@@ -20,6 +24,8 @@ import org.springframework.stereotype.Component;
 class AccountStatusChangedHandler implements EventHandler<AccountStatusChanged> {
 
     private final GameNodes nodes;
+    private final SocketService sockets;
+    private final FriendService friends;
 
     @Override
     public Class<AccountStatusChanged> type() {
@@ -33,7 +39,15 @@ class AccountStatusChangedHandler implements EventHandler<AccountStatusChanged> 
             nodes.unblock(accountId); // the end of a ban: the next /play works again
             return;
         }
-        KickResult result = nodes.block(accountId, data.getStatus() == AccountStatus.BANNED ? "BANNED" : "ADMIN");
+        if (data.getStatus() == AccountStatus.DELETED) {
+            friends.accountDeleted(accountId);
+        }
+        KickResult result;
+        try {
+            result = nodes.block(accountId, data.getStatus() == AccountStatus.BANNED ? "BANNED" : "ADMIN");
+        } finally {
+            sockets.close(accountId, CloseCode.BANNED); // after the mark of block(): a socket that opens later sees it
+        }
         log.info("Account {} is {}: kicked on nodes {}{}", accountId, data.getStatus(), result.getFoundOn(),
                 result.getFailedOn().isEmpty() ? "" : "; nodes " + result.getFailedOn() + " didn't answer, their polls kick it");
     }
