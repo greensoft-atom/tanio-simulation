@@ -23,6 +23,8 @@ class BotsTest {
     private SimKit kit;
     private Bots bots;
     private int humans = 1;
+    private int connected = 1;
+    private int held;
     private boolean enabled = true;
     private int fillTo = 8;
     private int seats = SEATS;
@@ -36,7 +38,7 @@ class BotsTest {
                 bots.think();
             }
         };
-        kit.afterStep = () -> bots.update(humans, enabled, fillTo, seats);
+        kit.afterStep = () -> bots.update(humans, connected, held, enabled, fillTo, seats);
     }
 
     private Tank human(double x, double z) {
@@ -51,7 +53,7 @@ class BotsTest {
         human(-150, -150);
         List<Long> joins = new ArrayList<>();
         kit.afterStep = () -> {
-            bots.update(humans, enabled, fillTo, seats);
+            bots.update(humans, connected, held, enabled, fillTo, seats);
             IntList joined = kit.world.events.joined;
             for (int i = 0; i < joined.size(); i++) {
                 assertThat(kit.world.tank(joined.get(i)).isBot()).isTrue();
@@ -138,6 +140,72 @@ class BotsTest {
     }
 
     @Test
+    void aBotDoesNotHuntATankWithoutAConnection() {
+        start(13, false);
+        Tank human = human(0, 0);
+        human.connected = false; // the phone lost the connection; the tank waits and can't fight back
+        Bot bot = bots.join();
+        kit.place(bot.tank, 0, 12);
+        for (int i = 0; i < 3 * SECOND; i++) {
+            kit.ticks(1);
+            assertThat(bot.state).isEqualTo(Bot.State.NORMAL);
+            assertThat(bot.tank.firing).isFalse();
+        }
+
+        human.connected = true;
+        kit.place(bot.tank, 0, 12);
+        bot.nextSearchTick = kit.world.tick + 1;
+        kit.ticks(1);
+        assertThat(bot.state).isEqualTo(Bot.State.HUNT);
+        human.connected = false; // lost during the fight: the bot lets it go at once
+        kit.ticks(1);
+        assertThat(bot.state).isEqualTo(Bot.State.NORMAL);
+    }
+
+    @Test
+    void aBotLetsATargetGoThatLeftItsView() {
+        start(13, false);
+        Tank human = human(0, 0);
+        Bot bot = bots.join();
+        kit.place(bot.tank, 0, 12);
+        kit.ticks(SECOND / 2);
+        assertThat(bot.state).isEqualTo(Bot.State.HUNT);
+        kit.place(human, 0, 120); // far out of its view
+        kit.ticks(1);
+        assertThat(bot.state).isEqualTo(Bot.State.NORMAL);
+        assertThat(bot.tank.firing).isFalse();
+    }
+
+    @Test
+    void theHuntBandChangesOnly1UnitBeyondItsBorder() {
+        assertThat(BotBrain.huntBand(12.5, -1)).isEqualTo(1);
+        assertThat(BotBrain.huntBand(12.5, 2)).as("0.5 u beyond 12").isEqualTo(2);
+        assertThat(BotBrain.huntBand(13.5, 2)).isEqualTo(1);
+        assertThat(BotBrain.huntBand(11.5, 1)).isEqualTo(1);
+        assertThat(BotBrain.huntBand(10.9, 1)).isEqualTo(2);
+        assertThat(BotBrain.huntBand(5.5, 3)).isEqualTo(3);
+        assertThat(BotBrain.huntBand(4.9, 3)).isEqualTo(4);
+        assertThat(BotBrain.huntBand(40, 4)).isEqualTo(0);
+    }
+
+    @Test
+    void aBodyBotDrivesStraightAtItsEnemyAtEveryDistance() {
+        start(13, false);
+        Tank human = human(0, 0);
+        human.maxHealth = 1e9;
+        human.health = 1e9;
+        Bot bot = bots.join();
+        bot.plan = BotPlan.BODY;
+        kit.place(bot.tank, 0, 7);
+        for (int i = 0; i < 2 * SECOND; i++) {
+            kit.ticks(1);
+            if (bot.state == Bot.State.HUNT) {
+                assertThat(Math.abs(bot.offset)).isLessThanOrEqualTo(Math.toRadians(10));
+            }
+        }
+    }
+
+    @Test
     void aBotWithLowHealthRunsAwayAndShootsBack() {
         start(15, false);
         human(0, 0);
@@ -196,7 +264,7 @@ class BotsTest {
         World world = kit.world;
         boolean[] checked = new boolean[1];
         kit.afterStep = () -> {
-            bots.update(humans, enabled, fillTo, seats);
+            bots.update(humans, connected, held, enabled, fillTo, seats);
             if (world.events.deathVictim.contains(bot.tank.id)) {
                 assertThat(world.events.left.contains(bot.tank.id)).isTrue();
                 assertThat(world.tank(bot.tank.id)).isNull();
@@ -222,6 +290,30 @@ class BotsTest {
         kit.sim.lives().end(second.tank, EndReason.KILLED, Codes.KILLER_NONE, null);
         kit.ticks(10 * SECOND);
         assertThat(bots.count()).isEqualTo(1);
+    }
+
+    @Test
+    void withoutAConnectedHumanNoBotJoinsButTheBotsStay() {
+        start(20, false);
+        thinking = false;
+        human(-150, -150);
+        bots.join();
+        connected = 0; // the only human lost the connection; the tank waits 30 s
+        kit.ticks(20 * SECOND);
+        assertThat(bots.count()).isEqualTo(1);
+        connected = 1;
+        kit.ticks(6 * SECOND);
+        assertThat(bots.count()).isGreaterThan(1);
+    }
+
+    @Test
+    void botsLeaveTheHeldSeatsFree() {
+        start(20, false);
+        thinking = false;
+        human(-150, -150);
+        held = 3; // three humans come within 30 s
+        kit.ticks(60 * SECOND);
+        assertThat(kit.world.tankCount()).isEqualTo(fillTo - held);
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v3.8** (2026-12-22), after decisions D1–D129 (`decisions.md`; owner's words in `requirements-log.md`). Phase 1 is
+Status: **DESIGN v3.8** (2026-12-22), after decisions D1–D130 (`decisions.md`; owner's words in `requirements-log.md`). Phase 1 is
 done, Phase 2 is designed and steps 2a and 2b are built (§7). `open-questions.md` lists the few facts that are still missing.
 
 | Topic | Doc |

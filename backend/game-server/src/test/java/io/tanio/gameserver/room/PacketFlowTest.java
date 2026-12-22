@@ -46,6 +46,7 @@ class PacketFlowTest {
                 FakeConnection c = connections[i];
                 Tank tank = kit.tankOf(room, account);
                 if (!tank.alive) {
+                    kit.input(room, c, account, 0, 0, 0, false); // a client sends its input also on the death screen
                     if (random.nextInt(40) == 0) {
                         room.command(c, account, new ClientMessage.Respawn());
                     }

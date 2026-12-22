@@ -20,7 +20,7 @@ final class Bot {
     }
 
     final Tank tank;
-    final BotPlan plan;
+    BotPlan plan;
     /** The tick of the join, for the order of leaving. */
     final long joinedAtTick;
 

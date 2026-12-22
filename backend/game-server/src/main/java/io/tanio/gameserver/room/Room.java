@@ -267,8 +267,18 @@ public final class Room {
             }
         }
         GameSwitches switches = manager.switches();
-        bots.update(players.size(), switches.isBotsEnabled(), switches.getBotsFillTo(), rules.getSeats());
+        bots.update(players.size(), connectedPlayers(), held.size(), switches.isBotsEnabled(), switches.getBotsFillTo(), rules.getSeats());
         handleEndedLives();
+    }
+
+    private int connectedPlayers() {
+        int count = 0;
+        for (Player p : players.values()) {
+            if (p.tank.connected) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /** Each life at most once: a life that fails here is logged and dropped, so a run after a failed tick sends no result twice. */

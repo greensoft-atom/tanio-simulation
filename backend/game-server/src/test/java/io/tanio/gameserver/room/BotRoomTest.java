@@ -54,9 +54,15 @@ class BotRoomTest {
         Room room = kit.newRoom(42L);
         kit.join(42, room);
         kit.seconds(100);
-        assertThat(bots(room).size()).isGreaterThan(10);
+        for (int i = 0; i < 100 && room.world().tankCount() < 20; i++) {
+            kit.seconds(1); // bots that died are replaced within 2-5 s
+        }
+        assertThat(room.world().tankCount()).as("the room is full of bots").isEqualTo(20);
+        int botsBefore = bots(room).size();
 
         assertThat(kit.reserve(room.id(), 43L, 44L, 45L, 46L, 47L).isHeld()).isTrue();
+        kit.seconds(10);
+        assertThat(bots(room).size()).as("no bot takes a held seat").isLessThanOrEqualTo(botsBefore);
         for (long account = 43; account <= 47; account++) {
             kit.join(account, room);
             assertThat(room.world().tankCount()).isLessThanOrEqualTo(20);
@@ -64,6 +70,7 @@ class BotRoomTest {
         kit.seconds(5);
         assertThat(room.status().getHumans()).isEqualTo(6);
         assertThat(room.world().tankCount()).isLessThanOrEqualTo(20);
+        assertThat(bots(room).size()).as("5 bots made room").isLessThanOrEqualTo(botsBefore - 5);
     }
 
     @Test

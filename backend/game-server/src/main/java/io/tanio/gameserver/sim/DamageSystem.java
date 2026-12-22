@@ -339,8 +339,9 @@ public final class DamageSystem {
         }
     }
 
+    /** Bots take no gems: gems are a reward for players, and a bot would take them away from the players (D130). */
     private void takeGem(int slot, Tank tank) {
-        if (!world.gems.isThere(slot) || tank == null || !tank.alive) {
+        if (!world.gems.isThere(slot) || tank == null || !tank.alive || tank.isBot()) {
             return;
         }
         world.gems.serial[slot] = 0;

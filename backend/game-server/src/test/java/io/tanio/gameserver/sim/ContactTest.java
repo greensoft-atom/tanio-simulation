@@ -182,6 +182,20 @@ class ContactTest {
     }
 
     @Test
+    void aBotTakesNoGem() {
+        SimKit kit = new SimKit(1, SimKit.withThings(0, 1));
+        kit.putGem(0, 0, 10);
+        Tank bot = kit.tank(1, 0, 0, true, new double[Stat.values().length]);
+        fireOnce(kit, bot, 0);
+        kit.ticks(20);
+        kit.place(bot, 0, 10);
+        kit.ticks(5);
+
+        assertThat(bot.gems).isZero();
+        assertThat(kit.world.gems.isThere(0)).isTrue();
+    }
+
+    @Test
     void aKillPaysAQuarterOfTheVictimsExpPlus10() {
         SimKit kit = new SimKit(1, false);
         Tank killer = kit.tank(1, 0, 0);

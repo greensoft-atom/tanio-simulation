@@ -1,6 +1,6 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.3** (2026-12-22, R31–R33, D113–D115, D120, D125, D128), protocol version **1**, built in `tanio-game` (step 2a) and
+Status: **v1.4** (2026-12-22, R31–R33, D113–D115, D120, D125, D128, D130), protocol version **1**, built in `tanio-game` (step 2a) and
 served by the game-server (step 2b). This is the
 contract between the game-server and the client: the client team builds against this page. How the server works inside:
 `realtime-and-rooms.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`.
@@ -323,7 +323,8 @@ but keeps the numbers of its `Input` (D128).
 
 **Slow connection**: the server measures how far behind a client is: lag = the current tick − `Input.lastTick`. Normal is 2–6 ticks.
 `lastTick` counts only after the Welcome packet was sent and only if it isn't older than that packet: an `Input` sent before the
-Welcome arrived (with `lastTick` 0, or the number of an earlier connection) says nothing about the lag (D128).
+Welcome arrived (with `lastTick` 0, or the number of an earlier connection) says nothing about the lag (D128). The client sends
+its `Input` in every step, also on the death screen (§8.2): a client that sends nothing for 10 s counts as slow (D130).
 The server's own send buffer isn't a good measure: the operating system and nginx hold several hundred KB before it fills.
 
 | Lag | What the server does |

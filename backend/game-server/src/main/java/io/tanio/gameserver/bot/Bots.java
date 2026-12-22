@@ -20,8 +20,8 @@ import java.util.SplittableRandom;
  * world; the room calls {@link #think()} before the simulation and {@link #update} after it, on its worker thread.
  *
  * <ul>
- * <li>A room with at least one human gets a bot every 2–5 s (the mode's {@code bots.joinSeconds}) until it has
- *     {@code bots.fill-to} tanks. Bots take no seats.</li>
+ * <li>A room with at least one connected human gets a bot every 2–5 s (the mode's {@code bots.joinSeconds}) until it has
+ *     {@code bots.fill-to} tanks, seats held for humans counted. Bots take no seats.</li>
  * <li>A bot leaves at its death, in the same tick. So it never comes back while the room is full, and the switch
  *     {@code bots.enabled} turns the bots off at their next death.</li>
  * <li>Without humans every bot leaves at once. Above {@code seats} tanks, bots with the lowest level leave at once, so a
@@ -48,7 +48,7 @@ public final class Bots {
     public Bots(World world, Simulation sim) {
         this.world = world;
         this.lives = sim.lives();
-        this.brain = new BotBrain(world, sim.progression());
+        this.brain = new BotBrain(world, sim.progression(), sim.mode());
         this.rules = world.rules.getBots();
         this.random = world.random;
         int classes = world.data.getClasses().all().size();
@@ -65,12 +65,14 @@ public final class Bots {
     /**
      * Step 12 for the bots: the dead leave, then the rules of the class comment, then maybe one joins.
      *
-     * @param humans  the players of the room, connected or not
-     * @param enabled the switch bots.enabled
-     * @param fillTo  the switch bots.fill-to: the tanks that a room with humans should have
-     * @param seats   the most tanks of the room
+     * @param humans    the players of the room, connected or not
+     * @param connected the players with a connection: without one, no bot joins
+     * @param held      seats held for humans who come within 30 s: bots don't fill them, so none must leave when they come
+     * @param enabled   the switch bots.enabled
+     * @param fillTo    the switch bots.fill-to: the tanks that a room with humans should have
+     * @param seats     the most tanks of the room
      */
-    public void update(int humans, boolean enabled, int fillTo, int seats) {
+    public void update(int humans, int connected, int held, boolean enabled, int fillTo, int seats) {
         for (int i = bots.size() - 1; i >= 0; i--) {
             if (!bots.get(i).tank.alive) {
                 leave(i);
@@ -84,7 +86,7 @@ public final class Bots {
         while (world.tankCount() > seats && !bots.isEmpty()) {
             leave(lowestLevel());
         }
-        if (!rules.isAllowed() || !enabled || humans == 0 || world.tankCount() >= Math.min(fillTo, seats)) {
+        if (!rules.isAllowed() || !enabled || connected == 0 || world.tankCount() + held >= Math.min(fillTo, seats)) {
             nextJoinTick = -1;
         } else if (nextJoinTick < 0) {
             nextJoinTick = world.tick + joinDelayTicks();

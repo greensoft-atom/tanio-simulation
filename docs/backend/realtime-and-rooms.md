@@ -1,7 +1,7 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5.2** (2026-12-22, R31–R33, D111–D129): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
-game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), and the bots (step 2c, D129). `/play`
+Status: **v5.3** (2026-12-22, R31–R33, D111–D130): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
+game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), and the bots (step 2c, D129, D130). `/play`
 and presence follow in 2d. The wire protocol is in
 `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here
 is a starting value in a settings file or in game data; the load test and playtests tune them.
@@ -248,21 +248,23 @@ every check: `game-data.md`.
   with the client's version (`lobby.md` §4.1).
 - player-service reads the same `classes.json` (`TankClasses` of `tanio-game`), identity-service the same `version.json`.
 
-## 8. Bots (`game-modes.md` §5) ✔ step 2c (D129)
+## 8. Bots (`game-modes.md` §5) ✔ step 2c (D129, D130)
 
 - A bot is a tank without a connection. `BotBrain` sets its move, aim and fire in every tick with the state table of
   `movement-and-physics.md` §9. Once per second it looks for a target within 30 u that a player at its place could see (the view box
-  of its class): tanks before shapes, the nearest first; a tank with spawn protection isn't a target. A target that died or was
-  destroyed starts a new search at once.
+  of its class): enemy tanks before shapes, the nearest first. Not a target: a tank with spawn protection, a tank without a
+  connection (lost, or its player left during a fight: it can't fight back), a tank of the own team (`GameMode.enemies`). A target
+  that died, was destroyed, lost its connection or left the view box (plus 6 u) starts a new search at once.
 - **Honest**: the same stats, start level, exp and rules as a player; no hidden help, no persistent bonus, no equipment, the
   standard look. It aims at where the enemy is, not where it will be. Skill points follow one of four plans chosen at the join
   (bullets, body, speed, balanced: a weight per stat), spent within a second of a level-up. A class choice is a random allowed
-  child, at once; a buff at random from level 60. Bots may use every class.
+  child, within a second too; a buff at random from level 60. Bots may use every class. **Bots take no gems** (D130): gems are a
+  reward for players, and seven bots per human would take most of them.
 - **How many** (`Bots.update`, every tick, step 12):
 
   | Rule | Value |
   |---|---|
-  | Join | while the room has at least one human, fewer than `bots.fill-to` (8) tanks and `bots.enabled`: one bot every 2–5 s (`modes/ffa.json` `bots.joinSeconds`), the first 2–5 s after the first human |
+  | Join | while the room has at least one human with a connection, fewer than `bots.fill-to` (8) tanks plus held seats, and `bots.enabled`: one bot every 2–5 s (`modes/ffa.json` `bots.joinSeconds`), the first 2–5 s after the first human. A held seat stays free for its human, so no bot has to leave when the human comes |
   | Death | the bot leaves in the same tick. `TankDeath` comes before `RosterRemove` in that packet, so the kill feed still names it. A new bot comes 2–5 s later if the room still has fewer than `fill-to` tanks |
   | Seats | bots take no seat: the seat check counts humans and held seats only. A room never has more than `seats` (20) tanks: when a human joins a full room, the bot with the lowest level leaves at once (of equal ones the newest) |
   | No humans | every bot leaves at once; then the room closes after 60 s like an empty room |

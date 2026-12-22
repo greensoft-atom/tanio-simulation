@@ -4,6 +4,7 @@ import io.tanio.game.data.Buff;
 import io.tanio.game.data.Cannon;
 import io.tanio.game.protocol.Protocol;
 import io.tanio.game.protocol.Values;
+import io.tanio.gameserver.mode.GameMode;
 import io.tanio.gameserver.sim.Motion;
 import io.tanio.gameserver.sim.ProgressionSystem;
 import io.tanio.gameserver.world.IntList;
@@ -17,7 +18,8 @@ import java.util.SplittableRandom;
 
 /**
  * The input of a bot in every tick (realtime-and-rooms.md §8, movement-and-physics.md §9). Once per second a bot looks for a
- * target within 30 u that a player at its place could see: tanks before shapes. Then it steers, aims and fires like a player,
+ * target within 30 u that a player at its place could see: enemy tanks with a connection before shapes. Then it steers, aims and
+ * fires like a player,
  * with the same stats and rules, and it spends its points and chooses a class and a buff. It aims at where the enemy is, not
  * where it will be, so it can be beaten. All chance comes from the world's random: the same seed and the same inputs give the
  * same game.
@@ -43,17 +45,23 @@ final class BotBrain {
     static final int HUNT_OFFSET_MAX_TICKS = 4 * Protocol.TICK_RATE;
     static final int RUN_OFFSET_TICKS = Protocol.TICK_RATE / 2;
     private static final double[] WANDER_TURNS_DEGREES = {0, 20, 50, 100};
+    /** The distance bands of HUNT: band n is from LOW[n] to HIGH[n]. A band changes only 1 u beyond its border, so no zigzag. */
+    private static final double[] BAND_LOW = {15, 12, 8, 6, 0};
+    private static final double[] BAND_HIGH = {Double.MAX_VALUE, 15, 12, 8, 6};
+    private static final double BAND_KEEP = 1;
     private static final double TURN = 2 * Math.PI;
 
     private final World world;
     private final ProgressionSystem progression;
+    private final GameMode mode;
     private final SplittableRandom random;
     private final double borderLimit;
     private final IntList candidates = new IntList(64);
 
-    BotBrain(World world, ProgressionSystem progression) {
+    BotBrain(World world, ProgressionSystem progression, GameMode mode) {
         this.world = world;
         this.progression = progression;
+        this.mode = mode;
         this.random = world.random;
         this.borderLimit = world.rules.getTankBorder() - BORDER_MARGIN;
     }
@@ -121,13 +129,17 @@ final class BotBrain {
             case HUNT:
             case RUN:
                 Tank enemy = world.tank(bot.targetTank);
-                return enemy != null && enemy.alive && enemy.serial == bot.targetSerial;
+                return enemy != null && enemy.alive && enemy.serial == bot.targetSerial && enemy.connected
+                        && ViewBox.contains(enemy.x, enemy.z, bot.tank.x, bot.tank.z, bot.tank.tankClass.getViewFactor(), ViewBox.LEAVE_MARGIN);
             default:
                 return true;
         }
     }
 
-    /** The nearest tank in reach that it can see and hurt; if there's none, the nearest shape; else nothing. */
+    /**
+     * The nearest enemy tank in reach that it can see and hurt; if there's none, the nearest shape; else nothing. A tank without a
+     * connection (lost, or its player left during a fight) isn't a target: it can't fight back.
+     */
     private void search(Bot bot) {
         Tank me = bot.tank;
         double factor = me.tankClass.getViewFactor();
@@ -135,7 +147,7 @@ final class BotBrain {
         double best = SEARCH_RANGE * SEARCH_RANGE;
         for (int i = 0; i < world.tankIds.size(); i++) {
             Tank other = world.tanks[world.tankIds.get(i)];
-            if (other == me || !other.alive || other.protectedNow) {
+            if (other == me || !other.alive || other.protectedNow || !other.connected || !mode.enemies(me.id, other.id)) {
                 continue;
             }
             double d2 = distance2(me, other.x, other.z);
@@ -210,19 +222,19 @@ final class BotBrain {
         double distance = Math.sqrt(dx * dx + dz * dz);
         double toShape = Math.atan2(dx, dz);
         if (distance > FARM_CIRCLE_FROM) {
-            steer(bot, toShape, FARM_SPEED);
+            bot.heading = steer(bot, toShape, FARM_SPEED);
         } else if (distance >= FARM_BACK_UNDER) {
-            steer(bot, toShape + bot.side * Math.PI / 2, FARM_CIRCLE_SPEED);
+            bot.heading = steer(bot, toShape + bot.side * Math.PI / 2, FARM_CIRCLE_SPEED);
         } else {
-            steer(bot, toShape + Math.PI, FARM_SPEED);
+            bot.heading = steer(bot, toShape + Math.PI, FARM_SPEED);
         }
         attack(bot, toShape);
     }
 
     /**
      * HUNT: full speed at an angle to the direct line that depends on the distance (approach, circle, back away), a new angle
-     * every 0.5–4 s or when the distance band changes. RUN (health under 20 or under 1/8): away from the enemy, a random angle up to
-     * ±20° near and ±80° at 30 u, new every 0.5 s. Both shoot at the enemy.
+     * every 0.5–4 s or when the distance band changes; the plan BODY always drives at the enemy to ram it. RUN (health under 20 or
+     * under 1/8): away from the enemy, a random angle up to ±20° near and ±80° at 30 u, new every 0.5 s. Both shoot at the enemy.
      */
     private void fight(Bot bot) {
         Tank me = bot.tank;
@@ -244,21 +256,28 @@ final class BotBrain {
                 bot.offset = between(-limit, limit);
                 bot.nextOffsetTick = world.tick + RUN_OFFSET_TICKS;
             }
-            steer(bot, toEnemy + Math.PI + bot.offset, 1);
+            bot.heading = steer(bot, toEnemy + Math.PI + bot.offset, 1);
         } else {
-            int band = huntBand(distance);
+            int band = huntBand(distance, bot.band);
             if (world.tick >= bot.nextOffsetTick || band != bot.band) {
                 bot.band = band;
-                bot.offset = huntOffset(band);
+                bot.offset = bot.plan == BotPlan.BODY ? Math.toRadians(between(-10, 10)) : huntOffset(band);
                 bot.nextOffsetTick = world.tick + HUNT_OFFSET_MIN_TICKS + random.nextInt(HUNT_OFFSET_MAX_TICKS - HUNT_OFFSET_MIN_TICKS + 1);
             }
-            steer(bot, toEnemy + bot.offset, 1);
+            bot.heading = steer(bot, toEnemy + bot.offset, 1);
         }
         attack(bot, toEnemy);
     }
 
-    /** 0: over 15 u, 1: 12–15, 2: 8–12, 3: 6–8, 4: under 6. */
-    static int huntBand(double distance) {
+    /**
+     * 0: over 15 u, 1: 12–15, 2: 8–12, 3: 6–8, 4: under 6. The current band stays until the distance is 1 u beyond its border.
+     *
+     * @param current the band until now, −1 for none
+     */
+    static int huntBand(double distance, int current) {
+        if (current >= 0 && distance > BAND_LOW[current] - BAND_KEEP && distance <= BAND_HIGH[current] + BAND_KEEP) {
+            return current;
+        }
         if (distance > 15) {
             return 0;
         }

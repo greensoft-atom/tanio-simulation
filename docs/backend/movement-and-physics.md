@@ -195,9 +195,11 @@ HUNT direction, measured from the direct line to the enemy. A new angle is chose
 - Within 5 u of the border it turns back to the inside.
 - With drones it attacks for 2 s, then calls them back for 1 s.
 - Skill points, class and buff are chosen at random.
-- **Our bots** (D129, `realtime-and-rooms.md` §8) follow this table with three additions: a bot sees only what a player at its
-  place would see (the view box of its class), it never aims at a tank with spawn protection, and HUNT chooses a new angle at
-  once when the distance band changes. RUN's angle grows from ±20° next to the enemy to ±80° at 30 u.
+- **Our bots** (D129, D130, `realtime-and-rooms.md` §8) follow this table with these additions: a bot sees only what a player at
+  its place would see (the view box of its class); it never aims at a tank with spawn protection or without a connection; HUNT
+  chooses a new angle at once when the distance band changes, and a band changes only 1 u beyond its border (no zigzag at the
+  edge); a bot with the plan BODY drives at the enemy (±10°) at every distance, to ram it. RUN's angle grows from ±20° next to
+  the enemy to ±80° at 30 u.
 
 **Not to copy**: AI tanks far from the player don't play. They get random exp and have a 5 % chance to "die"
 every second. Their stats are also changed secretly (75 % weaker at low level, 25 % stronger later, and ×1.25 in general).
