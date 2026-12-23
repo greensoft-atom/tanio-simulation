@@ -193,9 +193,32 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | Release | deploy and rollback on the RHEL 9 rehearsal without losing a result; the nightly backup restores |
 
    At the end: a public test with FFA + 2 Teams (D47).
-4. **LiveOps + other modes**: quests, reward boxes, news, VIP; 4 Teams/Domination/Tag/Maze; Guild War and Guild Clash
-   (ranked queue, challenges, rating); the web admin page (D60).
-5. **Guild contests**: seasons, points events, tournaments. They need real guilds and tuned guild wars first.
+4. **LiveOps + other modes** (designed 2026-12-23, D158–D166): eight steps, each with its tests and admin part. Every new mode
+   starts switched off (`mode.<MODE>.enabled` 0). Not in Phase 4: contests, scheduled challenges, system news (Phase 5).
+
+   | Step | What | Admin part | Done when |
+   |---|---|---|---|
+   | 4a | reward boxes (`liveops.md` §3): daily login with the VIP bonus, birthday, campaigns, boxes from an admin, made when the player looks; claims; news for the client (§4), without a token (D159) | boxes of a player, a box for a player, campaigns, news | two claims at the same time give one reward; no source gives two boxes for one day, year or campaign; a switched-off campaign stops its boxes |
+   | 4b | quests (`liveops.md` §2): the daily set with the VIP extra quests, overall chains, progress from life results, claims; the start pool (D160) | quests; a player's quests of a day | a life counts once; the progress shows within 2 s of the life's end; the daily list stays for the day |
+   | 4c | the web admin page (`administration.md` §7, D161) under `/admin/`, plain HTML and JavaScript | every screen of D161 | every action of the page goes through the admin API with its reason; nothing of a player is shown as HTML; the page needs nothing from the internet |
+   | 4d | 4 Teams (`game-modes.md` §7, D162): the team code for N teams, four bases, bots per team, protocol additions with test vectors | `mode.TEAMS4.enabled`; four teams in `GET /lobby/rooms` | the rules of 3c hold for four teams |
+   | 4e | match rooms and Domination (`game-modes.md` §8, D163): match phases, the end, `qualified`, the win bonus and the `wins` board, the match result to ranking, dominators, `ModeState` | `mode.DOMINATION.enabled`; a player's matches; match phase in the room status | one match result per match, also when ranking is down or the node is drained; a win counts once; a match without enough humans per team counts for nobody; the end comes within one tick of its rule |
+   | 4f | guild treasury, payouts, battle commands, tags on the boards (`guild.md` §3–§4, D164) | treasury correction; the treasury and payouts on the guild page; commands in the catalog | the treasury never goes below 0; income only for a win against others; each payout is credited once; the daily limits hold; a command reaches only its guild's team |
+   | 4g | Guild War (`guild-battles.md` §2–§7, D165): squads, ranked queue, rating, challenges, closed rooms, the match lifecycle, guild boards | guild matches, void a match | the rating changes once per match; a guild never meets itself; a match without a result is `VOID` 10 min after its deadline; a starter who drops gets back into the same room |
+   | 4h | Tag, Maze, Guild Clash (D166) | their switches | the rules of D166, with the same tests as 4d–4g |
+
+   **Targets of Phase 4** (D158), in addition to those of Phases 2 and 3:
+
+   | Measure | Target |
+   |---|---|
+   | Rewards and quests | each claim pays once, also with two requests at the same time; progress within 2 s of the life's end |
+   | News | `GET /news` from the cache: p99 ≤ 10 ms in the service; a published item shows within 60 s |
+   | Match modes | no match result lost or twice; the end of a match within one tick (50 ms) of its rule |
+   | Treasury | never below 0; payouts = debits, checked by the nightly guild check |
+   | Load test | the targets of D119 with a mix of the open modes (FFA, 2 Teams, 4 Teams, Domination) |
+
+5. **Guild contests**: seasons, points events, tournaments, scheduled challenges, system news from the services, contest reward
+   boxes. They need real guilds and tuned guild wars first.
 
 Client work (separate team, from Phase 1): new HTTP + WS layers, server-driven gameplay, lobby UI.
 The OpenAPI spec (springdoc) and the realtime protocol spec are the contracts.

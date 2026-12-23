@@ -1,6 +1,7 @@
 # Game Modes
 
-Status: **DESIGN v3.3**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots) and D142 (2 Teams in detail, §6).
+Status: **DESIGN v3.4**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
+D162 (4 Teams, §7) and D163 (match rooms and Domination, §8).
 Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
 tuned by playtests.
 
@@ -120,3 +121,46 @@ doesn't need special rules for it, and the same code is useful for development b
 | Protocol | `Welcome.mode` 2, the own team and the bases in new fields of `Welcome`; `RosterAdd.team` 1 or 2; `killerKind` 3 = base in `LifeEnd` and `TankDeath`. Colours: D65. Details in `game-protocol.md` §3.5, §4, §5.1 |
 | Switch | `mode.TEAMS2.enabled` (starts at 0): an admin opens the mode (`administration.md`) |
 | Guild | from step 3e: +1 guild exp per kill of a member (`guild.md` §7) |
+
+## 7. 4 Teams in detail (Phase 4, step 4d, D162)
+
+The rules of 2 Teams (§6) for four teams, with one code for both.
+
+| Rule | Value **(default)**, in `modes/teams4.json` |
+|---|---|
+| Teams | Blue (1), Red (2), Green (3), Purple (4). 24 seats, at most 6 per team; the lobby fills up to 5 humans per team (20), the 6th seat is for joining a friend |
+| Team at join | the smallest team where all k accounts of the reservation fit below the soft cap of 5; a tie → the smaller level sum, then the lower team number; a party is never split, a tank never changes its team; `withAccount` goes to that tank's team up to 6 |
+| Map | 480 × 480; a base of 60 × 60 u in each corner: Blue bottom left, Red top right, Green top left, Purple bottom right |
+| Bases, healing, no friendly fire | as in 2 Teams |
+| Bots | each team has max(humans and held seats of the largest team, `bots.fill-to` / 4) tanks, at most 6 (`bots.fill-to` 8 = 2 per team) |
+| Protocol | `Welcome.mode` 3, the own team, four bases; `RosterAdd.team` 1–4 |
+| Switch | `mode.TEAMS4.enabled` (starts at 0) |
+
+## 8. Match rooms and Domination (Phase 4, step 4e, D163)
+
+**Phases of a match room**: `WAITING` (free play, no result, until each team has `match.min-humans` humans) → `RUNNING` (up to the
+time limit) → the end → `INTERMISSION` (15 s, scoreboard, no damage, no movement) → `RUNNING` again with every connected player in a
+new life at level 1 in its base, or `WAITING` if a team has too few humans. A draining room closes after the intermission.
+
+| Rule | Value **(default)** |
+|---|---|
+| Joining | at any time; in the intermission the player waits for the next match; the smaller team, as in 2 Teams |
+| Bots | none (D47) |
+| Equipment | per visit, as in endless modes (`economy-and-shop.md` §4.1) |
+| The end | every account in the room gets a final result with `MATCH_END`, also a dead or waiting one (an empty life of 0 s), with match id, team, `won` (null for a draw) and `qualified` |
+| Counted | every team had at least `match.min-humans` (3) humans for at least half of the match; else nobody wins anything |
+| Qualified | the match counted, the player was active ≥ 60 s in it (`match.min-active-seconds`) and is in the room at the end. Decided once by the game-server; player-service, ranking and lobby all use it |
+| Win bonus | +100 player exp (`battle.win-bonus-exp`), `PLAY_MATCHES` and `WIN_MATCHES`, `player_stats.wins` and the `wins` board, +10 guild exp per member (`guild.exp-per-win`): only for qualified final lives |
+| Match result | through the node's spool to ranking `POST /internal/matches`: `match_result`, `match_participant`; `GET /me/match-results` |
+| Drain or stop | the match ends with `DRAIN`, without a winner; the result is still written |
+
+**Domination** (`modes/domination.json`):
+
+| Rule | Value **(default)** |
+|---|---|
+| Teams | Blue and Red, 20 seats, soft cap 9 per team |
+| Map | 480 × 480, bases in two opposite corners, dominators A–D at (−120, 120), (120, 120), (−120, −120), (120, −120) |
+| Dominator | a tank of the room that never moves, aims at the nearest enemy in its range and can't die: at 0 health it goes to the team that dealt it the most damage in the last 10 s and comes back with full health. A neutral one doesn't shoot. No exp and no kill for it |
+| Win | a team holds all 4 for 60 s; at 15 min the team holding more, then the team with more dominator-seconds, else a draw |
+| Protocol | `ModeState` (0x73): phase, seconds left, per team its dominators; dominators in the roster with a flag |
+| Switch | `mode.DOMINATION.enabled` (starts at 0) |
