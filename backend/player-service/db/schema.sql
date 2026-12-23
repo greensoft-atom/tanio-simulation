@@ -367,6 +367,7 @@ CREATE TABLE reward_box (
   created_at     DATETIME(3) NOT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_account_id_source_source_ref (account_id, source, source_ref),
+  KEY ix_source_source_ref (source, source_ref),  -- the boxes of one campaign, when an admin moves its end
   KEY ix_created_at (created_at)
 );
 

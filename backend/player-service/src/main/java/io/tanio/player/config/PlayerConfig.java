@@ -8,10 +8,10 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class PlayerConfig {
 
-    /** Paths without login. The payment callback is protected by its signature. Later also the news. */
+    /** Paths without login. The payment callback is protected by its signature; the news is for everybody (D159). */
     @Bean
     PublicPaths publicPaths() {
-        return new PublicPaths("/api/v1/payments/callback");
+        return new PublicPaths("/api/v1/payments/callback", "/api/v1/news", "/api/v1/news/*");
     }
 
     @Bean

@@ -14,7 +14,8 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('vip.points-per-red',     '10',  NOW(3)),   -- VIP points for one red gem that is spent. A blue gem always gives 1
   ('payment.enabled',        '1',   NOW(3)),   -- 0 = nobody can order gem packs. Payments that arrive are still booked
   ('nickname.change-days',   '30',  NOW(3)),   -- days between two nickname changes. The first one can be made at once
-  ('battle.missing-alert',   '10',  NOW(3));   -- the nightly check names a player who used so many items in a day without owning them
+  ('battle.missing-alert',   '10',  NOW(3)),   -- the nightly check names a player who used so many items in a day without owning them
+  ('reward.birthday-blue',   '300', NOW(3));   -- the birthday gift (liveops.md 3). 0 = no birthday gifts
 
 -- A start for the nickname filter (D108). Add more with INSERT; they work after at most 60 seconds.
 INSERT INTO blocked_word (word, whole_name, created_at) VALUES

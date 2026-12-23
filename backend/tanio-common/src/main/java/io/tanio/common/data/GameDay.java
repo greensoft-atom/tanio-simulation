@@ -20,4 +20,9 @@ public class GameDay {
     public LocalDate of(Instant moment) {
         return moment.atZone(zone).toLocalDate();
     }
+
+    /** When this game day begins: 00:00 in the game's time zone. */
+    public Instant start(LocalDate day) {
+        return day.atStartOfDay(zone).toInstant();
+    }
 }

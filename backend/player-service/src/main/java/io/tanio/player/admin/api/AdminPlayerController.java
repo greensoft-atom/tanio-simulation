@@ -10,6 +10,7 @@ import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.player.admin.application.AdminPlayerService;
 import io.tanio.player.admin.application.PlayerDetails;
+import io.tanio.player.liveops.application.BoxInfo;
 import io.tanio.player.profile.application.PlayerInfo;
 import io.tanio.player.shop.application.BattleUseInfo;
 import io.tanio.player.shop.application.PurchaseInfo;
@@ -65,6 +66,20 @@ public class AdminPlayerController {
     @GetMapping("/{id}/battle-uses")
     PageResponse<BattleUseInfo> battleUses(@PathVariable("id") Long id, PageQuery page) {
         return players.battleUses(id, page);
+    }
+
+    @Operation(summary = "Every reward box of the player, also claimed and old ones, newest first. Kept 90 days")
+    @GetMapping("/{id}/boxes")
+    PageResponse<BoxInfo> boxes(@PathVariable("id") Long id, PageQuery page) {
+        return players.boxes(id, page);
+    }
+
+    @Operation(summary = "A gift box for the player, with gems, exp and countable items; the player opens it. The normal way to say sorry")
+    @PostMapping("/{id}/boxes")
+    BoxInfo giveBox(@CurrentAccount Long adminId, @PathVariable("id") Long id,
+            @RequestHeader(IdempotentRequests.HEADER) String key, @Valid @RequestBody BoxRequest request, HttpServletRequest http) {
+        return requests.once(adminId, key, "POST /admin/player/players/" + id + "/boxes", request, BoxInfo.class,
+                () -> players.giveBox(AdminCall.of(adminId, http, request), id, request.getReward(), request.getExpiresAt()));
     }
 
     @Operation(summary = "Give or take gems, for corrections. The balance can't go below 0")

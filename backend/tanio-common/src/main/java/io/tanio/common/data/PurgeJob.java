@@ -45,7 +45,7 @@ public class PurgeJob {
 
     private long purge(PurgeRules.Rule rule) {
         String sql = "DELETE FROM " + rule.getTable() + " WHERE " + rule.getTime() + " < ?"
-                + (rule.getOnly() == null ? "" : " AND " + rule.getOnly()) + " LIMIT " + ROWS_PER_STEP;
+                + (rule.getOnly() == null ? "" : " AND (" + rule.getOnly() + ")") + " LIMIT " + ROWS_PER_STEP;
         Timestamp oldest = Timestamp.from(clock.instant().minus(Duration.ofDays(rule.getDays())));
         long sum = 0;
         int step;

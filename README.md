@@ -45,6 +45,19 @@ Phase 3, lobby and guilds, is designed (D136–D145; steps and targets in `docs/
 | 3e ✔ | guilds: create with the fee, join, roles, the claim, guild channel and broadcasts, guild exp from 2 Teams, `[TAG]` in rooms ([guild.md](docs/backend/guild.md) §7; D154–D156) |
 | 3f ✔ | release file, `tanio deploy` and rollback, systemd units, backups, the binlog copy, `tanio restore`, runbooks; rehearsed on the dev server ([operations.md](docs/backend/operations.md); D157). Still open: the RHEL 9 rehearsal (Docker, owner's OK) and the load test on the production host; then the first public test |
 
+Phase 4, LiveOps and the other modes, is designed (D158–D166; steps and targets in `docs/backend/architecture.md` §7); ✔ = built:
+
+| Step | What |
+|---|---|
+| 4a ✔ | reward boxes: daily login with the VIP bonus, birthday, gift campaigns, boxes from an admin; news without login ([liveops.md](docs/backend/liveops.md) §3, §4, §6; D159, D167) |
+| 4b | quests: the daily set with VIP extra quests, overall chains, progress from life results |
+| 4c | the web admin page under `/admin/` |
+| 4d | 4 Teams |
+| 4e | match rooms and Domination: the match end, the win bonus, the match result |
+| 4f | guild treasury, payouts by the leader, battle commands, tags on the boards |
+| 4g | Guild War: squads, ranked queue, rating, challenges |
+| 4h | Tag, Maze, Guild Clash |
+
 ## Dev quick start on the dev server (fully offline)
 
 ```bash

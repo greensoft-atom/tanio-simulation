@@ -50,6 +50,16 @@ public class WalletService {
         return vipTable.get().statBonusPct(player.getVipLevel());
     }
 
+    /** The VIP bonus on the gems of daily gifts and daily quests, in percent. */
+    public int vipDailyRewardPct(Player player) {
+        return vipTable.get().dailyRewardPct(player.getVipLevel());
+    }
+
+    /** Daily quests on top of the normal number, for the VIP level. */
+    public int vipExtraDailyQuests(Player player) {
+        return vipTable.get().extraDailyQuests(player.getVipLevel());
+    }
+
     public WalletInfo info(Long accountId) {
         return info(profiles.get(accountId));
     }

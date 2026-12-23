@@ -37,3 +37,4 @@ tanio.purge.rules:
   wallet-pickups: {table: wallet_tx, time: created_at, days: 35, only: "reason = 'MATCH_PICKUP'"}
   wallet-others: {table: wallet_tx, time: created_at, days: 400, only: "reason IN ('PURCHASE', 'CONVERT', 'FEATURE_UPGRADE', 'QUEST', 'REWARD', 'LEVEL_REWARD', 'GUILD_PAYOUT', 'GUILD_CREATE')"}
   battle-uses: {table: inventory_tx, time: created_at, days: 60}
+  reward-boxes: {table: reward_box, time: created_at, days: 90, only: "(claimed_at IS NOT NULL OR expires_at < NOW(3))"}

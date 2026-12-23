@@ -6,6 +6,8 @@ import io.tanio.common.web.RequestIdFilter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import javax.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,8 +22,12 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * Login check of every service. Each request needs the access token of identity-service
@@ -92,6 +98,7 @@ public class ApiSecurityConfig {
                         .antMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
+                        .bearerTokenResolver(withoutTokenOn(publicPaths))
                         .authenticationEntryPoint(loginNeeded)
                         .jwt(j -> j.jwtAuthenticationConverter(rolesFromToken())))
                 .exceptionHandling(e -> e
@@ -99,6 +106,22 @@ public class ApiSecurityConfig {
                         .accessDeniedHandler((request, response, denied) ->
                                 write(response, HttpStatus.FORBIDDEN, "FORBIDDEN", "Not allowed for this account")))
                 .build();
+    }
+
+    /**
+     * A public path ignores the access token: an old token that the client still sends there (for example to the news on the title
+     * screen) must not turn the answer into 401.
+     */
+    private static BearerTokenResolver withoutTokenOn(PublicPaths publicPaths) {
+        List<RequestMatcher> open = new ArrayList<>();
+        for (String pattern : ALWAYS_OPEN) {
+            open.add(new AntPathRequestMatcher(pattern));
+        }
+        for (String pattern : publicPaths.getPatterns()) {
+            open.add(new AntPathRequestMatcher(pattern));
+        }
+        DefaultBearerTokenResolver standard = new DefaultBearerTokenResolver();
+        return request -> open.stream().anyMatch(matcher -> matcher.matches(request)) ? null : standard.resolve(request);
     }
 
     private static JwtAuthenticationConverter rolesFromToken() {

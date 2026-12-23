@@ -30,7 +30,21 @@ public class VipTable {
 
     /** The bonus on every stat in battle for this VIP level, in percent (progression.md §4.2). A level above the table has the top one. */
     public int statBonusPct(int vipLevel) {
-        return rules.get(Math.max(0, Math.min(vipLevel, rules.size() - 1))).getStatBonusPct();
+        return rule(vipLevel).getStatBonusPct();
+    }
+
+    /** The bonus on the gems of daily gifts and daily quests, in percent (economy-and-shop.md §7). */
+    public int dailyRewardPct(int vipLevel) {
+        return rule(vipLevel).getDailyRewardPct();
+    }
+
+    /** Daily quests on top of the normal number (liveops.md §2.2). */
+    public int extraDailyQuests(int vipLevel) {
+        return rule(vipLevel).getExtraDailyQuests();
+    }
+
+    private VipRule rule(int vipLevel) {
+        return rules.get(Math.max(0, Math.min(vipLevel, rules.size() - 1)));
     }
 
     /** The highest level that these points are enough for. */

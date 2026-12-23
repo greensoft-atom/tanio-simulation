@@ -152,6 +152,7 @@ class PlayerApiTest extends ApiTest {
 
     @Test
     void oldRowsAreDeletedAtNight() {
+        purge.run(); // what other tests left; the clock may be days ahead after them
         oldGems("MATCH_PICKUP", "old", 36);
         oldGems("MATCH_PICKUP", "new", 34);
         oldGems("PURCHASE", "old", 401);
@@ -165,12 +166,21 @@ class PlayerApiTest extends ApiTest {
                 + " SELECT UUID_TO_BIN(UUID()), 'Old', NOW(3) - INTERVAL 15 DAY FROM n");
         db.update("INSERT INTO processed_event (event_id, type, processed_at) WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900)"
                 + " SELECT UUID_TO_BIN(UUID()), 'Old', NOW(3) - INTERVAL 15 DAY FROM n");
+        db.update("INSERT INTO reward_box (account_id, source, source_ref, reward, available_from, expires_at, claimed_at, created_at) VALUES"
+                + " (5, 'ADMIN', 'claimed', '{}', ?, NULL, ?, ?), (5, 'ADMIN', 'ran-out', '{}', ?, ?, NULL, ?),"
+                + " (5, 'ADMIN', 'open', '{}', ?, NULL, NULL, ?), (5, 'ADMIN', 'young', '{}', ?, NULL, ?, ?),"
+                + " (5, 'ADMIN', 'young-ran-out', '{}', ?, ?, NULL, ?)",
+                daysAgo(91), daysAgo(90), daysAgo(91), daysAgo(91), daysAgo(80), daysAgo(91), daysAgo(91), daysAgo(91),
+                daysAgo(89), daysAgo(89), daysAgo(89), daysAgo(10), daysAgo(5), daysAgo(10));
         purge.run();
+        assertThat(db.queryForList("SELECT source_ref FROM reward_box WHERE account_id = 5 ORDER BY id", String.class))
+                .as("a box that can still be claimed stays, and every box for 90 days").containsExactly("open", "young", "young-ran-out");
         assertThat(db.queryForList("SELECT CONCAT(reason, ' ', ref_id) FROM wallet_tx WHERE account_id = 5 ORDER BY id", String.class))
                 .containsExactly("MATCH_PICKUP new", "PURCHASE new", "PAYMENT old", "ADMIN old");
         assertThat(db.queryForList("SELECT ref_id FROM inventory_tx WHERE account_id = 5", String.class)).containsExactly("new");
         assertThat(db.queryForObject("SELECT last_result FROM job_lock WHERE name = 'purge'", String.class)).isEqualTo(
-                "Deleted rows: battle-uses 1, daily-counters 1, inbox 1800, outbox 0, repeated-requests 0, wallet-others 1, wallet-pickups 1");
+                "Deleted rows: battle-uses 1, daily-counters 1, inbox 1800, outbox 0, repeated-requests 0, reward-boxes 2, wallet-others 1,"
+                        + " wallet-pickups 1");
     }
 
     /** Whoever adds a WalletReason must also decide how long its rows are kept (application.yml, tanio.purge.rules). */

@@ -1,8 +1,9 @@
 # Administration: Admin API, Database, Server
 
-Status: **v2.1** (2026-12-22, R24–R33, D93–D145). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+Status: **v2.2** (2026-12-23, R24–R35, D93–D159). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
 §8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
-ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136).
+ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136), v2.2 boxes, campaigns and news (§4.3, step 4a,
+D159).
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -114,9 +115,9 @@ refuses every change. Only reading, for example the own profile, still works unt
 | ✔ `GET /players/{id}/battle-uses` | equipment that battles took out of the inventory: one row per life and item with `used`, `taken`, `missing`, `quantityAfter`, newest first, kept 60 days (D143) |
 | ✔ `POST /players/{id}/gems` | `{currency, amount, reason}`, amount + or −, at most 1,000,000. For corrections, also for a banned player. The balance can't go below 0. Needs an `Idempotency-Key` |
 | ✔ `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or −, at most 1,000. For corrections. Every item of the shop, without its required level. Needs an `Idempotency-Key`. Details below the table |
-| `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and items. The player opens it. This is the normal way to say sorry |
+| ✔ `GET /players/{id}/boxes` | every reward box of the player, also claimed and run-out ones, newest first, kept 90 days (D159) |
+| ✔ `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and countable items (equipment, exp boxes); the player opens it, also after a ban ends. Needs an `Idempotency-Key`. The normal way to say sorry. Looks and tank classes: `POST /players/{id}/items` |
 | ✔ `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`, the old name is in the audit. The player can choose a new name at once |
-| `GET /players/{id}/battle-uses?cursor=` (3d) | the equipment used per life, newest first, with what was missing (`short`, `economy-and-shop.md` §4.1). A correction is a normal item grant with a reason |
 | ✔ `GET /payments/orders?accountId=&status=` | orders, newest first. For example all in `REVIEW`, or all of one player |
 | ✔ `GET /payments/orders/{id}` | the order and every message of the payment API about it, as it arrived. The proof in a dispute |
 | ✔ `POST /payments/orders/{id}/accept` | `{reason}`: an order in `REVIEW` (another amount was paid) gets its gems after all. Needs an `Idempotency-Key` |
@@ -141,8 +142,18 @@ still booked.
 |---|---|---|---|
 | ✔ Shop offers | `/offers` (also all items) | `/offers` | `/offers/{id}` |
 | Quests | `/quests` | `/quests` | `/quests/{id}` |
-| Gift campaigns (holiday, compensation for all) | `/campaigns` | `/campaigns` | `/campaigns/{id}` |
-| News | `/news` | `/news` | `/news/{id}` |
+| ✔ Gift campaigns (holiday, compensation for all) | `/campaigns` | `/campaigns` | `/campaigns/{id}` |
+| ✔ News | `/news?cursor=` (and `/news/{id}`) | `/news` | `/news/{id}` |
+
+**Campaigns** (D159): `{kind: HOLIDAY|COMPENSATION, name: {en, ko?}, startsAt, endsAt, reward, minLevel, registeredBefore?, enabled}`,
+always complete (a `GET` answer can be sent back), `POST` with an Idempotency-Key; a reward of at most 1,000,000 gems of each colour and
+exp and 1,000 of an item; at most 60 days; the start can't move once it has started; `registeredBefore` only for a compensation. Each player gets its box when
+it looks at its boxes while the campaign runs. Switched off, its unclaimed boxes can't be claimed either; a new end is written into
+them. Audit `CAMPAIGN_CREATE`, `CAMPAIGN_CHANGE`.
+
+**News** (D159): `{category: NOTICE|EVENT|UPDATE|MAINTENANCE, title: {en, ko?}, body: {en, ko?}, imageUrl?, pinned, status:
+DRAFT|PUBLISHED, publishAt?, expireAt?}`, plain text (title ≤ 80, body ≤ 4,000), `imageUrl` only `https://`. A later `publishAt`
+schedules it; players see a change within a minute. To take an item away: `DRAFT`. Audit `NEWS_CREATE`, `NEWS_CHANGE`.
 
 The server checks the content before saving: prices above 0, end after start, rewards only with items that exist, texts in English.
 
@@ -226,7 +237,8 @@ wait in `spool/` and are sent after the next start.
 | Close a mode | `PUT /lobby/settings/mode.FFA.enabled` with `{value: 0, reason}`: no new players; running rooms play on |
 | Open 2 Teams | when the client has the mode: `PUT /lobby/settings/mode.TEAMS2.enabled` with `{value: 1, reason}`. `GET /lobby/rooms` then shows its rooms with `teams` (D150) |
 | Ranking refused results (`GET /lobby/rooms` shows `refused` > 0 for a node) | read the ERROR in ranking's log, fix the cause (for example update ranking for a new mode), then on the game-server host move the files from `spool/refused/` back to `spool/`. They're sent within a second; results that arrived already are skipped |
-| Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION`: everybody gets a box at the next login |
+| Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION` and `registeredBefore` = the time of the problem: every such account gets a box when it next looks at its boxes (D159). One player: `POST /player/players/{id}/boxes` |
+| Stop a campaign that gives too much | `PUT /player/campaigns/{id}` with `enabled: false`: no new boxes, and the unclaimed ones can't be claimed. Boxes claimed already: `POST /player/players/{id}/gems` with the opposite amount |
 | A sale at the weekend | `POST /player/offers`: a second offer for the same item with the lower price, `discountPct`, `startsAt` and `endsAt`. It appears and ends by itself; the normal offer stays as it is |
 | A player bought the wrong thing | `GET /player/players/{id}/purchases` → `POST …/items` with −1 → `POST …/gems` with the price |
 | Close the servers for 10 minutes | news and a notice 30 minutes before → `PUT /identity/settings/maintenance` with `{value: 1, reason}`: from now on only admins can log in or refresh. Players who are inside keep their access token up to 30 min, so for work on the servers stop the services → work → start them → test as an admin → `{value: 0}` |

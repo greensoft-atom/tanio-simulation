@@ -1,6 +1,7 @@
 # LiveOps: Quests, Rewards, News
 
-Status: **DESIGN v1.2**. Implements D33–D35, D59, D60, D81 and D82 (requirements R7, R12, R16). Service: `player-service`, module
+Status: **DESIGN v1.3**. Implements D33–D35, D59, D60, D81, D82, D159 and D160 (requirements R7, R12, R16). Rewards and news (§3, §4)
+are built (step 4a, D159, D167; as built: §6). Service: `player-service`, module
 `liveops`, schema `tanio_player`. Quest progress and reward claims change the wallet, exp and
 inventory in **the same transaction**, which is why they live next to the economy (`services.md`).
 Numbers marked **(default)** are starting values.
@@ -64,9 +65,9 @@ to claim.
 | Source | Rule **(default)** |
 |---|---|
 | **Daily login** | a 7-day cycle calendar (`daily_login_rule(day 1..7, reward)`). One claim per game day. Blue gems per day: **100, 50, 50, 100, 50, 100, 200** = 650 per cycle. The 100 on day 1 pay the first cannon upgrade. After day 7 the cycle restarts. Missing a day doesn't reset the cycle; the player just continues. VIP multiplier on gem amounts |
-| **Birthday** | needs the player's birth **month and day** (set once on the profile, then locked; the year isn't stored). Claimable from the birthday through 6 days after, once per year. 29 February counts as 28 February in normal years |
-| **Holiday** | admin-created campaigns `reward_campaign(name, starts_at, ends_at, reward, min_level, enabled)`, e.g. New Year. Claimable once per account while the campaign is active |
-| **Contest** | guild contests can give a box to every player who took part (`guild-battles.md` §6). Created from the `ContestRewardIssued` event |
+| **Birthday** | needs the player's birth **month and day** (set once on the profile, then locked; the year isn't stored). Claimable from the birthday through 6 days after, once per year. 29 February counts as 28 February in normal years. Only for an account older than 30 days; 300 blue (`reward.birthday-blue`) |
+| **Holiday** | admin-created campaigns `reward_campaign(name, starts_at, ends_at, reward, min_level, enabled)`, e.g. New Year, at most 60 days. Claimable once per account while the campaign is active; switched off, its unclaimed boxes stop too |
+| **Contest** | guild contests can give a box to every player who took part (`guild-battles.md` §6). Created from the `ContestRewardIssued` event (Phase 5) |
 | **Admin grant / compensation** | one account: the admin creates a box, with an optional expiry. All accounts (e.g. after downtime): a campaign of the kind `COMPENSATION`, optionally only for accounts registered before a date |
 | **Gem gifts for new grades, guild payouts** | credited directly (no box). They show up in the wallet history |
 
@@ -87,15 +88,30 @@ the recent order."
 - `news(id, category NOTICE|EVENT|UPDATE|MAINTENANCE, title JSON, body JSON, image_url,
   pinned, status DRAFT|PUBLISHED, publish_at, expire_at, author_type ADMIN|SYSTEM, created_by,
   created_at)`. `title` and `body` are per language: English and Korean, English if a text is missing (D49).
-- Client: `GET /api/v1/news?cursor=&limit=20&lang=` returns published, unexpired items, pinned
-  first, then `publish_at` descending. Responses are cached for 60 s per instance, with an ETag.
-  `GET /news/{id}` returns the full body.
+- Client, without a token: `GET /api/v1/news?lang=` returns the items that are visible now, at most 50, pinned first, then
+  `publish_at` descending, without paging (D159). Each instance reads the published items every 60 s and filters by time at each
+  request; the ETag is made from each answer. `GET /news/{id}` returns the full body.
 - Admin: `POST/PUT /api/v1/admin/player/news` (`administration.md` §4.3). Posts can be scheduled with
   `publish_at`.
-- System posts: services create news through `POST /internal/news`, for example a maintenance
-  notice when an admin schedules maintenance, or season results from ranking-service.
+- System posts (Phase 5): services create news through `POST /internal/news`, for example season results from ranking-service
+  or contest announcements. Until then admins write every item.
 
 ## 5. Admin tooling
 
 Admins change quests, campaigns and news with the admin API: `administration.md` §4.3. The daily login gifts are changed with an SQL
-file, because they change rarely. First with the Swagger page or curl, in Phase 4 with a small web page (D60).
+file, because they change rarely. First with the Swagger page or curl, from step 4c with a small web page (D60, D161).
+
+## 6. As built (step 4a, D159, D167)
+
+| Part | How it works |
+|---|---|
+| Making boxes | `GET /me/rewards` locks the player (a banned one gets 403), then `BoxMaker` makes what is due: today's daily box (if none for this day), the birthday box (this year's or, early in January, last year's), a box per running campaign the player qualifies for. Under the player lock nothing is made twice; the unique key is the second guard |
+| Daily gift | `player_login_calendar`: `cycle_day` is the last claimed day of the cycle, the next gift is `cycle_day mod 7 + 1`. Making the day's box counts the login day; the claim moves the cycle. The reward is copied into the box with the VIP bonus (`Reward.withMoreGems`); the box ends at 00:00 of the next game day (`GameDay.start`) |
+| Gifts in boxes | `RewardService.checkGift`: gems, exp, equipment and exp boxes, and not empty (`CAMPAIGN_INVALID`, `BOX_INVALID`). Stored with `Reward.toJson`, which leaves out the parts that are 0 |
+| Claim | player lock → own box (else 404) → not claimed → not run out, and for a campaign box its campaign still on → `RewardService.give` with `REWARD` and the box id (the ledger's unique key is the last guard) → the daily cycle moves on → wallet and level in the answer |
+| Campaign changes | `POST` needs an Idempotency-Key; `PUT` sends the whole campaign (the `GET` answer can go back as it is); a new end is written into its unclaimed boxes in the same transaction, and a box also stops at the campaign's end as it is now; the kind can't change |
+| News | `NewsService` keeps up to 200 published, not run-out items (also scheduled ones) for 60 s and sorts the visible ones at each request; an admin change reads them again at once on that instance |
+| Old rows | purge rule `reward-boxes`: 90 days after they were made, only boxes that were claimed or ran out |
+| Settings | `reward.birthday-blue` (300) |
+| Limits | a gift holds at most 1,000,000 gems of each colour and exp and 1,000 of an item; the days of `daily_login_rule` are checked like gifts when they are read |
+| Tests | `RewardBoxApiTest` (16), `NewsApiTest` (6), `BoxMakerTest` (3) |

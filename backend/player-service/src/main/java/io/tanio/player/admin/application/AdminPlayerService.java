@@ -1,10 +1,15 @@
 package io.tanio.player.admin.application;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminCall;
 import io.tanio.common.data.Transactions;
+import io.tanio.common.error.ApiException;
+import io.tanio.common.gamedata.Reward;
 import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
+import io.tanio.player.liveops.application.BoxInfo;
+import io.tanio.player.liveops.application.RewardBoxService;
 import io.tanio.player.profile.application.NameService;
 import io.tanio.player.profile.application.PlayerInfo;
 import io.tanio.player.profile.application.ProfileService;
@@ -23,7 +28,10 @@ import io.tanio.player.wallet.application.WalletEntry;
 import io.tanio.player.wallet.application.WalletService;
 import io.tanio.player.wallet.domain.Currency;
 import io.tanio.player.wallet.domain.WalletReason;
+import java.time.Clock;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +54,8 @@ public class AdminPlayerService {
     private final NameService names;
     private final AdminAudit audit;
     private final Transactions transactions;
+    private final RewardBoxService boxes;
+    private final Clock clock;
 
     public PageResponse<PlayerInfo> search(String name, PageQuery page) {
         return profiles.search(name, page);
@@ -97,6 +107,28 @@ public class AdminPlayerService {
             rewards.takeItem(player, itemId, -quantity);
         }
         return details(player);
+    }
+
+    public PageResponse<BoxInfo> boxes(Long accountId, PageQuery page) {
+        return boxes.history(accountId, page);
+    }
+
+    /** A gift box (D159), also for a banned player: it can claim it when it is back. The box's ref is the row in the admin history. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BoxInfo giveBox(AdminCall by, Long accountId, JsonNode rewardJson, Instant expiresAt) {
+        Reward reward;
+        try {
+            reward = Reward.read(rewardJson);
+            rewards.checkGift(reward);
+            if (expiresAt != null && !expiresAt.isAfter(clock.instant())) {
+                throw new IllegalArgumentException("expiresAt is in the past");
+            }
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "BOX_INVALID", e.getMessage());
+        }
+        Player player = profiles.lock(accountId);
+        long auditId = audit.write(by, "BOX_GIVE", "ACCOUNT", accountId, "reward", reward.toJson(), "expiresAt", expiresAt);
+        return boxes.give(player, reward, expiresAt, auditId);
     }
 
     /** A bad name becomes Tank + 5 digits (D108). The player can choose a new one at once. */

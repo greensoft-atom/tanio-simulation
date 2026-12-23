@@ -216,10 +216,10 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | | `PUT /me/loadout` | `{avatarId, cannonShapeId, skinId, slots: [itemId × 4]}`, always complete: an empty look = the standard one, `null` in `slots` = an empty slot. Looks must be owned; equipment may be in a slot although it's used up |
 | Quests | `GET /me/quests` | today's daily quests (with progress) and open overall quests |
 | | `POST /me/quests/{questId}/claim` | claim a completed quest's reward |
-| Rewards | `GET /me/rewards` | claimable reward boxes (daily login, birthday, holiday, compensation) and the 7-day calendar state |
-| | `POST /me/rewards/{boxId}/claim` | claim one box |
-| News | `GET /news?cursor=&limit=&lang=` | published news, pinned first, then newest first (no auth needed) |
-| | `GET /news/{id}` | full text |
+| Rewards ✔ | `GET /me/rewards` | first makes the boxes that are due (today's daily gift, the birthday, running campaigns), then `{boxes: [{id, source, sourceRef, reward: {blue, red, exp, items: [{code, qty}]}, name: {en, ko} or null, availableFrom, expiresAt, claimedAt, createdAt}], calendar: {nextDay, claimedToday, days: [reward × 7], loginDays}}`, the newest box first. Call it after each login and when a game day starts (D159) |
+| | `POST /me/rewards/{boxId}/claim` | → `{boxId, received, wallet, level}` (the shapes of `/shop/purchase`). 409 `REWARD_CLAIMED`, `REWARD_EXPIRED`; 404 `REWARD_NOT_FOUND` |
+| News ✔ | `GET /news?lang=en\|ko` | no token. `{items: [{id, category, title, body: null, imageUrl, pinned, publishAt}]}`: what is visible now, at most 50, pinned first, then the newest, with `ETag` (304 with `If-None-Match`). English where a Korean text is missing |
+| | `GET /news/{id}?lang=` | one item with its `body`; 404 `NEWS_NOT_FOUND` if it isn't visible |
 
 ## ranking-service: results, stats, leaderboards
 
@@ -278,7 +278,7 @@ Phase 4–5 (the treasury and guild battles, `guild.md` §3, `guild-battles.md`)
 ## Internal endpoints (`/internal/**`, blocked by nginx, `X-Internal-Token`)
 
 Listed in `services.md` §2: battle profile, reservations, status, switches, sessions, kick, results, presence, news posting by the
-system (`POST /internal/news`), the guild fee (`POST /internal/players/{id}/guild-fee`, step 3e, `guild.md` §7.1) and `/internal/events` for
+system (`POST /internal/news`, Phase 5), the guild fee (`POST /internal/players/{id}/guild-fee`, step 3e, `guild.md` §7.1) and `/internal/events` for
 outbox delivery. The game-server's endpoints: `realtime-and-rooms.md` §10.
 
 ## Admin endpoints (`/api/v1/admin/<service>/**`)

@@ -1,6 +1,9 @@
 package io.tanio.common.gamedata;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -39,6 +42,38 @@ public class Reward {
 
     public static Reward item(String code, int qty) {
         return new Reward(0, 0, 0, Collections.singletonList(new Item(code, qty)));
+    }
+
+    /** The same with more gems, for example the VIP bonus on daily gifts: gems × (100 + pct) / 100, rounded down. */
+    public Reward withMoreGems(int pct) {
+        if (pct <= 0) {
+            return this;
+        }
+        return new Reward(blue * (100 + pct) / 100, red * (100 + pct) / 100, exp, items);
+    }
+
+    /** The format of {@link #read}: only the parts that give something, because read refuses a 0. */
+    public JsonNode toJson() {
+        ObjectNode json = JsonNodeFactory.instance.objectNode();
+        if (blue > 0) {
+            json.put("blue", blue);
+        }
+        if (red > 0) {
+            json.put("red", red);
+        }
+        if (exp > 0) {
+            json.put("exp", exp);
+        }
+        if (!items.isEmpty()) {
+            ArrayNode list = json.putArray("items");
+            items.forEach(item -> list.addObject().put("code", item.getCode()).put("qty", item.getQty()));
+        }
+        return json;
+    }
+
+    /** Not a getter, so it isn't a field of the JSON. */
+    public boolean containsNothing() {
+        return blue == 0 && red == 0 && exp == 0 && items.isEmpty();
     }
 
     /**

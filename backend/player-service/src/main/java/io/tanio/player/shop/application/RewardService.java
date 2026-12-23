@@ -29,6 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RewardService {
 
+    /** The limits of the admin's gems and items endpoints, against typing mistakes in a gift for many players. */
+    public static final long GIFT_MAX = 1_000_000;
+    public static final int GIFT_MAX_ITEMS = 1_000;
+
     private final CatalogCache catalog;
     private final ProfileService profiles;
     private final InventoryService inventory;
@@ -49,6 +53,38 @@ public class RewardService {
             }
         }
         tankClasses.check(player, classes);
+    }
+
+    /**
+     * The rule for boxes, quests and campaigns (D159): gems, exp and countable items (equipment, exp boxes), and something in it.
+     * Looks and tank classes are given with the admin's items endpoint, so a claim can never fail because the player owns one.
+     *
+     * @throws IllegalArgumentException with the reason for the admin
+     */
+    public void checkGift(Reward reward) {
+        if (reward.containsNothing()) {
+            throw new IllegalArgumentException("reward: it gives nothing. Write for example {\"blue\": 30, \"exp\": 100}");
+        }
+        if (reward.getBlue() > GIFT_MAX || reward.getRed() > GIFT_MAX || reward.getExp() > GIFT_MAX) {
+            throw new IllegalArgumentException("reward: at most " + GIFT_MAX + " gems of each colour and exp, the limits of the admin's"
+                    + " gems endpoint");
+        }
+        Catalog all = catalog.get();
+        for (Reward.Item part : reward.getItems()) {
+            Item item;
+            try {
+                item = all.item(part.getCode());
+            } catch (IllegalStateException e) {
+                throw new IllegalArgumentException("reward: there's no item " + part.getCode());
+            }
+            if (part.getQty() > GIFT_MAX_ITEMS) {
+                throw new IllegalArgumentException("reward: at most " + GIFT_MAX_ITEMS + " of " + part.getCode());
+            }
+            if (!item.getCategory().isCountable()) {
+                throw new IllegalArgumentException("reward: " + part.getCode() + " is " + item.getCategory()
+                        + ". A gift can hold only equipment and exp boxes; give looks and tank classes with the items endpoint");
+            }
+        }
     }
 
     /**
