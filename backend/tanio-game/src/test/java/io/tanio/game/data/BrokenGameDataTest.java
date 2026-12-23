@@ -106,6 +106,34 @@ class BrokenGameDataTest {
     }
 
     @Test
+    void brokenMatchAndDominators() throws IOException {
+        ObjectNode file = (ObjectNode) read(Mode.DOMINATION.file());
+        ObjectNode match = (ObjectNode) file.get("match");
+        match.put("minHumans", 10);
+        match.put("intermissionSeconds", 1);
+        ((ObjectNode) file.get("bots")).put("allowed", true);
+        ObjectNode domination = (ObjectNode) file.get("domination");
+        domination.put("tankClass", "Nope");
+        ((ObjectNode) ((ArrayNode) domination.get("dominators")).get(0)).put("x", -210).put("z", -210);
+        EnumMap<Mode, ModeRules> modes = new EnumMap<>(DATA.getModes());
+        modes.put(Mode.DOMINATION, JSON.treeToValue(file, ModeRules.class));
+        ObjectNode ffa = (ObjectNode) read(Mode.FFA.file());
+        ffa.set("match", match);
+        modes.put(Mode.FFA, JSON.treeToValue(ffa, ModeRules.class));
+        GameData data = new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames());
+
+        assertThatThrownBy(data::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/domination.json: match.minHumans: 1 to the soft cap of a team")
+                .hasMessageContaining("modes/domination.json: match: timeLimitSeconds 60 to 3600, intermissionSeconds 5 to 120")
+                .hasMessageContaining("modes/domination.json: match modes have no bots (D47)")
+                .hasMessageContaining("modes/domination.json: domination.tankClass: a class of classes.json")
+                .hasMessageContaining("modes/domination.json: domination.dominators: not in a base")
+                .hasMessageContaining("modes/ffa.json: match: needed in a match mode (FFA isn't one)");
+    }
+
+    @Test
     void aTypingMistakeInAFileIsAnError() {
         assertThatThrownBy(() -> GameFiles.read("test/unknown-field.json", GameData.VersionFile.class))
                 .isInstanceOf(GameDataException.class)

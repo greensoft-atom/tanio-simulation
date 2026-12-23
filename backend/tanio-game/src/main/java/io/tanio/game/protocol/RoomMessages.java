@@ -231,6 +231,8 @@ public final class RoomMessages {
     @Value
     public static class RosterEntry {
         public static final int FLAG_BOT = 1;
+        /** a dominator of Domination (game-modes.md §8): a tank of the room, with the bot flag too; its team is in ModeState */
+        public static final int FLAG_DOMINATOR = 2;
 
         int tankId;
         /** 0 for a bot */
@@ -347,6 +349,80 @@ public final class RoomMessages {
         public void write(PacketWriter w) {
             w.begin(type()).u8(tankId).u8(channel).u16(phraseId).end();
         }
+    }
+
+    /**
+     * The state of a match room (game-modes.md §8, D163, D171), to everyone in the room, after the roster: in the Welcome packet and
+     * in every tick in which it changed (so every second while a clock runs). Endless modes never send it.
+     */
+    @Value
+    public static class ModeState implements ServerMessage {
+        public static final int WAITING = 0;
+        public static final int RUNNING = 1;
+        public static final int INTERMISSION = 2;
+
+        /** WAITING (free play until every team has minHumans humans), RUNNING or INTERMISSION */
+        int phase;
+        /** RUNNING: to the time limit; INTERMISSION: to the next match; WAITING: 0 */
+        int secondsLeft;
+        int minHumans;
+        /** the winner of the last match (shown in the intermission); 0 for a draw, no winner or no match yet */
+        int lastWinner;
+        List<TeamState> teams;
+        /** the dominators of Domination and the team that holds each (0 = neutral); empty in other modes */
+        List<DominatorState> dominators;
+
+        static ModeState read(PacketReader r) {
+            int phase = r.u8();
+            int secondsLeft = r.u16();
+            int minHumans = r.u8();
+            int lastWinner = r.u8();
+            int n = r.u8();
+            List<TeamState> teams = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                teams.add(new TeamState(r.u8(), r.u8(), r.u16()));
+            }
+            int m = r.u8();
+            List<DominatorState> dominators = new ArrayList<>(m);
+            for (int i = 0; i < m; i++) {
+                dominators.add(new DominatorState(r.u8(), r.u8()));
+            }
+            return new ModeState(phase, secondsLeft, minHumans, lastWinner, Collections.unmodifiableList(teams),
+                    Collections.unmodifiableList(dominators));
+        }
+
+        @Override
+        public int type() {
+            return MessageType.MODE_STATE;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(phase).u16(secondsLeft).u8(minHumans).u8(lastWinner).u8(teams.size());
+            for (TeamState team : teams) {
+                w.u8(team.team).u8(team.humans).u16(team.score);
+            }
+            w.u8(dominators.size());
+            for (DominatorState d : dominators) {
+                w.u8(d.tankId).u8(d.team);
+            }
+            w.end();
+        }
+    }
+
+    @Value
+    public static class TeamState {
+        int team;
+        /** connected humans of the team */
+        int humans;
+        /** the score of the mode: in Domination the dominators the team holds */
+        int score;
+    }
+
+    @Value
+    public static class DominatorState {
+        int tankId;
+        int team;
     }
 
     /** An emote above a tank, to everyone in the room. */

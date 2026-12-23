@@ -60,7 +60,10 @@ export async function one(main, [id]) {
     card('Reward boxes', pagedTable(cursor => api.get(player + '/boxes', {cursor}))),
     questsCard(player),
     card('Battle uses of equipment', pagedTable(cursor => api.get(player + '/battle-uses', {cursor}))),
-    card('Lives (ranking)', pagedTable(cursor => api.get('/admin/ranking/players/' + id + '/results', {cursor}))),
+    card('Matches (ranking)', pagedTable(cursor => api.get('/admin/ranking/players/' + id + '/match-results', {cursor}), [
+      {key: 'matchId', cell: row => link(row.matchId, '#/match/' + row.matchId)}, REST])),
+    card('Lives (ranking)', pagedTable(cursor => api.get('/admin/ranking/players/' + id + '/results', {cursor}), [
+      REST, {key: 'matchId', cell: row => row.matchId ? link(row.matchId, '#/match/' + row.matchId) : ''}])),
     friendsCard(id));
 }
 

@@ -47,8 +47,11 @@ public class LifeRecord extends AssignedIdEntity<UUID> {
     private Long killerAccountId;
     private Instant receivedAt;
 
-    /** @param result checked with {@link LifeResult#problem} */
-    public static LifeRecord of(LifeResult result, Instant receivedAt) {
+    /**
+     * @param result    checked with {@link LifeResult#problem}
+     * @param itemsUsed the items of the result as JSON, null if none
+     */
+    public static LifeRecord of(LifeResult result, Instant receivedAt, String itemsUsed) {
         LifeRecord r = new LifeRecord();
         r.lifeId = result.getLifeId();
         r.accountId = result.getAccountId();
@@ -68,6 +71,8 @@ public class LifeRecord extends AssignedIdEntity<UUID> {
         r.endReason = result.getEndReason();
         r.killerAccountId = result.getKillerAccountId();
         r.guildId = result.getGuildId();
+        r.matchId = result.getMatch() == null ? null : result.getMatch().getMatchId();
+        r.itemsUsed = itemsUsed;
         r.receivedAt = receivedAt;
         return r;
     }

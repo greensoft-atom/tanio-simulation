@@ -65,6 +65,14 @@ class BattleRewardsTest extends ApiTest {
     }
 
     @Test
+    void aQualifiedWinOfAMatchGivesTheWinBonusBesideTheCap() throws Exception {
+        long account = newPlayer(30, 0, 0);
+        events(finalLife(account, 1_000_000, true, true), finalLife(account, 0, true, false), finalLife(account, 0, false, true),
+                finalLife(account, 0, true, null));
+        assertThat(player("exp", account)).as("600 of the capped life + 100 for the one qualified win").isEqualTo(700);
+    }
+
+    @Test
     void arenaGemsStopAtTheDailyLimitOfTheGameDayOfTheEnd() throws Exception {
         long account = newPlayer(30, 0, 0);
         events(life(account, UUID.randomUUID(), 0, 0, 50, noon), life(account, UUID.randomUUID(), 0, 0, 20, noon.plusSeconds(60)));
@@ -186,6 +194,14 @@ class BattleRewardsTest extends ApiTest {
                 + "', 'payload': {'mode': 'FFA', 'endedAt': '" + endedAt + "', 'score': " + earned + ", 'earned': " + earned
                 + ", 'activeSeconds': " + activeSeconds + ", 'kills': 1, 'botKills': 2, 'shapes': 30, 'gems': " + gems
                 + ", 'maxLevel': 20, 'endReason': 'KILLED'}}";
+    }
+
+    /** The final life of a Domination match (D171): qualified, won (null = a draw). */
+    private String finalLife(long account, long earned, boolean qualified, Boolean won) {
+        return "{'eventId': '" + UUID.randomUUID() + "', 'type': 'ResultRecorded', 'aggregateId': " + account + ", 'occurredAt': '"
+                + noon + "', 'payload': {'mode': 'DOMINATION', 'endedAt': '" + noon + "', 'score': " + earned + ", 'earned': " + earned
+                + ", 'activeSeconds': 0, 'kills': 0, 'botKills': 0, 'shapes': 0, 'gems': 0, 'maxLevel': 1, 'endReason': 'MATCH_END',"
+                + " 'qualified': " + qualified + ", 'won': " + won + "}}";
     }
 
     private static String status(long account, String status) {

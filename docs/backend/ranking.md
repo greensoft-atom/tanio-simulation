@@ -1,6 +1,6 @@
 # Results, Statistics and Leaderboards
 
-Status: **v1.2** (2026-12-22, R31, R33, D117, D118, D133, D134), **built in step 2e** of Phase 2. Service `ranking-service`, port
+Status: **v1.3** (2026-12-23, R31, R33, R35, D117, D118, D133, D134, D171), **built in step 2e** of Phase 2, matches in step 4e. Service `ranking-service`, port
 8130, database `tanio_ranking`. Where results come from: `realtime-and-rooms.md` §9. Columns:
 `backend/ranking-service/db/schema.sql`.
 
@@ -13,7 +13,7 @@ player-service what each player gets.
 |---|---|---|
 | `events` | handles `ProfileChanged` | |
 | `admin` | results of a player, clear boards; status, settings, dead events (`administration.md` §4.4) | |
-| `results` | takes the results of the game-servers, stores them, publishes `ResultRecorded` | `life_result` (`match_result`, `match_participant` in Phase 4) |
+| `results` | takes the results of the game-servers, stores them, publishes `ResultRecorded` | `life_result`, `match_result`, `match_participant` (§11) |
 | `stats` | totals per player and mode | `player_stats` |
 | `boards` | leaderboards and the copy of the public card | `leaderboard_entry`, `player_card` (`guild_card` later) |
 
@@ -27,8 +27,9 @@ game-server                     ranking-service                                 
  a life ends
  → spool file ── POST /internal/results ──▶ one transaction per result:
    (every second, §9 of                       1 life_result        (known already? → skip all)
-    realtime-and-rooms.md)                    2 player_stats       (one row)
-                                              3 leaderboard_entry  (score ×4 periods, kills ×4)
+    realtime-and-rooms.md)                      match_result, match_participant (a final life, §11)
+                                              2 player_stats       (one row)
+                                              3 leaderboard_entry  (score ×4 periods, kills ×4, wins ×4)
                                               4 outbox: ResultRecorded ── /internal/events ──▶ one transaction:
                                                                                                lock player → equipment used,
                                                                                                exp, level-ups, gem gifts,
@@ -64,7 +65,8 @@ nothing is lost: in the spool, then in the outbox.
 ## 4. Statistics (`player_stats`)
 
 One row per account and mode, changed by every result: `games` + 1, `kills` + kills (without bots), `deaths` + 1 if `KILLED`,
-`best_score` = the larger one, `play_seconds` + `activeSeconds`. `wins` comes with the match modes (Phase 4).
+`best_score` = the larger one, `play_seconds` + `activeSeconds`. `wins` + 1 for a qualified won final life of a match (§11). An
+empty final life (battle level 0: the player was dead or waiting at the end of the match) adds no game.
 
 `GET /me/stats` and `GET /players/{id}/stats` return one entry per mode and the total. A deleted player: 404, a banned one is shown
 (like the public card, D109). An account without a card or a life gets zeros, not 404: its card may still be on its way (D134).
@@ -78,7 +80,8 @@ One row per account and mode, changed by every result: `games` + 1, `kills` + ki
 | `score` | the best life score in the period | mode | day, week, season, all time |
 | `kills` | the sum of kills in the period, bots not counted | mode | day, week, season, all time |
 | `level` | player level; at the same level, who reached it first | — | all time, read from `player_card` |
-| later | `wins` (match modes), `guild`, `guild_rating` | | |
+| `wins` | the sum of qualified won matches in the period (§11) | mode | day, week, season, all time |
+| later | `guild`, `guild_rating` | | |
 
 Bots never appear: they write no results. Equal values: who reached the value first is higher (`reached_at`).
 
@@ -100,7 +103,8 @@ broken value written into the table by hand stops only the season rows, with an 
 
 ### 5.3 Writing
 
-Per result, 8 rows: `score` and `kills` for the 4 periods (`kills` only if there were kills). MySQL 8.0.28 with the row alias (the old
+Per result, up to 12 rows: `score`, `kills` and `wins` for the 4 periods (`kills` only if there were kills, `wins` only for a
+qualified win, `score` not for an empty final life). MySQL 8.0.28 with the row alias (the old
 `VALUES()` function is deprecated):
 
 ```sql
@@ -175,10 +179,10 @@ transaction, the player locked first:
 |---|---|---|
 | Who | nothing for a banned or deleted account (D117); every end reason pays, `KICKED` and `DRAIN` too | |
 | When | only for a life that ended in the last 13 days (`BattleRewards.MAX_AGE`, D134): the inbox remembers an event for 14 days, so an older life could be paid twice | |
-| Player exp | `min(cap, floor(earned / 16) + 5 × floor(activeSeconds / 60))` | `battle.score-per-exp` 16, `battle.exp-per-minute` 5, `battle.exp-cap` 600 |
+| Player exp | `min(cap, floor(earned / 16) + 5 × floor(activeSeconds / 60))`, plus the win bonus beside the cap for a qualified won final life of a match (§11) | `battle.score-per-exp` 16, `battle.exp-per-minute` 5, `battle.exp-cap` 600, `battle.win-bonus-exp` 100 |
 | Level-ups | `LevelService.addExp`: new grades and their gem gifts, as for exp boxes | `player_level_rule` |
 | Blue gems | `gems × pickup.blue-per-gem`, at most what is left of the daily limit on the game day of `endedAt` (`player_daily.pickup_blue`) | `pickup.blue-per-gem` 5, `pickup.daily-cap-blue` 300 |
-| Later | quest progress (Phase 4). Guild exp is the lobby's (step 3e): it gets `ResultRecorded` only for a life with a `guildId` | |
+| Quests | progress of the daily and overall quests (step 4b, `liveops.md` §2); `PLAY_MATCHES` and `WIN_MATCHES` count qualified final lives only. Guild exp is the lobby's (step 3e): it gets `ResultRecorded` only for a life with a `guildId` | |
 
 - The gems are booked with the reason `MATCH_PICKUP` and the `lifeId` as reference; the unique key of the ledger stops a double
   booking (D70). The inbox stops a double exp.
@@ -195,8 +199,11 @@ transaction, the player locked first:
 |---|---|---|
 | Player | `GET /api/v1/leaderboards/{board}?mode=&period=&limit=` | §5.4 |
 | Player | `GET /api/v1/me/stats` · `GET /api/v1/players/{id}/stats` | §4 |
-| Player | `GET /api/v1/me/matches?cursor=&limit=` | own lives of the last 35 days, newest first: mode, start, end, score, kills, bot kills, shapes, gems, active seconds, highest level, reason. The cursor is the end of the last life on the page (ms); two lives of one account don't end in the same ms (D134) |
-| Admin | `GET /api/v1/admin/ranking/players/{id}/results?cursor=` | the same with node, room, killer and arrival time |
+| Player | `GET /api/v1/me/matches?cursor=&limit=` | own lives of the last 35 days, newest first: mode, start, end, score, kills, bot kills, shapes, gems, active seconds, highest level, reason. The cursor is the end of the last life on the page (ms); two lives of one account don't end in the same ms (D134). Without the empty final lives of matches |
+| Player | `GET /api/v1/me/match-results?cursor=&limit=` | own matches of the last 35 days, newest first (§11) |
+| Admin | `GET /api/v1/admin/ranking/players/{id}/results?cursor=` | the lives with node, room, killer, match id, the items used and arrival time; empty final lives too |
+| Admin | `GET /api/v1/admin/ranking/players/{id}/match-results?cursor=` | the player's matches, as the player sees them |
+| Admin | `GET /api/v1/admin/ranking/matches/{matchId}` | one match: node, room, start, end, reason, winner, counted, arrival, and every player (team, guild, won, qualified, score, kills, seconds). 400 `VALIDATION_FAILED` for a broken id, 404 `MATCH_NOT_FOUND` |
 | Admin | `POST /api/v1/admin/ranking/players/{id}/clear-boards` | `{reason}`: deletes the player's board entries of all periods |
 | Admin | status, settings, dead events | the common admin endpoints of every service (`administration.md` §4.1) |
 | Game-server | `POST /internal/results` | §3 |
@@ -211,7 +218,12 @@ transaction, the player locked first:
 | `player_card` | `total_exp` is replaced by `level_reached_at DATETIME(3) NULL`; the index becomes `(hidden, level DESC, level_reached_at)`, and `(deleted, hidden)` is new; new `deleted BOOLEAN`. The table comment: filled by `ProfileChanged` (and `GuildMembershipChanged` in Phase 4), `hidden` included | order of the level board (D118). The total exp changes with every life; sending it each time would be an event per life for one board |
 | `setting` | new, the common table | `season.first-day` |
 
-**Purge** (`tanio.purge.rules`): `life_result` after 35 days (`ended_at`); `outbox` and `processed_event` as everywhere. Board rows
+**Changes for Phase 4** (step 4e; change file `2026-12-23_matches.sql`): `match_result` gets `counted` and `received_at`;
+`match_participant` gets `qualified` and `ended_at`, `won` may be empty, and the index `(account_id, ended_at)` replaces
+`(account_id, match_id)` for the list of a player's matches.
+
+**Purge** (`tanio.purge.rules`): `life_result` and `match_result` after 35 days (`ended_at`; `match_participant` goes with its match,
+`ON DELETE CASCADE`); `outbox` and `processed_event` as everywhere. Board rows
 are deleted by period, not by time: every night the job lists the day keys older than 35 days and the week keys older than 13 weeks
 and deletes `WHERE board = ? AND mode = ? AND period_key = ?` in batches of 5,000. That is the start of the primary key, so no other
 rows are read. Sizes: `database.md` §7.
@@ -227,3 +239,26 @@ rows are read. Sizes: `database.md` §7.
 | A result has a value ranking doesn't know (a new mode) | refused and kept in the game-server's `spool/refused/`; sent again after ranking is updated |
 | The card of a new player is missing | its entries are shown when the card arrives |
 | An old `ProfileChanged` arrives after a newer one | ignored by `profileVersion` |
+| The final lives of a match arrive from several spool files, or one twice | the first stores `match_result`, the others only add their `match_participant` row; a duplicate life skips all (§3) |
+| A player's final life never arrives (refused) | the match has one player less in `match_participant`; the others are not affected |
+
+## 11. Matches (step 4e, D171)
+
+A match room (`game-modes.md` §8) ends every match with a **final life** for every player in the room: the life of an alive tank
+ends with `MATCH_END`; a dead or waiting player gets an empty life (start = end, battle level 0). Its result carries the **match
+part** (`realtime-and-rooms.md` §9): match id, start, end, end reason (`GOAL`, `TIME`, `FORFEIT`, `DRAIN`), winner (0 = none),
+`counted`, the team, and the kills, exp earned and active seconds of all the player's lives of the match, `qualified` and `won`.
+`LifeResult.problem` takes a match part only with `MATCH_END`.
+
+| Step | What ranking does, in the transaction of the life (§3) |
+|---|---|
+| `match_result` | stored once per match id (`INSERT … ON DUPLICATE KEY UPDATE match_id = match_id`, nothing changes): the first final life writes it, `received_at` is its arrival |
+| `match_participant` | one row per final life: team, guild, `won` (empty for a draw), `qualified`, score = exp earned, kills, seconds, the match's end |
+| `player_stats` | `wins` + 1 for a qualified win; an empty final life adds no game |
+| Boards | `wins` + 1 in the 4 periods for a qualified win; an empty final life writes no score |
+| `ResultRecorded` | carries `qualified` and `won`: the win bonus of player-service (§7), the match quests (`liveops.md` §2), the guild exp per win (`guild.md` §7.1) |
+
+`GET /me/match-results` lists for each match: id, mode, start, end, end reason, winner, `counted`, the team, the outcome (`WON`,
+`LOST`, `DRAW`, or `NONE` for a match that was stopped: `DRAIN`), `qualified`, score, kills and seconds. The outcome says who won also
+when the match didn't count; only `qualified` gives the win bonus, the wins and the quests. The empty final lives are only in it, not in `GET /me/matches`; the admin's
+list of lives shows them.

@@ -9,6 +9,8 @@ import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.ranking.admin.application.AdminRankingService;
 import io.tanio.ranking.results.application.LifeDetails;
+import io.tanio.ranking.results.application.MatchDetails;
+import io.tanio.ranking.results.application.MatchInfo;
 import java.util.Collections;
 import java.util.Map;
 import javax.servlet.http.HttpServletRequest;
@@ -38,6 +40,18 @@ public class AdminRankingController {
     @GetMapping("/players/{id}/results")
     PageResponse<LifeDetails> results(@PathVariable("id") long id, PageQuery page) {
         return ranking.results(id, page);
+    }
+
+    @Operation(summary = "The matches of a player of the last 35 days, newest first (as GET /me/match-results)")
+    @GetMapping("/players/{id}/match-results")
+    PageResponse<MatchInfo> matchResults(@PathVariable("id") long id, PageQuery page) {
+        return ranking.matchResults(id, page);
+    }
+
+    @Operation(summary = "One match: node, room, end, winner, counted, and every player in the room at its end. 404 MATCH_NOT_FOUND")
+    @GetMapping("/matches/{matchId}")
+    MatchDetails match(@PathVariable("matchId") String matchId) {
+        return ranking.match(matchId);
     }
 
     @Operation(summary = "Delete the player's entries on every board and period, for good (a cheater). Statistics stay")

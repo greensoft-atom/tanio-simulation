@@ -6,7 +6,7 @@ import java.util.function.IntSupplier;
 import org.springframework.stereotype.Component;
 
 /**
- * The numbers of guild.md §1 and §2. The three that an admin may change are rows of the table setting (seen after at most 60 s);
+ * The numbers of guild.md §1 and §2. The four that an admin may change are rows of the table setting (seen after at most 60 s);
  * the others are fixed here, because changing them later would need more than a number.
  */
 @Component
@@ -28,11 +28,13 @@ public class GuildSettings {
     private final IntSupplier createBlue;
     private final IntSupplier createLevel;
     private final IntSupplier expPerKill;
+    private final IntSupplier expPerWin;
 
     public GuildSettings(Settings settings) {
         createBlue = settings.number("guild.create-blue");
         createLevel = settings.number("guild.create-level");
         expPerKill = settings.number("guild.exp-per-kill");
+        expPerWin = settings.number("guild.exp-per-win");
     }
 
     /** The fee of a new guild in blue gems (500). */
@@ -48,5 +50,10 @@ public class GuildSettings {
     /** Guild exp per kill of a member in a team mode (1). */
     public int expPerKill() {
         return expPerKill.getAsInt();
+    }
+
+    /** Guild exp per qualified match win of a member (10, D171). */
+    public int expPerWin() {
+        return expPerWin.getAsInt();
     }
 }

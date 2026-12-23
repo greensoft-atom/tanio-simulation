@@ -33,7 +33,8 @@ abstract class ApiTest extends ServiceTest {
 
     @BeforeEach
     void emptyTables() {
-        for (String table : new String[] {"life_result", "player_stats", "leaderboard_entry", "player_card", "outbox", "processed_event"}) {
+        for (String table : new String[] {"life_result", "match_result", "player_stats", "leaderboard_entry", "player_card", "outbox",
+                "processed_event"}) {
             db.update("DELETE FROM " + table);
         }
         db.update("UPDATE setting SET value = '\"2026-12-21\"' WHERE name = 'season.first-day'");

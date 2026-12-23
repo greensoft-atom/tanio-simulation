@@ -1,0 +1,68 @@
+package io.tanio.game.result;
+
+import java.time.Instant;
+import java.util.UUID;
+import lombok.Builder;
+import lombok.Value;
+
+/**
+ * The match in the final life result of a player (game-modes.md §8, D163, D171): the match itself, the same in every final life of
+ * it, and what this player did in the whole match. ranking keeps the match once and a row per player; player-service, ranking and
+ * the lobby pay a win only for a qualified one. Like {@link LifeResult}, every field is an object, so a missing one refuses only
+ * this result.
+ */
+@Value
+@Builder
+public class MatchPart {
+
+    /** time-ordered UUID made by the game-server, the same in every final life of the match */
+    UUID matchId;
+    Instant startedAt;
+    Instant endedAt;
+    /** {@link MatchEnd} name */
+    String endReason;
+    /** the team that won; 0 for a draw or no winner (DRAIN) */
+    Integer winner;
+    /** every team had enough humans for at least half of the match; else nobody wins anything */
+    Boolean counted;
+    /** this player's team, and its kills, exp gained and active seconds in all its lives of the match */
+    Integer team;
+    Integer kills;
+    Long score;
+    Integer seconds;
+    /** counted, active long enough and in the room at the end: only then does a win pay */
+    Boolean qualified;
+    /** true for the winner's team, false for the others, null for a draw or no winner */
+    Boolean won;
+
+    /** @return what is wrong with this part, or null */
+    public String problem() {
+        Object[] values = {matchId, startedAt, endedAt, endReason, winner, counted, team, kills, score, seconds, qualified};
+        String[] names = {"matchId", "startedAt", "endedAt", "endReason", "winner", "counted", "team", "kills", "score", "seconds",
+                "qualified"};
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == null) {
+                return "no " + names[i];
+            }
+        }
+        if (MatchEnd.ofName(endReason) == null) {
+            return "unknown endReason " + endReason;
+        }
+        if (endedAt.isBefore(startedAt)) {
+            return "endedAt is before startedAt";
+        }
+        if (winner < 0 || winner > 4 || team < 1 || team > 4) {
+            return "winner 0 to 4, team 1 to 4";
+        }
+        if (kills < 0 || score < 0 || seconds < 0) {
+            return "a number is negative";
+        }
+        if (qualified && !counted) {
+            return "qualified, but the match didn't count";
+        }
+        if ((winner == 0) != (won == null) || won != null && won != (winner.equals(team))) {
+            return "won must be null without a winner, else whether team is the winner";
+        }
+        return null;
+    }
+}

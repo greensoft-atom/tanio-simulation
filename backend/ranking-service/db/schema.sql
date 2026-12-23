@@ -25,7 +25,7 @@ CREATE TABLE life_result (
   life_id           BINARY(16) NOT NULL,                     -- made by the game-server. A second delivery of the same life is ignored
   account_id        BIGINT NOT NULL,
   guild_id          BIGINT NULL,                             -- guild at the time of the match (from the ticket)
-  match_id          BINARY(16) NULL,                         -- only in match modes
+  match_id          BINARY(16) NULL,                         -- the final life of a match (MATCH_END) only
   mode              VARCHAR(16) COLLATE ascii_bin NOT NULL,
   node              INT NOT NULL,                            -- game-server number
   room_id           VARCHAR(24) COLLATE ascii_bin NOT NULL,
@@ -40,7 +40,7 @@ CREATE TABLE life_result (
   gems              INT NOT NULL,                            -- number of gems collected, not their value in blue
   active_seconds    INT NOT NULL,                            -- alive and not idle
   items_used        JSON NULL,                               -- {"MINE": 2}
-  end_reason        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- KILLED, LEFT, DISCONNECTED, KICKED, DRAIN, ROOM_ERROR; later MATCH_END
+  end_reason        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- KILLED, LEFT, DISCONNECTED, KICKED, DRAIN, ROOM_ERROR, MATCH_END, MATCH_START
   killer_account_id BIGINT NULL,                             -- empty for bots and shapes
   received_at       DATETIME(3) NOT NULL,                    -- later than ended_at if the result was waiting in the spool
   PRIMARY KEY (life_id),
@@ -48,33 +48,38 @@ CREATE TABLE life_result (
   KEY ix_ended_at (ended_at)
 );
 
--- One match (Tag, Domination, Guild War, Guild Clash). Kept: 35 days.
+-- One match (Domination; later Tag, Guild War, Guild Clash), from the match part of the final lives (D163, D171). Kept: 35 days.
 CREATE TABLE match_result (
-  match_id       BINARY(16) NOT NULL,
+  match_id       BINARY(16) NOT NULL,                     -- made by the game-server
   mode           VARCHAR(16) COLLATE ascii_bin NOT NULL,
-  guild_match_id BIGINT NULL,                             -- id in tanio_social.guild_match
+  guild_match_id BIGINT NULL,                             -- id in tanio_social.guild_match (Guild War, later)
   node           INT NOT NULL,
   room_id        VARCHAR(24) COLLATE ascii_bin NOT NULL,
   started_at     DATETIME(3) NOT NULL,
   ended_at       DATETIME(3) NOT NULL,
-  winner_team    INT NULL,                                -- empty = draw
+  winner_team    INT NULL,                                -- empty = a draw, or no winner (DRAIN)
   end_reason     VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- GOAL, TIME, FORFEIT, DRAIN
-  data           JSON NULL,                               -- team scores
+  counted        BOOLEAN NOT NULL,                        -- every team had enough humans for half of it; never after a drain
+  data           JSON NULL,                               -- team scores (not filled yet)
+  received_at    DATETIME(3) NOT NULL,                    -- the first final life that arrived
   PRIMARY KEY (match_id),
   KEY ix_ended_at (ended_at)
 );
 
+-- One player in the room at the end of a match: from its final life (endReason MATCH_END).
 CREATE TABLE match_participant (
   match_id     BINARY(16) NOT NULL,
   account_id   BIGINT NOT NULL,
   team         INT NOT NULL,
   guild_id     BIGINT NULL,
-  won          BOOLEAN NOT NULL,
-  score        BIGINT NOT NULL,
-  kills        INT NOT NULL,
-  play_seconds INT NOT NULL,
+  won          BOOLEAN NULL,                            -- empty = a draw, or no winner
+  qualified    BOOLEAN NOT NULL,                        -- a counted match, active long enough: wins, rewards and quests count
+  score        BIGINT NOT NULL,                         -- exp earned in the match, all its lives
+  kills        INT NOT NULL,                            -- all its lives
+  play_seconds INT NOT NULL,                            -- active seconds in the match
+  ended_at     DATETIME(3) NOT NULL,                    -- of the match
   PRIMARY KEY (match_id, account_id),
-  KEY ix_account_id_match_id (account_id, match_id),
+  KEY ix_account_id_ended_at (account_id, ended_at),
   CONSTRAINT fk_match_participant_match_id FOREIGN KEY (match_id) REFERENCES match_result(match_id) ON DELETE CASCADE
 );
 

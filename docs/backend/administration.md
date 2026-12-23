@@ -1,9 +1,9 @@
 # Administration: Admin API, Database, Server
 
-Status: **v2.4** (2026-12-23, R24–R35, D93–D161). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+Status: **v2.5** (2026-12-23, R24–R35, D93–D171). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
 §8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
 ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136), v2.2 boxes, campaigns and news (§4.3, step 4a,
-D159), v2.3 quests (§4.3, step 4b, D160), v2.4 the web page (§7, step 4c, D161).
+D159), v2.3 quests (§4.3, step 4b, D160), v2.4 the web page (§7, step 4c, D161), v2.5 matches (§4.4, §5, §7, step 4e, D171).
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -184,11 +184,14 @@ Built in step 2e (D133), together with the common endpoints of §4.1 (status, se
 
 | Method and path | What it does |
 |---|---|
-| `GET /players/{id}/results?cursor=` ✔ | the lives of the last 35 days with node, room, exp earned, killer and arrival time, to judge a suspicion of cheating (matches come in Phase 4) |
+| `GET /players/{id}/results?cursor=` ✔ | the lives of the last 35 days with node, room, exp earned, killer, match id, the items used and arrival time, to judge a suspicion of cheating |
+| `GET /players/{id}/match-results?cursor=` ✔ | the player's matches of the last 35 days (step 4e): outcome, `qualified`, team, score, kills, seconds |
+| `GET /matches/{matchId}` ✔ | one match: node, room, start, end, end reason, winner, `counted`, and each player's team, guild, `won`, `qualified`, score, kills, seconds. A player says a win didn't count: `qualified` false means the match didn't count (`counted` false: a team had too few humans) or the player was active less than 60 s |
 | `POST /players/{id}/clear-boards` ✔ | `{reason}`: removes the player's entries from all boards and periods; lives and statistics stay. In the audit as `BOARDS_CLEAR`. A banned player is hidden anyway |
 
 Settings: `season.first-day` (ranking, `ranking.md` §5.2): a Monday like `"2027-01-04"`, fixed once a season has results (D134);
-the exp per life `battle.score-per-exp`, `battle.exp-per-minute`, `battle.exp-cap` (player, `ranking.md` §7); `battle.missing-alert`
+the exp per life `battle.score-per-exp`, `battle.exp-per-minute`, `battle.exp-cap` and the win bonus `battle.win-bonus-exp` (player,
+`ranking.md` §7); the guild exp per win `guild.exp-per-win` (lobby); `battle.missing-alert`
 (player, default 10): the nightly check `battle-uses` names a player with so many items used in a day without owning them.
 
 ### 4.5 lobby: game-servers, online players, guilds, contests
@@ -249,6 +252,7 @@ wait in `spool/` and are sent after the next start.
 | Close a mode | `PUT /lobby/settings/mode.FFA.enabled` with `{value: 0, reason}`: no new players; running rooms play on |
 | Open 2 Teams | when the client has the mode: `PUT /lobby/settings/mode.TEAMS2.enabled` with `{value: 1, reason}`. `GET /lobby/rooms` then shows its rooms with `teams` (D150) |
 | Open 4 Teams | when the client has it (four team colours, four bases) and about 300 players are online at peak time: `PUT /lobby/settings/mode.TEAMS4.enabled` with `{value: 1, reason}` (the web page: Switches → lobby). Its rooms show four `teams` (D170) |
+| Open Domination | when the client has the mode (the `ModeState` message, four dominators, the scoreboard of the intermission), at a peak time with enough players: a room needs 3 humans per team to start a match. `PUT /lobby/settings/mode.DOMINATION.enabled` with `{value: 1, reason}` (the web page: Switches → lobby). `GET /lobby/rooms` shows each Domination room's `match` (phase, seconds left, the match id); `GET /ranking/matches/{matchId}` shows one match, and the match id is on a player's lives too (D171) |
 | Ranking refused results (`GET /lobby/rooms` shows `refused` > 0 for a node) | read the ERROR in ranking's log, fix the cause (for example update ranking for a new mode), then on the game-server host move the files from `spool/refused/` back to `spool/`. They're sent within a second; results that arrived already are skipped |
 | Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION` and `registeredBefore` = the time of the problem: every such account gets a box when it next looks at its boxes (D159). One player: `POST /player/players/{id}/boxes` |
 | Stop a campaign that gives too much | `PUT /player/campaigns/{id}` with `enabled: false`: no new boxes, and the unclaimed ones can't be claimed. Boxes claimed already: `POST /player/players/{id}/gems` with the opposite amount |
@@ -317,7 +321,8 @@ A current Chrome, Edge or Firefox; nothing is loaded from the internet, so it wo
 |---|---|
 | Status | each service's status, players online, the game-servers with their rooms, the most players online in each of the last 24 hours |
 | Accounts | search by username and status → one account: ban (until a time, or for ever), unban, log out everywhere, a new password (shown once) |
-| Players | search by nickname → one player: details, where it plays now, gems, items, a gift box, nickname reset, kick, clear from the boards; wallet history, purchases, boxes, quests of a day, battle uses, lives, friends |
+| Players | search by nickname → one player: details, where it plays now, gems, items, a gift box, nickname reset, kick, clear from the boards; wallet history, purchases, boxes, quests of a day, battle uses, lives, matches, friends |
+| Match | from a match id on a player's lives or matches: the match and its players, each a link to the player (step 4e) |
 | Payments | orders by status or account → one order with its details: accept (with a key) or refuse |
 | Offers, Quests, Campaigns, News | the list with an Edit button: the JSON of one thing, changed and sent back complete with `PUT`; New: a template for `POST` |
 | Switches | every setting of each service; change one with its value (a number, or a text like `1.2.0`) |

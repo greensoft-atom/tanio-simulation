@@ -29,4 +29,21 @@ public class ResultRecorded {
     Map<String, Integer> itemsUsed;
     /** The guild of the join ticket; null without a guild, and in events of older versions. */
     Long guildId;
+    /**
+     * Only in the final life of a match (endReason MATCH_END, D171), else null: a counted match, active long enough. Only then do a
+     * win, the win bonus and the match quests count. A final life with maxLevel 0 was no life (dead or waiting at the end).
+     */
+    Boolean qualified;
+    /** Only in the final life of a match: true for the winner's team, false for the others; null for a draw and outside matches. */
+    Boolean won;
+
+    /** The final life of a counted match that the player played long enough: PLAY_MATCHES counts it. Not a getter: not in the JSON. */
+    public boolean qualifiedMatch() {
+        return Boolean.TRUE.equals(qualified);
+    }
+
+    /** A qualified match that its team won: the win bonus, WIN_MATCHES and the guild exp per win count it. */
+    public boolean qualifiedWin() {
+        return qualifiedMatch() && Boolean.TRUE.equals(won);
+    }
 }

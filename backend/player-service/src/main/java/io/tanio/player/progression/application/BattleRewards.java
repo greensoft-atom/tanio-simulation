@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What a life in the arena gives (ranking.md §7, D117): player exp from the exp of the battle and the active minutes, and blue gems
- * for the arena gems, up to the daily limit of the game day on which the life ended. Called once per life by the handler of
+ * What a life in the arena gives (ranking.md §7, D117): player exp from the exp of the battle and the active minutes (and the win
+ * bonus of a match, D171), and blue gems for the arena gems, up to the daily limit of the game day on which the life ended. Called once per life by the handler of
  * ResultRecorded; the event inbox and the unique key of the ledger keep a life from paying twice.
  *
  * <p>The inbox remembers a handled event for 14 days (tanio.purge.rules.inbox). ranking-service takes lives of up to 35 days, so a
@@ -44,6 +44,7 @@ public class BattleRewards {
     private final IntSupplier expCap;
     private final IntSupplier bluePerGem;
     private final IntSupplier dailyCapBlue;
+    private final IntSupplier winBonusExp;
 
     public BattleRewards(ProfileService profiles, LevelService levels, WalletService wallets, PlayerDailyRepository days, GameDay gameDay,
             Clock clock, Settings settings) {
@@ -58,6 +59,7 @@ public class BattleRewards {
         this.expCap = settings.number("battle.exp-cap");
         this.bluePerGem = settings.number("pickup.blue-per-gem");
         this.dailyCapBlue = settings.number("pickup.daily-cap-blue");
+        this.winBonusExp = settings.number("battle.win-bonus-exp");
     }
 
     /**
@@ -79,7 +81,7 @@ public class BattleRewards {
             log.info("Life {} of account {}: no reward, the account is {}", lifeId, accountId, player.getStatus());
             return false;
         }
-        long exp = exp(life);
+        long exp = exp(life) + winBonus(life);
         if (exp > 0) {
             levels.addExp(player, exp);
         }
@@ -94,6 +96,11 @@ public class BattleRewards {
         long fromBattle = perExp <= 0 ? 0 : Math.max(0, life.getEarned()) / perExp;
         long fromTime = (long) Math.max(0, expPerMinute.getAsInt()) * (Math.max(0, life.getActiveSeconds()) / 60);
         return Math.min(Math.max(0, expCap.getAsInt()), fromBattle + fromTime);
+    }
+
+    /** battle.win-bonus-exp (100) for the final life of a qualified match that the player's team won (D171), beside the cap. */
+    long winBonus(ResultRecorded life) {
+        return life.qualifiedWin() ? Math.max(0, winBonusExp.getAsInt()) : 0;
     }
 
     /** The gems' worth, at most what is left of the daily limit on the game day of the life's end. */

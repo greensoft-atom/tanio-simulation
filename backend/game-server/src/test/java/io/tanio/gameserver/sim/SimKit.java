@@ -43,7 +43,8 @@ public final class SimKit {
     public static ModeRules withThings(int shapes, int gems) {
         ModeRules r = DATA.mode(Mode.FFA);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
-                r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(), null);
+                r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(), null,
+                null, null);
     }
 
     /** The rules of 2 Teams with this many shapes and gems. */
@@ -51,12 +52,12 @@ public final class SimKit {
         return teamsWithThings(Mode.TEAMS2, shapes, gems);
     }
 
-    /** The rules of a team mode (2 Teams, 4 Teams) with this many shapes and gems. */
+    /** The rules of a team mode (2 Teams, 4 Teams, Domination) with this many shapes and gems. */
     public static ModeRules teamsWithThings(Mode mode, int shapes, int gems) {
         ModeRules r = DATA.mode(mode);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
                 r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(),
-                r.getTeams());
+                r.getTeams(), r.getMatch(), r.getDomination());
     }
 
     /** Moves shape `slot` to a place (a new world puts it somewhere at random). */

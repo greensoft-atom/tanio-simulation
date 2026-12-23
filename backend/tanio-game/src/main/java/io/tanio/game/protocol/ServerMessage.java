@@ -83,6 +83,8 @@ public interface ServerMessage {
                 return ViewMessages.MineLeave.read(r);
             case MessageType.MINE_BLAST:
                 return ViewMessages.MineBlast.read(r);
+            case MessageType.MODE_STATE:
+                return RoomMessages.ModeState.read(r);
             case MessageType.CHAT:
                 return RoomMessages.Chat.read(r);
             case MessageType.TANK_EMOTE:

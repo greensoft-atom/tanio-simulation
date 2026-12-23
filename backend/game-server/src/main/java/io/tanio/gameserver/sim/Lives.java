@@ -111,9 +111,14 @@ public final class Lives {
         long killerAccount = killer == null || killer.isBot() ? 0 : killer.accountId();
         EndedLife ended = new EndedLife(tank, reason, killerKind, killer == null ? 0 : killer.id, killerAccount, tank.startedAt, world.now,
                 score, earned, tank.maxLevel, tank.kills, tank.botKills, tank.shapes, tank.gems, tank.activeTicks / Protocol.TICK_RATE,
-                levels.respawnLevel(tank.level), tank.itemsUsed.clone());
+                startsAgainAtLevel1(reason) ? 1 : levels.respawnLevel(tank.level), tank.itemsUsed.clone(), null);
         world.events.endedLives.add(ended);
         return ended;
+    }
+
+    /** A match starts or ended: the next life starts with the next match, at level 1 (game-modes.md §8). */
+    private static boolean startsAgainAtLevel1(EndReason reason) {
+        return reason == EndReason.MATCH_END || reason == EndReason.MATCH_START;
     }
 
     /** No drones; a drone class gets its new ones one by one from now on (tank-classes.md §8, rule 12). */

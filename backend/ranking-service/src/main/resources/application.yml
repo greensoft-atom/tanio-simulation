@@ -22,3 +22,4 @@ tanio.events.receivers:
 tanio.purge.rules:
   inbox: {table: processed_event, time: processed_at, days: 14}
   results: {table: life_result, time: ended_at, days: 35}
+  matches: {table: match_result, time: ended_at, days: 35} # its match_participant rows go with it (ON DELETE CASCADE)

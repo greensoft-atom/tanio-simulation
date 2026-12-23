@@ -1,8 +1,8 @@
 # Guild (persistent team)
 
-Status: **DESIGN v1.3**, §7 as built in step 3e (D154–D156). Implements D27, D52, D57 and D144 (requirements R7, R12).
-Service: `lobby-service`, module `guild`, schema `tanio_social`. Numbers marked **(default)** are starting values in config/seed
-data. Phase 3 builds the part in §7 (step 3e).
+Status: **DESIGN v1.4**, §7 as built in step 3e (D154–D156), the win exp in step 4e (D171). Implements D27, D52, D57 and D144
+(requirements R7, R12). Service: `lobby-service`, module `guild`, schema `tanio_social`. Numbers marked **(default)** are starting
+values in config/seed data. Phase 3 builds the part in §7 (step 3e).
 Guild vs guild matches and contests: `guild-battles.md` (D40–D43, D61).
 
 R7 calls this "team (guild)". In these docs it's **guild**, because "team" already means the side in
@@ -100,7 +100,7 @@ Events consumed: `ResultRecorded` / `MatchRecorded` from ranking (→ guild exp,
 | Part | Phase 3 | Later |
 |---|---|---|
 | Membership (§1) | everything: create (level 10, 500 blue through player-service, the steps of `database.md` §5), join policy and lowest level, requests and invites, roles, leave and kick with the 24 h wait, transfer, the claim after 14 inactive days, disband, member cap by level, one guild per player | |
-| Level and exp (§2) | guild exp from 2 Teams: +1 per kill of a player's tank by a member (`ResultRecorded` to lobby, with the guild id from the ticket); bots don't count | +10 per win with the match modes; stats and boards (`guild`, `guild_rating`) with guild battles, Phase 4 |
+| Level and exp (§2) | guild exp from 2 Teams: +1 per kill of a player's tank by a member (`ResultRecorded` to lobby, with the guild id from the ticket); bots don't count | +10 per qualified win of a member in a match mode (built in step 4e); stats and boards (`guild`, `guild_rating`) with guild battles, Phase 4 |
 | Treasury (§3) | none: without income from matches there's nothing to pay out | balance, ledger, payouts by the leader (`GuildPayoutIssued` → player), admin corrections, income from the match modes (Domination first, `game-modes.md` §4), Phase 4 |
 | Commands and broadcasts (§4) | broadcasts (leader and vices, 1 per 10 s) and the guild channel for quick chat and emotes, both over the lobby socket | battle commands in rooms, with the guild matches, Phase 4 |
 | Matchmaking (§5) | a guild party plays together like any party (`lobby.md` §10); guild mates can invite each other to a party and join each other in a room | squads (`guild-battles.md`), Phase 4 |
@@ -121,9 +121,9 @@ Events consumed: `ResultRecorded` / `MatchRecorded` from ranking (→ guild exp,
 | Locks | every change locks the `guild` row first and reads its members, requests and invites only after the lock, so a change that was committed while it waited is seen (D156) |
 | Socket | `hello.guild {guildId, tag, role}`; `guild.updated {guildId}` after every change to members and to the changed players; `notify` kinds `GUILD_INVITE`, `GUILD_REQUEST`, `GUILD_ACCEPTED`, `GUILD_KICKED`; channel `to: "guild"` and `guild.broadcast` skip players with a block either way (`lobby.md` §7) |
 | Presence | `GET /social/guild` returns each member's presence (null for a player with a block either way); it isn't pushed |
-| Exp | `ResultRecorded.guildId` (from the ticket) → `guild.exp-per-kill` × kills of players' tanks in a team mode, only if the player is still a member; level-ups by `guild_level_rule` |
+| Exp | `ResultRecorded.guildId` (from the ticket) → `guild.exp-per-kill` × kills of players' tanks in a team mode, plus `guild.exp-per-win` for a qualified won final life of a match (step 4e, `ranking.md` §11), only if the player is still a member; level-ups by `guild_level_rule` |
 | Admin | `GET /admin/lobby/guilds?query`, `GET /admin/lobby/guilds/{id}`, `POST …/{id}/rename`, `…/{id}/leader`, `…/{id}/disband` (also removes a guild that waits for its fee), each with a reason and an audit row (`administration.md` §4.5) |
-| Settings | `guild.create-blue` (500), `guild.create-level` (10), `guild.exp-per-kill` (1) |
+| Settings | `guild.create-blue` (500), `guild.create-level` (10), `guild.exp-per-kill` (1), `guild.exp-per-win` (10, step 4e) |
 
 A kicked member or a member who left loses the guild channel and broadcasts at once: the lobby checks the membership in memory. Its
 tag stays on its tank until its next ticket, and the guild exp of a result counts only if the player is still a member when the result

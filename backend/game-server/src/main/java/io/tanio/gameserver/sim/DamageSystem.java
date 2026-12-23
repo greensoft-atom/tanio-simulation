@@ -241,6 +241,8 @@ public final class DamageSystem {
                 double toEnemy = tank.stat(Stat.BODY_DAMAGE);
                 damage(tank, toTank, true);
                 damage(enemy, toEnemy, true);
+                mode.tankHit(tank, enemy, toTank);
+                mode.tankHit(enemy, tank, toEnemy);
                 push(tank, enemy.x, enemy.z, contactRules.getRamPush());
                 push(enemy, tank.x, tank.z, contactRules.getRamPush());
                 if (tank.health <= 0) {
@@ -282,6 +284,7 @@ public final class DamageSystem {
             return;
         }
         damage(victim, amount, true);
+        mode.tankHit(victim, attacker, amount);
         reveal(attacker);
         push(victim, fromX, fromZ, pushSpeed);
         if (victim.health <= 0) {
@@ -321,7 +324,10 @@ public final class DamageSystem {
 
     /** @param credited the killer's life is the one that fired: it gets the exp and the kill */
     void kill(Tank victim, int killerKind, Tank killer, boolean credited) {
-        if (credited && killer != null && killer.alive) {
+        if (mode.keepsAlive(victim, killer)) {
+            return; // a dominator changes hands instead (game-modes.md §8)
+        }
+        if (credited && killer != null && killer.alive && !killer.dominator) {
             double share = expRules.getKillShare() * (victim.exp + expRules.getKillBonus()) * (victim.isBot() ? expRules.getBotKillShare() : 1);
             killer.exp += share;
             if (victim.isBot()) {
@@ -351,7 +357,7 @@ public final class DamageSystem {
         world.staticGridChanged = true;
         world.events.shapeDestroyed.add(slot);
         world.events.shapeDestroyedBy.add(attacker == null ? 0 : attacker.id);
-        if (credited && attacker != null && attacker.alive) {
+        if (credited && attacker != null && attacker.alive && !attacker.dominator) {
             attacker.exp += shapes.type[slot].getExp();
             attacker.shapes++;
         }

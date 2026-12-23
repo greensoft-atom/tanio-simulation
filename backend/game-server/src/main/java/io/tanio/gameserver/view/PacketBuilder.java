@@ -75,6 +75,8 @@ public final class PacketBuilder {
 
     private int notice = -1;
     private boolean leaderboardDue;
+    private RoomMessages.ModeState modeState;
+    private boolean modeStateChanged;
 
     public PacketBuilder(World world, ProgressionSystem progression, ItemSystem items, Leaderboard leaderboard, RoomInfo room) {
         this.world = world;
@@ -87,11 +89,15 @@ public final class PacketBuilder {
     /**
      * What every packet of this tick carries.
      *
-     * @param noticeSeconds the server stops in so many seconds, or −1
+     * @param noticeSeconds    the server stops in so many seconds, or −1
+     * @param modeState        the state of a match room, in every Welcome packet; null in endless rooms
+     * @param modeStateChanged whether it differs from the last one sent: then it goes into every tick packet too
      */
-    public void beginTick(int noticeSeconds, boolean leaderboardDue) {
+    public void beginTick(int noticeSeconds, boolean leaderboardDue, RoomMessages.ModeState modeState, boolean modeStateChanged) {
         this.notice = noticeSeconds;
         this.leaderboardDue = leaderboardDue;
+        this.modeState = modeState;
+        this.modeStateChanged = modeStateChanged;
     }
 
     /** The packet of `own`'s player: the Welcome packet if one is pending, else the tick packet. */
@@ -179,6 +185,10 @@ public final class PacketBuilder {
                 lifeEnd(w, v.lastLifeEnd);
             }
             v.lifeEnd = null;
+            // 9 ModeState: after the roster, so every dominator it names is known
+            if (modeState != null) {
+                modeState.write(w);
+            }
         } else {
             if (own.alive && !thin) {
                 selfMotion(w, own);
@@ -195,6 +205,9 @@ public final class PacketBuilder {
             // 9, 10
             if (leaderboardDue) {
                 leaderboard(w, own);
+            }
+            if (modeStateChanged) {
+                modeState.write(w);
             }
             writeIds(w, MessageType.ROSTER_REMOVE, world.events.left);
         }
@@ -381,9 +394,9 @@ public final class PacketBuilder {
 
     private static void rosterEntry(PacketWriter w, Tank tank) {
         Profile p = tank.profile;
+        int flags = (p.isBot() ? RoomMessages.RosterEntry.FLAG_BOT : 0) | (tank.dominator ? RoomMessages.RosterEntry.FLAG_DOMINATOR : 0);
         w.beginItem();
-        w.u8(tank.id).u32(p.getAccountId()).str(p.getNickname()).u16(p.getTag())
-                .u8(p.isBot() ? RoomMessages.RosterEntry.FLAG_BOT : 0).u8(tank.team).u8(Math.min(255, p.getStars()))
+        w.u8(tank.id).u32(p.getAccountId()).str(p.getNickname()).u16(p.getTag()).u8(flags).u8(tank.team).u8(Math.min(255, p.getStars()))
                 .str(p.getAvatar()).str(p.getCannonShape()).str(p.getSkin()).str(p.getGuildTag());
         w.endItem();
     }

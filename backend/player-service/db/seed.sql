@@ -8,6 +8,7 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('battle.score-per-exp',   '16',  NOW(3)),   -- player exp per life: exp of the battle / 16 ... (docs/backend/ranking.md 7)
   ('battle.exp-per-minute',  '5',   NOW(3)),   -- ... + 5 per active minute ...
   ('battle.exp-cap',         '600', NOW(3)),   -- ... at most 600 per life
+  ('battle.win-bonus-exp',   '100', NOW(3)),   -- player exp for a qualified win of a match, beside the cap (ranking.md 7)
   ('bonus.cap-pct',          '25',  NOW(3)),   -- highest bonus per stat, features and VIP together
   ('cannon.levels-per-star', '16',  NOW(3)),   -- 0 = no stars
   ('exp-box.daily-limit',    '0',   NOW(3)),   -- 0 = no limit

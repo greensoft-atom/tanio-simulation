@@ -1,20 +1,27 @@
 package io.tanio.ranking.results.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.common.data.TimeUuid;
 import io.tanio.common.data.Transactions;
 import io.tanio.common.events.Outbox;
 import io.tanio.common.events.ResultRecorded;
 import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
-import io.tanio.game.result.EndReason;
 import io.tanio.game.result.LifeResult;
+import io.tanio.game.result.MatchPart;
 import io.tanio.ranking.boards.application.BoardService;
 import io.tanio.ranking.results.domain.LifeRecord;
 import io.tanio.ranking.results.domain.LifeRecordRepository;
+import io.tanio.ranking.results.domain.MatchParticipant;
+import io.tanio.ranking.results.domain.MatchParticipantRepository;
+import io.tanio.ranking.results.domain.MatchRecordRepository;
 import io.tanio.ranking.stats.application.StatsService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,9 +29,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /**
- * Takes the results of the game-servers (ranking.md §2, §3): one transaction per result writes the life, the statistics, the boards
- * and the event ResultRecorded for player-service, and for the lobby if the player has a guild. A life that is known already is a
- * duplicate and changes nothing.
+ * Takes the results of the game-servers (ranking.md §2, §3): one transaction per result writes the life, the match of a final life
+ * (§10), the statistics, the boards and the event ResultRecorded for player-service, and for the lobby if the player has a guild. A
+ * life that is known already is a duplicate and changes nothing.
  */
 @Slf4j
 @Service
@@ -36,6 +43,9 @@ public class ResultService {
     static final String LOBBY = "lobby";
 
     private final LifeRecordRepository lives;
+    private final MatchRecordRepository matches;
+    private final MatchParticipantRepository participants;
+    private final ObjectMapper json;
     private final StatsService stats;
     private final BoardService boards;
     private final Outbox outbox;
@@ -76,35 +86,60 @@ public class ResultService {
         refused.add(new TakeAnswer.Refusal(id, problem));
     }
 
-    /** The player's own lives of the last 35 days, newest first. The cursor is the end of the last life on the page. */
+    /**
+     * The player's own lives of the last 35 days, newest first, without the empty final lives of matches. The cursor is the end of
+     * the last life on the page.
+     */
     public PageResponse<LifeInfo> mine(long accountId, PageQuery page) {
-        return page.answer(newest(accountId, page), LifeInfo::of, r -> r.getEndedAt().toEpochMilli());
+        List<LifeRecord> rows = lives.findByAccountIdAndEndedAtBeforeAndMaxLevelGreaterThanOrderByEndedAtDesc(accountId, before(page), 0,
+                page.rows());
+        return page.answer(rows, LifeInfo::of, r -> r.getEndedAt().toEpochMilli());
     }
 
+    /** For the admin: every life, the empty final lives too. */
     public PageResponse<LifeDetails> details(long accountId, PageQuery page) {
-        return page.answer(newest(accountId, page), LifeDetails::of, r -> r.getEndedAt().toEpochMilli());
+        List<LifeRecord> rows = lives.findByAccountIdAndEndedAtBeforeOrderByEndedAtDesc(accountId, before(page), page.rows());
+        return page.answer(rows, LifeDetails::of, r -> r.getEndedAt().toEpochMilli());
     }
 
     /** Without a cursor: from a day ahead, as the first page's "before" must be a time that MySQL can hold. */
-    private List<LifeRecord> newest(long accountId, PageQuery page) {
-        long before = Math.min(page.beforeId(), clock.instant().plus(Duration.ofDays(1)).toEpochMilli());
-        return lives.findByAccountIdAndEndedAtBeforeOrderByEndedAtDesc(accountId, Instant.ofEpochMilli(before), page.rows());
+    private Instant before(PageQuery page) {
+        return Instant.ofEpochMilli(Math.min(page.beforeId(), clock.instant().plus(Duration.ofDays(1)).toEpochMilli()));
     }
 
     private boolean store(LifeResult r, Instant now) {
         if (lives.existsById(r.getLifeId())) {
             return false;
         }
-        lives.saveAndFlush(LifeRecord.of(r, now)); // the primary key is checked here, before the sums
-        stats.addLife(r.getAccountId(), r.getMode(), r.getKills(), EndReason.KILLED.name().equals(r.getEndReason()), r.getScore(), r.getActiveSeconds());
-        boards.record(r.getAccountId(), r.getMode(), r.getEndedAt(), r.getScore(), r.getKills());
+        lives.saveAndFlush(LifeRecord.of(r, now, itemsJson(r))); // the primary key is checked here, before the sums
+        MatchPart match = r.getMatch();
+        if (match != null) {
+            matches.insertOnce(TimeUuid.toBytes(match.getMatchId()), r.getMode(), r.getNode(), r.getRoomId(),
+                    Date.from(match.getStartedAt()), Date.from(match.getEndedAt()), match.getWinner() == 0 ? null : match.getWinner(),
+                    match.getEndReason(), match.getCounted(), Date.from(now));
+            participants.saveAndFlush(MatchParticipant.of(r));
+        }
+        stats.addResult(r);
+        boards.record(r);
         ResultRecorded recorded = new ResultRecorded(r.getMode(), r.getEndedAt(), r.getScore(), r.getEarned(), r.getActiveSeconds(),
-                r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(), r.getMaxLevel(), r.getEndReason(), r.getItemsUsed(), r.getGuildId());
+                r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(), r.getMaxLevel(), r.getEndReason(), r.getItemsUsed(),
+                r.getGuildId(), match == null ? null : match.getQualified(), match == null ? null : match.getWon());
         if (r.getGuildId() == null) {
             outbox.publish(r.getLifeId(), r.getAccountId(), recorded, PLAYER);
         } else {
             outbox.publish(r.getLifeId(), r.getAccountId(), recorded, PLAYER, LOBBY); // the guild exp (guild.md §7)
         }
         return true;
+    }
+
+    private String itemsJson(LifeResult r) {
+        if (r.getItemsUsed() == null || r.getItemsUsed().isEmpty()) {
+            return null;
+        }
+        try {
+            return json.writeValueAsString(r.getItemsUsed());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("items of life " + r.getLifeId(), e); // a map of strings and numbers: never
+        }
     }
 }

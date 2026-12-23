@@ -36,6 +36,7 @@ public final class LifeResults {
                 .team(life.getTank().team == 0 ? null : life.getTank().team)
                 .itemsUsed(itemsUsed(life.getItemsUsed()))
                 .guildId(life.getTank().profile.getGuildId())
+                .match(life.getMatch())
                 .build();
     }
 

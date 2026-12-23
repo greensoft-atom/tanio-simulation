@@ -113,6 +113,11 @@ public final class GameData {
         checkShapes(problems);
         problems.check(modes.containsKey(Mode.FFA), "modes/ffa.json", "the file of FFA is needed");
         modes.forEach((mode, rules) -> rules.check(mode.file(), mode, problems));
+        modes.forEach((mode, rules) -> {
+            ModeRules.Domination d = rules.getDomination();
+            problems.check(d == null || d.getTankClass() == null || classes.find(d.getTankClass()).isPresent(), mode.file(),
+                    "domination.tankClass: a class of classes.json");
+        });
         checkBotNames(problems);
         int mostDrones = classes.all().stream().filter(c -> c.getDrones() != null).mapToInt(c -> c.getDrones().getCount()).max().orElse(0);
         List<Point> offsets = battle.getDrones() == null ? null : battle.getDrones().getOffsets();

@@ -7,6 +7,7 @@ import * as content from './screens/content.js';
 import * as guilds from './screens/guilds.js';
 import * as history from './screens/history.js';
 import * as lobby from './screens/lobby.js';
+import * as matches from './screens/matches.js';
 import * as payments from './screens/payments.js';
 import * as players from './screens/players.js';
 import * as settings from './screens/settings.js';
@@ -19,6 +20,7 @@ const SCREENS = [
   {name: 'account', show: accounts.one},
   {name: 'players', label: 'Players', show: players.list},
   {name: 'player', show: players.one},
+  {name: 'match', show: matches.one},
   {name: 'payments', label: 'Payments', show: payments.list},
   {name: 'payment', show: payments.one},
   {name: 'offers', label: 'Offers', show: content.show('offers')},

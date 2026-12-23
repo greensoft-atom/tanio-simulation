@@ -18,6 +18,20 @@ public class RoomStatus {
     List<Session> sessions;
     /** Per team, in the order of the team ids; empty in modes without teams. */
     List<TeamCount> teams;
+    /** The match of a match room (Domination, D171); null in endless modes, and then not in the JSON. */
+    MatchState match;
+
+    @Value
+    public static class MatchState {
+        /** WAITING, RUNNING or INTERMISSION */
+        String phase;
+        /** RUNNING: to the time limit; INTERMISSION: to the next match; WAITING: 0 */
+        int secondsLeft;
+        /** The running or the last match (its id in ranking), null before the first */
+        String matchId;
+        /** The winner of the last match: 0 for a draw, no winner or no match yet */
+        int lastWinner;
+    }
 
     @Value
     public static class TeamCount {

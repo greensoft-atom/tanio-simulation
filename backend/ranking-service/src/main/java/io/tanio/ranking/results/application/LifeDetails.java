@@ -23,12 +23,15 @@ public class LifeDetails {
     int activeSeconds;
     String endReason;
     Long killerAccountId;
+    /** The match of a final life (MATCH_END): GET /admin/ranking/matches/{matchId}; else null. */
+    String matchId;
     /** Later than endedAt if the result waited in the spool of the game-server. */
     Instant receivedAt;
 
     static LifeDetails of(LifeRecord r) {
         return new LifeDetails(r.getLifeId().toString(), r.getMode(), r.getNode(), r.getRoomId(), r.getStartedAt(), r.getEndedAt(),
                 r.getScore(), r.getEarned(), r.getMaxLevel(), r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(),
-                r.getActiveSeconds(), r.getEndReason(), r.getKillerAccountId(), r.getReceivedAt());
+                r.getActiveSeconds(), r.getEndReason(), r.getKillerAccountId(), r.getMatchId() == null ? null : r.getMatchId().toString(),
+                r.getReceivedAt());
     }
 }

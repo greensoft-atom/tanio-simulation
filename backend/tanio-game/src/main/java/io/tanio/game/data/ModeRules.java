@@ -1,5 +1,6 @@
 package io.tanio.game.data;
 
+import java.util.Collections;
 import java.util.List;
 import lombok.Value;
 
@@ -28,9 +29,17 @@ public class ModeRules {
     Bots bots;
     /** Team modes (game-modes.md §6); null in modes without teams. */
     Teams teams;
+    /** Match modes (game-modes.md §8, D163): the phases and the rules of a counted match; null in endless modes. */
+    Match match;
+    /** Domination (game-modes.md §8): the dominators; null in every other mode. */
+    Domination domination;
 
     public boolean hasTeams() {
         return teams != null;
+    }
+
+    public boolean isMatch() {
+        return match != null;
     }
 
     /** A free place for a tank: no shape or gem within freeDistance, no tank within tankDistance (after `tries` tries: later). */
@@ -72,6 +81,48 @@ public class ModeRules {
         }
     }
 
+    /**
+     * The rules of a match room (game-modes.md §8, D163): WAITING until every team has minHumans humans, RUNNING up to the time
+     * limit, INTERMISSION, then the next match. They are game data, not switches: the game-server decides them, and it has no
+     * settings of its own.
+     */
+    @Value
+    public static class Match {
+        int timeLimitSeconds;
+        int intermissionSeconds;
+        /** Humans per team that a match needs to start, and to count (for at least half of its time). */
+        int minHumans;
+        /** A player qualifies with this many active seconds in the match (and in the room at the end). */
+        int minActiveSeconds;
+        /** A team without a connected human for this long gives the match up (FORFEIT). */
+        int forfeitSeconds;
+    }
+
+    /** Domination (game-modes.md §8): the dominators and how they change hands. */
+    @Value
+    public static class Domination {
+        /** The places of the dominators, in the order of their names (A, B, …). */
+        List<Dominator> dominators;
+        /** The tank class of a dominator (classes.json) and its battle level: its guns. */
+        String tankClass;
+        int level;
+        /** Its max health is the class's at that level times this. */
+        double healthFactor;
+        /** It aims at the nearest enemy within this distance. */
+        double range;
+        /** At 0 health it goes to the team that dealt it the most damage in this many seconds. */
+        int captureWindowSeconds;
+        /** A team that holds all of them this long wins the match (GOAL). */
+        int holdAllSeconds;
+    }
+
+    @Value
+    public static class Dominator {
+        String name;
+        double x;
+        double z;
+    }
+
     /** A base: a rectangle in which its team spawns. Shots end at its border, in both directions; no shapes or gems inside. */
     @Value
     public static class Base {
@@ -105,6 +156,45 @@ public class ModeRules {
                 "teams: a base for each of the " + expected.teams() + " teams of the mode, and no teams part in a mode without teams");
         if (teams != null) {
             checkTeams(file, problems);
+        }
+        problems.check(isMatch() == expected.isMatch(), file, "match: needed in a match mode (" + expected
+                + (expected.isMatch() ? " is one)" : " isn't one)"));
+        if (match != null) {
+            checkMatch(file, problems);
+        }
+        problems.check((domination != null) == (expected == Mode.DOMINATION), file, "domination: only and always in Domination");
+        if (domination != null) {
+            checkDomination(file, problems);
+        }
+    }
+
+    private void checkMatch(String file, Problems problems) {
+        problems.check(match.timeLimitSeconds >= 60 && match.timeLimitSeconds <= 3600 && match.intermissionSeconds >= 5
+                && match.intermissionSeconds <= 120, file, "match: timeLimitSeconds 60 to 3600, intermissionSeconds 5 to 120");
+        problems.check(match.minHumans >= 1 && (teams == null || match.minHumans <= teams.softCapPerTeam), file,
+                "match.minHumans: 1 to the soft cap of a team");
+        problems.check(match.minActiveSeconds >= 0 && match.minActiveSeconds <= match.timeLimitSeconds && match.forfeitSeconds >= 5,
+                file, "match: minActiveSeconds 0 to the time limit, forfeitSeconds at least 5");
+        problems.check(bots == null || !bots.allowed, file, "match modes have no bots (D47)");
+        problems.check(teams != null, file, "a match mode has teams");
+    }
+
+    private void checkDomination(String file, Problems problems) {
+        Domination d = domination;
+        problems.check(d.dominators != null && !d.dominators.isEmpty() && d.dominators.size() <= 8, file,
+                "domination.dominators: 1 to 8");
+        problems.check(d.tankClass != null && d.level >= 1 && d.healthFactor >= 1 && d.range > 0 && d.captureWindowSeconds >= 1
+                && d.holdAllSeconds >= 1, file, "domination: tankClass, level ≥ 1, healthFactor ≥ 1, range > 0, captureWindowSeconds"
+                + " and holdAllSeconds ≥ 1");
+        if (d.dominators == null) {
+            return;
+        }
+        for (Dominator dominator : d.dominators) {
+            problems.check(dominator.name != null && !dominator.name.isEmpty() && Math.abs(dominator.x) < tankBorder
+                    && Math.abs(dominator.z) < tankBorder, file, "domination.dominators: a name, inside the map");
+            for (Base base : teams == null || teams.bases == null ? Collections.<Base>emptyList() : teams.bases) {
+                problems.check(!base.contains(dominator.x, dominator.z), file, "domination.dominators: not in a base");
+            }
         }
     }
 

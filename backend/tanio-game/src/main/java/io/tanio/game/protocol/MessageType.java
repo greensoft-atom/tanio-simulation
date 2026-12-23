@@ -56,6 +56,8 @@ public final class MessageType {
     public static final int MINE_ENTER = 0x70;
     public static final int MINE_LEAVE = 0x71;
     public static final int MINE_BLAST = 0x72;
+    /** match modes: the phase, the time and the score of the teams (game-modes.md §8) */
+    public static final int MODE_STATE = 0x73;
     public static final int CHAT = 0x74;
     public static final int TANK_EMOTE = 0x75;
 

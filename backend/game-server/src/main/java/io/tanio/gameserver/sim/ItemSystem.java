@@ -21,7 +21,8 @@ import java.util.List;
  * explodes when an enemy touches it, and ends after its time; a camouflage ends after its time or when the tank fires, deals or
  * takes damage or takes a gem ({@link DamageSystem} moves its end to this tick), a blast included. A mine ends at once when its
  * owner leaves the room ({@link World#removeTank}). Bases are safe zones (game-modes.md §6): no mine is dropped inside one, and a
- * tank inside one neither triggers a mine nor takes a blast.
+ * tank inside one neither triggers a mine nor takes a blast. A dominator (game-modes.md §8) is a part of the map: it neither triggers
+ * a mine nor takes a blast, so mines can't take it.
  */
 public final class ItemSystem {
 
@@ -132,7 +133,7 @@ public final class ItemSystem {
         for (int i = 0; i < world.tankIds.size(); i++) {
             Tank tank = world.tanks[world.tankIds.get(i)];
             double reach = tank.radius + rules.getMineRadius();
-            if (tank.alive && !tank.protectedNow && mode.enemies(owner.id, tank.id) && !inBase(tank)
+            if (tank.alive && !tank.protectedNow && !tank.dominator && mode.enemies(owner.id, tank.id) && !inBase(tank)
                     && distance2(tank, mines.x[slot], mines.z[slot]) <= reach * reach) {
                 return true;
             }
@@ -151,7 +152,7 @@ public final class ItemSystem {
         for (int i = 0; i < world.tankIds.size(); i++) {
             Tank tank = world.tanks[world.tankIds.get(i)];
             double reach = tank.radius + rules.getMineBlastRadius();
-            if (!tank.alive || tank.protectedNow || !mode.enemies(owner.id, tank.id) || inBase(tank)
+            if (!tank.alive || tank.protectedNow || tank.dominator || !mode.enemies(owner.id, tank.id) || inBase(tank)
                     || distance2(tank, mines.x[slot], mines.z[slot]) > reach * reach) {
                 continue;
             }

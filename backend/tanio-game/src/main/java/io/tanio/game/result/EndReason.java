@@ -17,7 +17,11 @@ public enum EndReason {
     /** the game-server stopped for a deploy */
     DRAIN(5),
     /** the room stopped after an error */
-    ROOM_ERROR(6);
+    ROOM_ERROR(6),
+    /** a match ended (game-modes.md §8): the final life of every account in the room, with the match part of the result */
+    MATCH_END(7),
+    /** a match began: the free play of the waiting room ends, every player starts again at level 1 in its base */
+    MATCH_START(8);
 
     private final int code;
 

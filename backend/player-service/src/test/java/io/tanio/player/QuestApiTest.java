@@ -200,6 +200,19 @@ class QuestApiTest extends ApiTest {
     }
 
     @Test
+    void qualifiedFinalLivesOfMatchesFillTheMatchQuests() throws Exception {
+        long play = newQuest("OVERALL", "PLAY_MATCHES", "DOMINATION", 5, "{'blue': 30}");
+        long win = newQuest("OVERALL", "WIN_MATCHES", null, 5, "{'blue': 30}");
+        long account = newPlayer(30, 0, 0);
+
+        events(finalLife(account, true, true), finalLife(account, true, false), finalLife(account, true, null),
+                finalLife(account, false, true), life(account, "FFA", 2, 1, 90, 20, null));
+        JsonNode list = get(account, "/me/quests").getBody();
+        assertThat(progress(list, "overall", play)).as("won, lost, a draw; not the one that didn't qualify").isEqualTo(3);
+        assertThat(progress(list, "overall", win)).isEqualTo(1);
+    }
+
+    @Test
     void anOverallChainOpensOneQuestAfterTheOther() throws Exception {
         long first = newQuest("OVERALL", "DESTROY_SHAPES", null, 30, "{'blue': 100}");
         long second = newQuest("OVERALL", "DESTROY_SHAPES", null, 50, "{'blue': 200}", "'prevQuestId': " + first);
@@ -296,11 +309,13 @@ class QuestApiTest extends ApiTest {
     @Test
     void theAdminCantWriteAQuestThatCantBeDone() throws Exception {
         String code = nextCode();
-        assertThat(create(code, "DAILY", "PLAY_MATCHES", null, 3, "{'blue': 30}", "").errorCode()).isEqualTo("QUEST_OBJECTIVE_NOT_READY");
+        assertThat(create(code, "DAILY", "PLAY_GUILD_MATCHES", null, 3, "{'blue': 30}", "").errorCode())
+                .isEqualTo("QUEST_OBJECTIVE_NOT_READY");
         assertThat(create(code, "DAILY", "GUILD_WINS", null, 3, "{'blue': 30}", "").errorCode()).isEqualTo("QUEST_OBJECTIVE_NOT_READY");
+        assertThat(invalid(code, "DAILY", "WIN_MATCHES", "FFA", 3, "{'blue': 30}", "")).contains("only in match modes");
         Answer mode = create(code, "DAILY", "KILL_PLAYERS", "TAG", 3, "{'blue': 30}", "");
         assertThat(mode.errorCode()).isEqualTo("QUEST_MODE_NOT_READY");
-        assertThat(mode.text("error.message")).contains("[FFA, TEAMS2, TEAMS4]");
+        assertThat(mode.text("error.message")).contains("[FFA, TEAMS2, TEAMS4, DOMINATION]");
         assertThat(create(code, "DAILY", "KILL_PLAYERS", "NOPE", 3, "{'blue': 30}", "").errorCode()).isEqualTo("QUEST_MODE_NOT_READY");
         assertThat(invalid(code, "DAILY", "LOGIN_DAYS", null, 3, "{'blue': 30}", "")).contains("only for overall quests");
         assertThat(invalid(code, "OVERALL", "REACH_PLAYER_LEVEL", "FFA", 3, "{'blue': 30}", "")).contains("only for overall quests");
@@ -471,6 +486,15 @@ class QuestApiTest extends ApiTest {
     private static String life(long account, String mode, int kills, int botKills, int activeSeconds, int maxLevel, String itemsUsed,
             Instant endedAt) {
         return life(account, mode, kills, botKills, activeSeconds, maxLevel, itemsUsed, endedAt, 0);
+    }
+
+    /** The final life of a Domination match (D171): qualified, won (null = a draw). */
+    private String finalLife(long account, boolean qualified, Boolean won) {
+        Instant endedAt = clock.instant().minusSeconds(60);
+        return "{'eventId': '" + UUID.randomUUID() + "', 'type': 'ResultRecorded', 'aggregateId': " + account + ", 'occurredAt': '"
+                + endedAt + "', 'payload': {'mode': 'DOMINATION', 'endedAt': '" + endedAt + "', 'score': 100, 'earned': 100,"
+                + " 'activeSeconds': 300, 'kills': 0, 'botKills': 0, 'shapes': 0, 'gems': 0, 'maxLevel': 10, 'endReason': 'MATCH_END',"
+                + " 'qualified': " + qualified + ", 'won': " + won + "}}";
     }
 
     private static String life(long account, String mode, int kills, int botKills, int activeSeconds, int maxLevel, String itemsUsed,

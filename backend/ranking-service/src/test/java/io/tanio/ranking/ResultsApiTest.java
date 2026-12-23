@@ -7,6 +7,7 @@ import io.tanio.game.result.LifeResult;
 import io.tanio.test.Answer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,18 @@ class ResultsApiTest extends ApiTest {
         assertThat(payload.get("gems").asInt()).isEqualTo(3);
         assertThat(payload.get("activeSeconds").asInt()).isEqualTo(240);
         assertThat(count("outbox")).as("one event per life").isEqualTo(1);
+    }
+
+    @Test
+    void theItemsOfALifeAreKept() throws Exception {
+        long account = newAccount();
+        Map<String, Integer> items = new LinkedHashMap<>();
+        items.put("MINE", 2);
+        items.put("SCOPE", 1);
+        played(life(account, minutesAgo(5)).itemsUsed(items).build(), life(account, minutesAgo(4)).build());
+
+        assertThat(db.queryForList("SELECT CAST(items_used AS CHAR) FROM life_result WHERE account_id = ? ORDER BY ended_at",
+                String.class, account)).containsExactly("{\"MINE\": 2, \"SCOPE\": 1}", null);
     }
 
     @Test

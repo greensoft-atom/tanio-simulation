@@ -13,13 +13,15 @@ import io.tanio.game.protocol.ClientMessage.Input;
 import io.tanio.game.protocol.ClientMessage.Leave;
 import io.tanio.game.protocol.ClientMessage.Ping;
 import io.tanio.game.protocol.ClientMessage.QuickChat;
-import io.tanio.game.protocol.ClientMessage.Resync;
 import io.tanio.game.protocol.ClientMessage.Respawn;
+import io.tanio.game.protocol.ClientMessage.Resync;
 import io.tanio.game.protocol.ClientMessage.UseItem;
 import io.tanio.game.protocol.RoomMessages.Chat;
+import io.tanio.game.protocol.RoomMessages.DominatorState;
 import io.tanio.game.protocol.RoomMessages.Kick;
 import io.tanio.game.protocol.RoomMessages.Leaderboard;
 import io.tanio.game.protocol.RoomMessages.LeaderboardRow;
+import io.tanio.game.protocol.RoomMessages.ModeState;
 import io.tanio.game.protocol.RoomMessages.Notice;
 import io.tanio.game.protocol.RoomMessages.Pong;
 import io.tanio.game.protocol.RoomMessages.Refused;
@@ -28,6 +30,7 @@ import io.tanio.game.protocol.RoomMessages.RosterEntry;
 import io.tanio.game.protocol.RoomMessages.RosterRemove;
 import io.tanio.game.protocol.RoomMessages.TankDeath;
 import io.tanio.game.protocol.RoomMessages.TankEmote;
+import io.tanio.game.protocol.RoomMessages.TeamState;
 import io.tanio.game.protocol.RoomMessages.Tick;
 import io.tanio.game.protocol.RoomMessages.ViewReset;
 import io.tanio.game.protocol.RoomMessages.Welcome;
@@ -142,6 +145,16 @@ final class ProtocolSamples {
         samples.put("TankDeath by a shape", new TankDeath(9, Codes.KILLER_SHAPE, 0));
         samples.put("TankDeath in an enemy base", new TankDeath(4, Codes.KILLER_BASE, 0));
         samples.put("TankDeath by a mine", new TankDeath(4, Codes.KILLER_MINE, 9));
+        // a match room waiting for players: Blue has 2 of 3, Red 3 (game-modes.md §8)
+        samples.put("ModeState waiting", new ModeState(ModeState.WAITING, 0, 3, 0, asList(new TeamState(Codes.TEAM_BLUE, 2, 0),
+                new TeamState(Codes.TEAM_RED, 3, 0)), emptyList()));
+        // Domination, 8:20 left: Blue holds A and C, Red holds B, D is neutral; the last match was won by Red
+        samples.put("ModeState Domination", new ModeState(ModeState.RUNNING, 500, 3, Codes.TEAM_RED, asList(
+                new TeamState(Codes.TEAM_BLUE, 6, 2), new TeamState(Codes.TEAM_RED, 5, 1)), asList(new DominatorState(1, Codes.TEAM_BLUE),
+                new DominatorState(2, Codes.TEAM_RED), new DominatorState(3, Codes.TEAM_BLUE), new DominatorState(4, Codes.TEAM_NONE))));
+        samples.put("RosterAdd Domination", new RosterAdd(asList(
+                new RosterEntry(1, 0, "Dominator A", 0, RosterEntry.FLAG_BOT | RosterEntry.FLAG_DOMINATOR, Codes.TEAM_NONE, 0, "", "", "",
+                        ""))));
         samples.put("Chat", new Chat(3, Codes.CHANNEL_TEAM, 12));
         samples.put("TankEmote", new TankEmote(3, 3));
         samples.put("SelfMotion", new SelfMotion(12.5f, -3.25f, 4.0f, 0.5f, 120));

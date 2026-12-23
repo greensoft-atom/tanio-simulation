@@ -227,9 +227,10 @@ Built in Phase 2 (`ranking.md`). Unknown board, mode or period: 400 `VALIDATION_
 
 | Method & path | Purpose |
 |---|---|
-| `GET /leaderboards/{board}?mode=&period=day\|week\|season\|all&limit=` | top N (50, at most 100) + my entry and rank (`ranking.md` §5.4). Boards: `score`, `kills` (per mode), `level`; later `wins` (match modes), `guild`, `guild_rating` |
-| `GET /me/matches?cursor=&limit=` | own lives of the last 35 days, newest first |
-| `GET /me/stats` · `GET /players/{id}/stats` (nginx sends both to ranking-service) | totals per mode and in all: games, kills, deaths, best score, play time; later wins |
+| `GET /leaderboards/{board}?mode=&period=day\|week\|season\|all&limit=` | top N (50, at most 100) + my entry and rank (`ranking.md` §5.4). Boards: `score`, `kills`, `wins` (per mode; `wins` in match modes, step 4e), `level`; later `guild`, `guild_rating` |
+| `GET /me/matches?cursor=&limit=` | own lives of the last 35 days, newest first (without the empty final lives of matches) |
+| `GET /me/match-results?cursor=&limit=` | own matches of the last 35 days, newest first: outcome `WON`/`LOST`/`DRAW`, `qualified`, team, score, kills, seconds (`ranking.md` §11, step 4e) |
+| `GET /me/stats` · `GET /players/{id}/stats` (nginx sends both to ranking-service) | totals per mode and in all: games, wins, kills, deaths, best score, play time |
 
 ## lobby-service: REST part (live features are on `/ws/lobby`, see `lobby.md`)
 

@@ -1,0 +1,161 @@
+package io.tanio.gameserver.match;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.tanio.game.data.ModeRules;
+import io.tanio.game.protocol.Protocol;
+import io.tanio.game.result.MatchEnd;
+import io.tanio.game.result.MatchPart;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** The phases and the books of a match (game-modes.md §8, D163, D171), with small numbers: 60 s, 15 s, 2 humans, 20 s, 10 s. */
+class MatchTest {
+
+    private static final int T = Protocol.TICK_RATE;
+    private static final Instant START = Instant.parse("2026-12-23T10:00:00Z");
+    private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    private final Match match = new Match(new ModeRules.Match(60, 15, 2, 20, 10), 2);
+
+    @Test
+    void itWaitsRunsAndRestsAndCountsTheSeconds() {
+        assertThat(match.phase()).isEqualTo(Match.Phase.WAITING);
+        assertThat(match.secondsLeft(5)).isZero();
+        assertThat(match.matchId()).isNull();
+        assertThat(match.enoughHumans(new int[] {0, 2, 1})).isFalse();
+        assertThat(match.enoughHumans(new int[] {0, 2, 2})).isTrue();
+
+        match.start(100, START, ID);
+        assertThat(match.isRunning()).isTrue();
+        assertThat(match.matchId()).isEqualTo(ID);
+        assertThat(match.secondsLeft(100)).isEqualTo(60);
+        run(100, 1, 2, 2);
+        assertThat(match.secondsLeft(101)).as("59.95 s: rounded up").isEqualTo(60);
+        run(101, 60 * T - 1, 2, 2);
+        assertThat(match.timeIsUp()).isTrue();
+        assertThat(match.secondsLeft(100 + 60 * T)).isZero();
+
+        match.end(1300, 2);
+        assertThat(match.phase()).isEqualTo(Match.Phase.INTERMISSION);
+        assertThat(match.lastWinner()).isEqualTo(2);
+        assertThat(match.secondsLeft(1300)).isEqualTo(15);
+        assertThat(match.intermissionIsOver(1300 + 15 * T - 1)).isFalse();
+        assertThat(match.intermissionIsOver(1300 + 15 * T)).isTrue();
+        match.waitForPlayers(1600);
+        assertThat(match.phase()).isEqualTo(Match.Phase.WAITING);
+        assertThat(match.lastWinner()).as("shown until the next match ends").isEqualTo(2);
+    }
+
+    @Test
+    void aMatchCountsWhenEveryTeamHadEnoughHumansForHalfOfIt() {
+        match.start(0, START, ID);
+        assertThat(match.counted()).as("not a tick yet").isFalse();
+        run(0, 10 * T, 2, 2);
+        run(10 * T, 10 * T, 2, 1);
+        assertThat(match.counted()).as("Red had 2 for half of the time").isTrue();
+        run(20 * T, 1, 2, 1);
+        assertThat(match.counted()).as("just below half").isFalse();
+    }
+
+    @Test
+    void aTeamWithoutAConnectedHumanForTheForfeitTimeGivesUp() {
+        match.start(0, START, ID);
+        run(0, 5 * T, 2, 2);
+        assertThat(match.forfeitWinner(5 * T)).isEqualTo(-1);
+        run(5 * T, 10 * T - 1, 1, 0);
+        assertThat(match.forfeitWinner(15 * T - 2)).as("Red's last human was in tick %s", 5 * T - 1).isEqualTo(-1);
+        assertThat(match.forfeitWinner(15 * T - 1)).as("10 s without a human: Blue wins").isEqualTo(1);
+        assertThat(match.forfeitWinner(30 * T)).as("nobody for 10 s: a draw").isEqualTo(0);
+    }
+
+    @Test
+    void thePartOfAFinalLife() {
+        match.start(0, START, ID);
+        run(0, 30 * T, 2, 2);
+        for (int i = 0; i < 20 * T; i++) {
+            match.active(7, 1);
+        }
+        for (int i = 0; i < 20 * T - 1; i++) {
+            match.active(8, 2);
+        }
+        match.lifeEnded(7, 1, 2, 300);
+        match.lifeEnded(7, 1, 1, 200);
+        Instant end = START.plusSeconds(30);
+
+        MatchPart blue = match.partOf(7, 1, end, MatchEnd.TIME, 1, match.counted());
+        assertThat(blue.getMatchId()).isEqualTo(ID);
+        assertThat(blue.getStartedAt()).isEqualTo(START);
+        assertThat(blue.getEndedAt()).isEqualTo(end);
+        assertThat(blue.getEndReason()).isEqualTo("TIME");
+        assertThat(blue.getCounted()).isTrue();
+        assertThat(blue.getKills()).as("over all lives").isEqualTo(3);
+        assertThat(blue.getScore()).isEqualTo(500);
+        assertThat(blue.getSeconds()).isEqualTo(20);
+        assertThat(blue.getQualified()).as("20 s active").isTrue();
+        assertThat(blue.getWon()).isTrue();
+        assertThat(blue.problem()).isNull();
+
+        MatchPart red = match.partOf(8, 2, end, MatchEnd.TIME, 1, true);
+        assertThat(red.getQualified()).as("one tick short").isFalse();
+        assertThat(red.getWon()).isFalse();
+        assertThat(red.problem()).isNull();
+
+        MatchPart nobody = match.partOf(9, 2, end, MatchEnd.TIME, 0, true);
+        assertThat(nobody.getKills()).isZero();
+        assertThat(nobody.getSeconds()).isZero();
+        assertThat(nobody.getWon()).as("a draw: neither won nor lost").isNull();
+        assertThat(nobody.problem()).isNull();
+
+        MatchPart drained = match.partOf(7, 1, end, MatchEnd.DRAIN, 0, false);
+        assertThat(drained.getQualified()).as("a match that doesn't count qualifies nobody").isFalse();
+        assertThat(drained.problem()).isNull();
+    }
+
+    @Test
+    void anAccountThatComesBackOnTheOtherTeamStartsAgain() {
+        match.start(0, START, ID);
+        run(0, 30 * T, 2, 2);
+        for (int i = 0; i < 25 * T; i++) {
+            match.active(7, 1);
+        }
+        match.lifeEnded(7, 1, 4, 900);
+        assertThat(match.partOf(7, 2, START.plusSeconds(30), MatchEnd.GOAL, 2, true).getQualified())
+                .as("the time on Blue doesn't qualify it for Red's win").isFalse();
+        match.active(7, 2);
+        match.lifeEnded(7, 2, 1, 100);
+
+        MatchPart red = match.partOf(7, 2, START.plusSeconds(30), MatchEnd.GOAL, 2, true);
+        assertThat(red.getKills()).as("only the lives for Red").isEqualTo(1);
+        assertThat(red.getScore()).isEqualTo(100);
+        assertThat(red.getSeconds()).isZero();
+        assertThat(red.getQualified()).isFalse();
+        assertThat(red.getWon()).isTrue();
+    }
+
+    @Test
+    void aNewMatchStartsAFreshBook() {
+        match.start(0, START, ID);
+        run(0, 5 * T, 2, 2);
+        match.active(7, 1);
+        match.lifeEnded(7, 1, 4, 900);
+        match.end(5 * T, 0);
+        UUID next = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        match.start(20 * T, START.plusSeconds(20), next);
+        assertThat(match.secondsLeft(20 * T)).isEqualTo(60);
+        MatchPart part = match.partOf(7, 1, START.plusSeconds(21), MatchEnd.GOAL, 1, false);
+        assertThat(part.getMatchId()).isEqualTo(next);
+        assertThat(part.getKills()).isZero();
+        assertThat(part.getScore()).isZero();
+        assertThat(part.getSeconds()).isZero();
+        assertThat(match.forfeitWinner(20 * T + 10 * T - 1)).as("the forfeit clock starts with the match").isEqualTo(-1);
+    }
+
+    /** `count` ticks from `first` with these connected humans per team. */
+    private void run(long first, int count, int blue, int red) {
+        for (int i = 0; i < count; i++) {
+            match.tick(first + i, new int[] {0, blue, red});
+        }
+    }
+}

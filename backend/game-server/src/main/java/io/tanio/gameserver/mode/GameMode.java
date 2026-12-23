@@ -1,11 +1,14 @@
 package io.tanio.gameserver.mode;
 
 import io.tanio.game.data.Mode;
+import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * The rules that differ between modes (game-modes.md): who is an enemy, and what the mode does in step 11 of the tick. FFA,
- * 2 Teams and 4 Teams are built (one class for the team modes); Tag, Maze and Domination add their own class.
+ * 2 Teams and 4 Teams are built (one class for the team modes), and Domination; Tag and Maze add their own class.
  */
 public interface GameMode {
 
@@ -17,9 +20,26 @@ public interface GameMode {
     /** Step 11 of the tick. */
     void step(World world);
 
-    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams). */
+    /**
+     * A new room, after its shapes and gems: the tanks of the mode itself (the dominators of Domination), already in the world with
+     * their profile and team. The simulation starts their lives with the class, level and place of each.
+     */
+    default List<ModeTank> newTanks() {
+        return Collections.emptyList();
+    }
+
+    /** A tank took damage from another tank (attacker null: none). */
+    default void tankHit(Tank victim, Tank attacker, double amount) {
+    }
+
+    /** At 0 health: true if the mode keeps the tank alive (a dominator changes hands); else the tank dies. */
+    default boolean keepsAlive(Tank victim, Tank killer) {
+        return false;
+    }
+
+    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams, Domination). */
     static boolean isBuilt(Mode mode) {
-        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4;
+        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4 || mode == Mode.DOMINATION;
     }
 
     static GameMode of(Mode mode, World world) {
@@ -28,6 +48,9 @@ public interface GameMode {
         }
         if (mode == Mode.TEAMS2 || mode == Mode.TEAMS4) {
             return new TeamsMode(mode, world);
+        }
+        if (mode == Mode.DOMINATION) {
+            return new DominationMode(world);
         }
         throw new IllegalArgumentException("The mode " + mode + " isn't built yet");
     }

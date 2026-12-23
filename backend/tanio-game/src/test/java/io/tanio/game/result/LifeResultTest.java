@@ -71,6 +71,43 @@ class LifeResultTest {
         assertThat(result().guildId(0L).build().problem(NOW)).isEqualTo("guildId: above 0, or none");
     }
 
+    static MatchPart.MatchPartBuilder match() {
+        return MatchPart.builder()
+                .matchId(UUID.fromString("0190f3c4-0000-7c3a-9d2e-1f4a5b6c7d8e"))
+                .startedAt(NOW.minusSeconds(900))
+                .endedAt(NOW.minusSeconds(5))
+                .endReason(MatchEnd.TIME.name())
+                .winner(2)
+                .counted(true)
+                .team(2)
+                .kills(7)
+                .score(18000L)
+                .seconds(840)
+                .qualified(true)
+                .won(true);
+    }
+
+    /** A final life of a match (D171): the match part comes with MATCH_END, and only then. */
+    @Test
+    void theRulesOfAFinalLife() {
+        LifeResult.LifeResultBuilder last = result().mode("DOMINATION").endReason(EndReason.MATCH_END.name()).killerAccountId(null);
+        assertThat(last.match(match().build()).build().problem(NOW)).isNull();
+        assertThat(last.match(match().winner(0).won(null).endReason("DRAIN").qualified(false).build()).build().problem(NOW)).isNull();
+        assertThat(last.match(match().team(1).won(false).build()).build().problem(NOW)).isNull();
+
+        assertThat(last.match(null).build().problem(NOW)).isEqualTo("a match part with endReason MATCH_END, and only then");
+        assertThat(result().match(match().build()).build().problem(NOW)).isEqualTo("a match part with endReason MATCH_END, and only then");
+        assertThat(last.match(match().seconds(null).build()).build().problem(NOW)).isEqualTo("match: no seconds");
+        assertThat(last.match(match().endReason("BORED").build()).build().problem(NOW)).isEqualTo("match: unknown endReason BORED");
+        assertThat(last.match(match().counted(false).build()).build().problem(NOW))
+                .isEqualTo("match: qualified, but the match didn't count");
+        assertThat(last.match(match().team(1).build()).build().problem(NOW))
+                .isEqualTo("match: won must be null without a winner, else whether team is the winner");
+        assertThat(last.match(match().winner(0).build()).build().problem(NOW))
+                .isEqualTo("match: won must be null without a winner, else whether team is the winner");
+        assertThat(last.match(match().team(5).build()).build().problem(NOW)).isEqualTo("match: winner 0 to 4, team 1 to 4");
+    }
+
     @Test
     void aResultIsOneLineOfJson() throws IOException {
         LifeResult result = result().build();

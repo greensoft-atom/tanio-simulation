@@ -38,7 +38,7 @@ final class CodeRules {
      * config and the main class, so nothing of Spring runs in a tick.
      */
     static final List<String> GAME_SERVER_PACKAGES = Arrays.asList(
-            "config", "net", "api", "room", "lobby", "result", "view", "bot", "sim", "mode", "world");
+            "config", "net", "api", "room", "match", "lobby", "result", "view", "bot", "sim", "mode", "world");
     /** Never used in this project, see code-guide.md 5.3. */
     private static final List<String> NOT_USED = Arrays.asList("org.springframework.beans.factory.annotation.Autowired",
             "javax.persistence.OneToMany", "javax.persistence.ManyToOne", "javax.persistence.OneToOne", "javax.persistence.ManyToMany");

@@ -320,6 +320,15 @@ class GuildApiTest extends ApiTest {
     }
 
     @Test
+    void aQualifiedWinOfAMemberGivesTheGuildExpPerWin() throws Exception {
+        long leader = player(10);
+        long guildId = guild(leader, "OPEN");
+        assertDone(events(finalLife(leader, 2, true, true, guildId), finalLife(leader, 0, true, false, guildId),
+                finalLife(leader, 0, false, true, guildId), finalLife(leader, 0, true, null, guildId)));
+        assertThat(exp(guildId)).as("2 kills + 10 for the qualified win").isEqualTo("1 12");
+    }
+
+    @Test
     void theTicketCarriesTheGuild() throws Exception {
         long leader = player(10);
         String tag = tag();
@@ -586,6 +595,15 @@ class GuildApiTest extends ApiTest {
                 + ", 'occurredAt': '2026-12-22T12:00:00Z', 'payload': {'mode': '" + mode + "', 'endedAt': '2026-12-22T12:00:00Z',"
                 + " 'score': 900, 'earned': 800, 'activeSeconds': 120, 'kills': " + kills + ", 'botKills': 4, 'shapes': 9, 'gems': 1,"
                 + " 'maxLevel': 20, 'endReason': 'KILLED', 'guildId': " + guildId + "}}";
+    }
+
+    /** The final life of a Domination match (D171): qualified, won (null = a draw). */
+    private static String finalLife(long account, int kills, boolean qualified, Boolean won, long guildId) {
+        return "{'eventId': '" + UUID.randomUUID() + "', 'type': 'ResultRecorded', 'aggregateId': " + account
+                + ", 'occurredAt': '2026-12-22T12:00:00Z', 'payload': {'mode': 'DOMINATION', 'endedAt': '2026-12-22T12:00:00Z',"
+                + " 'score': 900, 'earned': 800, 'activeSeconds': 120, 'kills': " + kills + ", 'botKills': 0, 'shapes': 9, 'gems': 1,"
+                + " 'maxLevel': 20, 'endReason': 'MATCH_END', 'guildId': " + guildId + ", 'qualified': " + qualified + ", 'won': " + won
+                + "}}";
     }
 
     /** "level exp" of the guild. */

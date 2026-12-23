@@ -1,6 +1,8 @@
 package io.tanio.gameserver.sim;
 
 import io.tanio.gameserver.mode.GameMode;
+import io.tanio.gameserver.mode.ModeTank;
+import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
 
 /**
@@ -45,9 +47,21 @@ public final class Simulation {
         this.items = new ItemSystem(world, mode, stats, damage);
     }
 
-    /** A new room: shapes and gems at their places. */
+    /** A new room: shapes and gems at their places, then the tanks of the mode (the dominators), unprotected and at full health. */
     public void fillNewWorld() {
         spawner.fillNewWorld();
+        for (ModeTank modeTank : mode.newTanks()) {
+            Tank tank = modeTank.getTank();
+            lives.start(tank, modeTank.getLevel());
+            tank.tankClass = modeTank.getTankClass();
+            stats.update(tank);
+            tank.health = tank.maxHealth;
+            tank.protectedNow = false;
+            tank.x = modeTank.getX();
+            tank.z = modeTank.getZ();
+            tank.prevX = tank.x;
+            tank.prevZ = tank.z;
+        }
     }
 
     public void step() {

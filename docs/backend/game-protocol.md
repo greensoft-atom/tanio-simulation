@@ -1,6 +1,6 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.6** (2026-12-23, R31–R35, D113–D115, D120, D125, D128, D130, D135, D170), protocol version **1**, built in `tanio-game`
+Status: **v1.7** (2026-12-23, R31–R35, D113–D115, D120, D125, D128, D130, D135, D170, D171), protocol version **1**, built in `tanio-game`
 (step 2a) and served by the game-server (step 2b). This is the contract between the game-server and the client: the client team
 builds against this page. How the server works inside:
 `realtime-and-rooms.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`.
@@ -162,9 +162,10 @@ from `SelfState`.
 | `0x44` | **Pong** | `u32 clientTime` | answer to `Ping`, in the next tick packet |
 | `0x45` | **Notice** | `u8 kind`, `u16 seconds` | everyone. Kind 1 = the server stops in `seconds`. The client shows its own text |
 | `0x46` | **ViewReset** | — | you: forget the roster and all tanks, shapes, gems, mines, bullets and drones of the view. `RosterAdd` of every tank and the full view follow in the same packet (D128) |
-| `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`, `str guildTag`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look. `guildTag` (step 3e, D155): shown as `[TAG]`, empty without a guild and for bots; it stays until the tank leaves |
+| `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot, bit 1 = dominator: flags 3, `game-modes.md` §8), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`, `str guildTag`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look. `guildTag` (step 3e, D155): shown as `[TAG]`, empty without a guild and for bots; it stays until the tank leaves |
 | `0x49` | **RosterRemove** | `vu n`, n × `u8 tankId` | everyone, when a tank leaves the room. Always last in the packet (§7) |
 | `0x4A` | **Leaderboard** | `u8 n` (≤ 10), n × {`u8 tankId`, `vu score`}, `u8 myRank` (0 = dead), `vu myScore` | everyone, once per second. Bots are included |
+| `0x73` | **ModeState** | `u8 phase` (0 `WAITING`, 1 `RUNNING`, 2 `INTERMISSION`), `u16 secondsLeft` (to the time limit; in the intermission to the next match; 0 while waiting), `u8 minHumans`, `u8 lastWinner` (team of the last match; 0 = a draw, no winner, no match yet), `u8 n`, n × {`u8 team`, `u8 humans` (connected), `u16 score` (Domination: dominators held)}, `u8 m`, m × {`u8 tankId`, `u8 team`} (the dominators and who holds each, 0 = neutral; m = 0 in other modes) | match rooms only (Domination, D171), everyone: in the Welcome packet and in every tick in which it changed, so every second while a clock runs |
 | `0x4B` | **TankDeath** | `u8 victimId`, `u8 killerKind` (0 none, 1 tank, 2 shape, 3 base, 4 mine), `u8 killerTankId` | everyone in the room (kill feed) |
 | `0x74` | **Chat** | `u8 tankId`, `u8 channel` (0 room, 1 team), `u16 phraseId` | a `QuickChat`: room channel to everyone, team channel only to the speaker's team (the speaker too) |
 | `0x75` | **TankEmote** | `u8 tankId`, `u16 emoteId` | an `Emote`, to everyone in the room (the sender too) |
@@ -208,7 +209,7 @@ with your own tank id: with positions at `LifeStart`, then on every change.
 | `0x70` | **MineEnter** | `vu n`, n × {`u16 id`, `u8 ownerTankId`, `pos`, `u8 armIn` (ticks until armed, 0 = armed)} | a mine comes into view or is dropped there: only your own, a teammate's, or an enemy's within the range of your Detection Scope (§9) |
 | `0x71` | **MineLeave** | `vu n`, n × `u16 id` | out of view, ran out, exploded, or no longer seen |
 | `0x72` | **MineBlast** | `u8 ownerTankId`, `pos` | a mine exploded there; also when you never saw the mine. Its damage comes in `TankUpdate` and `SelfState` |
-| `0x73`, `0x76`–`0x7F` | reserved | | later: ModeState, GuildCommand (`0x74` and `0x75` are in §5.1) |
+| `0x76`–`0x7F` | reserved | | later: GuildCommand (`0x73`–`0x75` are in §5.1) |
 
 ## 6. Field masks
 
@@ -264,12 +265,12 @@ The server writes the messages in this order, so a client can handle them one by
 | 6 | `TankUpdate`, `ShapeHealth`, `Drones` (changes) |
 | 7 | `Volley`, `BulletEnd`, `MineBlast`, `TankDeath`, then `Chat`, `TankEmote` |
 | 8 | `SelfMotion`, `SelfState`, `SelfVolley`, `LifeEnd`, `LifeStart` |
-| 9 | `Leaderboard` |
+| 9 | `Leaderboard`, `ModeState` (after the roster: its dominators are known) |
 | 10 | `RosterRemove`: last, so a bot that dies and leaves in the same tick still has its name in `TankDeath` |
 
 **Welcome packet**: `Welcome`, `ViewReset`, `RosterAdd` (all tanks), the full view (enters, `Drones` of your own tank too),
 `SelfState` (all bits), then `SelfMotion` and `LifeStart` if your tank is alive, or `LifeEnd` again if it is dead and waits for
-`Respawn` (a takeover after a death). It replaces the first tick packet. **It can come again on the same connection** after an
+`Respawn` (a takeover after a death), then `ModeState` in a match room. It replaces the first tick packet. **It can come again on the same connection** after an
 error inside the room (a tick that failed, so its events were lost): the client starts over with it, like after a new connection,
 but keeps the numbers of its `Input` (D128).
 
@@ -389,8 +390,13 @@ After `Refused` the server closes with the WebSocket status **4000 + code**, aft
 connection (as WebSocket libraries do); the server waits up to 3 s for that and then closes it itself. So the inputs that are still on
 the way don't make the server's system answer with a TCP reset, which could delete the `Kick` before the client reads it (D135).
 
-`LifeEnd.reason`: 1 `KILLED`, 2 `LEFT`, 3 `DISCONNECTED` (30 s passed), 4 `KICKED`, 5 `DRAIN` (server stop), 6 `ROOM_ERROR`. The same
-names are in the results (`realtime-and-rooms.md` §9).
+`LifeEnd.reason`: 1 `KILLED`, 2 `LEFT`, 3 `DISCONNECTED` (30 s passed), 4 `KICKED`, 5 `DRAIN` (server stop), 6 `ROOM_ERROR`,
+7 `MATCH_END` (the match ended; the next life starts with the next match), 8 `MATCH_START` (free play ended, the match starts: a
+`LifeStart` follows in the same packet). The same names are in the results (`realtime-and-rooms.md` §9).
+
+**Match rooms** (D171): when a match starts, every tank gets a `LifeStart` at level 1 in its base; a tank that was dead, started in that tick
+or waited in the intermission gets only the `LifeStart` (no `LifeEnd`). In the intermission nothing moves and the server ignores
+`Respawn`, `AddStat`, `ChooseClass`, `ChooseBuff` and `UseItem`; `Input` is taken but has no effect.
 
 ## 11. Traffic
 

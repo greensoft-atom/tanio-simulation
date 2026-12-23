@@ -2,7 +2,7 @@ package io.tanio.player.liveops.domain;
 
 /**
  * What a quest counts (liveops.md §2.1, D160). Most count the results of lives; REACH_PLAYER_LEVEL and LOGIN_DAYS are states of the
- * account, set when the quests are read or claimed. The objectives of matches and guilds come with the steps that give such results.
+ * account, set when the quests are read or claimed. The objectives of guild matches come with the step that gives such results.
  */
 public enum QuestObjective {
 
@@ -21,10 +21,10 @@ public enum QuestObjective {
     REACH_BATTLE_LEVEL(Counts.HIGHEST),
     REACH_PLAYER_LEVEL(Counts.STATE),
     LOGIN_DAYS(Counts.STATE),
-    /** Step 4e. */
-    PLAY_MATCHES(Counts.NOT_YET),
-    /** Step 4e. */
-    WIN_MATCHES(Counts.NOT_YET),
+    /** Matches of a match mode (Domination) that counted and that the player played long enough: qualified (D171). */
+    PLAY_MATCHES(Counts.SUM),
+    /** Qualified matches that the player's team won. */
+    WIN_MATCHES(Counts.SUM),
     /** Step 4g. */
     PLAY_GUILD_MATCHES(Counts.NOT_YET),
     /** Step 4g. */
@@ -50,6 +50,11 @@ public enum QuestObjective {
 
     public Counts counts() {
         return counts;
+    }
+
+    /** Only the final lives of matches feed it. */
+    public boolean ofMatches() {
+        return this == PLAY_MATCHES || this == WIN_MATCHES;
     }
 
     /** Results of lives feed it. */

@@ -178,7 +178,7 @@ class BoardsApiTest extends ApiTest {
 
     @Test
     void wrongRequests() throws Exception {
-        assertThat(get(1, "/leaderboards/wins?mode=FFA").errorCode()).isEqualTo("BOARD_NOT_FOUND");
+        assertThat(get(1, "/leaderboards/guild?mode=FFA").errorCode()).isEqualTo("BOARD_NOT_FOUND");
         assertThat(get(1, "/leaderboards/score").errorCode()).as("no mode").isEqualTo("VALIDATION_FAILED");
         assertThat(get(1, "/leaderboards/score?mode=SOCCER").errorCode()).isEqualTo("VALIDATION_FAILED");
         assertThat(get(1, "/leaderboards/score?mode=FFA&period=month").errorCode()).isEqualTo("VALIDATION_FAILED");

@@ -1,0 +1,251 @@
+package io.tanio.gameserver.match;
+
+import io.tanio.game.data.ModeRules;
+import io.tanio.game.protocol.Protocol;
+import io.tanio.game.protocol.RoomMessages;
+import io.tanio.game.result.MatchEnd;
+import io.tanio.game.result.MatchPart;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The phases and the books of a match room (game-modes.md §8, D163, D171): WAITING (free play) until every team has enough
+ * connected humans, RUNNING up to the end, INTERMISSION, then the next match. Plain state; only its room changes it, on the worker
+ * thread, and the room decides when (this class only counts and answers).
+ */
+public final class Match {
+
+    public enum Phase {
+        WAITING(RoomMessages.ModeState.WAITING),
+        RUNNING(RoomMessages.ModeState.RUNNING),
+        INTERMISSION(RoomMessages.ModeState.INTERMISSION);
+
+        private final int code;
+
+        Phase(int code) {
+            this.code = code;
+        }
+
+        /** ModeState.phase */
+        public int code() {
+            return code;
+        }
+    }
+
+    /** What one account did in the running match, over all its lives. */
+    static final class Entry {
+        int team;
+        int kills;
+        long score;
+        long activeTicks;
+    }
+
+    private final ModeRules.Match rules;
+    private final int teams;
+    private final long timeLimitTicks;
+    private final long intermissionTicks;
+    private final long forfeitTicks;
+    private final long minActiveTicks;
+
+    private Phase phase = Phase.WAITING;
+    private long phaseStartTick;
+    private UUID matchId;
+    private Instant startedAt;
+    private long runningTicks;
+    /** per team id: ticks of the match with at least minHumans connected humans */
+    private final long[] enoughTicks;
+    /** per team id: the last tick of the match with a connected human */
+    private final long[] lastHumanTick;
+    private final Map<Long, Entry> entries = new HashMap<>();
+    private int lastWinner;
+
+    public Match(ModeRules.Match rules, int teams) {
+        this.rules = rules;
+        this.teams = teams;
+        this.timeLimitTicks = (long) rules.getTimeLimitSeconds() * Protocol.TICK_RATE;
+        this.intermissionTicks = (long) rules.getIntermissionSeconds() * Protocol.TICK_RATE;
+        this.forfeitTicks = (long) rules.getForfeitSeconds() * Protocol.TICK_RATE;
+        this.minActiveTicks = (long) rules.getMinActiveSeconds() * Protocol.TICK_RATE;
+        this.enoughTicks = new long[teams + 1];
+        this.lastHumanTick = new long[teams + 1];
+    }
+
+    public Phase phase() {
+        return phase;
+    }
+
+    public boolean isRunning() {
+        return phase == Phase.RUNNING;
+    }
+
+    public long phaseStartTick() {
+        return phaseStartTick;
+    }
+
+    /** The running or the last match; null before the first. */
+    public UUID matchId() {
+        return matchId;
+    }
+
+    public int minHumans() {
+        return rules.getMinHumans();
+    }
+
+    /** The winner of the last match: 0 for a draw, no winner or no match yet. */
+    public int lastWinner() {
+        return lastWinner;
+    }
+
+    /** RUNNING: to the time limit; INTERMISSION: to the next match; WAITING: 0. */
+    public int secondsLeft(long tick) {
+        long left;
+        if (phase == Phase.RUNNING) {
+            left = timeLimitTicks - runningTicks;
+        } else if (phase == Phase.INTERMISSION) {
+            left = phaseStartTick + intermissionTicks - tick;
+        } else {
+            left = 0;
+        }
+        return (int) Math.max(0, (left + Protocol.TICK_RATE - 1) / Protocol.TICK_RATE);
+    }
+
+    /** @param humans per team id: the connected humans */
+    public boolean enoughHumans(int[] humans) {
+        for (int team = 1; team <= teams; team++) {
+            if (humans[team] < rules.getMinHumans()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public void start(long tick, Instant now, UUID id) {
+        phase = Phase.RUNNING;
+        phaseStartTick = tick;
+        matchId = id;
+        startedAt = now;
+        runningTicks = 0;
+        Arrays.fill(enoughTicks, 0);
+        Arrays.fill(lastHumanTick, tick);
+        entries.clear();
+    }
+
+    /** One tick of a running match. @param humans per team id: the connected humans */
+    public void tick(long tick, int[] humans) {
+        runningTicks++;
+        for (int team = 1; team <= teams; team++) {
+            if (humans[team] >= rules.getMinHumans()) {
+                enoughTicks[team]++;
+            }
+            if (humans[team] > 0) {
+                lastHumanTick[team] = tick;
+            }
+        }
+    }
+
+    /** The account was active in this tick of the match: alive, connected and not idle. */
+    public void active(long account, int team) {
+        entry(account, team).activeTicks++;
+    }
+
+    /** A life of the account ended during the match: its kills and exp count for the match. */
+    public void lifeEnded(long account, int team, int kills, long earned) {
+        Entry e = entry(account, team);
+        e.kills += kills;
+        e.score += earned;
+    }
+
+    public boolean timeIsUp() {
+        return runningTicks >= timeLimitTicks;
+    }
+
+    /**
+     * Teams that give up: no connected human for forfeitSeconds. The match ends when all teams but one (or all) give up.
+     *
+     * @return −1 if the match goes on, else the winner: the one team left, or 0 if none is
+     */
+    public int forfeitWinner(long tick) {
+        int left = 0;
+        int winner = 0;
+        for (int team = 1; team <= teams; team++) {
+            if (tick - lastHumanTick[team] < forfeitTicks) {
+                left++;
+                winner = team;
+            }
+        }
+        return left <= 1 ? (left == 1 ? winner : 0) : -1;
+    }
+
+    /** Every team had at least minHumans connected humans for at least half of the match. */
+    public boolean counted() {
+        if (runningTicks == 0) {
+            return false;
+        }
+        for (int team = 1; team <= teams; team++) {
+            if (enoughTicks[team] * 2 < runningTicks) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The match part of the final life of a player in the room at the end; only its play for this team counts. */
+    public MatchPart partOf(long account, int team, Instant now, MatchEnd reason, int winner, boolean counted) {
+        Entry e = entries.get(account);
+        if (e != null && e.team != team) {
+            e = null;
+        }
+        int kills = e == null ? 0 : e.kills;
+        long score = e == null ? 0 : e.score;
+        long active = e == null ? 0 : e.activeTicks;
+        boolean qualified = counted && active >= minActiveTicks;
+        return MatchPart.builder()
+                .matchId(matchId)
+                .startedAt(startedAt)
+                .endedAt(now)
+                .endReason(reason.name())
+                .winner(winner)
+                .counted(counted)
+                .team(team)
+                .kills(kills)
+                .score(score)
+                .seconds((int) (active / Protocol.TICK_RATE))
+                .qualified(qualified)
+                .won(winner == 0 ? null : winner == team)
+                .build();
+    }
+
+    /** The match ended: the intermission begins. */
+    public void end(long tick, int winner) {
+        phase = Phase.INTERMISSION;
+        phaseStartTick = tick;
+        lastWinner = winner;
+    }
+
+    public boolean intermissionIsOver(long tick) {
+        return phase == Phase.INTERMISSION && tick - phaseStartTick >= intermissionTicks;
+    }
+
+    /** After the intermission without enough humans: free play until there are. */
+    public void waitForPlayers(long tick) {
+        phase = Phase.WAITING;
+        phaseStartTick = tick;
+    }
+
+    /**
+     * The books of an account on its team. An account that comes back on the other team starts again: active time on one side must
+     * not qualify it for a win of the other.
+     */
+    private Entry entry(long account, int team) {
+        Entry e = entries.get(account);
+        if (e == null || e.team != team) {
+            e = new Entry();
+            e.team = team;
+            entries.put(account, e);
+        }
+        return e;
+    }
+}

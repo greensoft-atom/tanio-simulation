@@ -29,7 +29,23 @@ public enum Mode {
 
     /** The teams of a team mode (its file needs a base for each), 0 without teams. */
     public int teams() {
-        return this == TEAMS2 ? 2 : this == TEAMS4 ? 4 : 0;
+        switch (this) {
+            case TEAMS2:
+            case TAG:
+            case DOMINATION:
+            case GUILD_WAR:
+                return 2;
+            case TEAMS4:
+            case GUILD_CLASH:
+                return 4;
+            default:
+                return 0;
+        }
+    }
+
+    /** A mode of matches (game-modes.md §8, D163): its file has a match part, its rooms play match after match. */
+    public boolean isMatch() {
+        return this == TAG || this == DOMINATION || this == GUILD_WAR || this == GUILD_CLASH;
     }
 
     String file() {

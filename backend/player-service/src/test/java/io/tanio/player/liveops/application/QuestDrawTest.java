@@ -65,7 +65,7 @@ class QuestDrawTest {
         Map<String, Integer> used = new HashMap<>();
         used.put("MINE", 2);
         used.put("SCOPE", 1);
-        ResultRecorded life = new ResultRecorded("FFA", Instant.now(), 5000, 1200, 150, 3, 2, 40, 7, 25, "KILLED", used, null);
+        ResultRecorded life = new ResultRecorded("FFA", Instant.now(), 5000, 1200, 150, 3, 2, 40, 7, 25, "KILLED", used, null, null, null);
         assertThat(QuestService.amount(QuestObjective.KILL_PLAYERS, life)).as("players and bots").isEqualTo(5);
         assertThat(QuestService.amount(QuestObjective.DESTROY_SHAPES, life)).isEqualTo(40);
         assertThat(QuestService.amount(QuestObjective.PLAY_MINUTES, life)).as("seconds").isEqualTo(150);
@@ -74,8 +74,28 @@ class QuestDrawTest {
         assertThat(QuestService.amount(QuestObjective.USE_EQUIPMENT, life)).isEqualTo(3);
         assertThat(QuestService.amount(QuestObjective.REACH_BATTLE_LEVEL, life)).isEqualTo(25);
         assertThat(QuestService.amount(QuestObjective.LOGIN_DAYS, life)).isZero();
-        ResultRecorded old = new ResultRecorded("FFA", Instant.now(), 0, 0, 0, 0, 0, 0, 0, 1, "KILLED", null, null);
+        ResultRecorded old = new ResultRecorded("FFA", Instant.now(), 0, 0, 0, 0, 0, 0, 0, 1, "KILLED", null, null, null, null);
         assertThat(QuestService.amount(QuestObjective.USE_EQUIPMENT, old)).as("an event of an older version").isZero();
+        assertThat(QuestService.amount(QuestObjective.PLAY_MATCHES, life)).as("not a final life").isZero();
+        assertThat(QuestService.amount(QuestObjective.WIN_MATCHES, life)).isZero();
+    }
+
+    @Test
+    void onlyAQualifiedFinalLifeCountsForTheMatchObjectives() {
+        assertThat(QuestService.amount(QuestObjective.PLAY_MATCHES, finalLife(true, true))).isEqualTo(1);
+        assertThat(QuestService.amount(QuestObjective.WIN_MATCHES, finalLife(true, true))).isEqualTo(1);
+        assertThat(QuestService.amount(QuestObjective.PLAY_MATCHES, finalLife(true, false))).as("lost").isEqualTo(1);
+        assertThat(QuestService.amount(QuestObjective.WIN_MATCHES, finalLife(true, false))).isZero();
+        assertThat(QuestService.amount(QuestObjective.PLAY_MATCHES, finalLife(true, null))).as("a draw").isEqualTo(1);
+        assertThat(QuestService.amount(QuestObjective.WIN_MATCHES, finalLife(true, null))).isZero();
+        assertThat(QuestService.amount(QuestObjective.PLAY_MATCHES, finalLife(false, true))).as("not qualified").isZero();
+        assertThat(QuestService.amount(QuestObjective.WIN_MATCHES, finalLife(false, true))).isZero();
+        assertThat(QuestService.amount(QuestObjective.KILL_PLAYERS, finalLife(true, true))).as("an empty final life").isZero();
+    }
+
+    /** The empty final life of a player who was dead at the end of the match. */
+    private static ResultRecorded finalLife(boolean qualified, Boolean won) {
+        return new ResultRecorded("DOMINATION", Instant.now(), 0, 0, 0, 0, 0, 0, 0, 0, "MATCH_END", null, null, qualified, won);
     }
 
     private static Quest quest(String code, int weight) {

@@ -54,7 +54,7 @@ public final class RoomKit {
 
     /** The switches bots.enabled and bots.fill-to, as the lobby sets them. */
     public void bots(boolean enabled, int fillTo) {
-        manager.setSwitches(new GameSwitches(EnumSet.of(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4), enabled, fillTo));
+        manager.setSwitches(new GameSwitches(EnumSet.of(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.DOMINATION), enabled, fillTo));
     }
 
     /** One round per tick, the clock 50 ms ahead each time. */

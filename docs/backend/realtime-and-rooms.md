@@ -1,10 +1,11 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5.6** (2026-12-22, R31–R33, D111–D135): the game-server of Phase 2. Built: the library `tanio-game` (step 2a), the
-game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), the bots (step 2c, D129, D130), and
-the lobby that places players (step 2d, D131, D132). Load-tested with 2,000 players in step 2f (`load-test.md`, D135). The wire
-protocol is in `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2,
-`game-modes.md`. Every number here is a starting value in a settings file or in game data; the load test and playtests tune them.
+Status: **v5.7** (2026-12-23, R31–R35, D111–D135, D171): the game-server of Phase 2, match rooms in step 4e. Built: the library
+`tanio-game` (step 2a), the game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), the bots
+(step 2c, D129, D130), and the lobby that places players (step 2d, D131, D132). Load-tested with 2,000 players in step 2f
+(`load-test.md`, D135). The wire protocol is in `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`,
+`progression.md` §2, `game-modes.md`. Every number here is a starting value in a settings file or in game data; the load test and
+playtests tune them.
 
 **In one sentence**: one Java process per game-server node; each room is a small world that one thread moves 20 times per second;
 players talk to it over one WebSocket; results leave through a file on disk to ranking-service.
@@ -98,6 +99,7 @@ io.tanio.gameserver                 (packages from top to bottom; each uses only
   api/      InternalApi (/internal/** as plain Java), ApiResponse
   room/     RoomManager (rooms of the node, Hello checks, drain), Room (one world, its players, the tick), RoomWorker (the 50 ms
             loop), Player, Connection (what a room needs of a connection), Reservation, Admission, RoomStatus, WorkerStatus
+  match/    Match (phases and books of a match room, step 4e)
   lobby/    GameSwitches (set by the lobby). The lobby polls status and sessions; the node never calls it (D131)
   result/   LifeResults (builds a result), ResultSpool (files + sending), ResultSender, HttpResultSender
   view/     ViewState (what one player knows), PacketBuilder, Leaderboard, RoomInfo
@@ -105,7 +107,7 @@ io.tanio.gameserver                 (packages from top to bottom; each uses only
             BotPlan (how a bot spends its skill points)
   sim/      Simulation (steps 2–11), InputSystem, WeaponSystem, MovementSystem, ProjectileSystem, CollisionSystem, DamageSystem,
             HealthSystem, ProgressionSystem, SpawnSystem, Lives, TankStats (stat formula), Motion
-  mode/     GameMode, FfaMode
+  mode/     GameMode, FfaMode, TeamsMode, DominationMode, MatchGoal (what a match room asks of its mode), ModeTank
   world/    World, Tank, Profile, Bullets, Shapes, Gems, DroneSwarm, SpatialGrid, ContactSet, InputBuffer, WorldEvents, EndedLife,
             ViewBox (what a tank can see; bots use it too)
 ```
@@ -158,9 +160,15 @@ seed and the same inputs gives the same result:
 | 9 | Equipment | camouflages end (time, fire, damage); mines run out, and an armed mine that an enemy touches explodes (`economy-and-shop.md` §4.1) |
 | 10 | Progression | exp → battle level, skill points, class choice at 15/30/45, buff at 60 |
 | 11 | Spawner | shapes and gems come back |
-| 12 | Mode | rules of the mode (FFA: none) |
+| 12 | Mode | rules of the mode (FFA: none; Domination: the dominators, `game-modes.md` §8) |
 | 13 | Lives | 30 s timers of lost connections, idle timers; bots join and leave (§8); ended lives → results (§9) |
 | 14 | Send | for every player: what is new in the view → one packet → write (§5.6) |
+
+**A match room** (step 4e, D171) adds two steps: before step 2 the phase changes (a match starts: free-play lives end with
+`MATCH_START`, every player starts at level 1 in its base; the intermission ends), and after step 13, while a match runs, its books
+(the humans of each team, active seconds) and its end (goal, forfeit, time). In the intermission steps 2–12 don't run, so nothing
+moves; commands that change a tank are ignored. Each tick the room builds `ModeState` and sends it when it changed
+(`game-protocol.md` §5.1).
 
 A tick that takes too long doesn't break anything: the next one starts at once. If a worker is more than 2 ticks behind, it skips the
 missing ticks and logs a warning. The tick time of every room is measured (§11).
@@ -308,12 +316,12 @@ result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
 | `maxLevel` | highest battle level |
 | `kills`, `botKills`, `shapes`, `gems` | counters of this life. `gems` = gems picked up, not their value |
 | `activeSeconds` | seconds alive and not idle |
-| `endReason` | `KILLED`, `LEFT`, `DISCONNECTED`, `KICKED`, `DRAIN`, `ROOM_ERROR` |
+| `endReason` | `KILLED`, `LEFT`, `DISCONNECTED`, `KICKED`, `DRAIN`, `ROOM_ERROR`, and in match rooms `MATCH_END`, `MATCH_START` |
 | `killerAccountId` | empty for bots, shapes and other reasons; a mine's kill names its owner |
 | `team` | 1 Blue, 2 Red, and in 4 Teams 3 Green, 4 Purple; empty without teams (steps 3c, 4d) |
 | `itemsUsed` | item code → uses of equipment in this life, at most 8 codes and 255 uses each; empty if none (step 3d). player-service takes them out of the inventory (`economy-and-shop.md` §4.1) |
 | `guildId` | the guild of the ticket; empty without a guild (step 3e, D155). ranking sends such a life to the lobby too (guild exp) |
-| later | `matchId`, `won` (Phase 4) |
+| `match` | only in a final life (`MATCH_END`, step 4e, D171): `matchId`, `startedAt`, `endedAt`, `endReason` (`GOAL`, `TIME`, `FORFEIT`, `DRAIN`), `winner` (0 = none), `counted`, `team`, and over all the account's lives of the match `kills`, `score` (exp earned), `seconds` (active); `qualified`, `won` (empty for a draw). A player dead or waiting at the end gets an empty life (start = end, `maxLevel` 0) with it. ranking stores the match once (`ranking.md` §11) |
 
 **Every result goes through the spool** (D117): one thread, every second:
 
@@ -368,6 +376,10 @@ Example status (shortened):
  "workers":[{"number":1,"rooms":9,"tanks":120,"tickP99Ms":3.1}],
  "spool":{"files":0,"oldestSec":0,"refused":0},"switches":{"modes":["FFA"],"botsEnabled":true,"botsFillTo":8}}
 ```
+
+The dominators of Domination are tanks of the room but count neither as humans nor as bots here. A match room adds
+`"match":{"phase":"RUNNING","secondsLeft":512,"matchId":"…","lastWinner":0}`: the running or the last match, which
+`GET /api/v1/admin/ranking/matches/{matchId}` shows (step 4e).
 
 ## 11. Settings and operations
 

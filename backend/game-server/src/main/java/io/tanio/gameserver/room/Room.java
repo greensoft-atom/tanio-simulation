@@ -12,10 +12,15 @@ import io.tanio.game.protocol.Protocol;
 import io.tanio.game.protocol.RoomMessages;
 import io.tanio.game.protocol.Values;
 import io.tanio.game.result.EndReason;
+import io.tanio.game.result.LifeIds;
+import io.tanio.game.result.MatchEnd;
+import io.tanio.game.result.MatchPart;
 import io.tanio.game.ticket.JoinTicket;
 import io.tanio.gameserver.bot.Bots;
 import io.tanio.gameserver.lobby.GameSwitches;
+import io.tanio.gameserver.match.Match;
 import io.tanio.gameserver.mode.GameMode;
+import io.tanio.gameserver.mode.MatchGoal;
 import io.tanio.gameserver.result.LifeResults;
 import io.tanio.gameserver.sim.Simulation;
 import io.tanio.gameserver.view.Leaderboard;
@@ -29,6 +34,7 @@ import io.tanio.gameserver.world.World;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -79,6 +85,11 @@ public final class Room {
     private final TickTimes tickTimes = new TickTimes(200);
     private final long slowTickNanos;
     private final List<Player> scratch = new ArrayList<>();
+    /** Match rooms only (game-modes.md §8): the phases and the books of the matches, and the goal of the mode; else null. */
+    private final Match match;
+    private final MatchGoal goal;
+    /** The last ModeState sent; a new one goes out in a tick where it differs. */
+    private RoomMessages.ModeState sentModeState;
 
     private volatile RoomStatus status;
     private volatile boolean closed;
@@ -97,7 +108,18 @@ public final class Room {
         GameData data = manager.gameData();
         this.rules = data.mode(mode);
         this.world = new World(data, rules, seed);
-        this.sim = new Simulation(world, GameMode.of(mode, world));
+        GameMode gameMode = GameMode.of(mode, world);
+        this.sim = new Simulation(world, gameMode);
+        if (rules.isMatch()) {
+            if (!(gameMode instanceof MatchGoal)) {
+                throw new IllegalStateException(mode + " is a match mode without a goal");
+            }
+            this.match = new Match(rules.getMatch(), rules.getTeams().count());
+            this.goal = (MatchGoal) gameMode;
+        } else {
+            this.match = null;
+            this.goal = null;
+        }
         this.bots = new Bots(world, sim);
         this.packets = new PacketBuilder(world, sim.progression(), sim.items(), leaderboard,
                 new RoomInfo(id, mode.id(), (int) rules.getMapHalfSize(), data.getVersion(), GRACE_SECONDS, bases(rules)));
@@ -225,9 +247,17 @@ public final class Room {
         world.now = clock.instant();
         world.events.clear();
         runInbox();
-        bots.think();
-        sim.step();
+        if (match != null && !closed) {
+            matchBefore();
+        }
+        if (!frozen()) {
+            bots.think();
+            sim.step();
+        }
         lives();
+        if (match != null && !closed && match.isRunning()) {
+            matchAfter();
+        }
         send();
         if (world.tick % Protocol.TICK_RATE == 0) {
             everySecond();
@@ -304,6 +334,9 @@ public final class Room {
             try {
                 Tank tank = life.getTank();
                 if (!tank.isBot()) {
+                    if (match != null && match.isRunning() && life.getMatch() == null) {
+                        match.lifeEnded(tank.accountId(), tank.team, life.getKills(), life.getEarned());
+                    }
                     manager.result(LifeResults.of(life, manager.settings().getNode(), id, mode));
                 }
                 Player p = byTank[tank.id];
@@ -335,7 +368,12 @@ public final class Room {
         if (leaderboardDue) {
             leaderboard.update(world);
         }
-        packets.beginTick(noticeSeconds, leaderboardDue);
+        RoomMessages.ModeState state = match == null ? null : modeState();
+        boolean stateChanged = state != null && !state.equals(sentModeState);
+        if (stateChanged) {
+            sentModeState = state;
+        }
+        packets.beginTick(noticeSeconds, leaderboardDue, state, stateChanged);
         noticeSeconds = -1;
         for (int i = 0; i < world.tankIds.size(); i++) {
             Player p = byTank[world.tankIds.get(i)];
@@ -365,6 +403,9 @@ public final class Room {
         List<RoomStatus.Session> sessions = new ArrayList<>(players.size());
         for (int i = 0; i < world.tankIds.size(); i++) {
             Tank tank = world.tanks[world.tankIds.get(i)];
+            if (tank.dominator) {
+                continue; // a part of the map, not a seat
+            }
             if (tank.isBot()) {
                 bots++;
             } else {
@@ -381,7 +422,7 @@ public final class Room {
             int[] botsOf = new int[humansOf.length];
             for (int i = 0; i < world.tankIds.size(); i++) {
                 Tank tank = world.tanks[world.tankIds.get(i)];
-                if (tank.isBot() && tank.team > 0 && tank.team < botsOf.length) {
+                if (tank.isBot() && !tank.dominator && tank.team > 0 && tank.team < botsOf.length) {
                     botsOf[tank.team]++;
                 }
             }
@@ -389,8 +430,169 @@ public final class Room {
                 teams.add(new RoomStatus.TeamCount(team, humansOf[team], botsOf[team], heldOf[team]));
             }
         }
+        RoomStatus.MatchState matchState = match == null ? null : new RoomStatus.MatchState(match.phase().name(),
+                match.secondsLeft(world.tick), match.matchId() == null ? null : match.matchId().toString(), match.lastWinner());
         status = new RoomStatus(id, mode.name(), humans, bots, held.size(), humans == 0 ? 0 : (int) (levels / humans),
-                tickTimes.p99Millis(), sessions, teams);
+                tickTimes.p99Millis(), sessions, teams, matchState);
+    }
+
+    // ---------------------------------------------------------------- match rooms (game-modes.md §8, D163, D171)
+
+    /** The intermission of a match room: no simulation, no bots; the players see the result. */
+    private boolean frozen() {
+        return match != null && match.phase() == Match.Phase.INTERMISSION;
+    }
+
+    private static boolean changesTheTank(int type) {
+        return type == MessageType.ADD_STAT || type == MessageType.CHOOSE_CLASS || type == MessageType.CHOOSE_BUFF
+                || type == MessageType.RESPAWN || type == MessageType.USE_ITEM;
+    }
+
+    /**
+     * Before the simulation. WAITING: a match starts when every team has enough connected humans; the free-play lives end with
+     * MATCH_START first (results without a match part). INTERMISSION over: the next match, or WAITING without enough humans; while
+     * the node drains, the room stops instead, so its players go to another node at a natural break.
+     */
+    private void matchBefore() {
+        if (match.phase() == Match.Phase.WAITING) {
+            if (!manager.isDraining() && match.enoughHumans(connectedHumans())) {
+                for (Player p : players.values()) {
+                    if (p.tank.startTick < world.tick) { // a life of a join in this tick just starts again
+                        sim.lives().end(p.tank, EndReason.MATCH_START, Codes.KILLER_NONE, null);
+                    }
+                }
+                handleEndedLives();
+                startMatch();
+            }
+        } else if (match.intermissionIsOver(world.tick)) {
+            if (manager.isDraining()) {
+                stopAll(EndReason.DRAIN, Codes.Kick.SERVER_STOP);
+            } else if (match.enoughHumans(connectedHumans())) {
+                startMatch();
+            } else {
+                match.waitForPlayers(world.tick);
+                goal.matchStarted();
+                newLives();
+            }
+        }
+    }
+
+    /** Mines of free play or the last match would wait for the new players: they go (bullets in flight are gone within 5 s). */
+    private void startMatch() {
+        world.mines.clear();
+        match.start(world.tick, world.now, LifeIds.create(world.now));
+        goal.matchStarted();
+        goal.setRunning(true);
+        newLives();
+        log.info("Room {}: match {} started with {} players", id, match.matchId(), players.size());
+    }
+
+    /**
+     * Every player starts again at level 1 at the base. A tank that joined in the intermission starts again too, without a result:
+     * the world stood still, so nothing happened in that life. A player who left during a fight gets none: the room removes it.
+     */
+    private void newLives() {
+        for (Player p : players.values()) {
+            if (!p.leavingInFight) {
+                sim.lives().start(p.tank, 1);
+            }
+        }
+    }
+
+    /** After the lives of the tick, while a match runs: its books, then whether it ended (the goal, a forfeit, the time limit). */
+    private void matchAfter() {
+        match.tick(world.tick, connectedHumans());
+        for (Player p : players.values()) {
+            Tank tank = p.tank;
+            if (tank.alive && p.connection != null && !tank.idle) {
+                match.active(p.accountId(), tank.team);
+            }
+        }
+        int winner = goal.winnerNow();
+        if (winner > 0) {
+            endMatch(MatchEnd.GOAL, winner);
+            return;
+        }
+        int forfeit = match.forfeitWinner(world.tick);
+        if (forfeit >= 0) {
+            endMatch(MatchEnd.FORFEIT, forfeit);
+        } else if (match.timeIsUp()) {
+            endMatch(MatchEnd.TIME, goal.winnerAtTime());
+        }
+    }
+
+    /**
+     * The match ends (D163, D171). Every player in the room gets a final life with the match part of the result: an alive tank a
+     * real one (MATCH_END, also on the screen), a dead tank or a waiting one an empty one, only for ranking. The lives that ended
+     * earlier in this tick count first. A drain never counts. Then the intermission.
+     */
+    private void endMatch(MatchEnd reason, int winner) {
+        boolean counted = reason != MatchEnd.DRAIN && match.counted();
+        try {
+            handleEndedLives();
+            Instant now = world.now;
+            List<EndedLife> ended = world.events.endedLives;
+            scratch.clear();
+            scratch.addAll(players.values());
+            for (Player p : scratch) {
+                finalLife(p, reason, winner, counted, now, ended);
+            }
+            handleEndedLives();
+        } finally {
+            // also after an error: the match is over, a second end would give second final lives
+            world.mines.clear();
+            match.end(world.tick, winner);
+            goal.setRunning(false);
+        }
+        log.info("Room {}: match {} ended ({}, winner {}, {})", id, match.matchId(), reason, winner, counted ? "counted" : "not counted");
+    }
+
+    /**
+     * The final life of a player in the room at the end; an empty one for a dead or waiting player. Who left during a fight is not in
+     * the room any more: its life ends with LEFT, without a match part (game-modes.md §8).
+     */
+    private void finalLife(Player p, MatchEnd reason, int winner, boolean counted, Instant now, List<EndedLife> ended) {
+        Tank tank = p.tank;
+        long account = p.accountId();
+        try {
+            if (p.leavingInFight) {
+                sim.lives().end(tank, EndReason.LEFT, Codes.KILLER_NONE, null);
+                remove(p, "left during the fight, the match ended");
+                return;
+            }
+            EndedLife life = sim.lives().end(tank, EndReason.MATCH_END, Codes.KILLER_NONE, null);
+            if (life != null) {
+                match.lifeEnded(account, tank.team, life.getKills(), life.getEarned());
+                // Lives.end put it last
+                ended.set(ended.size() - 1, life.withMatch(match.partOf(account, tank.team, now, reason, winner, counted)));
+            } else {
+                MatchPart part = match.partOf(account, tank.team, now, reason, winner, counted);
+                manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode));
+            }
+        } catch (RuntimeException e) {
+            log.error("Room {}: the final life of account {} in match {} failed", id, account, match.matchId(), e);
+        }
+    }
+
+    /** Per team id (index 0 unused): the players with a connection. A match room has no bots; dominators aren't players. */
+    private int[] connectedHumans() {
+        int[] counts = new int[rules.getTeams().count() + 1];
+        for (Player p : players.values()) {
+            if (p.connection != null && p.tank.team > 0 && p.tank.team < counts.length) {
+                counts[p.tank.team]++;
+            }
+        }
+        return counts;
+    }
+
+    private RoomMessages.ModeState modeState() {
+        int[] humans = connectedHumans();
+        List<RoomMessages.TeamState> teams = new ArrayList<>(humans.length - 1);
+        for (int team = 1; team < humans.length; team++) {
+            teams.add(new RoomMessages.TeamState(team, humans[team], goal.score(team)));
+        }
+        return new RoomMessages.ModeState(match.phase().code(), match.secondsLeft(world.tick), match.minHumans(), match.lastWinner(),
+                Collections.unmodifiableList(teams), goal.dominators());
     }
 
     // ---------------------------------------------------------------- inbox handlers (worker thread)
@@ -630,6 +832,9 @@ public final class Room {
             return;
         }
         Tank tank = p.tank;
+        if (frozen() && changesTheTank(message.type())) {
+            return; // the world stands still in the intermission; every player starts again at its end
+        }
         switch (message.type()) {
             case MessageType.ADD_STAT: {
                 ClientMessage.AddStat add = (ClientMessage.AddStat) message;
@@ -747,6 +952,9 @@ public final class Room {
     private void stopAll(EndReason reason, Codes.Kick kick) {
         if (closed) {
             return;
+        }
+        if (match != null && match.isRunning()) {
+            safely(() -> endMatch(MatchEnd.DRAIN, Codes.TEAM_NONE));
         }
         held.clear();
         scratch.clear();

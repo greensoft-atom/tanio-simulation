@@ -85,7 +85,7 @@ public class QuestDefService {
         try {
             Reward reward = read(wanted.getReward());
             rewards.checkGift(reward);
-            checkTarget(wanted.getObjective(), wanted.getTarget());
+            checkTarget(wanted.getObjective(), modeName, wanted.getTarget());
             def = QuestDef.of(wanted.getCode(), wanted.getKind(), wanted.getObjective(), modeName, wanted.getTarget(), reward,
                     wanted.getPrevQuestId(), json);
             checkPrevious(wanted.getPrevQuestId());
@@ -167,7 +167,10 @@ public class QuestDefService {
     }
 
     /** A target that no player can reach would be a quest that can't be done. */
-    private void checkTarget(QuestObjective objective, long target) {
+    private void checkTarget(QuestObjective objective, String mode, long target) {
+        if (objective != null && objective.ofMatches() && mode != null && !Mode.ofName(mode).isMatch()) {
+            throw new IllegalArgumentException("mode: " + objective + " counts only in match modes like DOMINATION; empty = all of them");
+        }
         if (objective == QuestObjective.REACH_BATTLE_LEVEL && target > gameData.getBattle().getLevels().getMax()) {
             throw new IllegalArgumentException("target: the highest battle level is " + gameData.getBattle().getLevels().getMax());
         }

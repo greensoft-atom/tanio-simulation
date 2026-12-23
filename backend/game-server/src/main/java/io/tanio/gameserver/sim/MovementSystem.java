@@ -19,7 +19,10 @@ public final class MovementSystem {
             Tank tank = world.tanks[world.tankIds.get(i)];
             tank.prevX = tank.x;
             tank.prevZ = tank.z;
-            if (tank.alive) {
+            if (tank.dominator) {
+                tank.vx = 0;
+                tank.vz = 0;
+            } else if (tank.alive) {
                 motion.moveTank(tank);
             }
         }

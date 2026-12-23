@@ -23,7 +23,7 @@ public final class Leaderboard {
         count = 0;
         for (int i = 0; i < world.tankIds.size(); i++) {
             Tank tank = world.tanks[world.tankIds.get(i)];
-            if (!tank.alive) {
+            if (!tank.alive || tank.dominator) {
                 continue;
             }
             int at = count++;

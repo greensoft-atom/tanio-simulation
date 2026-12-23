@@ -1,6 +1,8 @@
 package io.tanio.ranking.stats.application;
 
 import io.tanio.common.error.ApiException;
+import io.tanio.game.result.EndReason;
+import io.tanio.game.result.LifeResult;
 import io.tanio.ranking.boards.application.CardService;
 import io.tanio.ranking.stats.domain.PlayerStats;
 import io.tanio.ranking.stats.domain.PlayerStatsRepository;
@@ -20,9 +22,12 @@ public class StatsService {
     private final PlayerStatsRepository stats;
     private final CardService cards;
 
+    /** One stored result (ranking.md §4): a life, unless it's the empty final life of a match; a win if it pays one (D171). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void addLife(long accountId, String mode, int kills, boolean died, long score, int activeSeconds) {
-        stats.addLife(accountId, mode, kills, died ? 1 : 0, score, activeSeconds);
+    public void addResult(LifeResult r) {
+        boolean died = EndReason.KILLED.name().equals(r.getEndReason());
+        stats.add(r.getAccountId(), r.getMode(), r.emptyFinal() ? 0 : 1, r.qualifiedWin() ? 1 : 0, r.getKills(), died ? 1 : 0,
+                r.getScore(), r.getActiveSeconds());
     }
 
     /** A deleted account: 404, like its public card (D109). A banned one is shown. */

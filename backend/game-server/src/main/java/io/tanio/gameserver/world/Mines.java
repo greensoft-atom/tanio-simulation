@@ -56,6 +56,13 @@ public final class Mines {
         owner[last] = null;
     }
 
+    /** Every mine: a match starts or ends (game-modes.md §8). The packets of this tick tell the clients (MineLeave). */
+    public void clear() {
+        for (int slot = size - 1; slot >= 0; slot--) {
+            remove(slot);
+        }
+    }
+
     /** All mines of this tank: it left the room. */
     public void removeOf(Tank tank) {
         for (int slot = size - 1; slot >= 0; slot--) {

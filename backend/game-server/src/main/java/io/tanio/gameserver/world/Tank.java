@@ -121,6 +121,12 @@ public final class Tank {
     /** The scope works while the tick is before this one. */
     public long scopeEndTick;
 
+    /**
+     * A dominator of Domination (game-modes.md §8): a tank of the room that never moves, gets no exp and can't die (its mode
+     * gives it to another team instead). It has the bot flag too: no account, no result.
+     */
+    public boolean dominator;
+
     public Tank(int id, Profile profile) {
         this.id = id;
         this.profile = profile;

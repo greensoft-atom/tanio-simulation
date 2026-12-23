@@ -24,7 +24,7 @@ class GameDataTest {
         assertThat(DATA.getVersion()).isEqualTo(GameData.readVersion()).isPositive();
         assertThat(DATA.getClasses().all()).hasSize(31);
         assertThat(DATA.getClasses().root().getId()).isEqualTo("SimpleCanon");
-        assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4);
+        assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.DOMINATION);
         assertThat(DATA.mode(Mode.FFA).hasTeams()).isFalse();
         ModeRules.Teams teams = DATA.mode(Mode.TEAMS2).getTeams();
         assertThat(teams.count()).isEqualTo(2);
@@ -38,6 +38,12 @@ class GameDataTest {
         assertThat(four.getSoftCapPerTeam() * 4).isEqualTo(DATA.mode(Mode.TEAMS4).getSoftCap());
         assertThat(four.base(3).contains(-210, 210)).as("Green: top left").isTrue();
         assertThat(four.base(4).contains(210, -210)).as("Purple: bottom right").isTrue();
+        ModeRules domination = DATA.mode(Mode.DOMINATION);
+        assertThat(domination.isMatch()).isTrue();
+        assertThat(DATA.mode(Mode.TEAMS2).isMatch()).isFalse();
+        assertThat(domination.getMatch().getMinHumans()).isEqualTo(3);
+        assertThat(domination.getDomination().getDominators()).extracting(ModeRules.Dominator::getName).containsExactly("A", "B", "C", "D");
+        assertThat(domination.getBots().isAllowed()).isFalse();
         assertThat(DATA.getBuffs()).extracting(Buff::getId).containsExactly("FRENZY", "AGILITY", "PROTECTION", "MEDICATION");
         assertThat(DATA.getShapes()).extracting(ShapeType::getId).containsExactly("CUBE", "PYRAMID", "ICOSPHERE");
         assertThat(DATA.getBotNames()).hasSizeGreaterThanOrEqualTo(50);

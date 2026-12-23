@@ -2,6 +2,7 @@ package io.tanio.ranking.boards.application;
 
 import io.tanio.common.error.ApiException;
 import io.tanio.game.data.Mode;
+import io.tanio.game.result.LifeResult;
 import io.tanio.ranking.boards.domain.BoardEntry;
 import io.tanio.ranking.boards.domain.BoardEntryRepository;
 import io.tanio.ranking.boards.domain.BoardRow;
@@ -23,12 +24,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The boards score, kills and level (ranking.md §5): written per result, read by players. */
+/** The boards score, kills, wins and level (ranking.md §5): written per result, read by players. */
 @Service
 public class BoardService {
 
     public static final String SCORE = "score";
     public static final String KILLS = "kills";
+    /** Wins of match modes that paid (qualified, D171): the sum of the period. */
+    public static final String WINS = "wins";
     public static final String LEVEL = "level";
     static final int MAX_LIMIT = 100;
     static final Duration CACHE_TIME = Duration.ofSeconds(30);
@@ -50,22 +53,31 @@ public class BoardService {
     }
 
     /**
-     * One life: its score and kills in every period of its end, always in the same order (ranking.md §3). Nothing for a deleted
-     * account, which has left the boards for good.
+     * One result: its score, kills and win in every period of its end, always in this order (ranking.md §3). The empty final life
+     * of a match has no score, only maybe a win. Nothing for a deleted account, which has left the boards for good.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void record(long accountId, String mode, Instant endedAt, long score, int kills) {
+    public void record(LifeResult r) {
+        long accountId = r.getAccountId();
         if (cards.findById(accountId).map(PlayerCard::isDeleted).orElse(false)) {
             return;
         }
-        List<String> keys = periods.keys(endedAt);
-        Date at = Date.from(endedAt);
-        for (String key : keys) {
-            entries.keepBest(SCORE, mode, key, accountId, score, at);
-        }
-        if (kills > 0) {
+        String mode = r.getMode();
+        List<String> keys = periods.keys(r.getEndedAt());
+        Date at = Date.from(r.getEndedAt());
+        if (!r.emptyFinal()) {
             for (String key : keys) {
-                entries.addUp(KILLS, mode, key, accountId, kills, at);
+                entries.keepBest(SCORE, mode, key, accountId, r.getScore(), at);
+            }
+        }
+        if (r.getKills() > 0) {
+            for (String key : keys) {
+                entries.addUp(KILLS, mode, key, accountId, r.getKills(), at);
+            }
+        }
+        if (r.qualifiedWin()) {
+            for (String key : keys) {
+                entries.addUp(WINS, mode, key, accountId, 1, at);
             }
         }
     }
@@ -75,7 +87,7 @@ public class BoardService {
         if (LEVEL.equals(board)) {
             return levels(rows, me);
         }
-        if (!SCORE.equals(board) && !KILLS.equals(board)) {
+        if (!SCORE.equals(board) && !KILLS.equals(board) && !WINS.equals(board)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "BOARD_NOT_FOUND", "There's no board '" + board + "'");
         }
         if (mode == null || Mode.ofName(mode) == null) {

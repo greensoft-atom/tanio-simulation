@@ -1,7 +1,7 @@
 # Game Modes
 
-Status: **DESIGN v3.5**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
-D162 (4 Teams, §7; built in step 4d, D170) and D163 (match rooms and Domination, §8).
+Status: **DESIGN v3.6**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
+D162 (4 Teams, §7; built in step 4d, D170) and D163 (match rooms and Domination, §8; built in step 4e, D171).
 Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
 tuned by playtests.
 
@@ -151,20 +151,20 @@ the switch in `GameMode` and tests for four teams (`FourTeamsTest`, `FourTeamRoo
 
 ## 8. Match rooms and Domination (Phase 4, step 4e, D163)
 
-**Phases of a match room**: `WAITING` (free play, no result, until each team has `match.min-humans` humans) → `RUNNING` (up to the
-time limit) → the end → `INTERMISSION` (15 s, scoreboard, no damage, no movement) → `RUNNING` again with every connected player in a
-new life at level 1 in its base, or `WAITING` if a team has too few humans. A draining room closes after the intermission.
+**Phases of a match room**: `WAITING` (free play until each team has `match.minHumans` connected humans; D171: with normal results)
+→ `RUNNING` (up to the time limit) → the end → `INTERMISSION` (15 s, scoreboard, no damage, no movement) → `RUNNING` again with every
+player in a new life at level 1 in its base, or `WAITING` if a team has too few humans. A draining room closes after the intermission.
 
 | Rule | Value **(default)** |
 |---|---|
-| Joining | at any time; in the intermission the player waits for the next match; the smaller team, as in 2 Teams |
+| Joining | at any time; in the intermission the player waits (a tank that can't move) for the next match; the smaller team, as in 2 Teams |
 | Bots | none (D47) |
 | Equipment | per visit, as in endless modes (`economy-and-shop.md` §4.1) |
 | The end | every account in the room gets a final result with `MATCH_END`, also a dead or waiting one (an empty life of 0 s), with match id, team, `won` (null for a draw) and `qualified` |
-| Counted | every team had at least `match.min-humans` (3) humans for at least half of the match; else nobody wins anything |
-| Qualified | the match counted, the player was active ≥ 60 s in it (`match.min-active-seconds`) and is in the room at the end. Decided once by the game-server; player-service, ranking and lobby all use it |
+| Counted | every team had at least `match.minHumans` (3) connected humans for at least half of the match; else nobody wins anything |
+| Qualified | the match counted, the player was active ≥ 60 s in it (`match.minActiveSeconds`) and is in the room at the end. Decided once by the game-server; player-service, ranking and lobby all use it |
 | Win bonus | +100 player exp (`battle.win-bonus-exp`), `PLAY_MATCHES` and `WIN_MATCHES`, `player_stats.wins` and the `wins` board, +10 guild exp per member (`guild.exp-per-win`): only for qualified final lives |
-| Match result | through the node's spool to ranking `POST /internal/matches`: `match_result`, `match_participant`; `GET /me/match-results` |
+| Match result | in each final life result, through the node's spool to ranking `POST /internal/results` (D171): `match_result`, `match_participant`; `GET /me/match-results` |
 | Drain or stop | the match ends with `DRAIN`, without a winner; the result is still written |
 
 **Domination** (`modes/domination.json`):
@@ -177,3 +177,20 @@ new life at level 1 in its base, or `WAITING` if a team has too few humans. A dr
 | Win | a team holds all 4 for 60 s; at 15 min the team holding more, then the team with more dominator-seconds, else a draw |
 | Protocol | `ModeState` (0x73): phase, seconds left, per team its dominators; dominators in the roster with a flag |
 | Switch | `mode.DOMINATION.enabled` (starts at 0) |
+
+**As built (step 4e, D171)**: `match/Match` keeps the phases and the books of a match room, `mode/DominationMode` the dominators and
+the goal (`MatchGoal`), and `Room` runs them in its tick: the phase changes before the simulation, the books and the end after the
+lives of the tick.
+
+| Part | As built |
+|---|---|
+| Mode file | `domination.json`: half size 240, 20 seats (soft cap 18, 9 per team), 550 shapes, 17 gems, bases Blue (−240, −240) to (−180, −180) and Red (180, 180) to (240, 240), no bots. `match`: `timeLimitSeconds` 900, `intermissionSeconds` 15, `minHumans` 3, `minActiveSeconds` 60, `forfeitSeconds` 30. `domination`: A–D, `tankClass` BigDefender, `level` 45, `healthFactor` 8, `range` 40, `captureWindowSeconds` 10, `holdAllSeconds` 60. Game data, not settings: the game-server decides and has no setting table |
+| Free play | normal lives and results (item uses are taken from the inventory, as everywhere). When the match starts they end with `MATCH_START` (8), results without a match part; a life that began in that tick just starts again. No match starts while the node drains |
+| The intermission | no simulation and no bots: nothing moves. Respawn, AddStat, ChooseClass, ChooseBuff and UseItem are ignored. A player who joins gets a tank at level 1 in its base; with the next match it starts again, without a result (nothing happened in that life; the client gets a second `LifeStart`) |
+| The end | `GOAL` (the mode's goal), `FORFEIT` (a team without a connected human for 30 s loses; if no team is left, a draw), `TIME` (the mode's winner at the limit), `DRAIN` (the room stops: drain end, shutdown, error; nobody wins, never counted). The lives that ended earlier in the tick count first. Mines are cleared at the start and at the end; bullets in flight end within 5 s |
+| Final lives | an alive tank's life ends with `MATCH_END` (7), with `LifeEnd` on its screen; a dead or waiting player gets an empty life (start = end, battle level 0), only for ranking. The match part has the kills, the exp earned and the active seconds of all the account's lives in this match for its team: an account that comes back on the other team starts again. `LifeEnd.respawnLevel` is 1. Who left before the end gets none, also a tank that still stands after a `Leave` during a fight (its life ends with `LEFT`) |
+| Dominators | tanks with the bot flag and `Tank.dominator`: "Dominator A" … "D", team 0 = neutral, max health × 8 (a bonus of +700 %). `MovementSystem` never moves them, the mode puts them back every tick. Damage by a team is kept per second for 10 s; at 0 health `keepsAlive` gives the dominator to the team with the most of it (none: the killer's team). No kill and no exp for a dominator or its killer. It neither triggers a mine nor takes a blast: a part of the map. Not in the leaderboard, not a bot of the room status |
+| Goal | all 4 held for 60 s → `GOAL`. At the limit: more held, then more dominator-ticks, else a draw (winner 0) |
+| Protocol | `ModeState` (0x73) after the roster, with the leaderboard: in the Welcome packet and in every tick in which it changed, so every second while a clock runs; `RosterEntry.flags` 3 = bot + dominator; `LifeEnd.reason` 7 and 8 (`game-protocol.md` §10) |
+| Tests | `MatchTest`, `DominationModeTest`, `DominationRoomTest` (free play and the start, goal, intermission and the next match, empty final lives, forfeit, a join in the intermission, drain, the time limit), ranking `MatchResultsApiTest` |
+| To open it | an admin sets `mode.DOMINATION.enabled` to 1 (the web page: Switches → lobby), at a peak time: a room needs 6 humans to start |

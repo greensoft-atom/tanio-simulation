@@ -185,6 +185,10 @@ public class QuestService {
                 return life.getItemsUsed() == null ? 0 : life.getItemsUsed().values().stream().mapToLong(uses -> Math.max(0, uses)).sum();
             case REACH_BATTLE_LEVEL:
                 return Math.max(0, life.getMaxLevel());
+            case PLAY_MATCHES:
+                return life.qualifiedMatch() ? 1 : 0;
+            case WIN_MATCHES:
+                return life.qualifiedWin() ? 1 : 0;
             default:
                 return 0;
         }

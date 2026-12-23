@@ -34,7 +34,7 @@ public final class ClientModel {
             {MessageType.VOLLEY, MessageType.BULLET_END, MessageType.MINE_BLAST, MessageType.TANK_DEATH},
             {MessageType.CHAT, MessageType.TANK_EMOTE},
             {MessageType.SELF_MOTION, MessageType.SELF_STATE, MessageType.SELF_VOLLEY, MessageType.LIFE_END, MessageType.LIFE_START},
-            {MessageType.LEADERBOARD},
+            {MessageType.LEADERBOARD, MessageType.MODE_STATE},
             {MessageType.ROSTER_REMOVE},
         };
         for (int g = 0; g < groups.length; g++) {
@@ -61,6 +61,8 @@ public final class ClientModel {
     public final Map<Integer, Integer> teams = new HashMap<>();
     public final List<RoomMessages.Chat> chats = new ArrayList<>();
     public final List<RoomMessages.TankEmote> emotes = new ArrayList<>();
+    /** The last ModeState of a match room; null before the first. */
+    public RoomMessages.ModeState modeState;
     public int ownTankId = -1;
     public boolean welcomed;
     public RoomMessages.Welcome welcome;
@@ -87,6 +89,11 @@ public final class ClientModel {
             roster.clear();
             guildTags.clear();
             teams.clear();
+        } else if (m instanceof RoomMessages.ModeState) {
+            modeState = (RoomMessages.ModeState) m;
+            for (RoomMessages.DominatorState d : modeState.getDominators()) {
+                assertThat(roster).as("ModeState names a dominator that isn't in the roster").containsKey(d.getTankId());
+            }
         } else if (m instanceof RoomMessages.ViewReset) { // the roster too: all of it follows (game-protocol.md §4)
             roster.clear();
             guildTags.clear();
