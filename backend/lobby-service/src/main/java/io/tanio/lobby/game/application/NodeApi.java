@@ -28,6 +28,9 @@ public interface NodeApi {
      */
     Reservation reserve(GameNode node, String mode, String roomId, List<Long> accountIds, Long withAccount);
 
+    /** A new room of a guild mode for a guild match (D174): only the accounts of the lineup enter it, each on its side. */
+    Reservation reserve(GameNode node, String mode, Lineup lineup);
+
     void sendSwitches(GameNode node, Switches switches);
 
     /** @return false if the account has no tank on the node */
@@ -38,6 +41,22 @@ public interface NodeApi {
     class StatusReply {
         NodeStatus status;
         JsonNode raw;
+    }
+
+    /** The lineup of a guild match room: the sides in team order. */
+    @Value
+    class Lineup {
+        long guildMatchId;
+        boolean friendly;
+        List<Side> sides;
+    }
+
+    /** One side: its team (1 Blue, 2 Red, ...), its guild and its starters. */
+    @Value
+    class Side {
+        int team;
+        long guildId;
+        List<Long> accountIds;
     }
 
     /** The answer to a reservation: a seat, or the reason why not. */

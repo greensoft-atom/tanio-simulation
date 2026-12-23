@@ -56,3 +56,4 @@ tanio.purge.rules:
   payout-days: {table: guild_payout_daily, time: game_day, days: 35}   # and of payouts per account
   treasury-ledger: {table: guild_treasury_tx, time: created_at, days: 400, only: "reason <> 'ADMIN'"}   # 13 months; corrections for ever
   payouts: {table: guild_payout, time: created_at, days: 400}
+  guild-challenges: {table: guild_challenge, time: created_at, days: 90}   # open 10 min (guild-battles.md §4); guild matches stay

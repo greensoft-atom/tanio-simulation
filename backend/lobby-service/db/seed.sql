@@ -13,7 +13,9 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('mode.GUILD_CLASH.enabled', '0',  NOW(3)),
   ('bots.enabled',             '1',  NOW(3)),   -- 0: no new bots; the bots in the rooms leave at their next death
   ('bots.fill-to',             '8',  NOW(3)),   -- a room with humans is filled with bots up to this many tanks (0-20)
-  ('guild-war.open-hours',     '[]', NOW(3)),   -- empty list = always open
+  ('guild-war.open-hours',     '[]', NOW(3)),   -- the ranked queue: ["18:00-23:00", ...] in UTC; empty list = always open
+  ('guild-war.rated-per-pair', '3',  NOW(3)),   -- rated wars of the same two guilds per game day; later ones count for nothing
+  ('guild-war.paid-matches',   '10', NOW(3)),   -- guild matches per guild and game day that pay the treasury
   ('guild.create-blue',        '500', NOW(3)),  -- the fee of a new guild (guild.md §1)
   ('guild.create-level',       '10', NOW(3)),   -- the player level needed to create one
   ('guild.exp-per-kill',       '1',  NOW(3)),   -- guild exp per kill of a member in a team mode (guild.md §2)

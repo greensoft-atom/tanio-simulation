@@ -158,6 +158,11 @@ class Guilds {
         }
     }
 
+    /** After the commit the squads of these guilds may form again (D175). */
+    void matchEnded(long guildMatchId, List<Long> guildIds) {
+        news.publishEvent(new GuildNews.MatchEnded(guildMatchId, guildIds));
+    }
+
     void notify(long to, String kind, Object data) {
         notify(Collections.singletonList(to), kind, data);
     }

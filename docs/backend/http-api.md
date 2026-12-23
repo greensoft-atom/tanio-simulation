@@ -99,10 +99,11 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PAYMENT_WRONG_STATUS` | 409 | only admin endpoints: only an order in `REVIEW` can be accepted or refused |
 | `ITEM_CANT_BE_TAKEN`, `CLASS_HAS_CHILDREN` | 409 | only admin endpoints: an exp box was opened already; another unlocked class needs this one |
 | `PLAY_GAME_DATA_MISMATCH` | 409 | `POST /play`: no game-server has the game data version of this client. An old client must be updated |
-| `PLAY_MODE_CLOSED` | 409 | `POST /play`: an admin switched this mode off, or a guild mode: played only in guild matches (D174) |
+| `PLAY_MODE_CLOSED` | 409 | `POST /play`: an admin switched this mode off, or a guild mode: played only in guild matches (D174); a starter of an open guild match gets a ticket back into its room (D175) |
+| `PLAY_GUILD_MATCH_OVER` | 409 | `POST /play` of a guild mode: the room of your guild match takes nobody any more (its end screen, or it is gone) |
 | `PLAY_TOO_OFTEN` | 429 | `POST /play`: at most one call per 2 s |
 | `PLAY_NO_ROOM` | 503 | `POST /play`: no game-server takes players at the moment. Try again in a few seconds |
-| `PLAY_UNAVAILABLE` | 503 | `POST /play`: a service that the lobby needs doesn't answer. Try again in a few seconds |
+| `PLAY_UNAVAILABLE` | 503 | `POST /play`: a service that the lobby needs doesn't answer (also the node of your guild match). Try again in a few seconds |
 | `PLAY_FRIEND_NOT_IN_GAME` | 409 | `POST /play` with `friendId` (Phase 3): the friend plays no game of this mode now, or isn't your friend (a block ends a friendship) |
 | `PLAY_FRIEND_ROOM_FULL` | 503 | `POST /play` with `friendId` (Phase 3): the friend's room has no seat, or its game-server is down or stopping |
 | `FRIEND_ALREADY` | 409 | a friend request: you are friends already (an accept is idempotent and answers 200) |
@@ -116,6 +117,15 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PARTY_INVITE_GONE` | 409 | lobby socket: the invite ran out (60 s) or was declined, or its sender no longer leads a party |
 | `PARTY_INVITE_NOT_POSSIBLE` | 409 | lobby socket: the player is offline, in a party, not a friend, or blocked (one code, so a block can't be found out) |
 | `PARTY_NOT_READY` | 409 | lobby socket, `party.play`: `accountIds` of the members that can't play now (no socket, a game or ticket, other game data, banned, or a `/play` running) |
+| `GUILD_SQUAD_EXISTS` · `GUILD_SQUAD_NONE` · `GUILD_SQUAD_FULL` | 409 | lobby socket, Guild War (D175, `lobby.md` §11): my guild has a squad already · has none (or I am in none) · it has its 5 or 10 |
+| `GUILD_SQUAD_NOT_OPENER` · `GUILD_SQUAD_NOT_READY` · `GUILD_SQUAD_SIZE` | 409 | only who opened the squad queues, kicks, closes and accepts · the squad isn't full or not everybody is ready · the ranked queue is 5 v 5, or the challenge has another size |
+| `GUILD_SQUAD_BUSY` · `GUILD_SQUAD_PLAYING` | 409 | the squad is in the queue or starting a match (nobody leaves for that second) · it plays a guild match now |
+| `GUILD_CHALLENGER_NOT_READY` | 409 | `squad.accept`: the guild that challenged has no full and ready squad of that size now |
+| `GUILD_WAR_TOO_NEW` · `GUILD_WAR_QUEUE_CLOSED` | 409 | a member plays guild wars after `guild.treasury-member-hours` (24 h) in the guild · the ranked queue is closed at this hour (`guild-war.open-hours`) |
+| `GUILD_WAR_NOT_READY` | 409 | in `squad.failed` (D175): `accountIds` of the squad's own starters that can't play now (no socket, a game or ticket, other game data than most starters, banned, a new member; empty: players of the other guild); nobody plays |
+| `GUILD_CHALLENGE_SELF` · `GUILD_CHALLENGE_OPEN` · `GUILD_CHALLENGE_LIMIT` | 409 | `POST /social/guild/challenges`: your own guild · your guild has an open challenge to this guild · your guild has 5 open ones, or sent 10 in the last hour |
+| `GUILD_CHALLENGE_GONE` | 409 | the challenge isn't open any more (ran out after 10 min, declined, cancelled, accepted), or it isn't to or from your guild |
+| `GUILD_MATCH_NOT_FOUND` · `GUILD_MATCH_ENDED` | 404 · 409 | admin endpoints: no such guild match · it ended already. `GUILD_MATCH_ENDED` also in `squad.failed`: an admin ended the match while its room opened |
 | `GUILD_NAME_INVALID` · `GUILD_NAME_NOT_ALLOWED` | 400 | guild name or tag: not the format of `guild.md` §7.1 · a blocked word |
 | `GUILD_NAME_TAKEN` · `GUILD_TAG_TAKEN` | 409 | another guild has this name or tag (without case) |
 | `GUILD_LEVEL_TOO_LOW` | 409 | creating below `guild.create-level`, or joining below the guild's lowest level |
@@ -272,13 +282,22 @@ The treasury (step 4f, `guild.md` §3, §8, D172):
 | `GET /social/guild/treasury?limit=&cursor=` | every member: balance, today's income, the daily cap, the ledger newest first (a payout with receiver and phrase) | 4f ✔ |
 | `POST /social/guild/treasury/distribute` | leader, with an `Idempotency-Key`: `{allocations:[{accountId, amount}] (1–50), phraseId?}` → `{blue, payouts [{payoutId, accountId, amount}]}` | 4f ✔ |
 
-Phase 4–5 (guild battles, `guild-battles.md`):
+Guild War (step 4g, `guild-battles.md` §3–§7, D175). Squads, the ranked queue and the acceptance of a challenge are socket messages
+(`squad.*`, `lobby.md` §11), as they live only in memory:
+
+| Method & path | Purpose | Step |
+|---|---|---|
+| `GET /social/guild/matches?limit=&cursor=` | any member: my guild's guild matches, newest first: kind, rated, paid, status, end reason, the sides with their guild, kills, place, rating before and after and treasury income | 4g ✔ |
+| `GET /social/guild/challenges` | any member: the open challenges that my guild sent or got, oldest first | 4g ✔ |
+| `POST /social/guild/challenges {guildId, playersPerSide}` | leader or vice: challenge another guild to a friendly match, 5 v 5 or 10 v 10, open 10 min. Its leader and vices get `notify GUILD_CHALLENGE`; its opener accepts with `squad.accept` | 4g ✔ |
+| `POST /social/guild/challenges/{id}/decline` · `…/cancel` | leader or vice of the challenged guild (who challenged gets `notify GUILD_CHALLENGE_DECLINED`) · of the guild that challenged | 4g ✔ |
+| `GET /social/guild-boards?board=rating\|week` | the top 100 guilds by rating (rated wars) or by guild points of this game week, read again after 30 s: `{board, periodKey, entries [{rank, guild, value, rankedWars}], readAt}` | 4g ✔ |
+
+Phase 5 (contests, `guild-battles.md` §5):
 
 | Method & path | Purpose |
 |---|---|
-| `GET /social/guild/matches?cursor=` · `GET /social/guild-matches/{id}` | my guild's match history · one match with sides, players, result |
-| `GET /social/guild/challenges` · `POST /social/guild/challenges` | open challenges · leader/vice: `{guildId, format, rules, startsAt?}` |
-| `POST /social/guild/challenges/{cid}/accept\|decline\|cancel` | leader/vice of the challenged guild · cancel: the challenger |
+| `POST /social/guild/challenges {…, startsAt}` | a scheduled challenge |
 | `GET /social/contests?status=` · `GET /social/contests/{id}` | list · rules, prizes, standings or bracket, my guild's entry |
 | `POST /social/contests/{id}/registration` · `PUT …` · `DELETE …` | tournament, leader/vice: register `{starters, substitutes}` · change · withdraw |
 | `POST /social/contests/{id}/check-in` | confirm the guild is present |

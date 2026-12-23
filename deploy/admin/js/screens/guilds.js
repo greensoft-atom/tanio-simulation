@@ -1,5 +1,5 @@
-// Guilds of lobby-service (administration.md §4.5): search, one guild, its treasury, rename, a new leader, a correction of the
-// treasury, disband, and sending all guild cards again.
+// Guilds of lobby-service (administration.md §4.5): search, one guild, its treasury, its guild matches and challenges, rename, a new
+// leader, a correction of the treasury, disband, sending all guild cards again; one guild match, and voiding it.
 
 import * as api from '../api.js';
 import {REST, actionForm, card, details, el, errorBox, go, link, pagedTable, showAgain, table} from '../ui.js';
@@ -51,6 +51,18 @@ export async function one(main, [id]) {
     return info.history;
   }, [{key: 'id'}, {key: 'delta'}, {key: 'balanceAfter'}, {key: 'reason'}, {key: 'refId'},
     {key: 'accountId', cell: row => row.accountId ? link(String(row.accountId), '#/player/' + row.accountId) : ''}, REST])));
+  const matchLink = row => link(String(row.guildMatchId), '#/guild-match/' + row.guildMatchId);
+  main.append(card('Guild matches (Guild War; the newest first)', pagedTable(cursor => api.get(path + '/matches', {cursor}),
+    [{key: 'guildMatchId', cell: matchLink}, {key: 'kind'}, {key: 'status'}, {key: 'endReason'}, {key: 'rated'}, {key: 'paid'},
+      {key: 'createdAt'}, {key: 'sides'}, REST])));
+  const challenges = card('Challenges (the 50 newest, sent or got)');
+  main.append(challenges);
+  try {
+    challenges.append(table(await api.get(path + '/challenges'), [{key: 'challengeId'}, {key: 'status'},
+      {key: 'guildMatchId', cell: row => row.guildMatchId ? matchLink(row) : ''}, REST]));
+  } catch (e) {
+    challenges.append(errorBox(e));
+  }
   const again = showAgain;
   main.append(card('Actions',
     actionForm({title: 'Rename (a bad name or tag)', button: 'Rename', fields: [{name: 'name'}, {name: 'tag'}],
@@ -65,4 +77,32 @@ export async function one(main, [id]) {
     actionForm({title: 'Disband', button: 'Disband', danger: true,
       confirm: () => 'Disband guild ' + id + '? Every member leaves it, and what is left in the treasury goes.',
       send: values => api.change('POST', path + '/disband', values), done: again})));
+}
+
+export async function match(main, [id]) {
+  const path = '/admin/lobby/guild-matches/' + id;
+  main.append(el('h1', {text: 'Guild match ' + id}));
+  const box = card('Guild match');
+  main.append(box);
+  let info;
+  try {
+    info = await api.get(path);
+  } catch (e) {
+    box.append(errorBox(e));
+    return;
+  }
+  const {players, sides, ...rest} = info;
+  box.append(details(rest));
+  if (info.matchId) {
+    box.append(link('The result in ranking', '#/match/' + info.matchId));
+  }
+  main.append(card('Sides', table(sides, [{key: 'team'}, {key: 'guild', cell: row => link(row.guild.tag + ' (' + row.guild.guildId
+    + ')', '#/guild/' + row.guild.guildId)}, REST])));
+  main.append(card('Starters', table(players, [{key: 'accountId', cell: row => link(String(row.accountId), '#/player/'
+    + row.accountId)}, REST])));
+  if (info.status === 'CREATED' || info.status === 'RESERVED') {
+    main.append(card('Actions', actionForm({title: 'Void (no rating, no rewards; a later result changes nothing)', button: 'Void',
+      danger: true, confirm: () => 'Void guild match ' + id + '? Nobody gets rating or rewards from it.',
+      send: values => api.change('POST', path + '/void', values), done: showAgain})));
+  }
 }

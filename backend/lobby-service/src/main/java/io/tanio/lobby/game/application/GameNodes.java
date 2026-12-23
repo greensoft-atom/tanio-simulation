@@ -208,6 +208,16 @@ public class GameNodes {
         }
     }
 
+    /** A guild match room (D174); never throws, as above. */
+    public NodeApi.Reservation reserve(GameNode node, String mode, NodeApi.Lineup lineup) {
+        try {
+            return api.reserve(node, mode, lineup);
+        } catch (NodeCallException e) {
+            log.warn("Node {}: the room of guild match {} failed: {}", node.getId(), lineup.getGuildMatchId(), e.getMessage());
+            return NodeApi.Reservation.refused("NODE_FAILED");
+        }
+    }
+
     /**
      * Ends the life of the account on one node, and voids its older tickets for that node (realtime-and-rooms.md §10).
      *

@@ -1,4 +1,4 @@
-// The lobby's live part (administration.md §4.5): a notice to everybody online, open sockets, parties.
+// The lobby's live part (administration.md §4.5): a notice to everybody online, open sockets, parties, Guild War squads.
 
 import * as api from '../api.js';
 import {REST, actionForm, card, el, errorBox, link, table} from '../ui.js';
@@ -11,7 +11,8 @@ export async function show(main) {
       send: values => api.change('POST', '/admin/lobby/notices', values)})));
   const sockets = card('Open sockets');
   const parties = card('Parties');
-  main.append(sockets, parties);
+  const squads = card('Guild War squads');
+  main.append(sockets, parties, squads);
   try {
     sockets.append(table(await api.get('/admin/lobby/sockets'), [
       {key: 'accountId', cell: row => link(String(row.accountId), '#/player/' + row.accountId)}, REST]),
@@ -28,5 +29,17 @@ export async function show(main) {
         send: values => api.change('POST', '/admin/lobby/parties/' + values.partyId + '/break', {reason: values.reason})}));
   } catch (e) {
     parties.append(errorBox(e));
+  }
+  try {
+    squads.append(table(await api.get('/admin/lobby/squads'), [{key: 'squadId'},
+      {key: 'guildId', cell: row => link(String(row.guildId), '#/guild/' + row.guildId)}, {key: 'state'},
+      {key: 'guildMatchId', cell: row => row.guildMatchId ? link(String(row.guildMatchId), '#/guild-match/' + row.guildMatchId) : ''},
+      REST]),
+    actionForm({title: 'Break a squad (a match it plays goes on)', button: 'Break', danger: true,
+      fields: [{name: 'squadId', type: 'number', required: true}],
+      confirm: values => 'Break squad ' + values.squadId + '? Its guild must open a new one.',
+      send: values => api.change('POST', '/admin/lobby/squads/' + values.squadId + '/break', {reason: values.reason})}));
+  } catch (e) {
+    squads.append(errorBox(e));
   }
 }

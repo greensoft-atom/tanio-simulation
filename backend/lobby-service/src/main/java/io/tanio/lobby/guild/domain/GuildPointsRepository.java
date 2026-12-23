@@ -1,0 +1,27 @@
+package io.tanio.lobby.guild.domain;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface GuildPointsRepository extends JpaRepository<GuildPoints, GuildPoints.Key> {
+
+    /** One ranked war more in the period, with its points (0 for a loss by forfeit). */
+    @Modifying
+    @Query(nativeQuery = true, value = "INSERT INTO guild_points (guild_id, period_key, points, ranked_wars)"
+            + " VALUES (:guildId, :period, :points, 1) AS new ON DUPLICATE KEY UPDATE"
+            + " points = guild_points.points + new.points, ranked_wars = guild_points.ranked_wars + 1")
+    void add(@Param("guildId") long guildId, @Param("period") String period, @Param("points") long points);
+
+    /** The board of a period: active guilds with points, {guild id, points, ranked wars}, the most first. */
+    @Query(nativeQuery = true, value = "SELECT p.guild_id, p.points, p.ranked_wars FROM guild_points p JOIN guild g ON g.id = p.guild_id"
+            + " WHERE p.period_key = :period AND p.points > 0 AND g.status = 'ACTIVE' ORDER BY p.points DESC, p.guild_id LIMIT :rows")
+    List<Object[]> top(@Param("period") String period, @Param("rows") int rows);
+
+    /** Weekly rows are kept 13 weeks (database-schema.md §6.3); week keys sort like their weeks. */
+    @Modifying
+    @Query(nativeQuery = true, value = "DELETE FROM guild_points WHERE period_key LIKE '____-W__' AND period_key < :oldest LIMIT 10000")
+    int purgeWeeks(@Param("oldest") String oldest);
+}

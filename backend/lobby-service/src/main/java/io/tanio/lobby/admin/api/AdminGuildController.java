@@ -7,8 +7,11 @@ import io.tanio.common.admin.ReasonRequest;
 import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.security.CurrentAccount;
 import io.tanio.common.web.PageQuery;
+import io.tanio.common.web.PageResponse;
 import io.tanio.lobby.admin.application.AdminGuildService;
+import io.tanio.lobby.guild.application.ChallengeInfo;
 import io.tanio.lobby.guild.application.GuildAdminInfo;
+import io.tanio.lobby.guild.application.GuildMatchInfo;
 import io.tanio.lobby.guild.application.TreasuryInfo;
 import java.util.List;
 import javax.servlet.http.HttpServletRequest;
@@ -72,6 +75,18 @@ public class AdminGuildController {
             HttpServletRequest http) {
         return requests.once(adminId, key, "POST /admin/lobby/guilds/" + id + "/treasury", request, TreasuryInfo.class,
                 () -> guilds.correctTreasury(AdminCall.of(adminId, http, request), id, request.getAmount()));
+    }
+
+    @Operation(summary = "The guild matches of a guild (Guild War, D175), newest first, with their sides")
+    @GetMapping("/{id}/matches")
+    PageResponse<GuildMatchInfo> matches(@PathVariable("id") long id, PageQuery page) {
+        return guilds.matches(id, page);
+    }
+
+    @Operation(summary = "The 50 newest challenges that the guild sent or got")
+    @GetMapping("/{id}/challenges")
+    List<ChallengeInfo> challenges(@PathVariable("id") long id) {
+        return guilds.challenges(id);
     }
 
     @Operation(summary = "Send every active and disbanded guild and the members of the active ones to player-service and ranking"

@@ -17,6 +17,7 @@ import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.game.application.NodeView;
 import io.tanio.lobby.game.application.Place;
 import io.tanio.lobby.guild.application.GuildDirectory;
+import io.tanio.lobby.guild.application.GuildMatches;
 import io.tanio.lobby.social.application.FriendService;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -48,7 +50,8 @@ import org.springframework.stereotype.Service;
  * </ol>
  *
  * <p>Two more ways in (lobby.md §10, D141): {@link #playParty} places a whole party in one room, all or nothing, and joining a
- * friend reserves a seat in the friend's room.
+ * friend reserves a seat in the friend's room. A guild war (D175): {@link #playGuildMatch} opens a closed room for two squads, and
+ * a /play of the closed mode brings a starter back into its open guild match.
  */
 @Slf4j
 @Service
@@ -65,12 +68,33 @@ public class PlayService {
     private final TicketCodec tickets;
     private final FriendService friends;
     private final GuildDirectory guilds;
+    private final GuildMatches guildMatches;
     private final Clock clock;
 
+    /** What {@link #playGuildMatch} asks of its caller: to save the guild match, and to mark its room open. */
+    public interface GuildMatchStore {
+
+        /** Saves the guild match after the checks; it may refuse with its own exception. */
+        NodeApi.Lineup store();
+
+        /** Its room is open: false if the match ended meanwhile (an admin), and then nobody gets a ticket. */
+        boolean opened(long guildMatchId, GameNode node, String roomId);
+    }
+
+    /** The room of a new guild match, and the answer of each starter. */
+    @Value
+    public static class GuildRoom {
+        long guildMatchId;
+        GameNode node;
+        String roomId;
+        Map<Long, PlayAnswer> answers;
+    }
+
     public PlayService(GameNodes nodes, GameSwitchSettings switches, BattleProfiles profiles, PlayLimiter limiter, RecentHolds holds,
-            GameData gameData, TicketCodec tickets, FriendService friends, GuildDirectory guilds, Clock clock) {
+            GameData gameData, TicketCodec tickets, FriendService friends, GuildDirectory guilds, GuildMatches guildMatches, Clock clock) {
         this.friends = friends;
         this.guilds = guilds;
+        this.guildMatches = guildMatches;
         this.nodes = nodes;
         this.switches = switches;
         this.profiles = profiles;
@@ -91,6 +115,10 @@ public class PlayService {
         try {
             if (friendId != null) {
                 return joinFriend(accountId, modeName, gameDataVersion, friendId);
+            }
+            Mode closed = Mode.ofName(modeName);
+            if (closed != null && closed.isClosed()) {
+                return backToGuildMatch(accountId, closed, gameDataVersion);
             }
             return choose(accountId, modeName, gameDataVersion);
         } finally {
@@ -155,6 +183,156 @@ public class PlayService {
                 limiter.finished(account);
             }
         }
+    }
+
+    /**
+     * A guild war (guild-battles.md §4, D174, D175), from the squad matcher on its own thread: one new closed room for the starters of
+     * both sides. First the play lock of every starter and the checks of {@link #playParty}: a socket with the game data version
+     * that most starters have, no place, not banned, a battle profile. Then {@code store} saves the guild match and gives its lineup;
+     * then new rooms are tried, at most 3 reservations; the open room is marked in the guild match; then a ticket for each starter.
+     * No starter gets a ticket unless all get one, and none before the guild match knows its room.
+     *
+     * @param starters         the starters of both sides
+     * @param gameDataVersions the version of each starter's socket; a starter without a socket is missing
+     * @throws PartyNotReady   with the starters that can't play now; before {@code store} nothing is saved
+     * @throws ApiException    PLAY_MODE_CLOSED, PLAY_NO_ROOM, PLAY_GAME_DATA_MISMATCH, PLAY_UNAVAILABLE, GUILD_MATCH_ENDED
+     */
+    public GuildRoom playGuildMatch(List<Long> starters, Map<Long, Integer> gameDataVersions, GuildMatchStore store) {
+        Mode mode = Mode.GUILD_WAR;
+        List<Long> locked = new ArrayList<>();
+        try {
+            List<Long> notReady = new ArrayList<>();
+            for (Long starter : starters) {
+                if (limiter.tryRun(starter)) {
+                    locked.add(starter);
+                } else {
+                    notReady.add(starter);
+                }
+            }
+            Integer version = mostCommon(starters, gameDataVersions);
+            for (Long starter : starters) {
+                Integer own = gameDataVersions.get(starter);
+                if (own == null || !own.equals(version) || nodes.place(starter).isPresent() || nodes.isBlocked(starter)) {
+                    notReady.add(starter);
+                }
+            }
+            if (!notReady.isEmpty()) {
+                throw new PartyNotReady(distinct(notReady));
+            }
+            List<RoomChooser.Target> targets = new ArrayList<>();
+            for (RoomChooser.Target target : targets(mode, version, 0, starters.size())) {
+                if (target.getRoomId() == null) {
+                    targets.add(target); // a guild match never shares a room
+                }
+            }
+            if (targets.isEmpty()) {
+                throw noRoom("No game-server can open a room at the moment");
+            }
+            List<BattleProfile> team = new ArrayList<>();
+            List<Stats> bonuses = new ArrayList<>();
+            for (Long starter : starters) {
+                try {
+                    BattleProfile profile = profiles.get(starter);
+                    bonuses.add(checkedBonus(profile));
+                    team.add(profile);
+                } catch (ApiException e) {
+                    if (!e.getCode().equals("AUTH_BANNED")) {
+                        throw e;
+                    }
+                    notReady.add(starter);
+                }
+            }
+            if (!notReady.isEmpty()) {
+                throw new PartyNotReady(notReady);
+            }
+            NodeApi.Lineup lineup = store.store();
+            for (int i = 0; i < targets.size() && i < MAX_TRIES; i++) {
+                GameNode node = targets.get(i).getNode();
+                NodeApi.Reservation room = nodes.reserve(node, mode.name(), lineup);
+                if (room.isHeld()) {
+                    for (Long starter : starters) {
+                        if (nodes.isBlocked(starter)) {
+                            notReady.add(starter); // banned meanwhile: the room waits for nobody and ends its match itself
+                        }
+                    }
+                    if (!notReady.isEmpty()) {
+                        throw new PartyNotReady(notReady);
+                    }
+                    if (!store.opened(lineup.getGuildMatchId(), node, room.getRoomId())) {
+                        throw new ApiException(HttpStatus.CONFLICT, "GUILD_MATCH_ENDED", "The guild match ended before it started");
+                    }
+                    Instant now = clock.instant();
+                    Map<Long, PlayAnswer> answers = new LinkedHashMap<>();
+                    for (int m = 0; m < team.size(); m++) {
+                        holds.add(node.getId(), room.getRoomId(), now);
+                        answers.put(starters.get(m), sign(team.get(m), bonuses.get(m), node, room.getRoomId(), mode));
+                    }
+                    return new GuildRoom(lineup.getGuildMatchId(), node, room.getRoomId(), answers);
+                }
+                log.info("Play: guild match {} got no room on node {}: {}", lineup.getGuildMatchId(), node.getId(), room.getRefusal());
+            }
+            throw noRoom("No game-server can open a room at the moment");
+        } finally {
+            for (Long account : locked) {
+                limiter.finished(account);
+            }
+        }
+    }
+
+    /** The game data version of most starters with a socket (of two as common, the newer); null if none has a socket. */
+    private static Integer mostCommon(List<Long> starters, Map<Long, Integer> versions) {
+        Map<Integer, Integer> counts = new LinkedHashMap<>();
+        for (Long starter : starters) {
+            Integer version = versions.get(starter);
+            if (version != null) {
+                counts.merge(version, 1, Integer::sum);
+            }
+        }
+        Integer best = null;
+        for (Map.Entry<Integer, Integer> e : counts.entrySet()) {
+            if (best == null || e.getValue() > counts.get(best) || e.getValue().equals(counts.get(best)) && e.getKey() > best) {
+                best = e.getKey();
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Back into the guild match (D165(4), D175): a starter of an open guild match whose room is open gets a ticket for that room, also
+     * when the mode was switched off or the node drains since then: its side is its seat. A place elsewhere is given up first.
+     */
+    private PlayAnswer backToGuildMatch(long accountId, Mode mode, int gameDataVersion) {
+        if (nodes.isBlocked(accountId)) {
+            throw banned();
+        }
+        GuildMatches.Room match = guildMatches.roomOf(accountId).filter(r -> r.getMode() == mode).orElseThrow(() -> new ApiException(
+                HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is played only in guild matches"));
+        NodeView view = nodes.node(match.getNode()).filter(NodeView::isUp).orElseThrow(() -> noRoom("The game-server of your guild match"
+                + " doesn't answer"));
+        if (view.getStatus().getGameDataVersion() != gameDataVersion) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAY_GAME_DATA_MISMATCH", "The game-server of your guild match has game data"
+                    + " version " + view.getStatus().getGameDataVersion() + ": update the game");
+        }
+        BattleProfile profile = profiles.get(accountId);
+        Stats bonus = checkedBonus(profile);
+        GameNode node = view.getNode();
+        NodeApi.Reservation seat = nodes.reserve(node, mode.name(), match.getRoomId(), Collections.singletonList(accountId), null);
+        if (!seat.isHeld()) {
+            log.info("Play: account {} can't go back to guild match {} in room {} on node {}: {}", accountId, match.getGuildMatchId(),
+                    match.getRoomId(), node.getId(), seat.getRefusal());
+            if ("ROOM_GONE".equals(seat.getRefusal()) || "NOT_LISTED".equals(seat.getRefusal())) {
+                throw new ApiException(HttpStatus.CONFLICT, "PLAY_GUILD_MATCH_OVER", "Your guild match is over");
+            }
+            throw unavailable(); // the node didn't answer in time: try again
+        }
+        Optional<Place> own = nodes.place(accountId);
+        if (own.isPresent() && !own.get().isIn(node.getId(), match.getRoomId())) {
+            Optional<NodeView> ownNode = nodes.node(own.get().getNode());
+            if (ownNode.isPresent() && ownNode.get().isUp() && !nodes.kickOn(ownNode.get().getNode(), accountId, "DUPLICATE")) {
+                throw unavailable(); // the old tank or ticket may still be used: no second one
+            }
+        }
+        return ticket(profile, bonus, node, seat.getRoomId(), mode);
     }
 
     /** @throws PartyNotReady with the members that left or joined */

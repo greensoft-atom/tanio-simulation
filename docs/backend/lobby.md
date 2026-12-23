@@ -77,17 +77,20 @@ emotes and the party are socket messages. A change made over REST is pushed over
 | `party.invite {accountId}` · `party.accept {inviteId}` · `party.decline {inviteId}` · `party.leave` · `party.kick {accountId}` · `party.promote {accountId}` | §10 |
 | `party.play {mode}` | the leader: the whole party plays (§10) |
 | `guild.broadcast {phraseId}` or `{emoteId}` | leader and vices, step 3e (`guild.md` §4) |
+| `squad.open {size}` · `squad.join` · `squad.leave` · `squad.kick {accountId}` · `squad.ready {ready}` · `squad.close` | Guild War squads, step 4g (§11) |
+| `squad.queue` · `squad.unqueue` · `squad.accept {challengeId}` | the opener: the ranked queue, or a challenge to my guild (§11) |
 
 | Lobby → client | When |
 |---|---|
-| `hello {me, friends, requests, party?, guild?, modes, catalogVersion, serverTime}` | after the connect: own card, friends `[{card, presence}]`, open requests `{incoming, outgoing}` (as `friend.request`), the open modes, the party if it still exists (as `party`), the own guild `{guildId, tag, role}` (3e; the rest with `GET /social/guild`), the catalog version (§9) |
+| `hello {me, friends, requests, party?, guild?, modes, catalogVersion, serverTime, squad?}` | after the connect: own card, friends `[{card, presence}]`, open requests `{incoming, outgoing}` (as `friend.request`), the open modes, the party if it still exists (as `party`), the own guild `{guildId, tag, role}` (3e; the rest with `GET /social/guild`), the catalog version (§9), the squad of my guild (4g, as `squad`) |
 | `presence {accountId, status, mode?, roomId?}` | a friend or party member changed (§7) |
 | `friend.request {id, card, createdAt}` (the sender's card) · `friend.added {card, presence}` · `friend.removed {accountId}` · `friend.request.gone {id}` | §8 |
 | `chat.quick {from, channel, phraseId}` · `emote {from, channel, emoteId}` | §9 |
 | `party.invited {inviteId, from, members, expiresAt}` (`from` and `members` are cards) · `party {partyId, leader, members, createdAt}` (`members` = `[{card, presence}]`, in the order they joined) · `party.gone {partyId, reason}` (`LEFT`, `KICKED`, `OFFLINE`, `ENDED`, `BROKEN`) | §10 |
-| `match.found {mode, wsPath, ticket, expiresAt}` | after `party.play`, to each member, before the leader's `ok` (§10) |
+| `match.found {mode, wsPath, ticket, expiresAt}` | after `party.play`, to each member, before the leader's `ok` (§10); to each starter of a guild match (§11) |
+| `squad {squadId, guildId, opener, size, state, members, queuedAt?, guildMatchId?, createdAt}` · `squad.gone {squadId, reason}` · `squad.closed {squadId, guildId}` · `squad.failed {code, message, accountIds}` | §11 |
 | `guild.updated {guildId}` · `guild.broadcast {from, phraseId?, emoteId?}` | step 3e: something of my guild changed, or I joined or left one (the client loads `GET /social/guild` again) · a broadcast of the leader or a vice (`guild.md` §4) |
-| `notify {kind, data}` | `NOTICE {text}` from an admin to everybody online (3a); 3e: `GUILD_INVITE {inviteId, guild, invitedBy}` (cards) to the invited player, `GUILD_REQUEST {requestId, guildId, card}` to leader and vices without a block with the player (once an hour for the same request), `GUILD_ACCEPTED {guildId}` to the accepted player, `GUILD_KICKED {guildId}` to the kicked one. More kinds later (§1) |
+| `notify {kind, data}` | `NOTICE {text}` from an admin to everybody online (3a); 3e: `GUILD_INVITE {inviteId, guild, invitedBy}` (cards) to the invited player, `GUILD_REQUEST {requestId, guildId, card}` to leader and vices without a block with the player (once an hour for the same request), `GUILD_ACCEPTED {guildId}` to the accepted player, `GUILD_KICKED {guildId}` to the kicked one; 4g: `GUILD_CHALLENGE` (the challenge, as `GET /social/guild/challenges`) to the leader and vices of the challenged guild, `GUILD_CHALLENGE_DECLINED` to who challenged. More kinds later (§1) |
 | `pong` | answer to `ping` |
 
 ## 4. Matchmaking
@@ -319,3 +322,23 @@ by re-inviting.
 
 After a game each member comes back to the lobby alone (Leave); the party is still there, and the leader can play again when all are
 back. A party survives a lobby restart only on the phones: they send the invites again.
+
+## 11. Guild War squads (Phase 4, step 4g, D175)
+
+A squad is the list of starters of one guild for a guild match (`guild-battles.md` §3). Like a party it lives only in the lobby's
+memory: a lobby restart ends every squad (a match that runs goes on; its starters get back in with `/play`).
+
+| Rule | Value |
+|---|---|
+| Open | `squad.open {size}` by the leader or a vice: 5 (ranked or a challenge) or 10 (a challenge). One squad per guild (`GUILD_SQUAD_EXISTS`). The opener is a member, and ready from the start |
+| Who plays | a member of the guild for `guild.treasury-member-hours` (24 h, `GUILD_WAR_TOO_NEW`), so a guild can't borrow players for one match. Every member of the squad is a starter; at most `size` join (`GUILD_SQUAD_FULL`), and the opener kicks to choose |
+| Join, ready | `squad.join` while the squad forms (`GUILD_SQUAD_BUSY` in the queue or at the start, `GUILD_SQUAD_PLAYING` in a match); a squad of another guild that the player is still in is left first. `squad.ready {ready: true\|false}`; not ready takes a queued squad out of the queue |
+| Leave | `squad.leave` (also without a squad: `ok`), `squad.kick {accountId}` by the opener, a socket gone for 60 s, or no longer a member of the guild (both checked every second, not while the squad starts or plays: a short failure of the guild directory can't end a match's squad). The opener leaving or `squad.close` ends the squad. Nobody leaves during the second of a start (`GUILD_SQUAD_BUSY`) |
+| Queue | `squad.queue` by the opener: a squad of 5, full and everybody ready, `mode.GUILD_WAR.enabled` on, in `guild-war.open-hours` (`PLAY_MODE_CLOSED`, `GUILD_WAR_QUEUE_CLOSED`). The guild's rating is read then. `squad.unqueue`. When the mode goes off or the hours end, the queued squads form again |
+| Matching | every second, the longest waiting squad first: another queued squad whose rating is at most 100 away, plus 50 for every 15 s of the longer wait, any after 2 min. Blue = the squad that waited longer. One squad per guild, so a guild never meets itself |
+| Challenge | `squad.accept {challengeId}` by the opener of the challenged guild: an open challenge to my guild (`GUILD_CHALLENGE_GONE`), my squad and the challenger's both full, ready and of its size (`GUILD_SQUAD_NOT_READY`, `GUILD_CHALLENGER_NOT_READY`, `GUILD_SQUAD_SIZE`). Blue = who challenged. The opener's `ok` comes first, then the squads `STARTING` |
+| Start | both squads are `STARTING`. On a thread of its own (the socket timer never waits) the lobby takes the play lock of every starter and checks them as `party.play` does (a socket, no place, the game data version of most starters, of two as common the newer; not banned); stores the guild match (every starter still a member for 24 h; the challenge `ACCEPTED`); opens a new closed room with the lineup on a node that plays `GUILD_WAR`, at most 3 tries; marks the room in the match (`RESERVED`; a match that an admin ended meanwhile → `GUILD_MATCH_ENDED`); signs a ticket for each. Then `match.found` to each starter and the squads `PLAYING`. From the tickets on the match is played, whatever fails after that: a starter without its `match.found` gets back in (below). A start that hangs for 2 min: both squads form again |
+| Failure | `squad.failed {code, message, accountIds}` to each squad, with only its own starters in `accountIds`, then the squads as they are back; the opener stays ready. `GUILD_WAR_NOT_READY`: the named starters aren't ready any more, their squad forms again, the other one goes back to the queue (if it was queued). Any other code (`PLAY_NO_ROOM`, `GUILD_MATCH_ENDED`, …): both squads form again. A stored match whose starters got no ticket is `VOID` (`NO_ROOM`, else `START_FAILED`), and its challenge is open again |
+| The end | the result, the timeout or an admin ends the match: its squads form again, only the opener ready. A squad that plays for 1 h forms again anyway (the end got lost) |
+| Back in | a starter whose app dropped calls `POST /play {mode: GUILD_WAR}`: a ticket for the same room while the match is open (also when the mode was switched off), `PLAY_GUILD_MATCH_OVER` at its end screen or when the room is gone, `PLAY_UNAVAILABLE` (503, try again) when its node doesn't answer |
+| Pushes | `squad {squadId, guildId, opener, size, state, members [{card, ready}], queuedAt?, guildMatchId?, createdAt}` to every online member of the guild after each change (`state` = `FORMING`, `QUEUED`, `STARTING` or `PLAYING`); `squad.gone {squadId, reason}` to who is no longer in it: `LEFT`, `KICKED`, `OFFLINE`, `NOT_MEMBER`, `CLOSED` (the opener closed or left it), `BROKEN` (an admin); `squad.closed {squadId, guildId}` to the guild when it ended. `hello` has the squad of my guild |

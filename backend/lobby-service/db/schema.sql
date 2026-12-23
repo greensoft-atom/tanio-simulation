@@ -203,6 +203,7 @@ CREATE TABLE guild_stats (
   play_seconds  BIGINT NOT NULL DEFAULT 0,
   rating        INT NOT NULL DEFAULT 1000,
   rating_season INT NOT NULL,               -- the season this rating belongs to. Moving halfway back to 1000 happens only once per season
+  ranked_wars   INT NOT NULL DEFAULT 0,     -- rated Guild Wars played; the rating board shows guilds with one or more
   PRIMARY KEY (guild_id),
   KEY ix_rating (rating DESC),
   CONSTRAINT fk_guild_stats_guild_id FOREIGN KEY (guild_id) REFERENCES guild(id)
@@ -279,7 +280,7 @@ CREATE TABLE guild_challenge (
   players_per_side INT NOT NULL,
   rule_set         VARCHAR(16) COLLATE ascii_bin NOT NULL,
   starts_at        DATETIME(3) NULL,                        -- empty = now
-  status           VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- OPEN, ACCEPTED, DECLINED, CANCELLED, EXPIRED, PLAYED
+  status           VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- OPEN, ACCEPTED, DECLINED, CANCELLED, EXPIRED
   created_by       BIGINT NOT NULL,
   guild_match_id   BIGINT NULL,
   created_at       DATETIME(3) NOT NULL,
@@ -288,7 +289,8 @@ CREATE TABLE guild_challenge (
   KEY ix_from_guild_id_status (from_guild_id, status),
   KEY ix_to_guild_id_status (to_guild_id, status),
   KEY ix_status_expires_at (status, expires_at),
-  KEY ix_created_at (created_at)
+  KEY ix_created_at (created_at),
+  KEY ix_guild_match_id (guild_match_id)
 );
 
 CREATE TABLE contest (
@@ -380,13 +382,13 @@ CREATE TABLE guild_match (
   rule_set         VARCHAR(16) COLLATE ascii_bin NOT NULL,                   -- KILLS, DOMINATION, CLASH
   stat_policy      VARCHAR(16) COLLATE ascii_bin NOT NULL DEFAULT 'NORMAL',  -- NORMAL, EQUAL
   rated            BOOLEAN NOT NULL,                                         -- decided at the start: the 4th war of the same two guilds on one day isn't rated
-  paid             BOOLEAN NOT NULL,                                         -- decided at the start: over the daily limit there's no treasury income
+  paid             BOOLEAN NOT NULL,                                         -- = rated: only a rated war pays; guild-war.paid-matches a day is checked at the result
   contest_id       BIGINT NULL,
   bracket_round    INT NULL,
   bracket_slot     INT NULL,
   game_no          INT NULL,                                                 -- 1-3 in a best-of-3 final, otherwise 1
   attempt          INT NOT NULL DEFAULT 1,                                   -- 2 = replayed after a VOID match
-  status           VARCHAR(16) COLLATE ascii_bin NOT NULL,                   -- CREATED, RESERVED, PLAYING, FINISHED, VOID
+  status           VARCHAR(16) COLLATE ascii_bin NOT NULL,                   -- CREATED, RESERVED (the room is open), FINISHED, VOID
   node             INT NULL,
   room_id          VARCHAR(24) COLLATE ascii_bin NULL,
   match_id         BINARY(16) NULL,                                          -- the result in tanio_ranking
@@ -394,17 +396,18 @@ CREATE TABLE guild_match (
   started_at       DATETIME(3) NULL,
   ended_at         DATETIME(3) NULL,
   deadline_at      DATETIME(3) NULL,
-  end_reason       VARCHAR(16) COLLATE ascii_bin NULL,
+  end_reason       VARCHAR(16) COLLATE ascii_bin NULL,                       -- GOAL, TIME, FORFEIT; VOID, DRAIN, NO_ROOM, START_FAILED, TIMEOUT, ADMIN
   created_at       DATETIME(3) NOT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_contest_id_bracket_round_bracket_slot_game_no_attempt (contest_id, bracket_round, bracket_slot, game_no, attempt),
   KEY ix_status_scheduled_at (status, scheduled_at),
+  KEY ix_status_deadline_at (status, deadline_at),
   CONSTRAINT fk_guild_match_contest_id FOREIGN KEY (contest_id) REFERENCES contest(id)
 );
 
 CREATE TABLE guild_match_side (
   guild_match_id  BIGINT NOT NULL,
-  team            INT NOT NULL,               -- 0-3
+  team            INT NOT NULL,               -- 1 Blue, 2 Red, 3 Green, 4 Purple
   guild_id        BIGINT NOT NULL,
   score           INT NOT NULL DEFAULT 0,
   place           INT NULL,
@@ -422,8 +425,9 @@ CREATE TABLE guild_match_player (
   team           INT NOT NULL,
   played         BOOLEAN NOT NULL DEFAULT FALSE,
   kills          INT NOT NULL DEFAULT 0,
-  score          BIGINT NOT NULL DEFAULT 0,
+  seconds        BIGINT NOT NULL DEFAULT 0,  -- active seconds in the match
   PRIMARY KEY (guild_match_id, account_id),
+  KEY ix_account_id (account_id),
   CONSTRAINT fk_guild_match_player_guild_match_id FOREIGN KEY (guild_match_id) REFERENCES guild_match(id)
 );
 

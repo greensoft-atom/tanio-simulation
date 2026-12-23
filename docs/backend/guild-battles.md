@@ -1,8 +1,8 @@
 # Guild Battles and Contests
 
-Status: **DESIGN v1.2**. Implements D40–D43, D61 (requirements R8, R12) and D165. Service: `lobby-service`, modules `guild`
-(matches, rating) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms: the Guild War room is built
-(step 4g part 1, D174, `game-modes.md` §9).
+Status: **DESIGN v1.2**; Guild War is built (step 4g, D174, D175), Guild Clash comes in step 4h and the contests in Phase 5.
+Implements D40–D43, D61 (requirements R8, R12) and D165. Service: `lobby-service`, modules `guild` (matches, rating, boards),
+`live` (squads) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms (`game-modes.md` §9).
 Numbers marked **(default)** are starting values in config/seed data.
 
 ## 1. Overview
@@ -66,6 +66,10 @@ but made of one guild and up to 10 starters.
 Who may play: members of the guild for ≥ 24 h **(default)**, so guilds can't borrow strong players for
 one match. Only the leader and vices can open a squad, queue, challenge or register.
 
+**As built (step 4g part 2, D175)**: the squad messages and their rules are in `lobby.md` §11. One squad per guild, of 5 or 10;
+every member of the squad is a starter (the opener kicks to choose), so there are no substitutes; the 24 h are
+`guild.treasury-member-hours`. Only the opener queues, kicks, closes and accepts; the leader and the vices open and challenge.
+
 ## 4. Matchmaking, challenges, rating
 
 **Ranked queue**: squads are matched by guild rating. The allowed difference starts at ±100 and grows by
@@ -81,6 +85,13 @@ leader or vice accepts or declines. An immediate challenge expires after 10 min,
 if they gave rating or gems, two friendly guilds could trade wins.
 
 **Rating**: Elo, start 1000, K = 32, changed only by Ranked Guild Wars.
+
+**As built (step 4g part 2, D175)**: the matcher runs every second (`lobby.md` §11) with the rating read when a squad queues;
+Blue is the squad that waited longer, or the guild that challenged. Challenges are immediate only: `POST /social/guild/challenges
+{guildId, playersPerSide}` by the leader or a vice, open 10 min, at most 5 open per guild and one to the same guild; the
+leader and vices of the other guild get `notify GUILD_CHALLENGE` and decline over REST or accept with `squad.accept` (both squads
+ready). A challenge whose start finds no room is open again. The guild boards are `GET /social/guild-boards?board=rating|week`
+(top 100, read again after 30 s). The tiers and the scheduled challenges come with the seasons (Phase 5).
 
 | Tier | Bronze | Silver | Gold | Platinum | Diamond |
 |---|---|---|---|---|---|
@@ -164,6 +175,20 @@ Limits against farming: the first 10 guild matches per guild and game day pay tr
 guilds can play at most 3 rated wars against each other per day (later ones are unrated and unpaid); a
 forfeit win pays half.
 
+**As built (step 4g part 2, D175)**, for a rated war, in the transaction of its `MatchRecorded`, to each active guild:
+
+| What | Value |
+|---|---|
+| Rating | Elo of the ratings at the result (K 32, zero-sum, never below 0). A forfeit: the side that didn't come loses its change, the winner gets 0 |
+| Guild points (of the game week, `guild_points`) | win 30 (by forfeit 15), draw 15, loss 5 (by forfeit 0) |
+| Treasury (blue) | per starter who played (a final life in the match): win 40 + 1 per kill of the side, draw 20, loss 10; a forfeit win half, a forfeit loss nothing; × the level bonus; only within `guild-war.paid-matches` (10) paid guild matches of the guild on the game day, and within `guild.treasury-daily-cap` together with the team-mode income; ledger reason `GUILD_MATCH` |
+| Guild exp | `2 × (kills of the side × guild.exp-per-kill + starters who played × guild.exp-per-win if won)`, a forfeit win half |
+| Counters | `guild_stats`: a match, a win, kills, seconds, `rating`, `ranked_wars` + 1; `guild_points.ranked_wars` + 1 |
+
+`rated` (and so `paid`) is decided when the match is stored: a ranked war of two guilds that had `guild-war.rated-per-pair` (3)
+rated wars on this game day is played for nothing. A challenge gives the guilds nothing; a guild that is gone gets nothing. The
+players keep their personal rewards from player-service in every case.
+
 ## 7. Match lifecycle and failures
 
 lobby-service owns the state of a guild match. The game-server only plays it.
@@ -190,6 +215,22 @@ CREATED → RESERVED (room held) → PLAYING → FINISHED
 | No room capacity at tournament time | avoided: the matcher stops opening new rooms in other modes when the free rooms equal the number of scheduled matches in the next 10 min |
 
 A contest prize has a unique key `(contest_id, guild_id)`, so it's paid once.
+
+**As built (step 4g part 2, D175)**: the states are `CREATED` (stored), `RESERVED` (its room is open), `FINISHED` and `VOID`; there
+is no `PLAYING`, as the lobby doesn't hear when the warm-up ends. Every change locks the match row first, so a match ends once.
+The room is marked in the match (`RESERVED`) before any starter gets a ticket; a match that an admin ended meanwhile gives none.
+
+| End | `end_reason` |
+|---|---|
+| The result: `GOAL`, `TIME` or `FORFEIT` | as the room's; FINISHED with the sides (kills, place, ratings, treasury income) and the starters (played, kills, seconds) |
+| The result: `VOID` (both sides short, everybody left) or `DRAIN` | VOID with the match id; no rating or rewards |
+| No node opened the room | `NO_ROOM`: VOID; its challenge is open again |
+| Another failure before the tickets (a starter banned meanwhile, a database error) | `START_FAILED`: VOID; its challenge is open again |
+| No result 10 min after the deadline (start + warm-up + time limit + overtime + end screen) | `TIMEOUT`: a job every minute; a crashed node, a lost result. A later result changes nothing in the lobby |
+| An admin, `POST /admin/lobby/guild-matches/{id}/void {reason}` | `ADMIN`, with an audit row |
+
+The first row of the failure table is built only as the timeout: the lobby doesn't watch node restarts for guild matches. A
+starter who drops gets back in with `POST /play {mode: GUILD_WAR}` (`lobby.md` §11).
 
 ## 8. Capacity
 

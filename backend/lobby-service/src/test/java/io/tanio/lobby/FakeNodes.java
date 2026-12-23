@@ -45,6 +45,8 @@ public class FakeNodes implements NodeApi {
         public final Deque<String> refusals = new ArrayDeque<>();
         /** "room-or-new:account" per reservation. */
         public final List<String> reservations = new ArrayList<>();
+        /** The lineups of the guild match rooms that were asked for. */
+        public final List<Lineup> lineups = new ArrayList<>();
         public final List<Switches> switchesSent = new ArrayList<>();
         /** "account:reason" per kick. */
         public final List<String> kicks = new ArrayList<>();
@@ -106,6 +108,18 @@ public class FakeNodes implements NodeApi {
             id = n.id + "-" + (100 + ++n.roomNumbers);
             n.room(id, 0, 1, 0);
         }
+        return Reservation.held(id, Instant.now().plusSeconds(30));
+    }
+
+    @Override
+    public Reservation reserve(GameNode node, String mode, Lineup lineup) {
+        Node n = up(node);
+        n.lineups.add(lineup);
+        if (!n.refusals.isEmpty()) {
+            return Reservation.refused(n.refusals.poll());
+        }
+        String id = n.id + "-" + (100 + ++n.roomNumbers);
+        n.rooms.add(new NodeStatus.RoomRow(id, mode, 0, 0, 0, 15, 0.5, null));
         return Reservation.held(id, Instant.now().plusSeconds(30));
     }
 

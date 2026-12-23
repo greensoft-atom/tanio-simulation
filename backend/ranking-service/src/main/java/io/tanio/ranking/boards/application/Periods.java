@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
-import java.time.temporal.IsoFields;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -73,9 +72,9 @@ public class Periods {
         return day.toString();
     }
 
-    /** ISO week with the ISO week-based year: 2027-01-01 is in 2026-W53. Keys of one format sort like their weeks. */
+    /** ISO week with the ISO week-based year (GameDay.weekKey, also the guild points of the lobby). */
     static String weekKey(LocalDate day) {
-        return String.format("%d-W%02d", day.get(IsoFields.WEEK_BASED_YEAR), day.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
+        return GameDay.weekKey(day);
     }
 
     Optional<String> seasonKey(LocalDate day) {

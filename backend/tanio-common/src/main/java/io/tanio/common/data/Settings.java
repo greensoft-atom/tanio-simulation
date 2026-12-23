@@ -1,9 +1,12 @@
 package io.tanio.common.data;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,6 +22,7 @@ public class Settings {
     /** The names that the code asked for. They're checked every time the table is read. */
     private final Set<String> numbers = ConcurrentHashMap.newKeySet();
     private final Set<String> texts = ConcurrentHashMap.newKeySet();
+    private final Set<String> lists = ConcurrentHashMap.newKeySet();
     private final Cached<Map<String, String>> values;
 
     public Settings(JdbcTemplate jdbc, Clock clock) {
@@ -26,6 +30,7 @@ public class Settings {
             Map<String, String> rows = readAll(jdbc);
             numbers.forEach(name -> number(rows, name));
             texts.forEach(name -> text(rows, name));
+            lists.forEach(name -> list(rows, name));
             return rows;
         });
     }
@@ -47,6 +52,13 @@ public class Settings {
         text(values.get(), name);
         texts.add(name);
         return () -> text(values.get(), name);
+    }
+
+    /** A JSON list of texts of the table: ["18:00-23:00"]; [] is empty. Ask for it in the constructor, like a number. */
+    public Supplier<List<String>> list(String name) {
+        list(values.get(), name);
+        lists.add(name);
+        return () -> list(values.get(), name);
     }
 
     /** After a change by this instance. The other instances see it after at most 60 seconds. */
@@ -73,6 +85,18 @@ public class Settings {
             // the message below says what is wrong
         }
         throw new IllegalStateException("Table setting: '" + name + "' must be a text in quotes, like \"1.0.0\", not " + value);
+    }
+
+    private static List<String> list(Map<String, String> rows, String name) {
+        String value = value(rows, name);
+        try {
+            if (value.startsWith("[")) {
+                return Collections.unmodifiableList(JSON.readValue(value, new TypeReference<List<String>>() { }));
+            }
+        } catch (JsonProcessingException e) {
+            // the message below says what is wrong
+        }
+        throw new IllegalStateException("Table setting: '" + name + "' must be a list of texts, like [\"18:00-23:00\"], not " + value);
     }
 
     private static String value(Map<String, String> rows, String name) {

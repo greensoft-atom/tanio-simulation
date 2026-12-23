@@ -7,6 +7,7 @@ import io.tanio.common.admin.ReasonRequest;
 import io.tanio.common.security.CurrentAccount;
 import io.tanio.lobby.admin.application.AdminSocialService;
 import io.tanio.lobby.live.application.PartyService;
+import io.tanio.lobby.live.application.SquadService;
 import io.tanio.lobby.live.application.SocketInfo;
 import io.tanio.lobby.social.application.Relations;
 import java.util.Collections;
@@ -85,5 +86,18 @@ public class AdminSocialController {
     Map<String, Boolean> breakParty(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ReasonRequest request,
             HttpServletRequest http) {
         return Collections.singletonMap("broken", social.breakParty(AdminCall.of(adminId, http, request), id));
+    }
+
+    @Operation(summary = "The Guild War squads in the lobby's memory, the oldest first: state and members with their cards")
+    @GetMapping("/squads")
+    List<SquadService.SquadInfo> squads() {
+        return social.squads();
+    }
+
+    @Operation(summary = "End a squad: every member gets squad.gone with BROKEN; a guild match it plays goes on")
+    @PostMapping("/squads/{id}/break")
+    Map<String, Boolean> breakSquad(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ReasonRequest request,
+            HttpServletRequest http) {
+        return Collections.singletonMap("broken", social.breakSquad(AdminCall.of(adminId, http, request), id));
     }
 }

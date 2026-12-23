@@ -1,5 +1,6 @@
 package io.tanio.lobby.guild.domain;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -28,12 +29,14 @@ public interface GuildMemberRepository extends JpaRepository<GuildMember, Long> 
     long countByGuildIdAndRole(long guildId, GuildRole role);
 
     /** For the memory of the lobby (GuildDirectory): the members of all active guilds. */
-    @Query("select m.accountId as accountId, m.guildId as guildId, m.role as role, g.tag as tag from GuildMember m, Guild g"
+    @Query("select m.accountId as accountId, m.guildId as guildId, m.role as role, g.tag as tag, m.joinedAt as joinedAt"
+            + " from GuildMember m, Guild g"
             + " where m.guildId = g.id and g.status = io.tanio.lobby.guild.domain.GuildStatus.ACTIVE")
     List<ActiveMember> allActive();
 
     /** The same for some accounts. */
-    @Query("select m.accountId as accountId, m.guildId as guildId, m.role as role, g.tag as tag from GuildMember m, Guild g"
+    @Query("select m.accountId as accountId, m.guildId as guildId, m.role as role, g.tag as tag, m.joinedAt as joinedAt"
+            + " from GuildMember m, Guild g"
             + " where m.guildId = g.id and g.status = io.tanio.lobby.guild.domain.GuildStatus.ACTIVE and m.accountId in :accountIds")
     List<ActiveMember> activeOf(@Param("accountIds") Collection<Long> accountIds);
 
@@ -46,5 +49,7 @@ public interface GuildMemberRepository extends JpaRepository<GuildMember, Long> 
         GuildRole getRole();
 
         String getTag();
+
+        Instant getJoinedAt();
     }
 }

@@ -4,11 +4,17 @@ import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminCall;
 import io.tanio.common.data.Transactions;
 import io.tanio.common.web.PageQuery;
+import io.tanio.common.web.PageResponse;
+import io.tanio.lobby.guild.application.ChallengeInfo;
 import io.tanio.lobby.guild.application.GuildAdminInfo;
+import io.tanio.lobby.guild.application.GuildChallenges;
+import io.tanio.lobby.guild.application.GuildMatchInfo;
+import io.tanio.lobby.guild.application.GuildMatches;
 import io.tanio.lobby.guild.application.GuildService;
 import io.tanio.lobby.guild.application.GuildTreasury;
 import io.tanio.lobby.guild.application.TreasuryInfo;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.springframework.stereotype.Service;
@@ -26,6 +32,8 @@ public class AdminGuildService {
     private final GuildService guilds;
     private final GuildTreasury treasury;
     private final AdminAudit audit;
+    private final GuildMatches guildMatches;
+    private final GuildChallenges challenges;
     private final Transactions transactions;
 
     public List<GuildAdminInfo> search(String query) {
@@ -107,6 +115,32 @@ public class AdminGuildService {
         int guilds;
         long members;
         long leavers;
+    }
+
+    // ---------------------------------------------------------------- guild war (D175)
+
+    /** The guild matches of a guild, newest first. */
+    public PageResponse<GuildMatchInfo> matches(long guildId, PageQuery page) {
+        return guildMatches.ofGuild(guildId, page);
+    }
+
+    public GuildMatchInfo match(long guildMatchId) {
+        return guildMatches.details(guildMatchId);
+    }
+
+    /** Ends an open guild match as VOID, without rewards: a room that hangs, a match played by mistake. */
+    public GuildMatchInfo voidMatch(AdminCall by, long guildMatchId) {
+        return transactions.run(() -> {
+            GuildMatchInfo after = guildMatches.voidByAdmin(guildMatchId);
+            audit.write(by, "GUILD_MATCH_VOID", "GUILD_MATCH", guildMatchId, "guilds", after.getSides().stream()
+                    .map(side -> side.getGuild().getGuildId()).collect(Collectors.toList()));
+            return after;
+        });
+    }
+
+    /** The 50 newest challenges that the guild sent or got. */
+    public List<ChallengeInfo> challenges(long guildId) {
+        return challenges.ofGuild(guildId);
     }
 
     /** @return the guild after it; a guild that waited for its fee is removed, then the answer shows it as it was */

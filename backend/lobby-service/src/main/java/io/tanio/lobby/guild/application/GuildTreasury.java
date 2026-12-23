@@ -127,6 +127,25 @@ public class GuildTreasury {
         guilds.updated(guild);
     }
 
+    /**
+     * The income of a guild match (guild-battles.md §6, D175): at most what is left of the guild's daily cap, which it shares with the
+     * team income. Under the lock of the guild row, in the transaction of the result; once per guild match. The caller publishes the
+     * change of the guild.
+     *
+     * @return the blue gems paid
+     */
+    long guildMatchIncome(Guild guild, long amount, LocalDate day, long guildMatchId) {
+        long left = Math.max(0, settings.treasuryDailyCap() - daily.incomeOn(guild.getId(), day).orElse(0L));
+        long paid = Math.min(amount, left);
+        String ref = Long.toString(guildMatchId);
+        if (paid <= 0 || ledger.existsByGuildIdAndReasonAndRefId(guild.getId(), TreasuryReason.GUILD_MATCH, ref)) {
+            return 0;
+        }
+        book(guild, paid, TreasuryReason.GUILD_MATCH, ref);
+        daily.addIncome(guild.getId(), day, paid);
+        return paid;
+    }
+
     // ---------------------------------------------------------------- payouts
 
     /**

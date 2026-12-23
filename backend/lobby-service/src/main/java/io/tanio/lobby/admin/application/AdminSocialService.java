@@ -5,6 +5,7 @@ import io.tanio.common.admin.AdminCall;
 import io.tanio.common.data.Transactions;
 import io.tanio.lobby.live.application.CloseCode;
 import io.tanio.lobby.live.application.PartyService;
+import io.tanio.lobby.live.application.SquadService;
 import io.tanio.lobby.live.application.SocketInfo;
 import io.tanio.lobby.live.application.SocketService;
 import io.tanio.lobby.live.application.Sockets;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Admin endpoints of the social part of the lobby (administration.md §4.5): notices, sockets, a player's friends (3a); the chat
- * catalog and parties (3b). Every change has an audit row.
+ * catalog and parties (3b); the Guild War squads (4g). Every change has an audit row.
  */
 @Service
 @RequiredArgsConstructor
@@ -29,6 +30,7 @@ public class AdminSocialService {
     private final Sockets sockets;
     private final FriendService friends;
     private final PartyService parties;
+    private final SquadService squads;
     private final CatalogService catalog;
     private final AdminAudit audit;
     private final Transactions transactions;
@@ -102,6 +104,20 @@ public class AdminSocialService {
         }
         transactions.run(() -> audit.write(by, "PARTY_BREAK", "PARTY", partyId));
         return parties.breakUp(partyId);
+    }
+
+    /** The Guild War squads (D175). */
+    public List<SquadService.SquadInfo> squads() {
+        return squads.list();
+    }
+
+    /** Every member gets squad.gone with BROKEN, the guild squad.closed; a match it plays goes on. @return false without the squad */
+    public boolean breakSquad(AdminCall by, long squadId) {
+        if (!squads.exists(squadId)) {
+            return false;
+        }
+        transactions.run(() -> audit.write(by, "SQUAD_BREAK", "SQUAD", squadId));
+        return squads.breakUp(squadId);
     }
 
     /** The push notify {kind, data} (lobby.md §3). */

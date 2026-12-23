@@ -30,6 +30,7 @@ const SCREENS = [
   {name: 'settings', label: 'Switches', show: settings.show},
   {name: 'guilds', label: 'Guilds', show: guilds.list},
   {name: 'guild', show: guilds.one},
+  {name: 'guild-match', show: guilds.match},
   {name: 'lobby', label: 'Lobby', show: lobby.show},
   {name: 'events', label: 'Events', show: history.events},
   {name: 'audit', label: 'History', show: history.audit},

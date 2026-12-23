@@ -85,6 +85,18 @@ class HttpNodeApi implements NodeApi {
         if (withAccount != null) {
             body.put("withAccount", withAccount);
         }
+        return reservation(node, body);
+    }
+
+    @Override
+    public Reservation reserve(GameNode node, String mode, Lineup lineup) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("mode", mode);
+        body.put("lineup", lineup);
+        return reservation(node, body);
+    }
+
+    private Reservation reservation(GameNode node, Map<String, Object> body) {
         ResponseEntity<String> answer = call(reservations, node, HttpMethod.POST, "/internal/reservations", body);
         int status = answer.getStatusCodeValue();
         if (status == 409 || status == 503) {

@@ -209,7 +209,7 @@ public class PartyService {
         return id(data, "accountId");
     }
 
-    private static long id(JsonNode data, String field) {
+    static long id(JsonNode data, String field) {
         JsonNode value = data.path(field);
         if (!value.canConvertToLong() || value.asLong() <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", field + ": a number above 0");

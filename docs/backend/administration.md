@@ -1,10 +1,11 @@
 # Administration: Admin API, Database, Server
 
-Status: **v2.7** (2026-12-23, R24–R35, D93–D173). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+Status: **v2.8** (2026-12-23, R24–R35, D93–D175). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
 §8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
 ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136), v2.2 boxes, campaigns and news (§4.3, step 4a,
 D159), v2.3 quests (§4.3, step 4b, D160), v2.4 the web page (§7, step 4c, D161), v2.5 matches (§4.4, §5, §7, step 4e, D171),
-v2.6 the guild treasury (§4.5, §5, §7, step 4f, D172), v2.7 battle commands and guild cards (§4.5, §5, §7, step 4f, D173).
+v2.6 the guild treasury (§4.5, §5, §7, step 4f, D172), v2.7 battle commands and guild cards (§4.5, §5, §7, step 4f, D173), v2.8
+Guild War: guild matches, challenges, squads (§4.5, §5, §7, step 4g, D175).
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -220,6 +221,9 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 | `POST /guilds/{id}/treasury` ✔ | `{amount, reason}` with an `Idempotency-Key`: + or − (at most 1,000,000), never below 0 (`GUILD_TREASURY_TOO_LOW`), only an active guild; a ledger row `ADMIN` with the audit id; audit `GUILD_TREASURY`. Answer: the treasury as `GET` |
 | `POST /guilds/{id}/leader` ✔ | `{accountId, reason}`: a new leader from the members, for example when the leader is gone and nobody claims it; the old leader becomes a member; audit `GUILD_LEADER` |
 | `POST /guilds/{id}/disband` ✔ | `{reason}`: every member leaves at once, without the 24 h wait; name and tag are free again; what is left in the treasury is written off (`DISBAND`); audit `GUILD_DISBAND`. A guild that waits for its fee (`CREATING`) is removed; check the leader's wallet history first (§5) |
+| `GET /guilds/{id}/matches?limit=&cursor=` · `GET /guilds/{id}/challenges` ✔ | Guild War (step 4g, D175): the guild matches of a guild, newest first: kind, rated, paid, status, node and room, the result's match id (`GET /ranking/matches/{matchId}`), deadline, end reason, the sides (guild, kills, place, rating before and after, treasury income) · the 50 newest challenges that it sent or got, with status and match |
+| `GET /guild-matches/{id}` · `POST /guild-matches/{id}/void` ✔ | one guild match with its sides and starters (played, kills, seconds) · `{reason}`: end an open match as `VOID` (`ADMIN`) without rating or rewards; a later result changes nothing in the lobby; its squads form again. `GUILD_MATCH_ENDED` for a match that ended; audit `GUILD_MATCH_VOID` with the guilds |
+| `GET /squads` · `POST /squads/{id}/break` ✔ | the Guild War squads in memory, the oldest first (guild, opener, size, state, members with card and ready, queued since, guild match) · `{reason}`: end a squad, every member gets `squad.gone BROKEN` and the guild `squad.closed`; a match it plays goes on; answer `{broken}`; audit `SQUAD_BREAK` |
 | `POST /guilds/send-cards` ✔ | `{reason, leavers?}`: sends every active and disbanded guild and the members of the active ones to player-service and ranking again (`GuildChanged`, `GuildMembershipChanged`, `guild.md` §9), one transaction per guild; `leavers: true` also sends "in no guild" for every player who left a guild since step 4f (many events: after a rollback of the lobby or a restored database). Answer `{guilds, members, leavers}`; audit `GUILD_CARDS`. **Once after deploying step 4f**; harmless to repeat |
 | Contests (Phase 5): `GET`, `POST` `/contests` · `PUT /contests/{id}` · `POST /contests/{id}/publish` · `…/cancel` · `POST /contest-matches/{id}/decide` · `…/replay` | create and run contests (`guild-battles.md` §5) |
 
@@ -257,6 +261,9 @@ wait in `spool/` and are sent after the next start.
 | A guild says its match paid nothing | `GET /ranking/matches/{matchId}`: `counted`, and each member's `won` and `qualified`. No income when a member was on the losing team, fewer than 2 members won and qualified, one of them joined less than 24 h before the end, or the daily cap was reached (`todayIncome` of the treasury). No `MATCH` row at all for a counted match: a final life is missing, see the next row |
 | The nightly check reports a match | `match …: 2 of 3 final lives`: ranking never told the lobby. `GET /lobby/rooms` shows `refused` for the node: read ranking's log, fix the cause and move the file from `spool/refused/` back ("Ranking refused results"); the match then completes by itself. A life that is lost for good: the guild got no income for it; give it with `POST /lobby/guilds/{id}/treasury` if the guild asks |
 | A player says a guild payout is missing | `GET /lobby/guilds/{id}/treasury`: the `PAYOUT` row names the payout id in `refId`; `GET /player/players/{id}/wallet-history` has `GUILD_PAYOUT` with the same id. Missing there: `GET /lobby/events?status=DEAD` (the event `GuildPayoutIssued`), repair the cause, `POST /lobby/events/{id}/retry`. Never give it again with `POST …/gems`: the event would still come |
+| Open Guild War | `PUT /lobby/settings/mode.GUILD_WAR.enabled` with `{value: 1, reason}`; the nodes must play it (their `modes`). The ranked queue is open in `guild-war.open-hours` (a JSON list like `["18:00-23:00"]` in UTC; `[]` = always); `guild-war.rated-per-pair` (3) and `guild-war.paid-matches` (10) are the daily limits. Switching it off stops new guild matches; running ones play to the end and their starters still get back in |
+| A guild says its guild match gave nothing | `GET /lobby/guilds/{id}/matches`: `rated` false (the 4th war of the two guilds that day, or a challenge) gives nothing; `paid` false or `treasuryReward` 0 (the 11th paid match of the day, the daily cap, a forfeit loss, nobody of the side played). Status `VOID`: its `endReason` says why (`VOID`/`DRAIN` from the room, `NO_ROOM`, `START_FAILED`, `TIMEOUT`, `ADMIN`); `TIMEOUT` with a late result: the result came more than 10 min after the deadline, look at ranking's spool (the row below) |
+| A guild match hangs | the squads show `PLAYING` but the room is gone: `GET /lobby/guild-matches/{id}`; after 10 min past its deadline the timeout ends it by itself. Sooner: `POST /lobby/guild-matches/{id}/void {reason}`. A squad that shows `STARTING` forms again after 2 min by itself (a warning in the lobby log); `POST /lobby/squads/{id}/break` ends it at once |
 | A guild tag is missing or old on the boards or a profile card | `GET /lobby/status` and the outbox of the lobby: events to `player` or `ranking` that wait or are `DEAD` (send them again, §4.1). Then `POST /lobby/guilds/send-cards {reason}`: the copies take the same versions again; a player still shown in a guild it left: with `leavers: true`. Right after deploying step 4f, the guilds of earlier steps have no copies until this runs |
 | Update a game-server | a new release: `sudo tanio deploy <file>` drains and restarts every node, one after the other (`operations.md` §4). Only a restart: `sudo tanio restart game` |
 | Close a mode | `PUT /lobby/settings/mode.FFA.enabled` with `{value: 0, reason}`: no new players; running rooms play on |
@@ -336,8 +343,8 @@ A current Chrome, Edge or Firefox; nothing is loaded from the internet, so it wo
 | Payments | orders by status or account → one order with its details: accept (with a key) or refuse |
 | Offers, Quests, Campaigns, News | the list with an Edit button: the JSON of one thing, changed and sent back complete with `PUT`; New: a template for `POST` |
 | Switches | every setting of each service; change one with its value (a number, or a text like `1.2.0`) |
-| Guilds | search → one guild: the treasury with its ledger; rename, a new leader, a correction of the treasury, disband; send all guild cards again |
-| Lobby | a notice to everybody online; open sockets (close one); parties (break one) |
+| Guilds | search → one guild: the treasury with its ledger, its guild matches (void an open one) and challenges; rename, a new leader, a correction of the treasury, disband; send all guild cards again |
+| Lobby | a notice to everybody online; open sockets (close one); parties (break one); Guild War squads (break one) |
 | Events | the dead events of each service; send one again |
 | History | the admin history of each service, filtered by target or admin |
 

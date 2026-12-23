@@ -4,6 +4,8 @@ import io.tanio.common.data.Transactions;
 import io.tanio.lobby.guild.domain.GuildMemberRepository;
 import io.tanio.lobby.guild.domain.GuildMemberRepository.ActiveMember;
 import io.tanio.lobby.guild.domain.GuildRole;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -84,7 +86,7 @@ public class GuildDirectory {
     /** @return the guild of the account, or null */
     public synchronized Membership of(long accountId) {
         Entry entry = byAccount.get(accountId);
-        return entry == null ? null : new Membership(entry.guildId, entry.role, entry.tag);
+        return entry == null ? null : new Membership(entry.guildId, entry.role, entry.tag, entry.joinedAt);
     }
 
     /** The other members of the account's guild; empty without a guild. */
@@ -114,7 +116,7 @@ public class GuildDirectory {
     }
 
     private void put(ActiveMember row) {
-        byAccount.put(row.getAccountId(), new Entry(row.getGuildId(), row.getRole(), row.getTag()));
+        byAccount.put(row.getAccountId(), new Entry(row.getGuildId(), row.getRole(), row.getTag(), row.getJoinedAt()));
         byGuild.computeIfAbsent(row.getGuildId(), k -> new HashSet<>()).add(row.getAccountId());
     }
 
@@ -134,6 +136,12 @@ public class GuildDirectory {
         long guildId;
         GuildRole role;
         String tag;
+        Instant joinedAt;
+
+        /** A member at least this long may play guild matches (D165). */
+        public boolean memberFor(Duration time, Instant now) {
+            return !joinedAt.plus(time).isAfter(now);
+        }
     }
 
     @Value
@@ -141,5 +149,6 @@ public class GuildDirectory {
         long guildId;
         GuildRole role;
         String tag;
+        Instant joinedAt;
     }
 }

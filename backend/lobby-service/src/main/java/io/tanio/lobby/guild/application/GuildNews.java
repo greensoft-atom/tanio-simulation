@@ -22,7 +22,17 @@ public final class GuildNews {
         List<Long> accounts;
     }
 
-    /** notify {kind, data} to some players: GUILD_INVITE, GUILD_REQUEST, GUILD_ACCEPTED, GUILD_KICKED (lobby.md §3). */
+    /** A guild match ended (FINISHED or VOID, D175): the squads that played it can form again. */
+    @Value
+    public static class MatchEnded {
+        long guildMatchId;
+        List<Long> guildIds;
+    }
+
+    /**
+     * notify {kind, data} to some players: GUILD_INVITE, GUILD_REQUEST, GUILD_ACCEPTED, GUILD_KICKED, GUILD_CHALLENGE (lobby.md
+     * §3).
+     */
     @Value
     public static class Notify {
         List<Long> to;

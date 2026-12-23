@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * The match numbers of a guild (guild.md §2): matches with a qualified member, wins, the kills and the active seconds of those
- * members. The rating comes with Guild War (step 4g). Written only by its repository.
+ * members; the Elo rating of the rated Guild Wars (step 4g, D175). Written only by its repository.
  */
 @Entity
 @Table(name = "guild_stats")
@@ -25,4 +25,6 @@ public class GuildStats {
     private long playSeconds;
     private int rating;
     private int ratingSeason;
+    /** Rated Guild Wars played (D175). */
+    private int rankedWars;
 }

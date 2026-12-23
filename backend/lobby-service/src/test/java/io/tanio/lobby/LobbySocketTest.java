@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.common.data.Settings;
 import io.tanio.lobby.game.application.GameNodes;
+import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.guild.application.GuildCreation;
+import io.tanio.lobby.guild.application.GuildDirectory;
 import io.tanio.lobby.guild.application.GuildJoins;
 import io.tanio.lobby.guild.application.GuildService;
 import io.tanio.lobby.guild.domain.JoinPolicy;
@@ -90,6 +93,10 @@ class LobbySocketTest {
     GameNodes gameNodes;
     @Autowired
     TestRestTemplate http;
+    @Autowired
+    Settings settings;
+    @Autowired
+    GuildDirectory directory;
     @Autowired
     ObjectMapper json;
     private final List<Client> clients = new ArrayList<>();
@@ -534,6 +541,187 @@ class LobbySocketTest {
             long id = m.at("/card/accountId").asLong();
             assertThat(m.at("/presence/status").asText()).as("presence of " + id)
                     .isEqualTo(id == member ? "" : "ONLINE"); // the blocked member's presence isn't shown
+        }
+    }
+
+    @Test
+    void twoQueuedSquadsGetOneGuildWarRoomAndFormAgainWhenTheMatchEnds() throws Exception {
+        guildWar(true);
+        try {
+            WarGuild a = warGuild("WA");
+            WarGuild b = warGuild("WB");
+            long squadA = readySquad(a);
+            a.lead().send("{\"t\":\"squad.queue\",\"rid\":10}");
+            a.lead().next("ok");
+            readySquad(b);
+            b.phones.get(2).send("{\"t\":\"squad.queue\",\"rid\":11}");
+            assertThat(b.phones.get(2).next("error").at("/d/code").asText()).isEqualTo("GUILD_SQUAD_NOT_OPENER");
+            Client late = open(b.members.get(3)); // a second socket of a member: hello has the squad
+            assertThat(late.next("hello").at("/d/squad/members").size()).isEqualTo(5);
+            b.lead().send("{\"t\":\"squad.queue\",\"rid\":12}");
+            b.lead().next("ok");
+
+            service.tick();
+            for (WarGuild g : Arrays.asList(a, b)) {
+                for (int i = 0; i < 5; i++) {
+                    Client phone = i == 3 && g == b ? late : g.phones.get(i);
+                    assertThat(phone.next("match.found").at("/d/mode").asText()).isEqualTo("GUILD_WAR");
+                }
+            }
+            NodeApi.Lineup lineup = nodes.node(1).lineups.get(nodes.node(1).lineups.size() - 1);
+            assertThat(lineup.isFriendly()).isFalse();
+            assertThat(lineup.getSides().get(0).getGuildId()).as("queued first: Blue").isEqualTo(a.guildId);
+            assertThat(lineup.getSides().get(1).getAccountIds()).containsExactlyElementsOf(b.members);
+            JsonNode playing = squadIn(a.phones.get(4), "PLAYING", 5);
+            long guildMatchId = playing.get("guildMatchId").asLong();
+            assertThat(guildMatchId).isEqualTo(lineup.getGuildMatchId());
+            JsonNode list = json.readTree(http.exchange("/api/v1/admin/lobby/squads", HttpMethod.GET, new HttpEntity<>(adminHeaders()),
+                    String.class).getBody());
+            assertThat(list.findValues("state").stream().map(JsonNode::asText)).contains("PLAYING");
+
+            String voidPath = "/api/v1/admin/lobby/guild-matches/" + guildMatchId + "/void";
+            assertThat(admin(voidPath, "{\"reason\":\"a test\"}").getStatusCodeValue()).isEqualTo(200);
+            JsonNode again = squadIn(a.lead(), "FORMING", 1);
+            assertThat(again.get("members").size()).as("the match ended: only the opener is ready").isEqualTo(5);
+
+            b.lead().send("{\"t\":\"squad.close\",\"rid\":13}");
+            b.lead().next("ok");
+            assertThat(b.phones.get(1).next("squad.gone").at("/d/reason").asText()).isEqualTo("CLOSED");
+            assertThat(b.phones.get(2).next("squad.closed").at("/d/guildId").asLong()).isEqualTo(b.guildId);
+            assertThat(admin("/api/v1/admin/lobby/squads/" + squadA + "/break", "{\"reason\":\"a test\"}").getBody())
+                    .contains("\"broken\":true");
+            assertThat(a.phones.get(3).next("squad.gone").at("/d/reason").asText()).isEqualTo("BROKEN");
+            assertThat(count("admin_audit WHERE action = 'SQUAD_BREAK' AND target_id = ?", String.valueOf(squadA))).isEqualTo(1);
+        } finally {
+            guildWar(false);
+        }
+    }
+
+    @Test
+    void anAcceptedChallengeStartsAFriendlyMatchAndAFailedStartTellsBothSquads() throws Exception {
+        guildWar(true);
+        try {
+            WarGuild a = warGuild("WC");
+            WarGuild b = warGuild("WD");
+            long fresh = player();
+            guildJoins.join(fresh, b.guildId);
+            Client freshPhone = open(fresh);
+            freshPhone.next("hello");
+            freshPhone.send("{\"t\":\"squad.join\",\"rid\":1}");
+            assertThat(freshPhone.next("error").at("/d/code").asText()).isEqualTo("GUILD_WAR_TOO_NEW");
+            readySquad(a);
+            readySquad(b);
+            HttpHeaders headers = headers(a.members.get(0));
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            JsonNode challenge = json.readTree(http.postForEntity("/api/v1/social/guild/challenges", new HttpEntity<>("{\"guildId\":"
+                    + b.guildId + ",\"playersPerSide\":5}", headers), String.class).getBody());
+            long challengeId = challenge.get("challengeId").asLong();
+            JsonNode notice = b.lead().next("notify").get("d");
+            assertThat(notice.get("kind").asText()).isEqualTo("GUILD_CHALLENGE");
+
+            String accept = "{\"t\":\"squad.accept\",\"rid\":20,\"d\":{\"challengeId\":" + challengeId + "}}";
+            b.phones.get(1).send(accept);
+            assertThat(b.phones.get(1).next("error").at("/d/code").asText()).isEqualTo("GUILD_SQUAD_NOT_OPENER");
+            nodes.node(1).refusals.add("NODE_FULL");
+            b.lead().send(accept);
+            b.lead().next("ok");
+            JsonNode failed = a.phones.get(2).next("squad.failed").get("d");
+            assertThat(failed.get("code").asText()).isEqualTo("PLAY_NO_ROOM");
+            assertThat(failed.get("accountIds")).as("nobody's fault").isEmpty();
+            assertThat(b.lead().next("squad.failed").at("/d/code").asText()).isEqualTo("PLAY_NO_ROOM");
+            squadIn(b.lead(), "FORMING", 5);
+            assertThat(db.queryForObject("SELECT status FROM guild_challenge WHERE id = ?", String.class, challengeId)).isEqualTo("OPEN");
+
+            b.lead().send(accept);
+            b.lead().next("ok");
+            for (WarGuild g : Arrays.asList(a, b)) {
+                for (Client phone : g.phones) {
+                    assertThat(phone.next("match.found").at("/d/mode").asText()).isEqualTo("GUILD_WAR");
+                }
+            }
+            NodeApi.Lineup lineup = nodes.node(1).lineups.get(nodes.node(1).lineups.size() - 1);
+            assertThat(lineup.isFriendly()).isTrue();
+            assertThat(lineup.getSides().get(0).getGuildId()).as("who challenged: Blue").isEqualTo(a.guildId);
+            assertThat(db.queryForObject("SELECT status FROM guild_challenge WHERE id = ?", String.class, challengeId))
+                    .isEqualTo("ACCEPTED");
+        } finally {
+            guildWar(false);
+        }
+    }
+
+    /** A guild of the squad tests: a leader and four members, all members since long ago, each with an open socket. */
+    private static final class WarGuild {
+        final long guildId;
+        final List<Long> members;
+        final List<Client> phones;
+
+        WarGuild(long guildId, List<Long> members, List<Client> phones) {
+            this.guildId = guildId;
+            this.members = members;
+            this.phones = phones;
+        }
+
+        Client lead() {
+            return phones.get(0);
+        }
+    }
+
+    private void guildWar(boolean on) {
+        db.update("UPDATE setting SET value = ? WHERE name = 'mode.GUILD_WAR.enabled'", on ? "1" : "0");
+        settings.readAgain();
+        nodes.node(1).playable.remove("GUILD_WAR");
+        if (on) {
+            nodes.node(1).playable.add("GUILD_WAR");
+        }
+        gameNodes.pollAll();
+    }
+
+    private WarGuild warGuild(String tag) throws Exception {
+        long leader = player();
+        db.update("UPDATE player_card SET level = 10 WHERE account_id = ?", leader);
+        long guildId = guildCreation.create(leader, "War " + tag, tag, JoinPolicy.OPEN).getGuild().getGuildId();
+        List<Long> members = new ArrayList<>(Collections.singletonList(leader));
+        for (int i = 0; i < 4; i++) {
+            long member = player();
+            guildJoins.join(member, guildId);
+            members.add(member);
+        }
+        db.update("UPDATE guild_member SET joined_at = '2026-01-01 00:00:00' WHERE guild_id = ?", guildId);
+        directory.refresh(guildId, Collections.<Long>emptyList());
+        List<Client> phones = new ArrayList<>();
+        for (Long member : members) {
+            Client phone = open(member);
+            phone.next("hello");
+            phones.add(phone);
+        }
+        return new WarGuild(guildId, members, phones);
+    }
+
+    /** The leader opens a squad of 5; the others join and are ready. @return the squad id */
+    private static long readySquad(WarGuild guild) throws Exception {
+        guild.lead().send("{\"t\":\"squad.open\",\"rid\":1,\"d\":{\"size\":5}}");
+        guild.lead().next("ok");
+        for (int i = 1; i < 5; i++) {
+            Client phone = guild.phones.get(i);
+            phone.send("{\"t\":\"squad.join\",\"rid\":2}");
+            phone.next("ok");
+            phone.send("{\"t\":\"squad.ready\",\"rid\":3,\"d\":{\"ready\":true}}");
+            phone.next("ok");
+        }
+        return squadIn(guild.lead(), "FORMING", 5).get("squadId").asLong();
+    }
+
+    /** The next squad push with this state and this many members ready. */
+    private static JsonNode squadIn(Client client, String state, int ready) throws InterruptedException {
+        while (true) {
+            JsonNode squad = client.next("squad").get("d");
+            int count = 0;
+            for (JsonNode member : squad.get("members")) {
+                count += member.get("ready").asBoolean() ? 1 : 0;
+            }
+            if (squad.get("state").asText().equals(state) && count == ready) {
+                return squad;
+            }
         }
     }
 

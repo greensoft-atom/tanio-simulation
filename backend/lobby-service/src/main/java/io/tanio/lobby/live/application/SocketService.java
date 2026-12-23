@@ -35,8 +35,9 @@ import org.springframework.stereotype.Service;
 
 /**
  * The lobby socket (lobby.md §2, §3, D137): the check at the handshake, the connect with hello, the messages (auth, ping,
- * presence.set here; quick chat, emotes and guild broadcasts in {@link ChatService}, party.* in {@link PartyService}), the close, and a timer that
- * checks silence and tokens and works out presence and the parties every second.
+ * presence.set here; quick chat, emotes and guild broadcasts in {@link ChatService}, party.* in {@link PartyService}, squad.* in
+ * {@link SquadService}), the close, and a timer that checks silence and tokens and works out presence, the parties and the squads
+ * every second.
  */
 @Slf4j
 @Service
@@ -49,6 +50,7 @@ public class SocketService {
     private final Sockets sockets;
     private final PresenceBook presence;
     private final PartyService parties;
+    private final SquadService squads;
     private final ChatService chat;
     private final CatalogService catalog;
     private final FriendService friends;
@@ -133,6 +135,7 @@ public class SocketService {
         presence.opening(accountId, socket.id());
         presence.socketOpened(accountId, socket.id(), friends.friendIds(accountId), now);
         parties.socketOpened(accountId);
+        squads.socketOpened(accountId);
         sockets.hello(socket, hello(accountId, now));
     }
 
@@ -157,6 +160,10 @@ public class SocketService {
         String type = message.get("t").asText();
         if (type.startsWith("party.")) {
             parties.handle(socket, rid, type, data);
+            return;
+        }
+        if (type.startsWith("squad.")) {
+            squads.handle(socket, rid, type, data);
             return;
         }
         switch (type) {
@@ -191,6 +198,7 @@ public class SocketService {
         Instant now = clock.instant();
         presence.socketClosed(socket.getAccountId(), connectionId, now); // a replaced socket (4409) changes nothing there
         parties.socketClosed(socket.getAccountId(), now); // the party keeps the member 60 s; a new socket ends that
+        squads.socketClosed(socket.getAccountId(), now); // the same for a squad
         String reason = socket.getClosedBy() != null ? socket.getClosedBy().reason() : CloseCode.reasonOfClient(code);
         transactions.run(() -> rows.close(socket.getRowId(), now, reason));
     }
@@ -239,6 +247,11 @@ public class SocketService {
         } catch (RuntimeException e) {
             log.error("The party timer failed", e);
         }
+        try {
+            squads.tick(clock.instant());
+        } catch (RuntimeException e) {
+            log.error("The squad timer failed", e);
+        }
     }
 
     /** The newest access token of the same account (lobby.md §2, step 6). The token of another account is an attack or a bug. */
@@ -264,7 +277,8 @@ public class SocketService {
     }
 
     /**
-     * My card, my friends with presence, my open requests, my party, my guild, the open modes, the catalog version (lobby.md §3).
+     * My card, my friends with presence, my open requests, my party, my guild, the open modes, the catalog version, the squad of my
+     * guild (lobby.md §3).
      */
     private Hello hello(long accountId, Instant now) {
         List<FriendEntry> list = new ArrayList<>();
@@ -274,7 +288,7 @@ public class SocketService {
         GuildDirectory.Membership guild = guilds.of(accountId);
         return new Hello(cards.visible(accountId).orElse(null), list, friends.requests(accountId), parties.of(accountId),
                 guild == null ? null : new GuildEntry(guild.getGuildId(), guild.getTag(), guild.getRole().name()),
-                switches.current().getModes(), catalog.current().getVersion(), now);
+                switches.current().getModes(), catalog.current().getVersion(), now, squads.of(accountId));
     }
 
     /** @return null if it isn't a JSON object with a text t, or has more than the allowed bytes */
@@ -331,5 +345,7 @@ public class SocketService {
         /** GET /social/catalog again only when it differs from the kept one. */
         String catalogVersion;
         Instant serverTime;
+        /** The squad of my guild for guild wars (D175); null without one. */
+        SquadService.SquadInfo squad;
     }
 }
