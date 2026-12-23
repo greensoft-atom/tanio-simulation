@@ -1,0 +1,50 @@
+/* The web admin page (D161). Plain CSS, no file from the internet. */
+:root {
+  --ink: #1d2330;
+  --muted: #5f6b7a;
+  --line: #d5dbe3;
+  --surface: #ffffff;
+  --page: #f3f5f8;
+  --accent: #1f5fbf;
+  --danger: #b42318;
+  --ok: #1a7f37;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; color: var(--ink); background: var(--page); }
+header { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+header .brand { font-weight: 600; }
+header nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+header nav a { color: #dfe6ef; text-decoration: none; padding: 4px 8px; border-radius: 4px; }
+header nav a.active, header nav a:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+header #who { color: #b9c3d0; }
+main { padding: 16px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0 0 12px; }
+h2 { font-size: 16px; margin: 20px 0 8px; }
+section.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; margin-bottom: 16px; }
+.row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); white-space: pre-wrap; }
+.okay { color: var(--ok); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+td.json { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12px; max-width: 480px; word-break: break-all; }
+table.kv th { width: 220px; }
+label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+input, select, textarea { font: inherit; color: var(--ink); padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+textarea { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12px; width: 100%; min-height: 220px; }
+input.reason { min-width: 320px; }
+button { font: inherit; padding: 5px 12px; border: 1px solid var(--accent); border-radius: 4px; background: var(--accent); color: #fff; cursor: pointer; }
+button.plain { background: #fff; color: var(--accent); }
+button.danger { background: var(--danger); border-color: var(--danger); }
+button:disabled { opacity: 0.5; cursor: wait; }
+form.action { border-top: 1px dashed var(--line); padding-top: 8px; margin-top: 8px; }
+form.action .title { font-weight: 600; margin-bottom: 4px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+#toast { position: fixed; right: 16px; bottom: 16px; background: var(--ink); color: #fff; padding: 8px 12px; border-radius: 6px; max-width: 480px; }
+#toast.error { background: var(--danger); }
+.login { max-width: 360px; margin: 64px auto; }
+.login label { margin-bottom: 8px; }
+label.wide { flex-basis: 100%; }

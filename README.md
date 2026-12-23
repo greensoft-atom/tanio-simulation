@@ -51,7 +51,7 @@ Phase 4, LiveOps and the other modes, is designed (D158–D166; steps and target
 |---|---|
 | 4a ✔ | reward boxes: daily login with the VIP bonus, birthday, gift campaigns, boxes from an admin; news without login ([liveops.md](docs/backend/liveops.md) §3, §4, §6; D159, D167) |
 | 4b ✔ | quests: the daily set with VIP extra quests, overall chains, progress from life results, claims; admin quests ([liveops.md](docs/backend/liveops.md) §2, §7; D160, D168) |
-| 4c | the web admin page under `/admin/` |
+| 4c ✔ | the web admin page under `/admin/`, only from the admins' IPs: status, accounts, players, payments, offers, quests, campaigns, news, switches, guilds, lobby, events, history ([administration.md](docs/backend/administration.md) §7; D161, D169) |
 | 4d | 4 Teams |
 | 4e | match rooms and Domination: the match end, the win bonus, the match result |
 | 4f | guild treasury, payouts by the leader, battle commands, tags on the boards |

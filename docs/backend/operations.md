@@ -29,6 +29,7 @@ On the dev server `env/tanio.sh` runs the same script with the settings of `back
 | `bin/tanio` | the command above |
 | `systemd/` | the units (§2) and `nginx.service.d/tanio.conf` |
 | `nginx/` | `tanio-common.conf`, `tanio-routes.conf` (installed by deploy), `upstreams-prod.conf` (copied by hand once, §3) |
+| `admin/` | the web admin page (`administration.md` §7); nginx serves it from `/opt/tanio/current/admin/` |
 | `db/<service>/` | `schema.sql`, `seed.sql`, `changes/*.sql` of identity, player, ranking and lobby |
 | `VERSION`, `SHA256SUMS` | the version; a SHA-256 for every file. Deploy refuses the file if one doesn't match |
 
@@ -50,6 +51,7 @@ How to make it:
 |---|---|---|
 | `/opt/tanio/releases/<version>/` | root, 0755 | the unpacked releases; the newest 5 stay, and always `current` and `previous` |
 | `/opt/tanio/current`, `/opt/tanio/previous` | root | symlinks to a release; switched atomically |
+| `/opt/tanio/current/admin/` | root, 0644 | the web admin page; nginx serves it under `/admin/` (`administration.md` §7) |
 | `/opt/tanio/deploy.log`, `/opt/tanio/positions.log` | root | everything deploy, rollback and restart printed; the binlog position before the change files of each release (§4) |
 | `/usr/sbin/tanio` | root | symlink to `/opt/tanio/current/bin/tanio` (`sudo` on RHEL 9 finds commands only in `/usr/sbin`, `/usr/bin`, `/sbin`, `/bin`) |
 | `/etc/tanio/tanio.properties` | root:tanio 0640 | the services' settings: database, secrets, game nodes (§3) |
@@ -148,7 +150,7 @@ ssl-mode=REQUIRED
    Last: `chown root:tanio` and `chmod 0640` for `tanio.properties`, `tanio.env` and the two `.pem` files.
 
 8. nginx 1.18: `install -d /etc/nginx/tanio`; copy `nginx/upstreams-prod.conf` of the release there once (it names the instances
-   of this host; add the operators' IPs for the admin API). In `nginx.conf`: `include /etc/nginx/tanio/tanio-common.conf;` and
+   of this host; add the operators' IPs for the admin API and the web page `/admin/`). In `nginx.conf`: `include /etc/nginx/tanio/tanio-common.conf;` and
    `include /etc/nginx/tanio/upstreams-prod.conf;` inside `http {}`, and `include /etc/nginx/tanio/tanio-routes.conf;` inside the
    `server {}` with TLS on 443. Copy `systemd/nginx.service.d/tanio.conf` to `/etc/systemd/system/nginx.service.d/`, then
    `systemctl daemon-reload`. SELinux: `setsebool -P httpd_can_network_connect 1`. firewalld: only 80 and 443.
@@ -296,11 +298,15 @@ accident included.
 | deploy: `release <v> exists already with other files` | a new build with an old version: give it a new version |
 | deploy: `the database tanio_… doesn't exist` | the wrong MySQL host in `mysql-admin.cnf`? Only at the first installation: `--new-databases` |
 | deploy: `nginx refused the new …` | `nginx -t` shows why. The old files are back and nothing else changed: **don't roll back**. Fix the files in a new version |
+| deploy: `nginx refused the new …` with `unknown "tanio_admin_root" variable` | a host installed before step 4c: add `map $uri $tanio_admin_root { default /opt/tanio/current; }` to `/etc/nginx/tanio/upstreams-prod.conf`, then deploy again |
 | deploy cut off (Ctrl-C, a crash of the host) | `tail -50 /opt/tanio/deploy.log` shows the last step. `sudo tanio status`: if it shows the new release as current, `sudo tanio restart` brings every instance to it; else deploy the same file again (applied change files are noted, so it goes on from there). A node that drains stays so until it restarts |
 | a node `doesn't answer` in `tanio status` | `systemctl status tanio-game@1`; the log. Busy without players (high CPU in `top`)? `sudo tanio threads game 1`, keep the journal and the GC log for the developers, then `sudo tanio restart game` |
 | `Receiver … doesn't take events` | a WARN during a restart is normal; the events wait. An ERROR means it's down for 2 minutes: check that service |
 | `Spool: ranking-service can't take results` | ranking is down or restarting; the results wait in the spool and go when it's back (`realtime-and-rooms.md` §9) |
 | `NOT COPYING` under the binlog copy, `come from another MySQL`, `isn't on MySQL any more` | §7 |
+| `/admin/` gives 404 | the browser's IP isn't in `$tanio_admin_ip` of `upstreams-prod.conf` (behind a proxy: the IP nginx sees) |
+| `/admin/` gives 403 | `ls -lZ /opt/tanio/current/admin`: every file must be readable by others; SELinux: `restorecon -R /opt/tanio` (nginx reads `usr_t`) |
+| the page stays empty | an old browser (it needs JavaScript modules): a current Chrome, Edge or Firefox |
 | disk almost full | `/var/log/tanio` (heap dumps in `/var/lib/tanio/<service>-<n>/*.hprof` can be removed after the developers have them), then the backups |
 
 ## 10. The rehearsal on the dev server

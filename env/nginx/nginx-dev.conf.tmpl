@@ -19,6 +19,8 @@ http {
     include @ROOT@/deploy/nginx/tanio-common.conf;
     access_log @VAR@/logs/access.log tanio;
     include @ROOT@/env/nginx/upstreams-dev.conf;
+    # The web admin page of the working tree (production: the current release, upstreams-prod.conf).
+    map $uri $tanio_admin_root { default @ROOT@/deploy; }
 
     server {
         listen 8080;

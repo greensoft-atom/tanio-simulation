@@ -1,9 +1,9 @@
 # Administration: Admin API, Database, Server
 
-Status: **v2.3** (2026-12-23, R24–R35, D93–D160). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+Status: **v2.4** (2026-12-23, R24–R35, D93–D161). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
 §8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
 ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136), v2.2 boxes, campaigns and news (§4.3, step 4a,
-D159), v2.3 quests (§4.3, step 4b, D160).
+D159), v2.3 quests (§4.3, step 4b, D160), v2.4 the web page (§7, step 4c, D161).
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -305,11 +305,36 @@ public PlayerDetails changeGems(AdminCall by, Long accountId, Currency currency,
 - `audit.write` works only inside a transaction (`code-guide.md` §7). If the change fails, there's no audit row, and the other
   way round.
 
-## 7. The web page (Phase 4, D60)
+## 7. The web page (step 4c, D60, D161, D169)
 
-Until then: the Swagger page of each service, or `curl`. nginx never shows the Swagger pages to the internet, so in production they
-work only through the SSH tunnel of §3. Later: a small page with plain HTML and JavaScript under `/admin/`, with these screens: status,
-accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, modes and bots. It calls only the endpoints above.
+`https://<host>/admin/`, only from an IP of `$tanio_admin_ip` (others get 404, like the admin API). Log in with an admin account; the
+tokens stay in the page's memory, so a reload or a new tab asks again. Plain HTML, CSS and JavaScript in `deploy/admin/`, part of
+the release file; nginx serves the files of the current release, so `tanio deploy` brings a new page and `tanio rollback` the old one.
+A current Chrome, Edge or Firefox; nothing is loaded from the internet, so it works on an offline PC too.
+
+| Screen | What it shows and does |
+|---|---|
+| Status | each service's status, players online, the game-servers with their rooms, the most players online in each of the last 24 hours |
+| Accounts | search by username and status → one account: ban (until a time, or for ever), unban, log out everywhere, a new password (shown once) |
+| Players | search by nickname → one player: details, where it plays now, gems, items, a gift box, nickname reset, kick, clear from the boards; wallet history, purchases, boxes, quests of a day, battle uses, lives, friends |
+| Payments | orders by status or account → one order with its details: accept (with a key) or refuse |
+| Offers, Quests, Campaigns, News | the list with an Edit button: the JSON of one thing, changed and sent back complete with `PUT`; New: a template for `POST` |
+| Switches | every setting of each service; change one with its value (a number, or a text like `1.2.0`) |
+| Guilds | search → one guild: rename, a new leader, disband |
+| Lobby | a notice to everybody online; open sockets (close one); parties (break one) |
+| Events | the dead events of each service; send one again |
+| History | the admin history of each service, filtered by target or admin |
+
+| Rule | How |
+|---|---|
+| Every change asks for the reason | each form has the field; the API keeps it in the admin history |
+| A lost answer never gives twice | a form that gives something makes its `Idempotency-Key` when it opens, sends the same key again after an error, and makes a new one after a success. Values changed after a lost answer → `IDEMPOTENCY_KEY_REUSED`: the page says that the first request was done; look at the result (the wallet history), then press "A new request" only if it's still needed |
+| Dangerous actions | ban, a new password, nickname reset, kick, clear from the boards, disband, break a party, refuse an order: a red button and a question first; gifts, accepting an order, a notice and a switch ask too |
+| Nothing of a player runs as code | every text goes in with `textContent`; links are only `#/…` of the page; the build checks it (`AdminPageTest`: no `innerHTML`, no inline script or style, no address of another site, `fetch` only in `api.js`, every import exists) |
+| Headers | `Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `no-cache` |
+| The login | only accounts with the role `ADMIN`; `clientVersion` 999.0.0, so `client.min-version` never stops an admin, and an admin can log in during maintenance (D106); the login history shows `admin web page` |
+
+The Swagger page of each service stays for what the page doesn't have; in production only through the SSH tunnel of §3.
 
 ## 8. Order of the work
 
@@ -322,7 +347,7 @@ accounts, player (gems, items, boxes), shop offers, quests and campaigns, news, 
 | ✔ 3c | config, maintenance, own devices, deleting the account, nickname | the switches `maintenance` and `client.min-version`; nickname reset |
 | 4a | Phase 2: game-server, bots, `/play`, results, boards | rooms, online, players per minute, kick; switches `mode.FFA.enabled`, `bots.enabled`, `bots.fill-to`; results of a player, clear boards; `season.first-day`, `battle.*` |
 | 4b | Phase 3: lobby socket, friends, party, 2 Teams, equipment, guilds (D136) | notices, sockets, friends, catalog, parties, `mode.TEAMS2.enabled`, battle uses, guilds |
-| 5 | quests, reward boxes, news | boxes, quests, campaigns, news; web page |
+| ✔ 5 | quests, reward boxes, news | boxes, quests, campaigns, news; the web page (§7) |
 | 6 | contests | contests |
 
 ## 9. Not planned on purpose

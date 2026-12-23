@@ -31,7 +31,8 @@ class ReleaseFileTest {
         Map<String, Item> items = read(file);
         assertThat(items.keySet()).contains("tanio-1.2.3/", "tanio-1.2.3/lib/", "tanio-1.2.3/lib/game-server.jar",
                 "tanio-1.2.3/lib/restore-split.py", "tanio-1.2.3/bin/tanio", "tanio-1.2.3/systemd/tanio-game@.service",
-                "tanio-1.2.3/systemd/nginx.service.d/tanio.conf", "tanio-1.2.3/nginx/tanio-routes.conf",
+                "tanio-1.2.3/systemd/nginx.service.d/tanio.conf", "tanio-1.2.3/nginx/tanio-routes.conf", "tanio-1.2.3/admin/index.html",
+                "tanio-1.2.3/admin/js/main.js",
                 "tanio-1.2.3/db/lobby/schema.sql", "tanio-1.2.3/db/lobby/changes/2026-12-23_guilds.sql", "tanio-1.2.3/VERSION",
                 "tanio-1.2.3/SHA256SUMS");
         assertThat(items.get("tanio-1.2.3/bin/tanio").mode).isEqualTo(0755);
@@ -82,6 +83,8 @@ class ReleaseFileTest {
         write(repo.resolve("deploy/systemd/tanio-game@.service"), "[Unit]\n".getBytes(StandardCharsets.UTF_8));
         write(repo.resolve("deploy/systemd/nginx.service.d/tanio.conf"), "[Service]\n".getBytes(StandardCharsets.UTF_8));
         write(repo.resolve("deploy/nginx/tanio-routes.conf"), "location / {}\n".getBytes(StandardCharsets.UTF_8));
+        write(repo.resolve("deploy/admin/index.html"), "<!DOCTYPE html>\n".getBytes(StandardCharsets.UTF_8));
+        write(repo.resolve("deploy/admin/js/main.js"), "// main\n".getBytes(StandardCharsets.UTF_8));
         for (String service : new String[] {"identity", "player", "ranking", "lobby"}) {
             Path db = backend.resolve(service + "-service/db");
             write(db.resolve("schema.sql"), "CREATE TABLE t (id INT);\n".getBytes(StandardCharsets.UTF_8));

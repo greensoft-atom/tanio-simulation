@@ -65,6 +65,7 @@ final class ReleaseFile {
         files.put("bin/tanio", text(repo.resolve("deploy/bin/tanio"), 0755));
         addFolder(files, repo.resolve("deploy/systemd"), "systemd/");
         addFolder(files, repo.resolve("deploy/nginx"), "nginx/");
+        addFolder(files, repo.resolve("deploy/admin"), "admin/"); // the web admin page, served by nginx from the current release
         for (String service : SERVICES) {
             Path db = backend.resolve(service + "-service").resolve("db");
             files.put("db/" + service + "/schema.sql", text(db.resolve("schema.sql"), 0644));
