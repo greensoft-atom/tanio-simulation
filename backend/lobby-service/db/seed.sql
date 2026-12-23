@@ -14,7 +14,10 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('mode.GUILD_CLASH.enabled', '0',  NOW(3)),
   ('bots.enabled',             '1',  NOW(3)),   -- 0: no new bots; the bots in the rooms leave at their next death
   ('bots.fill-to',             '8',  NOW(3)),   -- a room with humans is filled with bots up to this many tanks (0-20)
-  ('guild-war.open-hours',     '[]', NOW(3));   -- empty list = always open
+  ('guild-war.open-hours',     '[]', NOW(3)),   -- empty list = always open
+  ('guild.create-blue',        '500', NOW(3)),  -- the fee of a new guild (guild.md §1)
+  ('guild.create-level',       '10', NOW(3)),   -- the player level needed to create one
+  ('guild.exp-per-kill',       '1',  NOW(3));   -- guild exp per kill of a member in a team mode (guild.md §2)
 
 -- 20 guild levels: exp to the next level = 1000 x level, member limit 20 + 2 per level (at most 50),
 -- treasury bonus 2 % per level.

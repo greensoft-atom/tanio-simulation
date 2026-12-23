@@ -28,6 +28,8 @@ Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`,
 - Every change writes `wallet_tx(account_id, currency, delta, balance_after, reason, ref_id)`. Reasons:
   `PAYMENT`, `PURCHASE`, `CONVERT`, `FEATURE_UPGRADE`,
   `MATCH_PICKUP`, `QUEST`, `REWARD`, `LEVEL_REWARD`, `GUILD_PAYOUT`, `GUILD_CREATE`, `PAYMENT_REVERSAL`, `ADMIN`.
+- `GUILD_CREATE` (step 3e): the fee of a new guild, 500 blue, taken by `POST /internal/players/{id}/guild-fee` of the lobby with
+  the guild id as `ref_id`, once per guild; spent gems, so it gives VIP points (§7). The steps: `guild.md` §7.1, `database.md` §5.
 - Every transaction locks the player row first (`database.md` §5), then reads the balance, checks it and writes it. Too few gems →
   `SHOP_INSUFFICIENT_FUNDS`. No lost updates, and no negative balance except after a refund (§3).
 - A repeated request (same `Idempotency-Key`) returns the first answer (`idempotent_request`). In addition, the unique key

@@ -71,6 +71,11 @@ public class NameService {
         }
     }
 
+    /** For other names that players choose, such as a guild name or tag (guild.md §1): false if a blocked word is in it. */
+    public boolean allowed(String text) {
+        return !blockedWords.get().findIn(text).isPresent();
+    }
+
     /** Only once (D59). The same date again changes nothing. */
     public Birthday setBirthday(Long accountId, int month, int day) {
         try {

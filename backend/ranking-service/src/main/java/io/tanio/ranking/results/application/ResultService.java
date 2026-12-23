@@ -23,7 +23,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Takes the results of the game-servers (ranking.md §2, §3): one transaction per result writes the life, the statistics, the boards
- * and the event ResultRecorded for player-service. A life that is known already is a duplicate and changes nothing.
+ * and the event ResultRecorded for player-service, and for the lobby if the player has a guild. A life that is known already is a
+ * duplicate and changes nothing.
  */
 @Slf4j
 @Service
@@ -32,6 +33,7 @@ public class ResultService {
 
     public static final int MAX_RESULTS = 500;
     static final String PLAYER = "player";
+    static final String LOBBY = "lobby";
 
     private final LifeRecordRepository lives;
     private final StatsService stats;
@@ -96,8 +98,13 @@ public class ResultService {
         lives.saveAndFlush(LifeRecord.of(r, now)); // the primary key is checked here, before the sums
         stats.addLife(r.getAccountId(), r.getMode(), r.getKills(), EndReason.KILLED.name().equals(r.getEndReason()), r.getScore(), r.getActiveSeconds());
         boards.record(r.getAccountId(), r.getMode(), r.getEndedAt(), r.getScore(), r.getKills());
-        outbox.publish(r.getLifeId(), r.getAccountId(), new ResultRecorded(r.getMode(), r.getEndedAt(), r.getScore(), r.getEarned(),
-                r.getActiveSeconds(), r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(), r.getMaxLevel(), r.getEndReason(), r.getItemsUsed()), PLAYER);
+        ResultRecorded recorded = new ResultRecorded(r.getMode(), r.getEndedAt(), r.getScore(), r.getEarned(), r.getActiveSeconds(),
+                r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(), r.getMaxLevel(), r.getEndReason(), r.getItemsUsed(), r.getGuildId());
+        if (r.getGuildId() == null) {
+            outbox.publish(r.getLifeId(), r.getAccountId(), recorded, PLAYER);
+        } else {
+            outbox.publish(r.getLifeId(), r.getAccountId(), recorded, PLAYER, LOBBY); // the guild exp (guild.md §7)
+        }
         return true;
     }
 }

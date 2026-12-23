@@ -29,7 +29,7 @@ class PresenceBookTest {
     private final List<Long> wentOffline = new ArrayList<>();
     private final CardService cards = new CardService(null, null) {
         @Override
-        public void wentOffline(Collection<Long> accountIds, Instant at) {
+        public void seen(Collection<Long> accountIds, Instant at) {
             wentOffline.addAll(accountIds);
         }
     };

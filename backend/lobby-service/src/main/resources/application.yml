@@ -42,4 +42,6 @@ tanio.purge.rules:
   inbox: {table: processed_event, time: processed_at, days: 14}
   presence: {table: presence_session, time: connected_at, days: 90}
   friend-requests: {table: friend_request, time: created_at, days: 30}   # open 30 days, then gone
+  guild-requests: {table: guild_join_request, time: expires_at, days: 1}  # open 7 days (guild.md §1), then gone
+  guild-invites: {table: guild_invite, time: expires_at, days: 1}
   ccu: {table: ccu_history, time: at_minute, days: 400}   # more than a year, to compare with the same month last year

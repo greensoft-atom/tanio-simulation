@@ -21,9 +21,9 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /**
  * Base of the tests of this service: requests as any player or as an admin, two game-servers in {@link FakeNodes}, player-service
- * in {@link FakeProfiles}. The nodes are asked only when a test calls {@link #poll()}.
+ * in {@link FakeProfiles} and {@link FakeGuildFees}. The nodes are asked only when a test calls {@link #poll()}.
  */
-@Import({FakeNodes.class, FakeProfiles.class})
+@Import({FakeNodes.class, FakeProfiles.class, FakeGuildFees.class})
 @TestPropertySource(properties = {"tanio.game.poll-every=1h",
         "tanio.game.nodes[0].id=1", "tanio.game.nodes[0].url=http://node-1.test:9101",
         "tanio.game.nodes[1].id=2", "tanio.game.nodes[1].url=http://node-2.test:9102",
@@ -39,6 +39,8 @@ abstract class ApiTest extends ServiceTest {
     @Autowired
     FakeProfiles profiles;
     @Autowired
+    FakeGuildFees fees;
+    @Autowired
     GameNodes gameNodes;
     @Autowired
     Settings settings;
@@ -51,6 +53,7 @@ abstract class ApiTest extends ServiceTest {
         settings.readAgain();
         nodes.reset();
         profiles.reset();
+        fees.reset();
         nodes.node(1);
         nodes.node(2);
         clock.goForward(Duration.ofSeconds(41));
@@ -76,6 +79,10 @@ abstract class ApiTest extends ServiceTest {
 
     Answer put(long account, String path, String body) throws Exception {
         return send(HttpMethod.PUT, account, path, body);
+    }
+
+    Answer patch(long account, String path, String body) throws Exception {
+        return send(HttpMethod.PATCH, account, path, body);
     }
 
     Answer play(long account) throws Exception {

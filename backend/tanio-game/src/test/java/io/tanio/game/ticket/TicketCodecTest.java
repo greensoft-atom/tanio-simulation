@@ -49,6 +49,8 @@ class TicketCodecTest {
                 .classMask(0x8000_01FFL)
                 .look(new JoinTicket.Look("", "CANNON_Gold", "SKIN_Tiger"))
                 .items(items("MINE", 5, "SCOPE", 2))
+                .guildId(77L)
+                .guildTag("탱크")
                 .build();
     }
 
@@ -132,6 +134,21 @@ class TicketCodecTest {
                 .isInstanceOf(TicketException.class).hasMessageContaining("items: a code of 1 to 40 characters and a count of 0 to 255");
         assertThatThrownBy(() -> codec.read(sign(new JWTClaimsSet.Builder(claims).claim("items", Collections.singletonMap("MINE", "5"))
                 .build()), NOW)).isInstanceOf(TicketException.class).hasMessageContaining("items: MINE isn't a number");
+    }
+
+    @Test
+    void aTicketWithoutAGuildHasNoGuildClaimsAndBadGuildClaimsAreInvalid() throws Exception {
+        String token = codec.sign(ticket().toBuilder().guildId(null).guildTag(null).build());
+        JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
+        assertThat(claims.getClaims()).as("no guild: nothing in the token").doesNotContainKeys("guild", "gtag");
+        JoinTicket read = codec.read(token, NOW);
+        assertThat(read.getGuildId()).isNull();
+        assertThat(read.getGuildTag()).isNull();
+
+        assertThatThrownBy(() -> codec.read(sign(new JWTClaimsSet.Builder(claims).claim("guild", 0).build()), NOW))
+                .isInstanceOf(TicketException.class).hasMessageContaining("guild: a guild id above 0");
+        assertThatThrownBy(() -> codec.read(sign(new JWTClaimsSet.Builder(claims).claim("gtag", "TOOLONGTAG").build()), NOW))
+                .isInstanceOf(TicketException.class).hasMessageContaining("gtag: 1 to 8 characters");
     }
 
     private static String sign(JWTClaimsSet claims) throws JOSEException {

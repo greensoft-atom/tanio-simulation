@@ -6,7 +6,8 @@ import lombok.Value;
 
 /**
  * ranking → player: one life was stored (ranking.md §2, §7). The event id is the life id, so a life is paid only once, also if it
- * was stored twice by mistake. The account id is the aggregate id.
+ * was stored twice by mistake. The account id is the aggregate id. A life with a guild goes to the lobby too, for the guild exp
+ * (guild.md §7, D154).
  */
 @Value
 public class ResultRecorded {
@@ -26,4 +27,6 @@ public class ResultRecorded {
     String endReason;
     /** Item code → uses of equipment in the life, taken from the inventory (D152); null if none, and in events of older versions. */
     Map<String, Integer> itemsUsed;
+    /** The guild of the join ticket; null without a guild, and in events of older versions. */
+    Long guildId;
 }

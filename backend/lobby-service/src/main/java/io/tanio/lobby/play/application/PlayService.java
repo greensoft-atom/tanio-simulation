@@ -16,6 +16,7 @@ import io.tanio.lobby.game.application.GameSwitchSettings;
 import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.game.application.NodeView;
 import io.tanio.lobby.game.application.Place;
+import io.tanio.lobby.guild.application.GuildDirectory;
 import io.tanio.lobby.social.application.FriendService;
 import java.time.Clock;
 import java.time.Instant;
@@ -63,11 +64,13 @@ public class PlayService {
     private final GameData gameData;
     private final TicketCodec tickets;
     private final FriendService friends;
+    private final GuildDirectory guilds;
     private final Clock clock;
 
     public PlayService(GameNodes nodes, GameSwitchSettings switches, BattleProfiles profiles, PlayLimiter limiter, RecentHolds holds,
-            GameData gameData, TicketCodec tickets, FriendService friends, Clock clock) {
+            GameData gameData, TicketCodec tickets, FriendService friends, GuildDirectory guilds, Clock clock) {
         this.friends = friends;
+        this.guilds = guilds;
         this.nodes = nodes;
         this.switches = switches;
         this.profiles = profiles;
@@ -228,7 +231,7 @@ public class PlayService {
             throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is closed now");
         }
         Place friend = nodes.place(friendId).filter(p -> !p.isTicket() && p.getMode().equals(mode.name())).orElse(null);
-        if (friend == null || !friends.areFriends(accountId, friendId)) {
+        if (friend == null || !mayJoin(accountId, friendId)) {
             throw friendNotInGame();
         }
         NodeView view = nodes.node(friend.getNode()).filter(NodeView::isUp).orElseThrow(PlayService::friendRoomFull);
@@ -376,10 +379,16 @@ public class PlayService {
         return sign(profile, bonus, node, roomId, mode);
     }
 
+    /** A friend, or a member of the same guild without a block between us (lobby.md §10, step 3e). */
+    private boolean mayJoin(long accountId, long otherId) {
+        return friends.areFriends(accountId, otherId) || guilds.sameGuild(accountId, otherId) && !friends.blockedEitherWay(accountId, otherId);
+    }
+
     /** The ticket, without the check for a ban: the caller made it. */
     private PlayAnswer sign(BattleProfile profile, Stats bonus, GameNode node, String roomId, Mode mode) {
         Instant issued = nodes.ticketTime(profile.getAccountId()); // whole seconds, after the second of a kick (D132)
         BattleProfile.Look look = profile.getLook();
+        GuildDirectory.Membership guild = guilds.of(profile.getAccountId());
         JoinTicket ticket = JoinTicket.builder()
                 .id(UUID.randomUUID().toString())
                 .accountId(profile.getAccountId())
@@ -398,6 +407,8 @@ public class PlayService {
                 .look(new JoinTicket.Look(text(look == null ? null : look.getAvatar()), text(look == null ? null : look.getCannonShape()),
                         text(look == null ? null : look.getSkin())))
                 .items(items(profile.getEquipment()))
+                .guildId(guild == null ? null : guild.getGuildId())
+                .guildTag(guild == null ? null : guild.getTag())
                 .build();
         String signed = tickets.sign(ticket);
         nodes.ticketSigned(profile.getAccountId(), node, roomId, mode.name());

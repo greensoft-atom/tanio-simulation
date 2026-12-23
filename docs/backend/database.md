@@ -179,7 +179,8 @@ dev there's only one user for all four schemas (`tanio_dev` on the dev server, `
    waited for a lock can still see old data. In the test, an offer with "limit 1 per account" was sold twice that way.
 2. **Lock the owner first.** Every writing transaction starts with `SELECT … FOR UPDATE` on the main row: `player` in
    player-service, `guild` in lobby. Then two requests of the same player run one after the other, and the code after
-   the lock is simple: read, check, write. Different players never wait for each other.
+   the lock is simple: read, check, write. Different players never wait for each other. Read the rows to change **after** the
+   lock: Hibernate gives a row that the transaction read before again, without the changes committed meanwhile (D156).
 3. **Always the same order**, so that two transactions can't block each other: contest → guilds by ascending id →
    everything else. Never lock two players in one transaction, with one exception: a change between two players in lobby (a friend
    request, accept, removal, block) locks both `player_card` rows, the lower account id first (D139). It locks nothing else, so the
@@ -198,7 +199,8 @@ the whole transaction up to 3 times. Every transaction starts there (`code-guide
 | Convert, feature upgrade, class choice | player | key · **lock player** · check · wallet + ledger · change · VIP points (feature upgrade) · store the answer |
 | Claim a quest or box | player | **lock player** · not claimed yet? · reward · `claimed_at` |
 | Payment credited | player | **lock player** · order still `CREATED` or `EXPIRED`? · order `PAID` · wallet + ledger · `payment_event` |
-| Join, leave, kick | social | **lock guild** · member limit · member row · cooldown · outbox |
+| Join, leave, kick | social | **lock guild** · member limit · member row · cooldown · the player's other requests and invites (step 3e; the outbox with the events of Phase 4) |
+| Guild exp of a result | social | inbox · still a member? · **lock guild** · still a member? · exp and level (step 3e, D155) |
 | Treasury distribution | social | **lock guild** · sum ≤ treasury · per member: payout + ledger + outbox |
 | Guild match finished | social | (contest) · **lock guilds by id** · inbox · match, sides, players · rating · points · daily limit · treasury + ledger · bracket · outbox |
 | Refresh token | identity | lock the session row · compare the hash · write the new one |
@@ -211,11 +213,16 @@ the ledger row with `balance_after`.
 
 **Guild creation** needs two services (fee in player, guild in lobby). To never lose gems:
 
-1. lobby: insert the guild with status `CREATING`. Name and tag are now reserved.
-2. lobby → player: debit 500 blue. The ledger reference is the guild id, so a repeat can't pay twice.
-3. lobby: status `ACTIVE`, the leader becomes a member. If there weren't enough gems, the row is deleted instead.
+1. lobby: insert the guild with status `CREATING` and the leader's `guild_member` row. Name, tag and the player are now reserved
+   (the unique keys and the primary key of `guild_member`).
+2. lobby → player: `POST /internal/players/{id}/guild-fee`, outside any transaction. player-service checks the blocked words and
+   takes 500 blue with the reason `GUILD_CREATE` and the guild id as reference, once: a repeat answers 200 and pays nothing.
+3. lobby: status `ACTIVE`. If player-service refused (not enough gems, a blocked word, a ban: any 4xx), the guild and the member row
+   are deleted instead. Without an answer (5xx, timeout) the guild stays `CREATING`.
 
-A job repeats step 2 for guilds that are still `CREATING` after 2 min, for example after a crash.
+The job `guild-fees` repeats step 2 every minute for guilds that are still `CREATING` after 2 min, for example after a crash; the
+same player's next create goes on with its guild at once. Only one call per guild at a time (a set in the lobby's memory), and a
+fee that was taken answers "paid" for good, also after a ban or a new blocked word. As built in step 3e (D154, D156).
 
 ## 6. Doing things exactly once
 
@@ -403,14 +410,15 @@ MySQL must never be reachable from the internet: the MySQL 8.0 line gets no secu
 After the purge, at 04:30 UTC, the job `nightly-checks` compares numbers that must match. Every problem is an ERROR in the log, and
 the status page shows how many each check found. It never repairs anything by itself (D105).
 
-**In the code**: wallets, payments, events and battle uses. Each is a bean of the type `NightlyCheck`; a new check needs no other
-change. The guild checks come with the lobby.
+**In the code**: wallets, payments, events, battle uses and guilds (step 3e: `member_count` and the leader of active guilds, no
+members in a disbanded guild, no guild that waits for its fee for an hour). Each is a bean of the type `NightlyCheck`; a new check
+needs no other change.
 
 | Check | Must be |
 |---|---|
 | `wallet.balance` | = `balance_after` of the newest ledger row. Only if that row is younger than the shortest purge time of `wallet_tx` (35 days), because newer rows of an inactive player may be deleted already. 1,000 players per query |
 | `guild.treasury_blue` | = `balance_after` of the newest treasury row |
-| `guild.member_count` | = number of `guild_member` rows |
+| `guild.member_count` | = number of `guild_member` rows; exactly one `LEADER`, the one of `leader_id` |
 | `player.guild_id` | = `guild_member` (compared through the internal API) |
 | outbox | no `DEAD` rows, no `PENDING` rows older than 10 min |
 | payments | no `REVIEW` orders, no `CREATED` orders older than 1 h, no message of the last day that a person must clear up (`economy-and-shop.md` §3) |

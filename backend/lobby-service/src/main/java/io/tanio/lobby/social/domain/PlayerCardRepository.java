@@ -19,7 +19,7 @@ public interface PlayerCardRepository extends JpaRepository<PlayerCard, Long> {
     @Query("select c from PlayerCard c where c.accountId = :accountId")
     Optional<PlayerCard> lockById(@Param("accountId") Long accountId);
 
-    /** The time when these players went OFFLINE (lobby.md §7). */
+    /** The time when these players opened a socket or went OFFLINE (lobby.md §7). */
     @Modifying
     @Query("update PlayerCard c set c.lastSeenAt = :at where c.accountId in :accountIds")
     int seen(@Param("accountIds") Collection<Long> accountIds, @Param("at") Instant at);

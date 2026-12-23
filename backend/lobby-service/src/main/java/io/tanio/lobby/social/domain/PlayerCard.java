@@ -27,11 +27,11 @@ public class PlayerCard extends AssignedIdEntity<Long> {
     private String avatar;
     private int level;
     private int vipLevel;
-    /** Step 3e. */
+    /** Not used: the lobby keeps the guild of a player in guild_member and in memory (GuildDirectory, D154). */
     private Long guildId;
     private boolean hidden;
     private long profileVersion;
-    /** When the player went OFFLINE the last time; null = never since step 3a. */
+    /** When the player opened a socket or went OFFLINE the last time; null = never since step 3a. */
     private Instant lastSeenAt;
 
     /** Version 0 = no ProfileChanged has arrived yet (a row made only to lock it, {@link PlayerCardRepository#insertIfMissing}). */
@@ -57,10 +57,6 @@ public class PlayerCard extends AssignedIdEntity<Long> {
         this.hidden = hidden;
         this.profileVersion = version;
         return true;
-    }
-
-    public void wentOffline(Instant at) {
-        lastSeenAt = at;
     }
 
     /** Name and tag as players see and type them: Name#0042. */

@@ -384,7 +384,7 @@ public final class PacketBuilder {
         w.beginItem();
         w.u8(tank.id).u32(p.getAccountId()).str(p.getNickname()).u16(p.getTag())
                 .u8(p.isBot() ? RoomMessages.RosterEntry.FLAG_BOT : 0).u8(tank.team).u8(Math.min(255, p.getStars()))
-                .str(p.getAvatar()).str(p.getCannonShape()).str(p.getSkin());
+                .str(p.getAvatar()).str(p.getCannonShape()).str(p.getSkin()).str(p.getGuildTag());
         w.endItem();
     }
 

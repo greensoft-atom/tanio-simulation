@@ -287,6 +287,27 @@ class RoomTest {
         assertThat(c.closeStatus).isEqualTo(Codes.Kick.SLOW.closeStatus());
     }
 
+    @Test
+    void theGuildOfTheTicketIsInTheRosterAndInEveryResultOfTheVisit() {
+        Room room = kit.newRoom(42L, 43L);
+        FakeConnection a = new FakeConnection("account 42");
+        assertThat(kit.hello(a, kit.ticket(42, room).guildId(7L).guildTag("ACE").build()).isTaken()).isTrue();
+        kit.ticks(1);
+        FakeConnection b = kit.join(43, room);
+        Tank member = kit.tankOf(room, 42);
+
+        assertThat(b.model.guildTags).containsEntry(member.id, "ACE").containsEntry(kit.tankOf(room, 43).id, "");
+        assertThat(a.model.guildTags).as("the own tank in the Welcome roster").containsEntry(member.id, "ACE");
+
+        room.command(a, 42, new ClientMessage.Leave());
+        kit.ticks(1);
+        assertThat(kit.resultsOf(42).get(0).getGuildId()).isEqualTo(7L);
+        assertThat(kit.resultsOf(42).get(0).problem(kit.clock.instant())).isNull();
+        room.command(b, 43, new ClientMessage.Leave());
+        kit.ticks(1);
+        assertThat(kit.resultsOf(43).get(0).getGuildId()).as("no guild").isNull();
+    }
+
     // ---------------------------------------------------------------- reservations and Hello
 
     @Test

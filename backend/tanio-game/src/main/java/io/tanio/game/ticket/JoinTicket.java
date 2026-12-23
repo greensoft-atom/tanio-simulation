@@ -53,6 +53,12 @@ public class JoinTicket {
      * (economy-and-shop.md §4.1, D143). Empty without equipment, and from a lobby older than step 3d.
      */
     @NonNull @Builder.Default Map<String, Integer> items = Collections.emptyMap();
+    /**
+     * Claims guild and gtag (guild.md §7, D154): the player's guild when the ticket was made, for the life results and the roster.
+     * Null without a guild, and from a lobby older than step 3e. The tag stays on the tank until it leaves the room.
+     */
+    Long guildId;
+    String guildTag;
 
     public boolean hasClass(int classIndex) {
         return classIndex >= 0 && classIndex < 32 && (classMask & (1L << classIndex)) != 0;

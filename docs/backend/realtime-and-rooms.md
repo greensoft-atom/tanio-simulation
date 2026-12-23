@@ -312,7 +312,8 @@ result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
 | `killerAccountId` | empty for bots, shapes and other reasons; a mine's kill names its owner |
 | `team` | 1 Blue, 2 Red; empty without teams (step 3c) |
 | `itemsUsed` | item code → uses of equipment in this life, at most 8 codes and 255 uses each; empty if none (step 3d). player-service takes them out of the inventory (`economy-and-shop.md` §4.1) |
-| later | `matchId`, `won`, `guildId` (Phase 4) |
+| `guildId` | the guild of the ticket; empty without a guild (step 3e, D155). ranking sends such a life to the lobby too (guild exp) |
+| later | `matchId`, `won` (Phase 4) |
 
 **Every result goes through the spool** (D117): one thread, every second:
 

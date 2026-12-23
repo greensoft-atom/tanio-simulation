@@ -153,7 +153,7 @@ public class PresenceBook {
         }
         send(pushes);
         if (!wentOffline.isEmpty()) {
-            cards.wentOffline(wentOffline, now);
+            cards.seen(wentOffline, now);
         }
     }
 

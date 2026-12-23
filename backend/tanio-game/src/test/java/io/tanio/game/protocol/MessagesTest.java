@@ -112,9 +112,12 @@ class MessagesTest {
                 .u8(welcome.getTeam()).u8(0).u8(1).u8(2).u8(3).end();
         w.begin(MessageType.ROSTER_ADD).beginList();
         w.beginItem();
-        w.u8(9).u32(0).str("SwiftFox").u16(3310).u8(RosterEntry.FLAG_BOT).u8(0).u8(0).str("").str("").str("").u8(0xAA).u8(0xBB);
+        w.u8(9).u32(0).str("SwiftFox").u16(3310).u8(RosterEntry.FLAG_BOT).u8(0).u8(0).str("").str("").str("").str("").u8(0xAA).u8(0xBB);
         w.endItem();
-        w.endList(1);
+        w.beginItem(); // from a game-server older than step 3e: no guild tag
+        w.u8(10).u32(42).str("Hero").u16(1234).u8(0).u8(0).u8(1).str("").str("").str("SKIN_Tiger");
+        w.endItem();
+        w.endList(2);
         w.end();
         w.begin(MessageType.TANK_UPDATE).beginList();
         w.u8(9).u8(TankUpdate.AIM | TankUpdate.EXTENSION).u8(66).vu(2).u8(0xAA).u8(0xBB);
@@ -126,7 +129,8 @@ class MessagesTest {
 
         assertThat(ServerMessage.read(r.nextMessage(), r)).isEqualTo(welcome);
         assertThat(ServerMessage.read(r.nextMessage(), r)).isEqualTo(new RosterAdd(
-                asList(new RosterEntry(9, 0, "SwiftFox", 3310, RosterEntry.FLAG_BOT, 0, 0, "", "", ""))));
+                asList(new RosterEntry(9, 0, "SwiftFox", 3310, RosterEntry.FLAG_BOT, 0, 0, "", "", "", ""),
+                        new RosterEntry(10, 42, "Hero", 1234, 0, 0, 1, "", "", "SKIN_Tiger", ""))));
         assertThat(ServerMessage.read(r.nextMessage(), r)).isEqualTo(new TankUpdate(asList(
                 new TankChange(9, null, null, null, null, 66, null, null, null, null),
                 new TankChange(12, null, null, null, null, null, 128, null, null, null))));

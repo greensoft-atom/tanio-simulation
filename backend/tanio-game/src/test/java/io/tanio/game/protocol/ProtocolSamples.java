@@ -119,12 +119,12 @@ final class ProtocolSamples {
         samples.put("Notice", new Notice(Codes.NOTICE_SERVER_STOP, 60));
         samples.put("ViewReset", new ViewReset());
         samples.put("RosterAdd", new RosterAdd(asList(
-                new RosterEntry(7, 42, "Hero", 1234, 0, 0, 1, "", "", "SKIN_Tiger"),
-                new RosterEntry(9, 0, "SwiftFox", 3310, RosterEntry.FLAG_BOT, 0, 0, "", "", ""),
-                new RosterEntry(12, 77, "탱크왕", 5, 0, 0, 3, "AVATAR_Crown", "CANNON_Gold", ""))));
+                new RosterEntry(7, 42, "Hero", 1234, 0, 0, 1, "", "", "SKIN_Tiger", "ACE"),
+                new RosterEntry(9, 0, "SwiftFox", 3310, RosterEntry.FLAG_BOT, 0, 0, "", "", "", ""),
+                new RosterEntry(12, 77, "탱크왕", 5, 0, 0, 3, "AVATAR_Crown", "CANNON_Gold", "", "탱크"))));
         samples.put("RosterAdd 2 Teams", new RosterAdd(asList(
-                new RosterEntry(3, 43, "Blue1", 77, 0, Codes.TEAM_BLUE, 0, "", "", ""),
-                new RosterEntry(4, 0, "RedBot", 3311, RosterEntry.FLAG_BOT, Codes.TEAM_RED, 0, "", "", ""))));
+                new RosterEntry(3, 43, "Blue1", 77, 0, Codes.TEAM_BLUE, 0, "", "", "", ""),
+                new RosterEntry(4, 0, "RedBot", 3311, RosterEntry.FLAG_BOT, Codes.TEAM_RED, 0, "", "", "", ""))));
         samples.put("RosterRemove", new RosterRemove(singletonList(9)));
         samples.put("Leaderboard", new Leaderboard(asList(new LeaderboardRow(12, 61250), new LeaderboardRow(7, 5040),
                 new LeaderboardRow(9, 980)), 2, 5040));

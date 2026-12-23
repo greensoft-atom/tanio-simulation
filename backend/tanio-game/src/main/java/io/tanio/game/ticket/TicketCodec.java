@@ -48,6 +48,10 @@ public final class TicketCodec {
     private static final String CANNON_SHAPE = "cannonShape";
     private static final String SKIN = "skin";
     private static final String ITEMS = "items";
+    private static final String GUILD = "guild";
+    private static final String GUILD_TAG = "gtag";
+    /** A guild tag has 2 to 4 characters (guild.md §1); a little room for later. */
+    private static final int MAX_GUILD_TAG = 8;
     /** At most so many kinds of equipment, each code at most so long, each count at most 255 (a u8 on the wire). */
     private static final int MAX_ITEM_KINDS = 8;
     private static final int MAX_ITEM_CODE = 40;
@@ -99,6 +103,8 @@ public final class TicketCodec {
                 .claim(CLASSES, ticket.getClassMask())
                 .claim(LOOK, look)
                 .claim(ITEMS, new LinkedHashMap<>(ticket.getItems()))
+                .claim(GUILD, ticket.getGuildId())
+                .claim(GUILD_TAG, ticket.getGuildTag())
                 .build();
         SignedJWT jwt = new SignedJWT(HEADER, claims);
         try {
@@ -166,6 +172,8 @@ public final class TicketCodec {
                     .classMask(classMask)
                     .look(look(claims))
                     .items(items(claims))
+                    .guildId(guildId(claims))
+                    .guildTag(guildTag(claims))
                     .build();
         } catch (ParseException | NumberFormatException | ClassCastException e) {
             throw invalid("wrong claims: " + e.getMessage());
@@ -213,6 +221,27 @@ public final class TicketCodec {
             counts.put(e.getKey(), count);
         }
         return Collections.unmodifiableMap(counts);
+    }
+
+    /** @return null without a guild */
+    private static Long guildId(JWTClaimsSet claims) throws TicketException {
+        Object value = claims.getClaim(GUILD);
+        if (value == null) {
+            return null;
+        }
+        if (!(value instanceof Number) || ((Number) value).longValue() <= 0) {
+            throw invalid(GUILD + ": a guild id above 0");
+        }
+        return ((Number) value).longValue();
+    }
+
+    /** @return null without a guild */
+    private static String guildTag(JWTClaimsSet claims) throws ParseException, TicketException {
+        String tag = claims.getStringClaim(GUILD_TAG);
+        if (tag != null && (tag.isEmpty() || tag.length() > MAX_GUILD_TAG)) {
+            throw invalid(GUILD_TAG + ": 1 to " + MAX_GUILD_TAG + " characters");
+        }
+        return tag;
     }
 
     private static String string(JWTClaimsSet claims, String name) throws ParseException, TicketException {

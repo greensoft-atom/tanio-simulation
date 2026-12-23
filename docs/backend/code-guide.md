@@ -98,14 +98,16 @@ locking this row, so everybody needs it. Four simple enums are also shared: `Cur
 - Because all modules are in one service and one database, one transaction can change all of them. Example: buying an upgrade
   changes gems and the feature level together.
 - `identity-service` is small and has two modules: `admin` above `account`.
-- `lobby-service` has six, top first: `events` (a ban kicks the player and closes its socket; `ProfileChanged`), `admin` (players
-  online, rooms, kick, sockets, notices, friendships), `live` (step 3a: the socket `/ws/lobby`, presence, the pushes), `play`
-  (`/play`: room choice, ticket; the battle profile from player-service over HTTP), `social` (step 3a: player cards, friends,
-  requests, blocks, search) and `game` (the game-servers: polling, who plays where, `ccu_history`). Calls to other servers are
-  interfaces in `application` (`NodeApi`, `BattleProfiles`) with the HTTP code in `infra`, so the tests use fakes; only
+- `lobby-service` has seven, top first: `events` (a ban kicks the player and closes its socket; `ProfileChanged`; guild exp from
+  `ResultRecorded`), `admin` (players online, rooms, kick, sockets, notices, friendships, guilds), `live` (step 3a: the socket
+  `/ws/lobby`, presence, the pushes), `play` (`/play`: room choice, ticket; the battle profile from player-service over HTTP),
+  `guild` (step 3e: guilds, members, requests, invites, guild exp), `social` (step 3a: player cards, friends, requests, blocks,
+  search) and `game` (the game-servers: polling, who plays where, `ccu_history`). Calls to other servers are interfaces in
+  `application` (`NodeApi`, `BattleProfiles`, `GuildFees`) with the HTTP code in `infra`, so the tests use fakes; only
   `LobbySocketTest` opens a port, for the socket.
-- A module that must not know a higher one tells it through a Spring event: `social` publishes `FriendNews`, and `live` pushes it
-  with `@TransactionalEventListener` after the commit, so nothing is pushed for a change that was rolled back.
+- A module that must not know a higher one tells it through a Spring event: `social` publishes `FriendNews`, `guild` publishes
+  `GuildNews`, and `live` pushes them with `@TransactionalEventListener` after the commit, so nothing is pushed for a change that
+  was rolled back. `GuildDirectory` (the members in memory) listens first (`@Order`), so a push already sees the new members.
 - `ranking-service` (step 2e) has five: `events` (`ProfileChanged`), `admin` (lives of a player, clear boards), `results` (`POST
   /internal/results`, own lives), `stats` (sums per mode) and `boards` (leaderboards, the copy of the public card). Its writes are
   single `INSERT … ON DUPLICATE KEY UPDATE` rows, so no row is locked first (`ranking.md` §3).

@@ -6,6 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.lobby.game.application.GameNodes;
+import io.tanio.lobby.guild.application.GuildCreation;
+import io.tanio.lobby.guild.application.GuildJoins;
+import io.tanio.lobby.guild.application.GuildService;
+import io.tanio.lobby.guild.domain.JoinPolicy;
 import io.tanio.lobby.live.application.SocketService;
 import io.tanio.lobby.social.application.FriendService;
 import io.tanio.test.NeedsMySql;
@@ -58,7 +62,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"spring.main.banner-mode=off",
         "tanio.internal-token=test-token", "tanio.events.every=1h", "tanio.game.poll-every=1h", "tanio.lobby.presence-every=1h",
         "tanio.game.nodes[0].id=1", "tanio.game.nodes[0].url=http://node-1.test:9101", "tanio.game.ticket-secret=" + ApiTest.TICKET_SECRET})
-@Import({LobbySocketTest.Config.class, FakeNodes.class, FakeProfiles.class})
+@Import({LobbySocketTest.Config.class, FakeNodes.class, FakeProfiles.class, FakeGuildFees.class})
 class LobbySocketTest {
 
     private static final long ADMIN = 999_999;
@@ -74,6 +78,12 @@ class LobbySocketTest {
     SocketService service;
     @Autowired
     FriendService friends;
+    @Autowired
+    GuildCreation guildCreation;
+    @Autowired
+    GuildJoins guildJoins;
+    @Autowired
+    GuildService guilds;
     @Autowired
     FakeNodes nodes;
     @Autowired
@@ -402,8 +412,7 @@ class LobbySocketTest {
         assertThat(first.next("error").at("/d/code").asText()).isEqualTo("VALIDATION_FAILED");
         first.send("{\"t\":\"party.invite\",\"rid\":32,\"d\":{\"accountId\":" + b + "}}");
         assertThat(first.next("error").at("/d/code").asText()).isEqualTo("PARTY_INVITE_NOT_POSSIBLE");
-        ping(second);
-        assertThat(second.pending()).as("nothing of the blocked player")
+        assertThat(untilPong(second)).as("nothing of the blocked player")
                 .noneMatch(f -> f.path("t").asText().matches("chat.quick|emote|party.invited"));
     }
 
@@ -463,6 +472,71 @@ class LobbySocketTest {
     }
 
     /** The newest party push with this many members. */
+    @Test
+    void theGuildChannelAndBroadcastsReachMembersButNotABlockedOneAndAKickedMemberLosesThemAtOnce() throws Exception {
+        long leader = player();
+        long member = player();
+        long blocker = player();
+        long kicked = player();
+        db.update("UPDATE player_card SET level = 10 WHERE account_id = ?", leader);
+        long guildId = guildCreation.create(leader, "Socket Guild", "SG", JoinPolicy.OPEN).getGuild().getGuildId();
+        for (long account : new long[] {member, blocker, kicked}) {
+            guildJoins.join(account, guildId);
+        }
+        friends.block(blocker, member);
+        Client lead = open(leader);
+        assertThat(lead.next("hello").at("/d/guild/tag").asText()).isEqualTo("SG");
+        Client second = open(member);
+        assertThat(second.next("hello").at("/d/guild/role").asText()).isEqualTo("MEMBER");
+        Client third = open(blocker);
+        third.next("hello");
+        Client fourth = open(kicked);
+        fourth.next("hello");
+
+        second.send("{\"t\":\"chat.quick\",\"rid\":1,\"d\":{\"to\":\"guild\",\"phraseId\":3}}");
+        second.next("ok");
+        JsonNode chat = lead.next("chat.quick").get("d");
+        assertThat(chat.get("channel").asText()).isEqualTo("guild");
+        assertThat(chat.get("from").asLong()).isEqualTo(member);
+        assertThat(fourth.next("chat.quick").at("/d/phraseId").asInt()).isEqualTo(3);
+
+        second.send("{\"t\":\"guild.broadcast\",\"rid\":2,\"d\":{\"phraseId\":1}}");
+        assertThat(second.next("error").at("/d/code").asText()).as("a member").isEqualTo("GUILD_NOT_ALLOWED");
+        lead.send("{\"t\":\"guild.broadcast\",\"rid\":3,\"d\":{\"emoteId\":9}}");
+        lead.next("ok");
+        JsonNode broadcast = second.next("guild.broadcast").get("d");
+        assertThat(broadcast.get("from").asLong()).isEqualTo(leader);
+        assertThat(broadcast.get("emoteId").asInt()).isEqualTo(9);
+        assertThat(third.next("guild.broadcast").at("/d/emoteId").asInt()).isEqualTo(9);
+        lead.send("{\"t\":\"guild.broadcast\",\"rid\":4,\"d\":{\"phraseId\":1}}");
+        assertThat(lead.next("error").at("/d/code").asText()).as("one per guild in 10 s").isEqualTo("CHAT_TOO_OFTEN");
+
+        guilds.kick(leader, kicked);
+        assertThat(fourth.next("notify").at("/d/kind").asText()).isEqualTo("GUILD_KICKED");
+        assertThat(second.next("guild.updated").at("/d/guildId").asLong()).isEqualTo(guildId);
+        fourth.send("{\"t\":\"chat.quick\",\"rid\":5,\"d\":{\"to\":\"guild\",\"phraseId\":1}}");
+        assertThat(fourth.next("error").at("/d/code").asText()).as("out of the channel at once").isEqualTo("VALIDATION_FAILED");
+        second.send("{\"t\":\"chat.quick\",\"rid\":6,\"d\":{\"to\":\"guild\",\"phraseId\":2}}");
+        assertThat(lead.next("chat.quick").at("/d/phraseId").asInt()).isEqualTo(2);
+
+        assertThat(untilPong(third)).as("nothing of the blocked member").noneMatch(f -> f.path("t").asText().equals("chat.quick"));
+        assertThat(untilPong(fourth)).as("nothing after the kick").noneMatch(f -> f.path("t").asText().equals("chat.quick"));
+
+        lead.send("{\"t\":\"party.invite\",\"rid\":7,\"d\":{\"accountId\":" + member + "}}");
+        lead.next("ok");
+        assertThat(second.next("party.invited").at("/d/from/accountId").asLong()).as("a guild mate, not a friend").isEqualTo(leader);
+        lead.send("{\"t\":\"party.invite\",\"rid\":8,\"d\":{\"accountId\":" + kicked + "}}");
+        assertThat(lead.next("error").at("/d/code").asText()).isEqualTo("PARTY_INVITE_NOT_POSSIBLE");
+
+        JsonNode mine = json.readTree(http.exchange("/api/v1/social/guild", HttpMethod.GET, new HttpEntity<>(headers(blocker)),
+                String.class).getBody());
+        for (JsonNode m : mine.get("members")) {
+            long id = m.at("/card/accountId").asLong();
+            assertThat(m.at("/presence/status").asText()).as("presence of " + id)
+                    .isEqualTo(id == member ? "" : "ONLINE"); // the blocked member's presence isn't shown
+        }
+    }
+
     private static JsonNode partyOf(Client client, int size) throws InterruptedException {
         while (true) {
             JsonNode party = client.next("party").get("d");
@@ -479,6 +553,23 @@ class LobbySocketTest {
             assertThat(System.nanoTime()).as("the server has not closed the row of " + account).isLessThan(until);
             Thread.sleep(10);
         }
+    }
+
+    /** Every frame that comes before the answer to a ping: what the server sent so far. */
+    private static List<JsonNode> untilPong(Client client) throws Exception {
+        client.send("{\"t\":\"ping\"}");
+        List<JsonNode> frames = new ArrayList<>();
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < end) {
+            JsonNode frame = client.frames.poll(100, TimeUnit.MILLISECONDS);
+            if (frame != null && frame.path("t").asText().equals("pong")) {
+                return frames;
+            }
+            if (frame != null) {
+                frames.add(frame);
+            }
+        }
+        throw new AssertionError("No pong within 5 s");
     }
 
     private static void ping(Client client) throws Exception {
@@ -518,8 +609,12 @@ class LobbySocketTest {
     }
 
     private HttpHeaders adminHeaders() {
+        return headers(ADMIN);
+    }
+
+    private HttpHeaders headers(long account) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token(ADMIN));
+        headers.setBearerAuth(token(account));
         return headers;
     }
 

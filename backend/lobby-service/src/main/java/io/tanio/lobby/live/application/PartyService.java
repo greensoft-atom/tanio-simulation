@@ -2,6 +2,7 @@ package io.tanio.lobby.live.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.tanio.common.error.ApiException;
+import io.tanio.lobby.guild.application.GuildDirectory;
 import io.tanio.lobby.play.application.PartyNotReady;
 import io.tanio.lobby.play.application.PlayAnswer;
 import io.tanio.lobby.play.application.PlayService;
@@ -36,6 +37,7 @@ public class PartyService {
     private final PresenceBook presence;
     private final CardService cards;
     private final FriendService friends;
+    private final GuildDirectory guilds;
     private final PlayService play;
     private final Clock clock;
 
@@ -125,11 +127,11 @@ public class PartyService {
     }
 
     /**
-     * To a friend with a socket and without a block with any member (a block ends only the friendship of the two, and may be older
-     * than the party). The invite is pushed with the inviter's card and the members.
+     * To a friend or a guild mate with a socket and without a block with any member (a block ends only the friendship of the two, and
+     * may be older than the party; guild mates may have one). The invite is pushed with the inviter's card and the members.
      */
     private void invite(LiveSocket socket, Long rid, long me, long to) {
-        if (to == me || !sockets.isOnline(to) || !presence.isFriend(me, to)) {
+        if (to == me || !sockets.isOnline(to) || !presence.isFriend(me, to) && !guilds.sameGuild(me, to)) {
             throw PartyBook.notPossible();
         }
         Set<Long> blocked = friends.blockedEitherWay(to);

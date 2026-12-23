@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import lombok.Value;
+import lombok.With;
 
 /** Server messages about the connection and the room (game-protocol.md §5.1). */
 public final class RoomMessages {
@@ -197,8 +198,12 @@ public final class RoomMessages {
             List<RosterEntry> tanks = new ArrayList<>(n);
             for (int i = 0; i < n; i++) {
                 int outer = r.beginItem();
-                tanks.add(new RosterEntry(r.u8(), r.u32(), r.str(Protocol.MAX_TEXT), r.u16(), r.u8(), r.u8(), r.u8(),
-                        r.str(Protocol.MAX_TEXT), r.str(Protocol.MAX_TEXT), r.str(Protocol.MAX_TEXT)));
+                RosterEntry entry = new RosterEntry(r.u8(), r.u32(), r.str(Protocol.MAX_TEXT), r.u16(), r.u8(), r.u8(), r.u8(),
+                        r.str(Protocol.MAX_TEXT), r.str(Protocol.MAX_TEXT), r.str(Protocol.MAX_TEXT), "");
+                if (r.remaining() > 0) { // from step 3e: the guild tag
+                    entry = entry.withGuildTag(r.str(Protocol.MAX_TEXT));
+                }
+                tanks.add(entry);
                 r.endItem(outer);
             }
             return new RosterAdd(Collections.unmodifiableList(tanks));
@@ -216,7 +221,7 @@ public final class RoomMessages {
             for (RosterEntry tank : tanks) {
                 w.beginItem();
                 w.u8(tank.tankId).u32(tank.accountId).str(tank.nickname).u16(tank.tag).u8(tank.flags).u8(tank.team).u8(tank.stars)
-                        .str(tank.avatar).str(tank.cannonShape).str(tank.skin);
+                        .str(tank.avatar).str(tank.cannonShape).str(tank.skin).str(tank.guildTag);
                 w.endItem();
             }
             Lists.end(w, tanks.size());
@@ -240,6 +245,8 @@ public final class RoomMessages {
         String avatar;
         String cannonShape;
         String skin;
+        /** The tag of the player's guild, shown as [TAG]; empty without a guild and for bots (step 3e, D154). */
+        @With String guildTag;
     }
 
     /** Tanks that left the room. Always the last message of a packet. */

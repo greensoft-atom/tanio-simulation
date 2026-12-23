@@ -185,11 +185,11 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 | `GET /players/{id}/friends` · `POST /players/{id}/friends/{friendId}/remove` ✔ | a player's friends, open requests and blocks, also hidden players, and how many blocked the player · `{reason}`: end a friendship, both get `friend.removed`; audit `FRIEND_REMOVE` |
 | `PUT /catalog/{phrases\|emotes}/{id}` ✔ | `{enabled, reason}`: switch an entry on or off; the lobby uses it at once, phones after their next `hello` (a new `catalogVersion`). Answer `{found}`; audit `CATALOG_CHANGE` (target `CHAT_PHRASE` or `EMOTICON`). Texts change with an SQL file; guild commands come in Phase 4 |
 | `GET /parties` · `POST /parties/{id}/break` ✔ | parties in memory, the oldest first (leader, members with card and presence, created) · `{reason}`: end a party, every member gets `party.gone BROKEN`; answer `{broken}` (false: no such party, and no audit row); audit `PARTY_BREAK` |
-| `GET /guilds?name=` · `GET /guilds/{id}` (3e) | search · members and history |
-| `PUT /guilds/{id}/name` (3e) | `{name, tag, reason}` for a bad name |
+| `GET /guilds?query=` · `GET /guilds/{id}` ✔ | search by id, name or tag prefix, every status, the newest first, at most 50 · the guild with status, exp, leader, created and disbanded time, members (account, role, joined), open requests and invites |
+| `POST /guilds/{id}/rename` ✔ | `{name?, tag?, reason}` for a bad name: the format rules and taken names are checked, not the blocked words (an admin chooses the new one). A new tag reaches the tanks with their next ticket; audit `GUILD_RENAME` with the old and new values |
 | `POST /guilds/{id}/treasury` (Phase 4) | `{amount, reason}`, + or −, with the treasury |
-| `POST /guilds/{id}/leader` (3e) | `{accountId, reason}`: a new leader, for example when the leader is gone and no vice claims it |
-| `POST /guilds/{id}/disband` (3e) | `{reason}` |
+| `POST /guilds/{id}/leader` ✔ | `{accountId, reason}`: a new leader from the members, for example when the leader is gone and nobody claims it; the old leader becomes a member; audit `GUILD_LEADER` |
+| `POST /guilds/{id}/disband` ✔ | `{reason}`: every member leaves at once, without the 24 h wait; name and tag are free again; audit `GUILD_DISBAND`. A guild that waits for its fee (`CREATING`) is removed; check the leader's wallet history first (§5) |
 | Contests (Phase 5): `GET`, `POST` `/contests` · `PUT /contests/{id}` · `POST /contests/{id}/publish` · `…/cancel` · `POST /contest-matches/{id}/decide` · `…/replay` | create and run contests (`guild-battles.md` §5) |
 
 ### 4.6 game-server: commands on the server ✔ (step 2b)
@@ -221,6 +221,7 @@ wait in `spool/` and are sent after the next start.
 | A player says that gems are missing | `GET /player/players?nickname=` → `GET /player/players/{id}/wallet-history`: every gem has a reason there. Really our mistake → `POST …/gems` |
 | A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` (the player leaves the game at once) → if the values must go for good: `POST /ranking/players/{id}/clear-boards` |
 | Too many or too few bots | `PUT /lobby/settings/bots.fill-to` with `{value: 6, reason}`; `bots.enabled` 0 switches them off. The game-servers get it within a second; bots leave at their next death |
+| A player paid for a guild but has none | `GET /player/players/{id}/wallet-history`: the row `GUILD_CREATE` names the guild id. `GET /lobby/guilds/{id}`: no such guild → give the fee back with `POST /player/players/{id}/gems` (reason: the guild id). A guild stuck in `CREATING` for an hour is in the nightly check: `POST /lobby/guilds/{id}/disband`, then the same |
 | Update a game-server | on the server: `tanio drain <node>`, wait until `GET /lobby/rooms` shows it empty (at most 15 min), stop, start the new version. Then the next node |
 | Close a mode | `PUT /lobby/settings/mode.FFA.enabled` with `{value: 0, reason}`: no new players; running rooms play on |
 | Open 2 Teams | when the client has the mode: `PUT /lobby/settings/mode.TEAMS2.enabled` with `{value: 1, reason}`. `GET /lobby/rooms` then shows its rooms with `teams` (D150) |

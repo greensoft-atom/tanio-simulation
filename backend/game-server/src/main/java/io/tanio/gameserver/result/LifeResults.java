@@ -35,6 +35,7 @@ public final class LifeResults {
                 .killerAccountId(life.getKillerAccountId() == 0 ? null : life.getKillerAccountId())
                 .team(life.getTank().team == 0 ? null : life.getTank().team)
                 .itemsUsed(itemsUsed(life.getItemsUsed()))
+                .guildId(life.getTank().profile.getGuildId())
                 .build();
     }
 

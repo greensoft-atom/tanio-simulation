@@ -67,6 +67,7 @@ public class LifeRecord extends AssignedIdEntity<UUID> {
         r.activeSeconds = result.getActiveSeconds();
         r.endReason = result.getEndReason();
         r.killerAccountId = result.getKillerAccountId();
+        r.guildId = result.getGuildId();
         r.receivedAt = receivedAt;
         return r;
     }

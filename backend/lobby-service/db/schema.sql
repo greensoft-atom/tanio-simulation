@@ -116,7 +116,7 @@ CREATE TABLE guild_command (
 -- ====================================================================================================
 
 -- Every transaction that changes something of a guild locks this row first. Never deleted as a row, because old
--- matches point to it.
+-- matches point to it; only a guild whose fee was refused (still CREATING) is deleted (database.md §5).
 CREATE TABLE guild (
   id                BIGINT NOT NULL AUTO_INCREMENT,
   name              VARCHAR(32) NOT NULL,                                      -- 3-16 characters. After disbanding ~<id>, so the name is free again
@@ -135,6 +135,7 @@ CREATE TABLE guild (
   PRIMARY KEY (id),
   UNIQUE KEY uq_name (name),
   UNIQUE KEY uq_tag (tag),
+  KEY ix_status_created_at (status, created_at),                               -- the job guild-fees: CREATING after 2 minutes
   CONSTRAINT ck_guild CHECK (treasury_blue >= 0)
 );
 
@@ -147,7 +148,8 @@ CREATE TABLE guild_member (
   CONSTRAINT fk_guild_member_guild_id FOREIGN KEY (guild_id) REFERENCES guild(id)
 );
 
--- Only open requests. Kept: until expires_at (7 days).
+-- Join requests: open 7 days; reject and cancel close them (expires_at = now), so a repeat within an hour notifies
+-- nobody again (D156). Kept: 1 day after expires_at.
 CREATE TABLE guild_join_request (
   id         BIGINT NOT NULL AUTO_INCREMENT,
   guild_id   BIGINT NOT NULL,
@@ -161,7 +163,7 @@ CREATE TABLE guild_join_request (
   CONSTRAINT fk_guild_join_request_guild_id FOREIGN KEY (guild_id) REFERENCES guild(id)
 );
 
--- Only open invites. Kept: until expires_at (7 days).
+-- Invites: open 7 days; decline and cancel close them (expires_at = now). Kept: 1 day after expires_at.
 CREATE TABLE guild_invite (
   id         BIGINT NOT NULL AUTO_INCREMENT,
   guild_id   BIGINT NOT NULL,
@@ -176,6 +178,7 @@ CREATE TABLE guild_invite (
   CONSTRAINT fk_guild_invite_guild_id FOREIGN KEY (guild_id) REFERENCES guild(id)
 );
 
+-- The newest wait of a player who left a guild or was kicked (24 h). One row per player, so it isn't purged.
 CREATE TABLE guild_cooldown (
   account_id BIGINT NOT NULL,
   until_at   DATETIME(3) NOT NULL,  -- can't join another guild before this time

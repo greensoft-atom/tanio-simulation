@@ -12,10 +12,11 @@ spring:
 
 server.port: 8130
 
-# ResultRecorded goes to player-service (rewards). Production has two instances: write both into /etc/tanio/tanio.properties,
-# tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121
+# ResultRecorded goes to player-service (rewards), and to the lobby if the player has a guild (guild exp). Production has two
+# player-service instances: write both into /etc/tanio/tanio.properties, tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121
 tanio.events.receivers:
   player: ${tanio.player.url:http://127.0.0.1:8120}
+  lobby: ${tanio.lobby.url:http://127.0.0.1:8140}
 
 # Board rows aren't deleted by time but by period: the job boards-purge (docs/backend/ranking.md, section 9).
 tanio.purge.rules:

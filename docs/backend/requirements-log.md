@@ -497,3 +497,16 @@ server start a terminal multiplexer (`tmux new -s claude`), go to the project fo
 Claude Code command line (`claude --resume`, the program inside the editor extension's folder), with the same permission mode;
 detach with Ctrl-b d and come back with `tmux attach -t claude`. Cloud sessions can't do this work, as it needs this server's
 MySQL and offline tools. Result: no change to the plan; the assistant keeps working through Phase 3 as agreed in R33.
+
+## R35 · 2026-12-23: go on through all phases
+
+Asked after step 3d, when the assistant had stopped at the end of its turn:
+
+```text
+what is going on? please to ahead to the all phases by your self
+```
+
+Answer: step 3d (equipment in battle) was done and pushed; the assistant had ended its turn after a timer tool told it to, and
+didn't continue on its own. Result: the assistant goes on with steps 3e (guilds) and 3f (release) and then the later phases of
+`architecture.md` §7 without waiting, as agreed in R33. It still asks only for what needs the owner, such as the OK to use Docker
+for the RHEL 9 rehearsal in 3f.

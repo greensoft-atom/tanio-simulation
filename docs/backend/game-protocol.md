@@ -162,7 +162,7 @@ from `SelfState`.
 | `0x44` | **Pong** | `u32 clientTime` | answer to `Ping`, in the next tick packet |
 | `0x45` | **Notice** | `u8 kind`, `u16 seconds` | everyone. Kind 1 = the server stops in `seconds`. The client shows its own text |
 | `0x46` | **ViewReset** | — | you: forget the roster and all tanks, shapes, gems, mines, bullets and drones of the view. `RosterAdd` of every tank and the full view follow in the same packet (D128) |
-| `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look |
+| `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`, `str guildTag`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look. `guildTag` (step 3e, D155): shown as `[TAG]`, empty without a guild and for bots; it stays until the tank leaves |
 | `0x49` | **RosterRemove** | `vu n`, n × `u8 tankId` | everyone, when a tank leaves the room. Always last in the packet (§7) |
 | `0x4A` | **Leaderboard** | `u8 n` (≤ 10), n × {`u8 tankId`, `vu score`}, `u8 myRank` (0 = dead), `vu myScore` | everyone, once per second. Bots are included |
 | `0x4B` | **TankDeath** | `u8 victimId`, `u8 killerKind` (0 none, 1 tank, 2 shape, 3 base, 4 mine), `u8 killerTankId` | everyone in the room (kill feed) |

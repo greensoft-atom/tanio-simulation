@@ -40,6 +40,21 @@ class ResultsApiTest extends ApiTest {
     }
 
     @Test
+    void aLifeWithAGuildGoesToTheLobbyToo() throws Exception {
+        long account = newAccount();
+        LifeResult life = life(account, minutesAgo(5)).mode("TEAMS2").team(1).guildId(31L).build();
+
+        assertThat(results(life).at("stored").asInt()).isEqualTo(1);
+
+        assertThat(db.queryForList("SELECT destination FROM outbox WHERE event_id = UUID_TO_BIN(?) ORDER BY destination",
+                String.class, life.getLifeId().toString())).containsExactly("lobby", "player");
+        Map<String, Object> event = db.queryForMap("SELECT payload FROM outbox WHERE destination = 'lobby' AND event_id = UUID_TO_BIN(?)",
+                life.getLifeId().toString());
+        assertThat(json.readTree(event.get("payload").toString()).get("guildId").asLong()).isEqualTo(31);
+        assertThat(db.queryForObject("SELECT guild_id FROM life_result WHERE account_id = ?", Long.class, account)).isEqualTo(31L);
+    }
+
+    @Test
     void aWrongResultIsRefusedAlone() throws Exception {
         long account = newAccount();
         Instant now = clock.instant();

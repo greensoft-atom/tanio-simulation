@@ -129,6 +129,11 @@ public class WalletService {
         history.save(lockedWallet(player, currency).change(-gems, reason, refId, clock.instant()));
     }
 
+    /** @return true if the player has a history row with this reason and reference, for example a guild fee that was paid */
+    public boolean booked(Long accountId, WalletReason reason, String refId) {
+        return history.existsByAccountIdAndReasonAndRefId(accountId, reason, refId);
+    }
+
     /**
      * The player buys something: takes the gems and gives VIP points for them.
      *

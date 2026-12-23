@@ -24,6 +24,9 @@ public final class Profile {
     private final long classMask;
     /** The persistent bonus per stat in percent (features and VIP), in the order of {@link Stat}. */
     private final double[] bonusPct;
+    /** The guild of the ticket: its id goes into each life result, its tag into the roster (D154). Null and "" without a guild. */
+    private final Long guildId;
+    private final String guildTag;
 
     public Profile(long accountId, boolean bot, String nickname, int tag, int stars, String avatar, String cannonShape, String skin,
             long classMask, double[] bonusPct) {
@@ -40,6 +43,28 @@ public final class Profile {
         this.skin = skin;
         this.classMask = classMask;
         this.bonusPct = bonusPct.clone();
+        this.guildId = null;
+        this.guildTag = "";
+    }
+
+    private Profile(Profile p, Long guildId, String guildTag) {
+        this.accountId = p.accountId;
+        this.bot = p.bot;
+        this.nickname = p.nickname;
+        this.tag = p.tag;
+        this.stars = p.stars;
+        this.avatar = p.avatar;
+        this.cannonShape = p.cannonShape;
+        this.skin = p.skin;
+        this.classMask = p.classMask;
+        this.bonusPct = p.bonusPct;
+        this.guildId = guildId;
+        this.guildTag = guildTag == null ? "" : guildTag;
+    }
+
+    /** The same profile with the guild of the ticket. @param guildId null without a guild */
+    public Profile withGuild(Long guildId, String guildTag) {
+        return new Profile(this, guildId, guildId == null ? "" : guildTag);
     }
 
     public double bonusPct(Stat stat) {

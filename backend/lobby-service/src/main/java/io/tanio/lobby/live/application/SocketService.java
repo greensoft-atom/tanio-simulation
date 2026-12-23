@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.data.Transactions;
 import io.tanio.lobby.game.application.GameNodes;
 import io.tanio.lobby.game.application.GameSwitchSettings;
+import io.tanio.lobby.guild.application.GuildDirectory;
 import io.tanio.lobby.live.domain.PresenceSession;
 import io.tanio.lobby.live.domain.PresenceSessionRepository;
 import io.tanio.lobby.social.application.CardInfo;
@@ -17,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -33,7 +35,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * The lobby socket (lobby.md §2, §3, D137): the check at the handshake, the connect with hello, the messages (auth, ping,
- * presence.set here; quick chat and emotes in {@link ChatService}, party.* in {@link PartyService}), the close, and a timer that
+ * presence.set here; quick chat, emotes and guild broadcasts in {@link ChatService}, party.* in {@link PartyService}), the close, and a timer that
  * checks silence and tokens and works out presence and the parties every second.
  */
 @Slf4j
@@ -51,6 +53,7 @@ public class SocketService {
     private final CatalogService catalog;
     private final FriendService friends;
     private final CardService cards;
+    private final GuildDirectory guilds;
     private final GameNodes nodes;
     private final GameSwitchSettings switches;
     private final SocketLogin logins;
@@ -126,6 +129,7 @@ public class SocketService {
             socket.close(CloseCode.BANNED);
             return;
         }
+        cards.seen(Collections.singletonList(accountId), now); // an inactive guild leader is found by it (guild.md §1)
         presence.opening(accountId, socket.id());
         presence.socketOpened(accountId, socket.id(), friends.friendIds(accountId), now);
         parties.socketOpened(accountId);
@@ -168,6 +172,9 @@ public class SocketService {
             case "chat.quick":
             case "emote.send":
                 chat.handle(socket, rid, type, data);
+                break;
+            case "guild.broadcast":
+                chat.broadcast(socket, rid, data);
                 break;
             default:
                 sockets.error(socket, rid, "VALIDATION_FAILED", "Unknown message type " + cut(type, 40));
@@ -256,13 +263,17 @@ public class SocketService {
         sockets.ok(socket, rid, null);
     }
 
-    /** My card, my friends with presence, my open requests, my party, the open modes, the catalog version (lobby.md §3). */
+    /**
+     * My card, my friends with presence, my open requests, my party, my guild, the open modes, the catalog version (lobby.md §3).
+     */
     private Hello hello(long accountId, Instant now) {
         List<FriendEntry> list = new ArrayList<>();
         for (CardInfo card : friends.friends(accountId)) {
             list.add(new FriendEntry(card, presence.of(card.getAccountId(), now)));
         }
+        GuildDirectory.Membership guild = guilds.of(accountId);
         return new Hello(cards.visible(accountId).orElse(null), list, friends.requests(accountId), parties.of(accountId),
+                guild == null ? null : new GuildEntry(guild.getGuildId(), guild.getTag(), guild.getRole().name()),
                 switches.current().getModes(), catalog.current().getVersion(), now);
     }
 
@@ -299,6 +310,14 @@ public class SocketService {
     }
 
     @Value
+    public static class GuildEntry {
+        long guildId;
+        String tag;
+        /** LEADER, VICE or MEMBER. */
+        String role;
+    }
+
+    @Value
     public static class Hello {
         /** Null until the first ProfileChanged of a new player has arrived (about a second). */
         CardInfo me;
@@ -306,6 +325,8 @@ public class SocketService {
         FriendRequests requests;
         /** Null without a party. */
         PartyService.PartyInfo party;
+        /** Null without a guild (step 3e); the members come with GET /social/guild. */
+        GuildEntry guild;
         List<String> modes;
         /** GET /social/catalog again only when it differs from the kept one. */
         String catalogVersion;

@@ -116,6 +116,19 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PARTY_INVITE_GONE` | 409 | lobby socket: the invite ran out (60 s) or was declined, or its sender no longer leads a party |
 | `PARTY_INVITE_NOT_POSSIBLE` | 409 | lobby socket: the player is offline, in a party, not a friend, or blocked (one code, so a block can't be found out) |
 | `PARTY_NOT_READY` | 409 | lobby socket, `party.play`: `accountIds` of the members that can't play now (no socket, a game or ticket, other game data, banned, or a `/play` running) |
+| `GUILD_NAME_INVALID` · `GUILD_NAME_NOT_ALLOWED` | 400 | guild name or tag: not the format of `guild.md` §7.1 · a blocked word |
+| `GUILD_NAME_TAKEN` · `GUILD_TAG_TAKEN` | 409 | another guild has this name or tag (without case) |
+| `GUILD_LEVEL_TOO_LOW` | 409 | creating below `guild.create-level`, or joining below the guild's lowest level |
+| `GUILD_NONE` · `GUILD_NOT_FOUND` · `GUILD_MEMBER_NOT_FOUND` | 404 | you aren't in a guild · no such active guild · this player isn't in your guild |
+| `GUILD_REQUEST_NOT_FOUND` · `GUILD_INVITE_NOT_FOUND` | 404 | the request or invite isn't open (any more) |
+| `GUILD_NOT_ALLOWED` | 403 | your role can't do this (also `guild.broadcast` on the socket) |
+| `GUILD_ALREADY_MEMBER` · `GUILD_PLAYER_IN_GUILD` | 409 | you are in a guild · the other player is in a guild |
+| `GUILD_COOLDOWN` | 409 | you (or the player) left a guild less than 24 h ago |
+| `GUILD_CREATING` | 409 | the guild waits for player-service to take the fee; try again in a minute |
+| `GUILD_CLOSED` · `GUILD_FULL` | 409 | only by invite · the member cap of the level is reached |
+| `GUILD_REQUEST_LIMIT` · `GUILD_INVITE_LIMIT` · `GUILD_VICE_LIMIT` | 409 | 5 open requests of a player · 50 open invites of a guild · 2 vices |
+| `GUILD_LEADER_MUST_TRANSFER` · `GUILD_NOT_EMPTY` | 409 | a leader leaves or disbands while other members are there |
+| `GUILD_LEADER_ACTIVE` | 409 | a claim: the leader was here less than 14 days ago, or plays now |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
 
 **Rules for the client: requests that cost something**
@@ -224,7 +237,7 @@ Built in Phase 2 (`ranking.md`). Unknown board, mode or period: 400 `VALIDATION_
 |---|---|
 | `POST /play` | `{mode, gameDataVersion, friendId?}` → `{mode, wsPath, ticket, expiresAt}`: a seat in a room and the ticket for the game-server (Phase 2, `lobby.md` §4.1); with `friendId` a seat in the friend's room (step 3b, `lobby.md` §10). Then `game-protocol.md` §2 |
 
-Phase 3 (D137–D141, D144; ✔ = built, D146–D149). The live part is the socket `/ws/lobby` (`lobby.md` §2–§3), presence included;
+Phase 3 (D137–D141, D144; ✔ = built, D146–D149, D154). The live part is the socket `/ws/lobby` (`lobby.md` §2–§3), presence included;
 everything stored is here:
 
 | Method & path | Purpose | Step |
@@ -238,13 +251,16 @@ everything stored is here:
 | `GET /social/blocks` · `PUT /social/blocks/{accountId}` · `DELETE /social/blocks/{accountId}` | blocked players · block · unblock | 3a ✔ |
 | `GET /social/players/search?q=` | `Name#0042` or a nickname prefix (3+ characters), at most 20 | 3a ✔ |
 | `GET /social/catalog` | quick-chat phrases and emotes, with a version and an ETag (`lobby.md` §9) | 3b ✔ |
-| `GET /social/guilds?query=&cursor=` · `GET /social/guilds/{id}` | search guilds · guild card (level, members, policy) | 3e |
-| `POST /social/guilds` | create `{name, tag, joinPolicy}` (level and gem cost checked; gems debited through player-service) | 3e |
-| `GET /social/guild` · `PATCH /social/guild` | my guild (members with presence and roles) · settings (leader) | 3e |
-| `POST /social/guilds/{id}/join-requests` · `POST /social/guild/join-requests/{rid}/accept\|reject` | request to join · leader or vice decides | 3e |
-| `POST /social/guild/invites {accountId}` · `POST /social/guild-invites/{iid}/accept\|decline` | invite · invitee decides | 3e |
-| `POST /social/guild/leave` · `POST /social/guild/members/{id}/kick` | leave · kick | 3e |
-| `POST /social/guild/members/{id}/role {role}` · `POST /social/guild/transfer {accountId}` · `POST /social/guild/claim` · `DELETE /social/guild` | promote or demote · new leader · claim the lead after 14 inactive days · disband | 3e |
+| `GET /social/guilds?query=` · `GET /social/guilds/{id}` | search active guilds by a name or tag prefix (2+ characters; none: the biggest), at most 20 · guild card | 3e ✔ |
+| `POST /social/guilds` | create `{name, tag, joinPolicy?}` (`REQUEST` if empty); level and gems checked; the gems through player-service (`guild.md` §7.1) | 3e ✔ |
+| `GET /social/guild` · `PATCH /social/guild` | my guild: card, exp, my role, members with role, join time and presence, open requests and invites · settings `{joinPolicy?, minLevelToJoin?}` (leader) | 3e ✔ |
+| `POST /social/guilds/{id}/join-requests` · `DELETE /social/guild-join-requests/{rid}` | join or request to join (`{joined, requestId, guild}`) · cancel my request | 3e ✔ |
+| `POST /social/guild/join-requests/{rid}/accept\|reject` | leader or vice decides | 3e ✔ |
+| `POST /social/guild/invites {accountId}` · `DELETE /social/guild/invites/{iid}` | invite · cancel an invite (leader or vice) | 3e ✔ |
+| `GET /social/guild-invites` · `POST /social/guild-invites/{iid}/accept\|decline` | my open invites and requests · the invited player decides | 3e ✔ |
+| `POST /social/guild/leave` · `POST /social/guild/members/{id}/kick` | leave (a lone leader disbands) · kick | 3e ✔ |
+| `POST /social/guild/members/{id}/role {role}` · `POST /social/guild/transfer {accountId}` | `VICE` or `MEMBER` · a new leader | 3e ✔ |
+| `POST /social/guild/claim` · `DELETE /social/guild` | claim the lead after 14 days without the leader · disband (no other members) | 3e ✔ |
 
 Phase 4–5 (the treasury and guild battles, `guild.md` §3, `guild-battles.md`):
 
@@ -262,7 +278,8 @@ Phase 4–5 (the treasury and guild battles, `guild.md` §3, `guild-battles.md`)
 ## Internal endpoints (`/internal/**`, blocked by nginx, `X-Internal-Token`)
 
 Listed in `services.md` §2: battle profile, reservations, status, switches, sessions, kick, results, presence, news posting by the
-system (`POST /internal/news`), and `/internal/events` for outbox delivery. The game-server's endpoints: `realtime-and-rooms.md` §10.
+system (`POST /internal/news`), the guild fee (`POST /internal/players/{id}/guild-fee`, step 3e, `guild.md` §7.1) and `/internal/events` for
+outbox delivery. The game-server's endpoints: `realtime-and-rooms.md` §10.
 
 ## Admin endpoints (`/api/v1/admin/<service>/**`)
 

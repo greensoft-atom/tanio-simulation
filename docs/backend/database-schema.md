@@ -231,5 +231,5 @@ rules:  chat_phrase · emoticon · guild_command · guild_level_rule
 | `quest_def` | about 30 | not yet, to be written in Phase 4 |
 | `daily_login_rule` | 7 | `liveops.md` §3 |
 | `guild_level_rule` | 20 | `guild.md` §1–3. Exp to the next level: 1,000 × level |
-| `chat_phrase`, `emoticon`, `guild_command` | about 20, 12, 8 | not yet, to be written in Phase 3 |
+| `chat_phrase`, `emoticon` · `guild_command` | 20, 12 · about 8 | `lobby.md` §9 (step 3b) · not yet, with the guild matches in Phase 4 |
 | `setting` | 13 | §2 |

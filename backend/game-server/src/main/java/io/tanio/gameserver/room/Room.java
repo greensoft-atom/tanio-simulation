@@ -597,7 +597,8 @@ public final class Room {
     private static Profile profile(JoinTicket ticket) {
         JoinTicket.Look look = ticket.getLook();
         return new Profile(ticket.getAccountId(), false, ticket.getNickname(), ticket.getTag(), ticket.getStars(), look.getAvatar(),
-                look.getCannonShape(), look.getSkin(), ticket.getClassMask(), ticket.getBonusPct().toArray());
+                look.getCannonShape(), look.getSkin(), ticket.getClassMask(), ticket.getBonusPct().toArray())
+                .withGuild(ticket.getGuildId(), ticket.getGuildTag());
     }
 
     /** A new connection of the same account takes the tank over, alive or dead (D115). */

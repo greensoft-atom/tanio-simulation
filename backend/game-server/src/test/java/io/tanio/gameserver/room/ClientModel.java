@@ -55,6 +55,8 @@ public final class ClientModel {
     public final List<ViewMessages.MineBlast> blasts = new ArrayList<>();
     /** The last item states of SelfState bit 8; null before the first. */
     public List<SelfMessages.ItemState> items;
+    /** The guild tag of every tank in the roster, "" without a guild. */
+    public final Map<Integer, String> guildTags = new HashMap<>();
     /** The team of every tank in the roster (2 Teams), 0 without teams. */
     public final Map<Integer, Integer> teams = new HashMap<>();
     public final List<RoomMessages.Chat> chats = new ArrayList<>();
@@ -83,9 +85,11 @@ public final class ClientModel {
             welcome = (RoomMessages.Welcome) m;
             ownTankId = welcome.getYourTankId();
             roster.clear();
+            guildTags.clear();
             teams.clear();
         } else if (m instanceof RoomMessages.ViewReset) { // the roster too: all of it follows (game-protocol.md §4)
             roster.clear();
+            guildTags.clear();
             teams.clear();
             tanks.clear();
             tankFlags.clear();
@@ -97,12 +101,14 @@ public final class ClientModel {
                 assertThat(roster).as("RosterAdd of a tank in the roster").doesNotContainKey(e.getTankId());
                 roster.put(e.getTankId(), e.getAccountId());
                 teams.put(e.getTankId(), e.getTeam());
+                guildTags.put(e.getTankId(), e.getGuildTag());
             }
         } else if (m instanceof RoomMessages.RosterRemove) {
             for (int id : ((RoomMessages.RosterRemove) m).getTankIds()) {
                 assertThat(roster).as("RosterRemove of an unknown tank").containsKey(id);
                 roster.remove(id);
                 teams.remove(id);
+                guildTags.remove(id);
                 assertThat(tanks).as("a tank leaves the room but stays in the view").doesNotContain(id);
             }
         } else if (m instanceof ViewMessages.TankEnter) {

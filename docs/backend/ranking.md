@@ -35,6 +35,8 @@ game-server                     ranking-service                                 
                                                                                                blue gems (daily limit)
 ```
 
+A life with a guild (`guildId`, step 3e) goes to the lobby too, for the guild exp (`guild.md` §7.1).
+
 From the end of a life to the gems in the wallet takes about 1–2 s. If a service is down, the result waits at the step before it and
 nothing is lost: in the spool, then in the outbox.
 
@@ -176,7 +178,7 @@ transaction, the player locked first:
 | Player exp | `min(cap, floor(earned / 16) + 5 × floor(activeSeconds / 60))` | `battle.score-per-exp` 16, `battle.exp-per-minute` 5, `battle.exp-cap` 600 |
 | Level-ups | `LevelService.addExp`: new grades and their gem gifts, as for exp boxes | `player_level_rule` |
 | Blue gems | `gems × pickup.blue-per-gem`, at most what is left of the daily limit on the game day of `endedAt` (`player_daily.pickup_blue`) | `pickup.blue-per-gem` 5, `pickup.daily-cap-blue` 300 |
-| Later | quest progress (Phase 4), guild exp and treasury (lobby is another receiver of the event) | |
+| Later | quest progress (Phase 4). Guild exp is the lobby's (step 3e): it gets `ResultRecorded` only for a life with a `guildId` | |
 
 - The gems are booked with the reason `MATCH_PICKUP` and the `lifeId` as reference; the unique key of the ledger stops a double
   booking (D70). The inbox stops a double exp.

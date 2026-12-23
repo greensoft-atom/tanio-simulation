@@ -64,6 +64,11 @@ public class LifeResult {
      * out of the inventory (economy-and-shop.md §4.1, D143). Not needed to store a result
      */
     Map<String, Integer> itemsUsed;
+    /**
+     * the guild of the join ticket (guild.md §7, D154); null without a guild and from older game-servers. ranking passes it on to the
+     * lobby, which counts guild exp only if the player is still a member
+     */
+    Long guildId;
 
     /** @return what is wrong with this result, or null if it can be stored */
     public String problem(Instant now) {
@@ -106,6 +111,9 @@ public class LifeResult {
                     return "itemsUsed: a code of 1 to " + MAX_ITEM_CODE + " characters and 1 to " + MAX_ITEM_COUNT + " uses";
                 }
             }
+        }
+        if (guildId != null && guildId <= 0) {
+            return "guildId: above 0, or none";
         }
         return null;
     }

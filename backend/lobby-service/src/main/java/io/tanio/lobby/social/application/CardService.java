@@ -61,7 +61,13 @@ public class CardService {
         return cards.findById(accountId).filter(PlayerCard::isKnown).map(PlayerCard::isHidden).orElse(false);
     }
 
-    public void wentOffline(Collection<Long> accountIds, Instant at) {
+    /** last_seen_at is written when a socket opens and when OFFLINE starts (lobby.md §7): an inactive guild leader is found by it. */
+    public void seen(Collection<Long> accountIds, Instant at) {
         transactions.run(() -> cards.seen(accountIds, at));
+    }
+
+    /** @return when the player opened a socket or went OFFLINE the last time; empty if never since step 3a */
+    public Optional<Instant> lastSeen(long accountId) {
+        return cards.findById(accountId).map(PlayerCard::getLastSeenAt);
     }
 }

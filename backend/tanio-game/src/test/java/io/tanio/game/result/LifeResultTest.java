@@ -67,6 +67,8 @@ class LifeResultTest {
                 .isEqualTo("itemsUsed: a code of 1 to 40 characters and 1 to 255 uses");
         assertThat(result().itemsUsed(Collections.singletonMap("", 1)).build().problem(NOW))
                 .isEqualTo("itemsUsed: a code of 1 to 40 characters and 1 to 255 uses");
+        assertThat(result().guildId(7L).build().problem(NOW)).isNull();
+        assertThat(result().guildId(0L).build().problem(NOW)).isEqualTo("guildId: above 0, or none");
     }
 
     @Test
