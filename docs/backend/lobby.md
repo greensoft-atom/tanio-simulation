@@ -206,7 +206,7 @@ A ticket is about 600 bytes.
 | Rule | Detail |
 |---|---|
 | Nodes | up, the client's game data version, `OPEN`, the mode in `playable`, at least one worker at or below 40 ms, the I/O at most 200 ms behind (`ioDelayMs` in the status, `realtime-and-rooms.md` §5.2; 0 from an older node, D135) |
-| Taken seats of a room | humans + held seats (status) + reservations of this lobby in the last 3 s (the status shows them up to 2 s later). Only rooms below the soft cap; in 2 Teams also only rooms where one team has the k seats below 9 (`teams` in the status; the game-server still decides, D150) |
+| Taken seats of a room | humans + held seats (status) + reservations of this lobby in the last 3 s (the status shows them up to 2 s later). Only rooms below the soft cap; in a team mode also only rooms where one team has the k seats below its soft cap (9 in 2 Teams, 5 in 4 Teams; `teams` in the status; the game-server still decides, D150) |
 | Order of rooms | below 12 taken: the fullest first. Then the rooms with 12 or more: the nearest average level first. Ties: node id, room id |
 | New rooms | after the rooms, on every usable node that hasn't opened all its rooms (`maxRooms` in the status; 0 from an older node: it may): the fewest players (plus recent reservations) first, then the fewest rooms. A node with all its rooms would only refuse (D135) |
 | Tries | at most 3 reservations; a refusal (`ROOM_FULL`, `ROOM_GONE`, …) or a failed call tries the next target |

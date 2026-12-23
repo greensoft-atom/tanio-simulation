@@ -304,7 +304,7 @@ public final class InternalApi {
     public static class ReservationAnswer {
         String roomId;
         Instant expiresAt;
-        /** The team of the accounts (1 Blue, 2 Red); null without teams. */
+        /** The team of the accounts (1 Blue, 2 Red, 3 Green, 4 Purple); null without teams. */
         Integer team;
     }
 

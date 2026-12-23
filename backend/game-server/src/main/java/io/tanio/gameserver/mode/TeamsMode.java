@@ -5,7 +5,7 @@ import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
 
 /**
- * 2 Teams (game-modes.md §6, D142): tanks of one team never hurt each other. The bases are rules of the simulation
+ * 2 Teams and 4 Teams (game-modes.md §6, §7, D142, D162): tanks of one team never hurt each other. The bases are rules of the simulation
  * ({@code sim.BaseSystem}), because they end lives.
  */
 public final class TeamsMode implements GameMode {

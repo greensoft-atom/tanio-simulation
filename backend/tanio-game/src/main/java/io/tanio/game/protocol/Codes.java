@@ -56,10 +56,12 @@ public final class Codes {
     /** A mine: the killer is its owner, who gets the kill (economy-and-shop.md §4.1). */
     public static final int KILLER_MINE = 4;
 
-    /** Teams (Welcome.team, RosterAdd.team): 0 = none (FFA). */
+    /** Teams (Welcome.team, RosterAdd.team): 0 = none (FFA); 2 Teams has Blue and Red, 4 Teams all four. */
     public static final int TEAM_NONE = 0;
     public static final int TEAM_BLUE = 1;
     public static final int TEAM_RED = 2;
+    public static final int TEAM_GREEN = 3;
+    public static final int TEAM_PURPLE = 4;
 
     /** QuickChat.channel and Chat.channel: everyone in the room, or the own team. */
     public static final int CHANNEL_ROOM = 0;

@@ -1,6 +1,6 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.5** (2026-12-22, R31–R33, D113–D115, D120, D125, D128, D130, D135), protocol version **1**, built in `tanio-game`
+Status: **v1.6** (2026-12-23, R31–R35, D113–D115, D120, D125, D128, D130, D135, D170), protocol version **1**, built in `tanio-game`
 (step 2a) and served by the game-server (step 2b). This is the contract between the game-server and the client: the client team
 builds against this page. How the server works inside:
 `realtime-and-rooms.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`.
@@ -108,8 +108,8 @@ Every kind of thing has its own ids, valid inside one room:
 | Tank class | `u8`, 0–30 | the position in `gamedata/classes.json` (`tank-classes.md` §3, column `#`) |
 | Stat | `u8`, 0–7 | Max Health, Health Regen, Body Damage, Bullet Speed, Bullet Damage, Reload, Movement Speed, Penetration |
 | Buff | `u8`, 0–3 | Frenzy, Agility, Protection, Medication (`progression.md` §2.4); 255 = none |
-| Mode | `u8` | 1 FFA, 2 Teams2 (2 Teams). Kept for later: 3 Teams4, 4 Tag, 5 Maze, 6 Domination, 7 Guild War, 8 Guild Clash |
-| Team | `u8` | 0 = none (modes without teams), 1 Blue, 2 Red. Teams4 will add 3 and 4 |
+| Mode | `u8` | 1 FFA, 2 Teams2 (2 Teams), 3 Teams4 (4 Teams). Kept for later: 4 Tag, 5 Maze, 6 Domination, 7 Guild War, 8 Guild Clash |
+| Team | `u8` | 0 = none (modes without teams), 1 Blue, 2 Red; 4 Teams also 3 Green, 4 Purple. Colours: `client-assets.md` §4 (D65) |
 | Phrase, emote | `u16` | the ids of the lobby's catalog (`lobby.md` §9). The game-server passes on any id above 0; the client ignores an id it doesn't know |
 | Item (equipment) | `u8`, 1–4 | 1 Level Up, 2 Mine, 3 Camouflage Net, 4 Detection Scope: the item codes `LEVEL_UP`, `MINE`, `CAMO_NET`, `SCOPE` of the shop (`economy-and-shop.md` §4.1) |
 | Mine | `u16`, 1–65,535 | counted up per room, then 1 again. A mine lives at most 90 s, so ids never clash |
@@ -155,7 +155,7 @@ from `SelfState`.
 
 | Type | Name | Body | Sent to, when |
 |---|---|---|---|
-| `0x40` | **Welcome** | `u16 protocolVersion`, `u8 tickRate`, `u32 tick`, `u8 mode`, `u16 mapHalfSize`, `str roomId`, `u8 yourTankId`, `u8 graceSeconds`, `u32 gameDataVersion`, `u32 unlockedClasses` (bit n = class n unlocked on the account), `u8 team` (your team, 0 = none), `u8 n`, n × {`u8 team`, `pos min`, `pos max`} (the bases of a team mode, `game-modes.md` §6; n = 0 without teams) | you, after `Hello`. The same packet has the full state (§7) |
+| `0x40` | **Welcome** | `u16 protocolVersion`, `u8 tickRate`, `u32 tick`, `u8 mode`, `u16 mapHalfSize`, `str roomId`, `u8 yourTankId`, `u8 graceSeconds`, `u32 gameDataVersion`, `u32 unlockedClasses` (bit n = class n unlocked on the account), `u8 team` (your team, 0 = none), `u8 n`, n × {`u8 team`, `pos min`, `pos max`} (the bases of a team mode, `game-modes.md` §6, §7: 2 in 2 Teams, 4 in 4 Teams; n = 0 without teams) | you, after `Hello`. The same packet has the full state (§7) |
 | `0x41` | **Refused** | `u8 code`, `str text` | you; then the server closes (§10) |
 | `0x42` | **Kick** | `u8 reason`, `str text` | you; then the server closes (§10) |
 | `0x43` | **Tick** | `u32 tick`, `u16 ackSeq` | first message of every tick packet. `ackSeq` = the last `Input` of this connection used for your tank; 65,535 before the first one (§8.1) |

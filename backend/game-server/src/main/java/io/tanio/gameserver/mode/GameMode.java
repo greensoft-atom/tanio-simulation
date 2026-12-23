@@ -4,8 +4,8 @@ import io.tanio.game.data.Mode;
 import io.tanio.gameserver.world.World;
 
 /**
- * The rules that differ between modes (game-modes.md): who is an enemy, and what the mode does in step 11 of the tick. FFA and
- * 2 Teams are built; Tag, Maze and Domination add their own class.
+ * The rules that differ between modes (game-modes.md): who is an enemy, and what the mode does in step 11 of the tick. FFA,
+ * 2 Teams and 4 Teams are built (one class for the team modes); Tag, Maze and Domination add their own class.
  */
 public interface GameMode {
 
@@ -17,16 +17,16 @@ public interface GameMode {
     /** Step 11 of the tick. */
     void step(World world);
 
-    /** Whether this server has the rules of the mode (game-modes.md: FFA and 2 Teams). */
+    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams). */
     static boolean isBuilt(Mode mode) {
-        return mode == Mode.FFA || mode == Mode.TEAMS2;
+        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4;
     }
 
     static GameMode of(Mode mode, World world) {
         if (mode == Mode.FFA) {
             return new FfaMode();
         }
-        if (mode == Mode.TEAMS2) {
+        if (mode == Mode.TEAMS2 || mode == Mode.TEAMS4) {
             return new TeamsMode(mode, world);
         }
         throw new IllegalArgumentException("The mode " + mode + " isn't built yet");

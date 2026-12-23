@@ -92,6 +92,23 @@ class RoomChooserTest {
                 .containsExactly("1/1-1", "1/1-2", "1/new");
     }
 
+    /** 4 Teams (D162): the room's cap is 20 (4 × 5), and a party of k needs one team with k seats below 5. */
+    @Test
+    void inFourTeamsAPartyGoesOnlyToARoomWhereOneTeamHasItsSeatsBelowFive() {
+        NodeStatus.RoomRow even = fourTeamsRoom("1-1", 4, 4, 4, 4);
+        NodeStatus.RoomRow purpleHasTwo = fourTeamsRoom("1-2", 5, 5, 5, 3);
+        NodeStatus status = new NodeStatus(1, "OPEN", 1, 34, 0, 72, 0, Arrays.asList("FFA", "TEAMS2", "TEAMS4"),
+                Arrays.asList(even, purpleHasTwo), Collections.singletonList(new NodeStatus.WorkerRow(1, 2, 0, 2.0)), switches());
+        NodeView node = new NodeView(new GameNode(1, "http://node-1"), true, 0, NOW, status, null);
+
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 2, 1, 10, holds, NOW)))
+                .as("16 + 2 fits 1-1, but every team there would have 6").containsExactly("1/1-2", "1/new");
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 3, 1, 10, holds, NOW)))
+                .as("1-1: no team has 3 seats below 5; 1-2: 18 + 3 is above 20").containsExactly("1/new");
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 1, 1, 10, holds, NOW)))
+                .as("one seat fits both rooms").containsExactlyInAnyOrder("1/1-1", "1/1-2", "1/new");
+    }
+
     private RoomChooser.Choice choose(List<NodeView> nodes, int level) {
         return RoomChooser.choose(nodes, "FFA", CAP, 0, 1, 1, level, holds, NOW);
     }
@@ -145,6 +162,12 @@ class RoomChooserTest {
 
     private static NodeStatus.RoomRow roomOf(String mode, String id, int humans) {
         return new NodeStatus.RoomRow(id, mode, humans, 0, 0, 10, 1.0, null);
+    }
+
+    private static NodeStatus.RoomRow fourTeamsRoom(String id, int blue, int red, int green, int purple) {
+        return new NodeStatus.RoomRow(id, "TEAMS4", blue + red + green + purple, 0, 0, 10, 1.0,
+                Arrays.asList(new NodeStatus.TeamRow(1, blue, 0, 0), new NodeStatus.TeamRow(2, red, 0, 0),
+                        new NodeStatus.TeamRow(3, green, 0, 0), new NodeStatus.TeamRow(4, purple, 0, 0)));
     }
 
     private static NodeStatus.RoomRow teamsRoom(String id, int blue, int red) {

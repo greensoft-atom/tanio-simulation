@@ -2,7 +2,7 @@
 -- Guild commands (guild_command) come with the guild matches in Phase 4.
 
 -- The switches of the game-servers (D116, D131): every node gets them within a second. A mode is 1 (players can start it) or 0
--- (closed; running rooms play on). A mode also needs its game data file and its code on the game-servers: only FFA has both now.
+-- (closed; running rooms play on). A mode also needs its game data file and its code on the game-servers: FFA, 2 Teams and 4 Teams have both now.
 INSERT INTO setting (name, value, updated_at) VALUES
   ('mode.FFA.enabled',         '1',  NOW(3)),
   ('mode.TEAMS2.enabled',      '0',  NOW(3)),

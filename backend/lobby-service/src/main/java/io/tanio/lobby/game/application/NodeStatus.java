@@ -63,7 +63,7 @@ public class NodeStatus {
         /** The average player level of the humans; 0 without humans. */
         int avgLevel;
         double tickP99Ms;
-        /** Per team of a team mode (2 Teams); null without teams, and from a game-server older than D150. */
+        /** Per team of a team mode (2 Teams, 4 Teams); null without teams, and from a game-server older than D150. */
         List<TeamRow> teams;
 
         /** Whether one team has `seats` free seats below `cap` (the soft cap of a team): a party is never split (D142). */

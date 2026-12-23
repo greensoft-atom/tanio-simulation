@@ -14,7 +14,7 @@ import lombok.Value;
 @Value
 public class GameSwitches {
 
-    /** A room is filled with bots up to this many tanks; a room has 20 seats. */
+    /** A room is filled with bots up to this many tanks (FFA and 2 Teams have 20 seats, 4 Teams 24). */
     public static final int MAX_FILL_TO = 20;
     public static final int DEFAULT_FILL_TO = 8;
 

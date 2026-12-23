@@ -57,7 +57,7 @@ public class LifeResult {
     String endReason;
     /** null for bots, shapes and the other end reasons */
     Long killerAccountId;
-    /** the team in a team mode (1 Blue, 2 Red); null without teams. Not needed to store a result */
+    /** the team in a team mode (1 Blue, 2 Red, 3 Green, 4 Purple); null without teams. Not needed to store a result */
     Integer team;
     /**
      * equipment used in this life: code (LEVEL_UP, MINE, CAMO_NET, SCOPE) → uses; null or empty if none. player-service takes them

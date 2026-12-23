@@ -111,6 +111,12 @@ final class ProtocolSamples {
         samples.put("Welcome 2 Teams", new Welcome(Protocol.VERSION, Protocol.TICK_RATE, 1200, 2, 200, "1-18", 3, 30, 1, 0x1FF,
                 Codes.TEAM_RED, asList(new Base(Codes.TEAM_BLUE, Values.pos(-200), Values.pos(-200), Values.pos(-140), Values.pos(-140)),
                         new Base(Codes.TEAM_RED, Values.pos(140), Values.pos(140), Values.pos(200), Values.pos(200)))));
+        // 4 Teams: Green, a base in each corner of the bigger map (game-modes.md §7)
+        samples.put("Welcome 4 Teams", new Welcome(Protocol.VERSION, Protocol.TICK_RATE, 1200, 3, 240, "1-19", 5, 30, 1, 0x1FF,
+                Codes.TEAM_GREEN, asList(new Base(Codes.TEAM_BLUE, Values.pos(-240), Values.pos(-240), Values.pos(-180), Values.pos(-180)),
+                        new Base(Codes.TEAM_RED, Values.pos(180), Values.pos(180), Values.pos(240), Values.pos(240)),
+                        new Base(Codes.TEAM_GREEN, Values.pos(-240), Values.pos(180), Values.pos(-180), Values.pos(240)),
+                        new Base(Codes.TEAM_PURPLE, Values.pos(180), Values.pos(-240), Values.pos(240), Values.pos(-180)))));
         samples.put("Refused", new Refused(Codes.Refuse.TICKET_EXPIRED.code(), "The ticket expired"));
         samples.put("Kick", new Kick(Codes.Kick.IDLE.code(), "Idle for too long"));
         samples.put("Tick", new Tick(1_000_001, 258));
@@ -125,6 +131,9 @@ final class ProtocolSamples {
         samples.put("RosterAdd 2 Teams", new RosterAdd(asList(
                 new RosterEntry(3, 43, "Blue1", 77, 0, Codes.TEAM_BLUE, 0, "", "", "", ""),
                 new RosterEntry(4, 0, "RedBot", 3311, RosterEntry.FLAG_BOT, Codes.TEAM_RED, 0, "", "", "", ""))));
+        samples.put("RosterAdd 4 Teams", new RosterAdd(asList(
+                new RosterEntry(5, 44, "Green1", 78, 0, Codes.TEAM_GREEN, 0, "", "", "", ""),
+                new RosterEntry(6, 0, "PurpleBot", 3312, RosterEntry.FLAG_BOT, Codes.TEAM_PURPLE, 0, "", "", "", ""))));
         samples.put("RosterRemove", new RosterRemove(singletonList(9)));
         samples.put("Leaderboard", new Leaderboard(asList(new LeaderboardRow(12, 61250), new LeaderboardRow(7, 5040),
                 new LeaderboardRow(9, 980)), 2, 5040));

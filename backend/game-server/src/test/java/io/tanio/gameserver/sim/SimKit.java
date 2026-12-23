@@ -48,7 +48,12 @@ public final class SimKit {
 
     /** The rules of 2 Teams with this many shapes and gems. */
     public static ModeRules teamsWithThings(int shapes, int gems) {
-        ModeRules r = DATA.mode(Mode.TEAMS2);
+        return teamsWithThings(Mode.TEAMS2, shapes, gems);
+    }
+
+    /** The rules of a team mode (2 Teams, 4 Teams) with this many shapes and gems. */
+    public static ModeRules teamsWithThings(Mode mode, int shapes, int gems) {
+        ModeRules r = DATA.mode(mode);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
                 r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(),
                 r.getTeams());
@@ -96,7 +101,7 @@ public final class SimKit {
         return tank;
     }
 
-    /** A tank of a team (2 Teams) at a chosen place. */
+    /** A tank of a team at a chosen place. */
     public Tank teamTank(int id, int team, double x, double z) {
         Tank tank = spawned(id, team, false, new double[Stat.values().length]);
         place(tank, x, z);

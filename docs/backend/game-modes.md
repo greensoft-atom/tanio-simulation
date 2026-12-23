@@ -1,7 +1,7 @@
 # Game Modes
 
-Status: **DESIGN v3.4**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
-D162 (4 Teams, §7) and D163 (match rooms and Domination, §8).
+Status: **DESIGN v3.5**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
+D162 (4 Teams, §7; built in step 4d, D170) and D163 (match rooms and Domination, §8).
 Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
 tuned by playtests.
 
@@ -135,6 +135,19 @@ The rules of 2 Teams (§6) for four teams, with one code for both.
 | Bots | each team has max(humans and held seats of the largest team, `bots.fill-to` / 4) tanks, at most 6 (`bots.fill-to` 8 = 2 per team) |
 | Protocol | `Welcome.mode` 3, the own team, four bases; `RosterAdd.team` 1–4 |
 | Switch | `mode.TEAMS4.enabled` (starts at 0) |
+
+**As built (step 4d, D170)**: one code for both team modes. `gamedata/modes/teams4.json` has the numbers; `TeamsMode`, the bases,
+the placement, the bots per team and the room status were written for any number of teams in step 3c, so 4 Teams needed the file,
+the switch in `GameMode` and tests for four teams (`FourTeamsTest`, `FourTeamRoomTest`, the lobby's `RoomChooserTest`).
+
+| Part | As built |
+|---|---|
+| Map and things | 480 × 480 (`mapHalfSize` 240), 550 shapes and 17 gems: the numbers of 2 Teams for 1.44 × the area |
+| Bases | Blue (−240, −240) to (−180, −180), Red (180, 180) to (240, 240), Green (−240, 180) to (−180, 240), Purple (180, −240) to (240, −180) |
+| A party | at most 4 (`lobby.md`), so it always fits into an empty team below the soft cap of 5 |
+| Game data version | stays: the new file changes nothing of the other modes. A node of an older release doesn't list `TEAMS4` in `playable`, so the lobby sends 4 Teams players only to nodes that have it |
+| Protocol | no new field: mode 3, teams 3 and 4, and four bases in `Welcome` (vectors `Welcome 4 Teams`, `RosterAdd 4 Teams`) |
+| To open it | an admin sets `mode.TEAMS4.enabled` to 1 (the web page: Switches → lobby); at about 300 players online at peak time (§4) |
 
 ## 8. Match rooms and Domination (Phase 4, step 4e, D163)
 
