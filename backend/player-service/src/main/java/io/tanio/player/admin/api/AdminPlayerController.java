@@ -11,13 +11,16 @@ import io.tanio.common.web.PageResponse;
 import io.tanio.player.admin.application.AdminPlayerService;
 import io.tanio.player.admin.application.PlayerDetails;
 import io.tanio.player.liveops.application.BoxInfo;
+import io.tanio.player.liveops.application.QuestsInfo;
 import io.tanio.player.profile.application.PlayerInfo;
 import io.tanio.player.shop.application.BattleUseInfo;
 import io.tanio.player.shop.application.PurchaseInfo;
 import io.tanio.player.wallet.application.WalletEntry;
+import java.time.LocalDate;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,6 +69,14 @@ public class AdminPlayerController {
     @GetMapping("/{id}/battle-uses")
     PageResponse<BattleUseInfo> battleUses(@PathVariable("id") Long id, PageQuery page) {
         return players.battleUses(id, page);
+    }
+
+    @Operation(summary = "The player's quests of a game day (day: 2027-01-04, empty = today) and every overall quest it has started,"
+            + " also claimed and switched-off ones. Daily rows are kept 14 days")
+    @GetMapping("/{id}/quests")
+    QuestsInfo quests(@PathVariable("id") Long id,
+            @RequestParam(name = "day", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day) {
+        return players.quests(id, day);
     }
 
     @Operation(summary = "Every reward box of the player, also claimed and old ones, newest first. Kept 90 days")

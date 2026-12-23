@@ -11,22 +11,55 @@ import io.tanio.player.liveops.application.CampaignService.CampaignChange;
 import io.tanio.player.liveops.application.NewsInfo;
 import io.tanio.player.liveops.application.NewsService;
 import io.tanio.player.liveops.application.NewsService.NewsChange;
+import io.tanio.player.liveops.application.QuestDefService;
+import io.tanio.player.liveops.application.QuestDefService.QuestChange;
+import io.tanio.player.liveops.application.QuestInfo;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** What an admin can do with gift campaigns and news. Nothing is deleted: a campaign is switched off, a news item goes back to DRAFT. */
+/**
+ * What an admin can do with quests, gift campaigns and news. Nothing is deleted: a quest or campaign is switched off, a news item goes
+ * back to DRAFT.
+ */
 @Service
 @RequiredArgsConstructor
 public class AdminContentService {
 
     private static final String CAMPAIGN = "CAMPAIGN";
     private static final String NEWS = "NEWS";
+    private static final String QUEST = "QUEST";
 
     private final CampaignService campaigns;
     private final NewsService news;
+    private final QuestDefService quests;
     private final AdminAudit audit;
     private final Transactions transactions;
+
+    public List<QuestInfo> quests() {
+        return quests.all();
+    }
+
+    public QuestInfo createQuest(AdminCall by, QuestChange wanted) {
+        QuestInfo created = transactions.run(() -> {
+            QuestInfo quest = quests.create(wanted);
+            audit.write(by, "QUEST_CREATE", QUEST, quest.getId(), "new", quest);
+            return quest;
+        });
+        quests.readAgain();
+        return created;
+    }
+
+    public QuestInfo changeQuest(AdminCall by, Long id, QuestChange wanted) {
+        QuestInfo changed = transactions.run(() -> {
+            QuestInfo old = quests.get(id);
+            QuestInfo quest = quests.change(id, wanted);
+            audit.write(by, "QUEST_CHANGE", QUEST, id, "old", old, "new", quest);
+            return quest;
+        });
+        quests.readAgain();
+        return changed;
+    }
 
     public List<CampaignInfo> campaigns() {
         return campaigns.all();

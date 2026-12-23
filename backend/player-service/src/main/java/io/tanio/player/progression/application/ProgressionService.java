@@ -50,6 +50,11 @@ public class ProgressionService {
                 info.getFreeFeaturePoints(), info.getFreeClassChoices());
     }
 
+    /** The highest player level of the level table. */
+    public int maxLevel() {
+        return levelTable.get().maxLevel();
+    }
+
     /** 0-5 stars, only for show. The setting 0 = no stars. */
     private int stars(int cannonLevel) {
         int step = levelsPerStar.getAsInt();

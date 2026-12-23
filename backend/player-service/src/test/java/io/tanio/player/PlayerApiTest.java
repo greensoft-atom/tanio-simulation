@@ -13,6 +13,7 @@ import io.tanio.player.wallet.domain.WalletReason;
 import io.tanio.test.Answer;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -172,15 +173,19 @@ class PlayerApiTest extends ApiTest {
                 + " (5, 'ADMIN', 'young-ran-out', '{}', ?, ?, NULL, ?)",
                 daysAgo(91), daysAgo(90), daysAgo(91), daysAgo(91), daysAgo(80), daysAgo(91), daysAgo(91), daysAgo(91),
                 daysAgo(89), daysAgo(89), daysAgo(89), daysAgo(10), daysAgo(5), daysAgo(10));
+        db.update("INSERT INTO player_quest (account_id, period_key, quest_id) VALUES (5, ?, 1), (5, ?, 1), (5, '-', 1)",
+                dayAgo(15), dayAgo(13));
         purge.run();
+        assertThat(db.queryForList("SELECT period_key FROM player_quest WHERE account_id = 5 ORDER BY period_key", String.class))
+                .as("daily quests 14 days, overall quests forever").containsExactly("-", dayAgo(13));
         assertThat(db.queryForList("SELECT source_ref FROM reward_box WHERE account_id = 5 ORDER BY id", String.class))
                 .as("a box that can still be claimed stays, and every box for 90 days").containsExactly("open", "young", "young-ran-out");
         assertThat(db.queryForList("SELECT CONCAT(reason, ' ', ref_id) FROM wallet_tx WHERE account_id = 5 ORDER BY id", String.class))
                 .containsExactly("MATCH_PICKUP new", "PURCHASE new", "PAYMENT old", "ADMIN old");
         assertThat(db.queryForList("SELECT ref_id FROM inventory_tx WHERE account_id = 5", String.class)).containsExactly("new");
         assertThat(db.queryForObject("SELECT last_result FROM job_lock WHERE name = 'purge'", String.class)).isEqualTo(
-                "Deleted rows: battle-uses 1, daily-counters 1, inbox 1800, outbox 0, repeated-requests 0, reward-boxes 2, wallet-others 1,"
-                        + " wallet-pickups 1");
+                "Deleted rows: battle-uses 1, daily-counters 1, daily-quests 1, inbox 1800, outbox 0, repeated-requests 0, reward-boxes 2,"
+                        + " wallet-others 1, wallet-pickups 1");
     }
 
     /** Whoever adds a WalletReason must also decide how long its rows are kept (application.yml, tanio.purge.rules). */
@@ -203,6 +208,11 @@ class PlayerApiTest extends ApiTest {
     /** By the clock of the test: another test may have moved it forward. */
     private Timestamp daysAgo(int days) {
         return Timestamp.from(clock.instant().minus(Duration.ofDays(days)));
+    }
+
+    /** A game day as text, like player_quest.period_key. */
+    private String dayAgo(int days) {
+        return clock.instant().minus(Duration.ofDays(days)).atZone(ZoneOffset.UTC).toLocalDate().toString();
     }
 
     private void addExp(long account) {

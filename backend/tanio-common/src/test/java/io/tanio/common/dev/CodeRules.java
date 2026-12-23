@@ -26,7 +26,8 @@ final class CodeRules {
     private static final List<String> SHARED_WORDS = Arrays.asList("io.tanio.player.wallet.domain.Currency",
             "io.tanio.player.wallet.domain.WalletReason", "io.tanio.player.progression.domain.UnlockSource",
             "io.tanio.player.payment.domain.OrderStatus", "io.tanio.player.liveops.domain.CampaignKind",
-            "io.tanio.player.liveops.domain.NewsCategory", "io.tanio.player.liveops.domain.NewsStatus");
+            "io.tanio.player.liveops.domain.NewsCategory", "io.tanio.player.liveops.domain.NewsStatus",
+            "io.tanio.player.liveops.domain.QuestKind", "io.tanio.player.liveops.domain.QuestObjective");
     /** What each layer may use inside its own module. */
     private static final Map<String, List<String>> LAYERS = new HashMap<>();
     /** tanio-game is plain Java (D112): the game-server and the tools of the client need nothing else from it. */

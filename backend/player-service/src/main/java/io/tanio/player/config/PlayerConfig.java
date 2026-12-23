@@ -1,6 +1,7 @@
 package io.tanio.player.config;
 
 import io.tanio.common.security.PublicPaths;
+import io.tanio.game.data.GameData;
 import io.tanio.game.data.TankClasses;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,8 +15,14 @@ public class PlayerConfig {
         return new PublicPaths("/api/v1/payments/callback", "/api/v1/news", "/api/v1/news/*");
     }
 
+    /** All game data files, checked at the start; quests need the modes that the game-server has (D160). */
     @Bean
-    TankClasses tankClasses() {
-        return TankClasses.load();
+    GameData gameData() {
+        return GameData.load();
+    }
+
+    @Bean
+    TankClasses tankClasses(GameData gameData) {
+        return gameData.getClasses();
     }
 }

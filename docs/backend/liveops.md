@@ -1,7 +1,7 @@
 # LiveOps: Quests, Rewards, News
 
-Status: **DESIGN v1.3**. Implements D33–D35, D59, D60, D81, D82, D159 and D160 (requirements R7, R12, R16). Rewards and news (§3, §4)
-are built (step 4a, D159, D167; as built: §6). Service: `player-service`, module
+Status: **DESIGN v1.4**. Implements D33–D35, D59, D60, D81, D82, D159 and D160 (requirements R7, R12, R16). Rewards and news (§3, §4)
+are built (step 4a, D159, D167; as built: §6), quests (§2) too (step 4b, D160, D168; as built: §7). Service: `player-service`, module
 `liveops`, schema `tanio_player`. Quest progress and reward claims change the wallet, exp and
 inventory in **the same transaction**, which is why they live next to the economy (`services.md`).
 Numbers marked **(default)** are starting values.
@@ -108,10 +108,26 @@ file, because they change rarely. First with the Swagger page or curl, from step
 | Making boxes | `GET /me/rewards` locks the player (a banned one gets 403), then `BoxMaker` makes what is due: today's daily box (if none for this day), the birthday box (this year's or, early in January, last year's), a box per running campaign the player qualifies for. Under the player lock nothing is made twice; the unique key is the second guard |
 | Daily gift | `player_login_calendar`: `cycle_day` is the last claimed day of the cycle, the next gift is `cycle_day mod 7 + 1`. Making the day's box counts the login day; the claim moves the cycle. The reward is copied into the box with the VIP bonus (`Reward.withMoreGems`); the box ends at 00:00 of the next game day (`GameDay.start`) |
 | Gifts in boxes | `RewardService.checkGift`: gems, exp, equipment and exp boxes, and not empty (`CAMPAIGN_INVALID`, `BOX_INVALID`). Stored with `Reward.toJson`, which leaves out the parts that are 0 |
-| Claim | player lock → own box (else 404) → not claimed → not run out, and for a campaign box its campaign still on → `RewardService.give` with `REWARD` and the box id (the ledger's unique key is the last guard) → the daily cycle moves on → wallet and level in the answer |
+| Claim | with an `Idempotency-Key` → player lock → own box (else 404) → not claimed → not run out, and for a campaign box its campaign still on → `RewardService.give` with `REWARD` and the box id (the ledger's unique key is the last guard) → the daily cycle moves on → wallet and level in the answer |
 | Campaign changes | `POST` needs an Idempotency-Key; `PUT` sends the whole campaign (the `GET` answer can go back as it is); a new end is written into its unclaimed boxes in the same transaction, and a box also stops at the campaign's end as it is now; the kind can't change |
 | News | `NewsService` keeps up to 200 published, not run-out items (also scheduled ones) for 60 s and sorts the visible ones at each request; an admin change reads them again at once on that instance |
 | Old rows | purge rule `reward-boxes`: 90 days after they were made, only boxes that were claimed or ran out |
 | Settings | `reward.birthday-blue` (300) |
 | Limits | a gift holds at most 1,000,000 gems of each colour and exp and 1,000 of an item; the days of `daily_login_rule` are checked like gifts when they are read |
-| Tests | `RewardBoxApiTest` (16), `NewsApiTest` (6), `BoxMakerTest` (3) |
+| Tests | `RewardBoxApiTest` (17), `NewsApiTest` (6), `BoxMakerTest` (3) |
+
+## 7. As built (step 4b, D160, D168)
+
+| Part | How it works |
+|---|---|
+| Definitions | `QuestDefs` keeps every quest, also switched-off ones, for 60 s; an admin change reads them again at once on that instance. The lists of a player's rows take each quest by id, and one that an instance hasn't read yet comes from the database. The fixed part never changes, so an old copy has at most an old title, order or switch: an overall quest that was just switched off can show on another instance for up to a minute |
+| Daily set | at the first contact of a game day (`GET /me/quests`, a claim, or the first result that ends on this day), under the player lock: `quest.daily-count` + the VIP extra are drawn by weight, without repeats, from the enabled daily quests up to the player's level, read from the database at the draw, and written together. No rows yet = no set yet |
+| Progress | `ResultRecordedHandler` → `BattleRewards.give` (skips banned players and lives older than 13 days) → `QuestService.record`, in the same transaction; the inbox keeps a life from counting twice. A life counts for the game day on which it ended, a moment in the future counts for today. A mode filter must equal the life's mode. Progress stops at the goal |
+| Overall quests | open = enabled, the player's level at least the lowest level, and the predecessor completed. A row is written with the first progress. A chain goes on from the result after the one that completed its predecessor. `REACH_PLAYER_LEVEL` and `LOGIN_DAYS` are set at every read and claim, until nothing changes, so a high level completes several of a chain at once |
+| Login days | a read of the quests counts today as a login day, like a read of the boxes (§6) |
+| Claim | with an `Idempotency-Key` (a repeat gets the first answer) → player lock → today's daily row or the open overall row → not claimed (`QUEST_CLAIMED`) → completed (`QUEST_NOT_DONE`) → `RewardService.give` with `QUEST` and `<quest id>:<period>`; daily quests with the VIP bonus on gems |
+| Admin | `QuestDefService`: the fixed part is checked at `POST` and must come back unchanged with `PUT`; `QUEST_OBJECTIVE_NOT_READY`, `QUEST_MODE_NOT_READY` (the modes of the game data, read at the start), `QUEST_CODE_TAKEN`, `QUEST_INVALID`. A player's quests show each quest's own reward; the VIP bonus is added at the claim |
+| Old rows | purge rule `daily-quests`: daily rows after 14 days. With `day-text` the job compares `period_key` as a day in text and deletes only values that begin with a digit, so the overall rows (`-`) stay without a second condition |
+| Settings | `quest.daily-count` (5, 0 to 20) |
+| Start pool | `seed.sql` and the change file `2026-12-23_quests.sql`: 12 daily quests of 30 blue + 100 exp, 6 of them from level 1; the chains level 10 → 25 → 50, login days 7 → 30 → 100 and kills 100 → 1,000 → 10,000 (200, 500, 1,000 blue) |
+| Tests | `QuestApiTest` (14, also parallel reads and claims), `QuestDrawTest` (3), `PlayerQuestTest` (3), and the purge in `PlayerApiTest`. A test that would start in the last 5 minutes of a game day moves the shared clock past midnight first |

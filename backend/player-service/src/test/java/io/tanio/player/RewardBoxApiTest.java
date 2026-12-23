@@ -87,6 +87,17 @@ class RewardBoxApiTest extends ApiTest {
     }
 
     @Test
+    void aRepeatedClaimWithTheSameKeyGetsTheFirstAnswer() throws Exception {
+        long account = newPlayer(1, 0, 0);
+        long box = openBox(account, "DAILY_LOGIN");
+        Answer first = post(account, "/me/rewards/" + box + "/claim", "box-claim-key-1", "{}");
+        Answer again = post(account, "/me/rewards/" + box + "/claim", "box-claim-key-1", "{}");
+        assertThat(again.getStatus()).as("a lost answer: the same key again").isEqualTo(200);
+        assertThat(again.getBody()).isEqualTo(first.getBody());
+        assertThat(wallet(account)).isEqualTo("[100, 0]");
+    }
+
+    @Test
     void aBoxOfAnotherPlayerIsNotFound() throws Exception {
         long account = newPlayer(1, 0, 0);
         long box = openBox(account, "DAILY_LOGIN");

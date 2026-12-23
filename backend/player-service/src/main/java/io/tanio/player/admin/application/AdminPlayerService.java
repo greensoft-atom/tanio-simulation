@@ -9,6 +9,8 @@ import io.tanio.common.gamedata.Reward;
 import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.player.liveops.application.BoxInfo;
+import io.tanio.player.liveops.application.QuestDefService;
+import io.tanio.player.liveops.application.QuestsInfo;
 import io.tanio.player.liveops.application.RewardBoxService;
 import io.tanio.player.profile.application.NameService;
 import io.tanio.player.profile.application.PlayerInfo;
@@ -30,6 +32,7 @@ import io.tanio.player.wallet.domain.Currency;
 import io.tanio.player.wallet.domain.WalletReason;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,6 +58,7 @@ public class AdminPlayerService {
     private final AdminAudit audit;
     private final Transactions transactions;
     private final RewardBoxService boxes;
+    private final QuestDefService quests;
     private final Clock clock;
 
     public PageResponse<PlayerInfo> search(String name, PageQuery page) {
@@ -107,6 +111,11 @@ public class AdminPlayerService {
             rewards.takeItem(player, itemId, -quantity);
         }
         return details(player);
+    }
+
+    /** @param day a game day, null = today */
+    public QuestsInfo quests(Long accountId, LocalDate day) {
+        return quests.ofPlayer(accountId, day);
     }
 
     public PageResponse<BoxInfo> boxes(Long accountId, PageQuery page) {

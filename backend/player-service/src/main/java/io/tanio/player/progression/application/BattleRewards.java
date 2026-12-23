@@ -65,18 +65,19 @@ public class BattleRewards {
      * life older than {@link #MAX_AGE}.
      *
      * @param lifeId the reference of the gems in the ledger
+     * @return false if the life gives nothing, so it counts for no quest either
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void give(Long accountId, String lifeId, ResultRecorded life) {
+    public boolean give(Long accountId, String lifeId, ResultRecorded life) {
         if (life.getEndedAt().isBefore(clock.instant().minus(MAX_AGE))) {
             log.warn("Life {} of account {} ended at {}: no reward, it is older than {} days", lifeId, accountId, life.getEndedAt(),
                     MAX_AGE.toDays());
-            return;
+            return false;
         }
         Player player = profiles.lock(accountId);
         if (!player.isActive()) {
             log.info("Life {} of account {}: no reward, the account is {}", lifeId, accountId, player.getStatus());
-            return;
+            return false;
         }
         long exp = exp(life);
         if (exp > 0) {
@@ -84,6 +85,7 @@ public class BattleRewards {
         }
         long blue = arenaGems(player, lifeId, life);
         log.debug("Life {} of account {}: {} exp, {} blue", lifeId, accountId, exp, blue);
+        return true;
     }
 
     /** min(cap, floor(earned / score-per-exp) + exp-per-minute × floor(active seconds / 60)). */

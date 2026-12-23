@@ -15,7 +15,8 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('payment.enabled',        '1',   NOW(3)),   -- 0 = nobody can order gem packs. Payments that arrive are still booked
   ('nickname.change-days',   '30',  NOW(3)),   -- days between two nickname changes. The first one can be made at once
   ('battle.missing-alert',   '10',  NOW(3)),   -- the nightly check names a player who used so many items in a day without owning them
-  ('reward.birthday-blue',   '300', NOW(3));   -- the birthday gift (liveops.md 3). 0 = no birthday gifts
+  ('reward.birthday-blue',   '300', NOW(3)),   -- the birthday gift (liveops.md 3). 0 = no birthday gifts
+  ('quest.daily-count',      '5',   NOW(3));   -- daily quests per game day, 0 to 20, and the VIP extra on top (liveops.md 2.2)
 
 -- A start for the nickname filter (D108). Add more with INSERT; they work after at most 60 seconds.
 INSERT INTO blocked_word (word, whole_name, created_at) VALUES
@@ -378,3 +379,39 @@ INSERT INTO shop_offer (item_def_id, price_blue, price_red, sort) VALUES
   (141, 20, 2, 141),        -- MINE
   (142, 40, 4, 142),        -- CAMO_NET
   (143, 30, 3, 143);        -- SCOPE
+
+-- The start pool of quests (liveops.md 2, D160): 12 daily quests of 30 blue + 100 exp (D81), and 3 overall chains.
+-- Kind, objective, mode, target, reward and predecessor are fixed once a quest exists; change the rest with the admin API.
+INSERT INTO quest_def (code, kind, title, objective, mode_filter, target, reward, min_player_level, weight, sort) VALUES
+  ('D_KILL_10', 'DAILY', '{"en": "Destroy 10 tanks", "ko": "탱크 10대 파괴"}', 'KILL_PLAYERS', NULL, 10, '{"blue": 30, "exp": 100}', 1, 10, 10),
+  ('D_KILL_30', 'DAILY', '{"en": "Destroy 30 tanks", "ko": "탱크 30대 파괴"}', 'KILL_PLAYERS', NULL, 30, '{"blue": 30, "exp": 100}', 10, 6, 11),
+  ('D_SHAPES_50', 'DAILY', '{"en": "Destroy 50 shapes", "ko": "도형 50개 파괴"}', 'DESTROY_SHAPES', NULL, 50, '{"blue": 30, "exp": 100}', 1, 10, 20),
+  ('D_SHAPES_200', 'DAILY', '{"en": "Destroy 200 shapes", "ko": "도형 200개 파괴"}', 'DESTROY_SHAPES', NULL, 200, '{"blue": 30, "exp": 100}', 10, 6, 21),
+  ('D_PLAY_15', 'DAILY', '{"en": "Play for 15 minutes", "ko": "15분 동안 플레이"}', 'PLAY_MINUTES', NULL, 15, '{"blue": 30, "exp": 100}', 1, 10, 30),
+  ('D_PLAY_FFA_30', 'DAILY', '{"en": "Play FFA for 30 minutes", "ko": "FFA에서 30분 동안 플레이"}', 'PLAY_MINUTES', 'FFA', 30, '{"blue": 30, "exp": 100}', 5, 8, 31),
+  ('D_PLAY_60', 'DAILY', '{"en": "Play for 60 minutes", "ko": "60분 동안 플레이"}', 'PLAY_MINUTES', NULL, 60, '{"blue": 30, "exp": 100}', 20, 4, 32),
+  ('D_SCORE_10K', 'DAILY', '{"en": "Earn 10,000 points", "ko": "점수 10,000점 획득"}', 'EARN_SCORE', NULL, 10000, '{"blue": 30, "exp": 100}', 1, 10, 40),
+  ('D_SCORE_30K', 'DAILY', '{"en": "Earn 30,000 points", "ko": "점수 30,000점 획득"}', 'EARN_SCORE', NULL, 30000, '{"blue": 30, "exp": 100}', 15, 5, 41),
+  ('D_GEMS_20', 'DAILY', '{"en": "Collect 20 gems", "ko": "보석 20개 수집"}', 'COLLECT_GEMS', NULL, 20, '{"blue": 30, "exp": 100}', 1, 10, 50),
+  ('D_GEMS_60', 'DAILY', '{"en": "Collect 60 gems", "ko": "보석 60개 수집"}', 'COLLECT_GEMS', NULL, 60, '{"blue": 30, "exp": 100}', 10, 6, 51),
+  ('D_LEVEL_30', 'DAILY', '{"en": "Reach battle level 30", "ko": "전투 레벨 30 달성"}', 'REACH_BATTLE_LEVEL', NULL, 30, '{"blue": 30, "exp": 100}', 1, 8, 60);
+
+-- Overall quests: each one opens when the one before it is completed.
+INSERT INTO quest_def (code, kind, title, objective, target, reward, prev_quest_id, sort)
+  SELECT 'O_LEVEL_10', 'OVERALL', '{"en": "Reach player level 10", "ko": "플레이어 레벨 10 달성"}', 'REACH_PLAYER_LEVEL', 10, '{"blue": 200}', NULL, 100
+UNION ALL
+  SELECT 'O_LOGIN_7', 'OVERALL', '{"en": "Play on 7 days", "ko": "7일 동안 접속"}', 'LOGIN_DAYS', 7, '{"blue": 200}', NULL, 110
+UNION ALL
+  SELECT 'O_KILL_100', 'OVERALL', '{"en": "Destroy 100 tanks", "ko": "탱크 100대 파괴"}', 'KILL_PLAYERS', 100, '{"blue": 200}', NULL, 120;
+INSERT INTO quest_def (code, kind, title, objective, target, reward, prev_quest_id, sort)
+  SELECT 'O_LEVEL_25', 'OVERALL', '{"en": "Reach player level 25", "ko": "플레이어 레벨 25 달성"}', 'REACH_PLAYER_LEVEL', 25, '{"blue": 500}', id, 101 FROM quest_def WHERE code = 'O_LEVEL_10';
+INSERT INTO quest_def (code, kind, title, objective, target, reward, prev_quest_id, sort)
+  SELECT 'O_LEVEL_50', 'OVERALL', '{"en": "Reach player level 50", "ko": "플레이어 레벨 50 달성"}', 'REACH_PLAYER_LEVEL', 50, '{"blue": 1000}', id, 102 FROM quest_def WHERE code = 'O_LEVEL_25';
+INSERT INTO quest_def (code, kind, title, objective, target, reward, prev_quest_id, sort)
+  SELECT 'O_LOGIN_30', 'OVERALL', '{"en": "Play on 30 days", "ko": "30일 동안 접속"}', 'LOGIN_DAYS', 30, '{"blue": 500}', id, 111 FROM quest_def WHERE code = 'O_LOGIN_7';
+INSERT INTO quest_def (code, kind, title, objective, target, reward, prev_quest_id, sort)
+  SELECT 'O_LOGIN_100', 'OVERALL', '{"en": "Play on 100 days", "ko": "100일 동안 접속"}', 'LOGIN_DAYS', 100, '{"blue": 1000}', id, 112 FROM quest_def WHERE code = 'O_LOGIN_30';
+INSERT INTO quest_def (code, kind, title, objective, target, reward, prev_quest_id, sort)
+  SELECT 'O_KILL_1000', 'OVERALL', '{"en": "Destroy 1,000 tanks", "ko": "탱크 1,000대 파괴"}', 'KILL_PLAYERS', 1000, '{"blue": 500}', id, 121 FROM quest_def WHERE code = 'O_KILL_100';
+INSERT INTO quest_def (code, kind, title, objective, target, reward, prev_quest_id, sort)
+  SELECT 'O_KILL_10000', 'OVERALL', '{"en": "Destroy 10,000 tanks", "ko": "탱크 10,000대 파괴"}', 'KILL_PLAYERS', 10000, '{"blue": 1000}', id, 122 FROM quest_def WHERE code = 'O_KILL_1000';

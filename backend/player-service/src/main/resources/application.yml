@@ -38,3 +38,5 @@ tanio.purge.rules:
   wallet-others: {table: wallet_tx, time: created_at, days: 400, only: "reason IN ('PURCHASE', 'CONVERT', 'FEATURE_UPGRADE', 'QUEST', 'REWARD', 'LEVEL_REWARD', 'GUILD_PAYOUT', 'GUILD_CREATE')"}
   battle-uses: {table: inventory_tx, time: created_at, days: 60}
   reward-boxes: {table: reward_box, time: created_at, days: 90, only: "(claimed_at IS NOT NULL OR expires_at < NOW(3))"}
+  # period_key is a game day as text, or "-" for overall quests: day-text deletes only days, so overall quests are kept forever.
+  daily-quests: {table: player_quest, time: period_key, days: 14, day-text: true}

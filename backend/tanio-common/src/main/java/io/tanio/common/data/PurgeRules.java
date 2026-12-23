@@ -28,5 +28,10 @@ public class PurgeRules {
         private int days;
         /** A second condition, or empty. */
         private String only;
+        /**
+         * The time column holds a day as text, 2027-01-04 (player_quest.period_key): it is compared with the day in UTC, and only
+         * values that begin with a digit can be deleted, so other marks ("-" for overall quests) stay.
+         */
+        private boolean dayText;
     }
 }

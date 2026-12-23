@@ -3,6 +3,9 @@ package io.tanio.common.data;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -45,8 +48,10 @@ public class PurgeJob {
 
     private long purge(PurgeRules.Rule rule) {
         String sql = "DELETE FROM " + rule.getTable() + " WHERE " + rule.getTime() + " < ?"
+                + (rule.isDayText() ? " AND " + rule.getTime() + " >= '0'" : "") // the same range of the index
                 + (rule.getOnly() == null ? "" : " AND (" + rule.getOnly() + ")") + " LIMIT " + ROWS_PER_STEP;
-        Timestamp oldest = Timestamp.from(clock.instant().minus(Duration.ofDays(rule.getDays())));
+        Instant cut = clock.instant().minus(Duration.ofDays(rule.getDays()));
+        Object oldest = rule.isDayText() ? LocalDateTime.ofInstant(cut, ZoneOffset.UTC).toLocalDate().toString() : Timestamp.from(cut);
         long sum = 0;
         int step;
         do {

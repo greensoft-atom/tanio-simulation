@@ -1,9 +1,9 @@
 # Administration: Admin API, Database, Server
 
-Status: **v2.2** (2026-12-23, R24–R35, D93–D159). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+Status: **v2.3** (2026-12-23, R24–R35, D93–D160). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
 §8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
 ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136), v2.2 boxes, campaigns and news (§4.3, step 4a,
-D159).
+D159), v2.3 quests (§4.3, step 4b, D160).
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -115,6 +115,7 @@ refuses every change. Only reading, for example the own profile, still works unt
 | ✔ `GET /players/{id}/battle-uses` | equipment that battles took out of the inventory: one row per life and item with `used`, `taken`, `missing`, `quantityAfter`, newest first, kept 60 days (D143) |
 | ✔ `POST /players/{id}/gems` | `{currency, amount, reason}`, amount + or −, at most 1,000,000. For corrections, also for a banned player. The balance can't go below 0. Needs an `Idempotency-Key` |
 | ✔ `POST /players/{id}/items` | `{itemId, quantity, reason}`, + or −, at most 1,000. For corrections. Every item of the shop, without its required level. Needs an `Idempotency-Key`. Details below the table |
+| ✔ `GET /players/{id}/quests?day=` | the player's quests of a game day (`2027-01-04`, empty = today) and every overall quest it has started, also claimed and switched-off ones, with progress and times; daily rows are kept 14 days (D160) |
 | ✔ `GET /players/{id}/boxes` | every reward box of the player, also claimed and run-out ones, newest first, kept 90 days (D159) |
 | ✔ `POST /players/{id}/boxes` | `{reward, expiresAt?, reason}`: a gift with gems, exp and countable items (equipment, exp boxes); the player opens it, also after a ban ends. Needs an `Idempotency-Key`. The normal way to say sorry. Looks and tank classes: `POST /players/{id}/items` |
 | ✔ `POST /players/{id}/nickname-reset` | `{reason}`: a bad name becomes `Tank12345`, the old name is in the audit. The player can choose a new name at once |
@@ -141,12 +142,23 @@ still booked.
 | | `GET` (list with switched-off ones) | `POST` (new) | `PUT /{id}` (change, switch off) |
 |---|---|---|---|
 | ✔ Shop offers | `/offers` (also all items) | `/offers` | `/offers/{id}` |
-| Quests | `/quests` | `/quests` | `/quests/{id}` |
+| ✔ Quests | `/quests` | `/quests` | `/quests/{id}` |
 | ✔ Gift campaigns (holiday, compensation for all) | `/campaigns` | `/campaigns` | `/campaigns/{id}` |
 | ✔ News | `/news?cursor=` (and `/news/{id}`) | `/news` | `/news/{id}` |
 
+**Quests** (D160): `{code, kind: DAILY|OVERALL, title: {en, ko?}, objective, mode?, target, reward, prevQuestId?, minPlayerLevel,
+weight, sort, enabled}`. **Code, kind, objective, mode, target, reward and `prevQuestId` are fixed** once the quest exists, because
+players have started it: for another one make a new quest and switch this one off. Title (≤ 60), lowest level, weight (1–1,000), sort
+and the switch can change; `PUT` takes the `GET` answer with a `reason`; an empty mode is every mode. The code is unique (`QUEST_CODE_TAKEN`, so a double click makes one
+quest). Refused: an objective that no result feeds yet (`QUEST_OBJECTIVE_NOT_READY`: matches in 4e, guilds in 4g), a mode without a
+game data file (`QUEST_MODE_NOT_READY`), `REACH_PLAYER_LEVEL` and `LOGIN_DAYS` as daily quests or with a mode, a target above the
+highest battle or player level (also as the lowest level), a daily quest of more than 1,440 minutes, a predecessor that isn't a
+switched-on overall quest. The lowest level counts for overall quests too. Rewards like boxes. Switched off: it isn't drawn any more and
+an overall quest is hidden, but today's sets keep it until the day ends. A quest for a mode that the lobby has switched off is the
+admin's to switch off. Audit `QUEST_CREATE`, `QUEST_CHANGE`. Setting `quest.daily-count` (5, at most 20) + the VIP extra.
+
 **Campaigns** (D159): `{kind: HOLIDAY|COMPENSATION, name: {en, ko?}, startsAt, endsAt, reward, minLevel, registeredBefore?, enabled}`,
-always complete (a `GET` answer can be sent back), `POST` with an Idempotency-Key; a reward of at most 1,000,000 gems of each colour and
+always complete (a `GET` answer can be sent back with a `reason`), `POST` with an Idempotency-Key; a reward of at most 1,000,000 gems of each colour and
 exp and 1,000 of an item; at most 60 days; the start can't move once it has started; `registeredBefore` only for a compensation. Each player gets its box when
 it looks at its boxes while the campaign runs. Switched off, its unclaimed boxes can't be claimed either; a new end is written into
 them. Audit `CAMPAIGN_CREATE`, `CAMPAIGN_CHANGE`.
@@ -239,6 +251,7 @@ wait in `spool/` and are sent after the next start.
 | Ranking refused results (`GET /lobby/rooms` shows `refused` > 0 for a node) | read the ERROR in ranking's log, fix the cause (for example update ranking for a new mode), then on the game-server host move the files from `spool/refused/` back to `spool/`. They're sent within a second; results that arrived already are skipped |
 | Say sorry to everybody after a problem | `POST /player/campaigns` with the kind `COMPENSATION` and `registeredBefore` = the time of the problem: every such account gets a box when it next looks at its boxes (D159). One player: `POST /player/players/{id}/boxes` |
 | Stop a campaign that gives too much | `PUT /player/campaigns/{id}` with `enabled: false`: no new boxes, and the unclaimed ones can't be claimed. Boxes claimed already: `POST /player/players/{id}/gems` with the opposite amount |
+| A quest is too hard or wrong | the fixed part can't change: `POST /player/quests` with the new values (a new code), then `PUT /player/quests/{id}` of the old one with `enabled: false`. Today's sets keep the old one until the day ends; a title or weight can be changed directly. A player says a quest didn't count: `GET /player/players/{id}/quests?day=` |
 | A sale at the weekend | `POST /player/offers`: a second offer for the same item with the lower price, `discountPct`, `startsAt` and `endsAt`. It appears and ends by itself; the normal offer stays as it is |
 | A player bought the wrong thing | `GET /player/players/{id}/purchases` → `POST …/items` with −1 → `POST …/gems` with the price |
 | Close the servers for 10 minutes | news and a notice 30 minutes before → `PUT /identity/settings/maintenance` with `{value: 1, reason}`: from now on only admins can log in or refresh. Players who are inside keep their access token up to 30 min, so for work on the servers stop the services → work → start them → test as an admin → `{value: 0}` |
