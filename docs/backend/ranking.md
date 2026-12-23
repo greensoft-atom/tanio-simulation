@@ -1,8 +1,8 @@
 # Results, Statistics and Leaderboards
 
-Status: **v1.3** (2026-12-23, R31, R33, R35, D117, D118, D133, D134, D171), **built in step 2e** of Phase 2, matches in step 4e. Service `ranking-service`, port
-8130, database `tanio_ranking`. Where results come from: `realtime-and-rooms.md` §9. Columns:
-`backend/ranking-service/db/schema.sql`.
+Status: **v1.4** (2026-12-23, R31, R33, R35, D117, D118, D133, D134, D171, D172), **built in step 2e** of Phase 2, matches in step 4e,
+`MatchRecorded` in step 4f. Service `ranking-service`, port 8130, database `tanio_ranking`.
+Where results come from: `realtime-and-rooms.md` §9. Columns: `backend/ranking-service/db/schema.sql`.
 
 **In one sentence**: ranking-service keeps every life that was played, counts statistics and boards from it, and tells
 player-service what each player gets.
@@ -240,14 +240,17 @@ rows are read. Sizes: `database.md` §7.
 | The card of a new player is missing | its entries are shown when the card arrives |
 | An old `ProfileChanged` arrives after a newer one | ignored by `profileVersion` |
 | The final lives of a match arrive from several spool files, or one twice | the first stores `match_result`, the others only add their `match_participant` row; a duplicate life skips all (§3) |
-| A player's final life never arrives (refused) | the match has one player less in `match_participant`; the others are not affected |
+| A player's final life never arrives (refused) | the match has one player less in `match_participant`; the others are not affected, but the lobby never gets `MatchRecorded`: the nightly check `matches` names a counted match of the last 2 days that has fewer final lives than `players` an hour after its end (`administration.md` §5) |
 
 ## 11. Matches (step 4e, D171)
 
 A match room (`game-modes.md` §8) ends every match with a **final life** for every player in the room: the life of an alive tank
-ends with `MATCH_END`; a dead or waiting player gets an empty life (start = end, battle level 0). Its result carries the **match
+ends with `MATCH_END`; a dead or waiting player gets an empty life (start = end, battle level 0), and so does (from step 4f) every
+account that played in the match and left before its end, never qualified. Its result carries the **match
 part** (`realtime-and-rooms.md` §9): match id, start, end, end reason (`GOAL`, `TIME`, `FORFEIT`, `DRAIN`), winner (0 = none),
-`counted`, the team, and the kills, exp earned and active seconds of all the player's lives of the match, `qualified` and `won`.
+`counted`, the team, and the kills, exp earned and active seconds of all the player's lives of the match, `qualified` and `won`, and
+`players`: how many final lives the match has (1–255, step 4f, D172; empty from an older game-server: the life counts, the lobby gets
+nothing for the match).
 `LifeResult.problem` takes a match part only with `MATCH_END`.
 
 | Step | What ranking does, in the transaction of the life (§3) |
@@ -257,6 +260,7 @@ part** (`realtime-and-rooms.md` §9): match id, start, end, end reason (`GOAL`, 
 | `player_stats` | `wins` + 1 for a qualified win; an empty final life adds no game |
 | Boards | `wins` + 1 in the 4 periods for a qualified win; an empty final life writes no score |
 | `ResultRecorded` | carries `qualified` and `won`: the win bonus of player-service (§7), the match quests (`liveops.md` §2), the guild exp per win (`guild.md` §7.1) |
+| `MatchRecorded` | step 4f (D172): when the stored final lives of a counted match reach its `players`, one event to the lobby with the match id as event id: mode, end, end reason, winner and each participant's account, team, guild, `won`, `qualified`, kills and seconds; the guild stats and treasury (`guild.md` §3). The insert of `match_result` holds that row's lock until the commit, so of two final lives at the same moment the second one counts both |
 
 `GET /me/match-results` lists for each match: id, mode, start, end, end reason, winner, `counted`, the team, the outcome (`WON`,
 `LOST`, `DRAW`, or `NONE` for a match that was stopped: `DRAIN`), `qualified`, score, kills and seconds. The outcome says who won also

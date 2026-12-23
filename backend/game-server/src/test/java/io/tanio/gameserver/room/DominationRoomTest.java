@@ -131,6 +131,7 @@ class DominationRoomTest {
             assertThat(life.getMaxLevel()).as("a real life").isGreaterThanOrEqualTo(1);
             assertThat(part.getMatchId()).isEqualTo(matchId);
             assertThat(part.getEndReason()).isEqualTo("GOAL");
+            assertThat(part.getPlayers()).as("the final lives of the match").isEqualTo(6);
             assertThat(part.getWinner()).isEqualTo(BLUE);
             assertThat(part.getCounted()).isTrue();
             assertThat(part.getTeam()).isEqualTo(blue ? BLUE : RED);
@@ -175,7 +176,7 @@ class DominationRoomTest {
     }
 
     @Test
-    void theDeadGetAnEmptyFinalLifeWhoLeftGetsNoneAndAllLivesOfTheMatchCount() {
+    void theDeadAndWhoLeftGetAnEmptyFinalLifeAndAllLivesOfTheMatchCount() {
         Room room = sixPlayers();
         kit.reserve(room.id(), 7L);
         connections.put(7L, kit.join(7L, room));
@@ -195,10 +196,13 @@ class DominationRoomTest {
         room.command(connections.get(4L), 4L, new ClientMessage.Leave());
         play(room, 4);
         assertThat(phase()).isEqualTo(RoomMessages.ModeState.INTERMISSION);
-        assertThat(finalLives(4)).as("left during the fight, 3 s before the win").isEmpty();
-        assertThat(kit.resultsOf(4)).extracting(LifeResult::getEndReason).containsExactly(EndReason.MATCH_START.name(),
-                EndReason.LEFT.name());
+        assertThat(kit.resultsOf(4)).as("left during the fight, 3 s before the win").extracting(LifeResult::getEndReason)
+                .containsExactly(EndReason.MATCH_START.name(), EndReason.LEFT.name(), EndReason.MATCH_END.name());
         assertThat(kit.resultsOf(4).get(1).getMatch()).isNull();
+        MatchPart gone = finalLife(4).getMatch();
+        assertThat(gone.getWon()).as("its team won").isTrue();
+        assertThat(gone.getQualified()).as("but it wasn't there at the end").isFalse();
+        assertThat(finalLife(4).getMaxLevel()).as("an empty life").isZero();
         assertThat(kit.tankOf(room, 4)).as("out of the room").isNull();
         List<SelfMessages.LifeEnd> ends = lifeEnds(connections.get(1L));
         assertThat(ends.get(ends.size() - 1).getReason()).isEqualTo(EndReason.MATCH_END.code());
@@ -222,9 +226,14 @@ class DominationRoomTest {
         assertThat(finalLife(1).getKills()).isEqualTo(1);
         assertThat(finalLife(1).getMatch().getKills()).isEqualTo(1);
         assertThat(finalLife(1).getMatch().getWon()).isFalse();
-        assertThat(finalLives(7)).as("left before the end").isEmpty();
-        assertThat(kit.resultsOf(7)).extracting(LifeResult::getEndReason).containsExactly(EndReason.LEFT.name());
+        assertThat(finalLife(1).getMatch().getPlayers()).as("1 to 6 and 7, who left").isEqualTo(7);
+        assertThat(kit.resultsOf(7)).as("left before the end").extracting(LifeResult::getEndReason)
+                .containsExactly(EndReason.LEFT.name(), EndReason.MATCH_END.name());
         assertThat(kit.resultsOf(7).get(0).getMatch()).isNull();
+        assertThat(finalLife(7).getMatch().getWon()).as("a guild member who left the losing team still lost (guild.md §3)").isFalse();
+        assertThat(finalLife(7).getMatch().getQualified()).isFalse();
+        assertThat(finalLife(7).getTeam()).isEqualTo(BLUE);
+        assertThat(finalLife(7).problem(kit.clock.instant())).isNull();
     }
 
     @Test
@@ -248,6 +257,10 @@ class DominationRoomTest {
             assertThat(part.getCounted()).as("Red had 3 humans for 5 of 35 s").isFalse();
             assertThat(part.getQualified()).isFalse();
             assertThat(part.getWon()).isTrue();
+        }
+        for (long account = 2; account <= 6; account += 2) {
+            assertThat(finalLife(account).getMatch().getWon()).as("left the team that gave up: lost").isFalse();
+            assertThat(finalLife(account).getMatch().getPlayers()).isEqualTo(6);
         }
 
         play(room, RULES.getMatch().getIntermissionSeconds());

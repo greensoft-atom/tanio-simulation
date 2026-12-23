@@ -4,9 +4,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.tanio.common.admin.AdminCall;
 import io.tanio.common.admin.ReasonRequest;
+import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.security.CurrentAccount;
+import io.tanio.common.web.PageQuery;
 import io.tanio.lobby.admin.application.AdminGuildService;
 import io.tanio.lobby.guild.application.GuildAdminInfo;
+import io.tanio.lobby.guild.application.TreasuryInfo;
 import java.util.List;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminGuildController {
 
     private final AdminGuildService guilds;
+    private final IdempotentRequests requests;
 
     @Operation(summary = "Guilds of every status by id, or name or tag starting so; at most 50, the newest first")
     @GetMapping
@@ -54,7 +59,22 @@ public class AdminGuildController {
         return guilds.leader(AdminCall.of(adminId, http, request), id, request.getAccountId());
     }
 
-    @Operation(summary = "End a guild: all members leave without the 24 h wait; name and tag are free again")
+    @Operation(summary = "The treasury of a guild and its ledger, newest first (also of a disbanded guild)")
+    @GetMapping("/{id}/treasury")
+    TreasuryInfo treasury(@PathVariable("id") long id, PageQuery page) {
+        return guilds.treasury(id, page);
+    }
+
+    @Operation(summary = "Give or take blue gems of a guild's treasury, for corrections. It can't go below 0")
+    @PostMapping("/{id}/treasury")
+    TreasuryInfo correctTreasury(@CurrentAccount Long adminId, @PathVariable("id") long id,
+            @RequestHeader(IdempotentRequests.HEADER) String key, @Valid @RequestBody TreasuryChangeRequest request,
+            HttpServletRequest http) {
+        return requests.once(adminId, key, "POST /admin/lobby/guilds/" + id + "/treasury", request, TreasuryInfo.class,
+                () -> guilds.correctTreasury(AdminCall.of(adminId, http, request), id, request.getAmount()));
+    }
+
+    @Operation(summary = "End a guild: all members leave without the 24 h wait; the treasury is written off; name and tag are free again")
     @PostMapping("/{id}/disband")
     GuildAdminInfo disband(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ReasonRequest request,
             HttpServletRequest http) {

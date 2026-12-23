@@ -106,6 +106,27 @@ class EventsTest extends ApiTest {
         assertThat(count("processed_event WHERE type = 'SomethingNew'")).as("so it can come again").isZero();
     }
 
+    @Test
+    void aGuildPayoutArrivesOnceAlsoForABannedPlayer() throws Exception {
+        long account = newPlayer(1, 100, 7);
+        events(status(account, "BANNED", NOON));
+        String payout = payout(account, 9001, 40);
+        assertThat(events(payout, payout).getBody().get("done")).hasSize(2);
+        assertThat(events(payout(account, 9001, 40)).getBody().get("done")).as("the same payout id in another event").hasSize(1);
+        assertThat(wallet(account)).isEqualTo("[140, 7]");
+        assertThat(db.queryForObject("SELECT CONCAT(delta, ' ', ref_id) FROM wallet_tx WHERE account_id = ? AND reason = 'GUILD_PAYOUT'",
+                String.class, account)).isEqualTo("40 9001");
+
+        long fresh = newAccount();
+        assertThat(events(payout(fresh, 9002, 25)).getBody().get("done")).as("no player row yet").hasSize(1);
+        assertThat(wallet(fresh)).isEqualTo("[25, 0]");
+    }
+
+    private static String payout(long account, long payoutId, long blue) {
+        return event(account, "GuildPayoutIssued", "{'payoutId': " + payoutId + ", 'guildId': 77, 'blue': " + blue + ", 'phraseId': 1}",
+                NOON);
+    }
+
     private Answer events(String... events) throws Exception {
         return send(internal().header("X-Internal-Token", "test-token"), "{'events': [" + String.join(",", events) + "]}");
     }

@@ -41,6 +41,7 @@ public class GuildService {
     private final FriendService friends;
     private final GameNodes nodes;
     private final PresenceLookup presence;
+    private final GuildTreasury treasury;
     private final Transactions transactions;
 
     /** My guild with members, roles and presence; requests and invites only for the leader and the vices. */
@@ -111,6 +112,7 @@ public class GuildService {
                 if (guild.getMemberCount() > 1) {
                     throw new ApiException(HttpStatus.CONFLICT, "GUILD_LEADER_MUST_TRANSFER", "Give the lead to another member first");
                 }
+                checkTreasuryEmpty(guild);
                 disband(guild);
                 return;
             }
@@ -183,6 +185,7 @@ public class GuildService {
             if (mine.getGuild().getMemberCount() > 1) {
                 throw new ApiException(HttpStatus.CONFLICT, "GUILD_NOT_EMPTY", "Only a guild without other members can be disbanded");
             }
+            checkTreasuryEmpty(mine.getGuild());
             disband(mine.getGuild());
         });
     }
@@ -322,8 +325,12 @@ public class GuildService {
         guilds.updated(guild, oldLeader.getAccountId(), newLeader.getAccountId());
     }
 
-    /** All members leave without a wait; open requests and invites go; name and tag are free again. */
+    /**
+     * All members leave without a wait; open requests and invites go; name and tag are free again. By the leader (its treasury is
+     * empty already), an admin or a deleted account: what is left in the treasury is written off.
+     */
     private void disband(Guild guild) {
+        treasury.writeOff(guild);
         List<GuildMember> all = guilds.membersOf(guild.getId());
         guilds.members.deleteAll(all);
         guilds.requests.deleteOfGuild(guild.getId());
@@ -331,6 +338,14 @@ public class GuildService {
         guild.disband(guilds.now());
         guilds.guilds.saveAndFlush(guild);
         guilds.updated(guild, all.stream().map(GuildMember::getAccountId).toArray(Long[]::new));
+    }
+
+    /** The leader's own end of the guild: the gems of the treasury must be paid out first (the leader may pay itself, D164). */
+    private static void checkTreasuryEmpty(Guild guild) {
+        if (guild.getTreasuryBlue() > 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "GUILD_TREASURY_NOT_EMPTY", "Pay out the " + guild.getTreasuryBlue()
+                    + " blue gems of the treasury first");
+        }
     }
 
     private MyGuild details(Guild guild, GuildMember me) {

@@ -31,6 +31,12 @@ public class GuildLevels {
         return rule == null || level >= all.lastKey() ? 0 : rule.getExpToNext();
     }
 
+    /** The bonus of the treasury income of a match at this level, in % (guild.md §3): 2 per level. */
+    public int treasuryBonusPct(int level) {
+        Map.Entry<Integer, GuildLevelRule> rule = rules.get().floorEntry(level);
+        return rule == null ? 0 : rule.getValue().getTreasuryBonusPct();
+    }
+
     private static TreeMap<Integer, GuildLevelRule> check(List<GuildLevelRule> rows) {
         TreeMap<Integer, GuildLevelRule> byLevel = new TreeMap<>();
         rows.forEach(r -> byLevel.put(r.getLevel(), r));
@@ -40,6 +46,9 @@ public class GuildLevels {
         for (GuildLevelRule r : rows) {
             if (r.getMemberCap() < 1 || r.getExpToNext() < 1) {
                 throw new IllegalStateException("guild_level_rule: level " + r.getLevel() + " needs member_cap and exp_to_next above 0");
+            }
+            if (r.getTreasuryBonusPct() < 0) {
+                throw new IllegalStateException("guild_level_rule: level " + r.getLevel() + " has a treasury_bonus_pct below 0");
             }
         }
         return byLevel;

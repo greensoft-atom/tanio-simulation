@@ -160,7 +160,7 @@ player in a new life at level 1 in its base, or `WAITING` if a team has too few 
 | Joining | at any time; in the intermission the player waits (a tank that can't move) for the next match; the smaller team, as in 2 Teams |
 | Bots | none (D47) |
 | Equipment | per visit, as in endless modes (`economy-and-shop.md` §4.1) |
-| The end | every account in the room gets a final result with `MATCH_END`, also a dead or waiting one (an empty life of 0 s), with match id, team, `won` (null for a draw) and `qualified` |
+| The end | every account in the room gets a final result with `MATCH_END`, also a dead or waiting one (an empty life of 0 s), with match id, team, `won` (null for a draw) and `qualified`. From step 4f (D172) an account that played in the match and left the room before its end (left, lost the connection, was kicked) gets an empty one too, never qualified: a guild member who left the losing team still lost (`guild.md` §3) |
 | Counted | every team had at least `match.minHumans` (3) connected humans for at least half of the match; else nobody wins anything |
 | Qualified | the match counted, the player was active ≥ 60 s in it (`match.minActiveSeconds`) and is in the room at the end. Decided once by the game-server; player-service, ranking and lobby all use it |
 | Win bonus | +100 player exp (`battle.win-bonus-exp`), `PLAY_MATCHES` and `WIN_MATCHES`, `player_stats.wins` and the `wins` board, +10 guild exp per member (`guild.exp-per-win`): only for qualified final lives |

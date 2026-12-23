@@ -60,6 +60,7 @@ CREATE TABLE match_result (
   winner_team    INT NULL,                                -- empty = a draw, or no winner (DRAIN)
   end_reason     VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- GOAL, TIME, FORFEIT, DRAIN
   counted        BOOLEAN NOT NULL,                        -- every team had enough humans for half of it; never after a drain
+  players        INT NULL,                                -- how many final lives it has (step 4f); empty from an older game-server
   data           JSON NULL,                               -- team scores (not filled yet)
   received_at    DATETIME(3) NOT NULL,                    -- the first final life that arrived
   PRIMARY KEY (match_id),

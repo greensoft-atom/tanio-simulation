@@ -218,24 +218,24 @@ CREATE TABLE guild_points (
   KEY ix_period_key (period_key)
 );
 
--- Counters of one guild and one game day, for the daily limits. Kept: 60 days.
+-- Counters of one guild and one game day, for the daily limits. Kept: 35 days.
 CREATE TABLE guild_daily (
   guild_id         BIGINT NOT NULL,
   game_day         DATE NOT NULL,
-  team_income_blue BIGINT NOT NULL DEFAULT 0,  -- limit 2,000
-  paid_matches     INT NOT NULL DEFAULT 0,     -- limit 10
+  team_income_blue BIGINT NOT NULL DEFAULT 0,  -- income from matches of this game day, at most guild.treasury-daily-cap
+  paid_matches     INT NOT NULL DEFAULT 0,     -- matches that paid
   PRIMARY KEY (guild_id, game_day),
   KEY ix_game_day (game_day)
 );
 
--- The ledger of the treasury, with the same rules as wallet_tx. Kept: 13 months.
+-- The ledger of the treasury, with the same rules as wallet_tx. Kept: 13 months, the corrections of admins (ADMIN) for ever.
 CREATE TABLE guild_treasury_tx (
   id            BIGINT NOT NULL AUTO_INCREMENT,
   guild_id      BIGINT NOT NULL,
   delta         BIGINT NOT NULL,
   balance_after BIGINT NOT NULL,
-  reason        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- MATCH, GUILD_MATCH, CONTEST, PAYOUT, ADMIN
-  ref_id        VARCHAR(64) COLLATE ascii_bin NOT NULL,  -- match id, guild match id, contest id, payout id, audit id
+  reason        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- MATCH, GUILD_MATCH, CONTEST, PAYOUT, ADMIN, DISBAND
+  ref_id        VARCHAR(64) COLLATE ascii_bin NOT NULL,  -- match id, guild match id, contest id, payout id, audit id; DISBAND: -
   created_at    DATETIME(3) NOT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_guild_id_reason_ref_id (guild_id, reason, ref_id),
@@ -255,6 +255,15 @@ CREATE TABLE guild_payout (
   PRIMARY KEY (id),
   KEY ix_guild_id (guild_id),
   KEY ix_created_at (created_at)
+);
+
+-- Blue gems that an account got from guild payouts on a game day, from all guilds: at most guild.payout-daily-cap (guild.md §3).
+CREATE TABLE guild_payout_daily (
+  account_id BIGINT NOT NULL,
+  game_day   DATE NOT NULL,
+  blue       BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (account_id, game_day),
+  KEY ix_game_day (game_day)
 );
 
 -- ====================================================================================================

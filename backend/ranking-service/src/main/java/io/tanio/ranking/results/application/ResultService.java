@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.data.TimeUuid;
 import io.tanio.common.data.Transactions;
+import io.tanio.common.events.MatchRecorded;
 import io.tanio.common.events.Outbox;
 import io.tanio.common.events.ResultRecorded;
 import io.tanio.common.web.PageQuery;
@@ -80,6 +81,18 @@ public class ResultService {
         return new TakeAnswer(stored, duplicates, refused);
     }
 
+    /** The last final life of a counted match: the lobby gets the whole match, once (guild.md §3, D172). */
+    private void publishMatch(LifeResult last, MatchPart match) {
+        List<MatchRecorded.Participant> players = new ArrayList<>();
+        for (MatchParticipant p : participants.findByMatchIdOrderByTeamAscScoreDescAccountIdAsc(match.getMatchId())) {
+            players.add(new MatchRecorded.Participant(p.getAccountId(), p.getTeam(), p.getGuildId(), p.getWon(), p.isQualified(),
+                    p.getKills(), p.getSeconds()));
+        }
+        MatchRecorded recorded = new MatchRecorded(match.getMatchId(), last.getMode(), match.getEndedAt(), match.getEndReason(),
+                match.getWinner(), players);
+        outbox.publish(match.getMatchId(), match.getMatchId().getMostSignificantBits(), recorded, LOBBY);
+    }
+
     private static void refuse(List<TakeAnswer.Refusal> refused, LifeResult r, String problem) {
         String id = r == null || r.getLifeId() == null ? "" : r.getLifeId().toString();
         log.error("Result {} refused: {}. The game-server keeps it in spool/refused/", id, problem);
@@ -116,8 +129,14 @@ public class ResultService {
         if (match != null) {
             matches.insertOnce(TimeUuid.toBytes(match.getMatchId()), r.getMode(), r.getNode(), r.getRoomId(),
                     Date.from(match.getStartedAt()), Date.from(match.getEndedAt()), match.getWinner() == 0 ? null : match.getWinner(),
-                    match.getEndReason(), match.getCounted(), Date.from(now));
+                    match.getEndReason(), match.getCounted(), match.getPlayers(), Date.from(now));
             participants.saveAndFlush(MatchParticipant.of(r));
+            // insertOnce holds the match's row lock: the final life that completes the match sees all the others. Without players
+            // (a game-server before step 4f) the lobby gets nothing.
+            Integer players = match.getPlayers();
+            if (match.getCounted() && players != null && participants.countByMatchId(match.getMatchId()) == players) {
+                publishMatch(r, match);
+            }
         }
         stats.addResult(r);
         boards.record(r);

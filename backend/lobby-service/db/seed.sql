@@ -18,7 +18,13 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('guild.create-blue',        '500', NOW(3)),  -- the fee of a new guild (guild.md §1)
   ('guild.create-level',       '10', NOW(3)),   -- the player level needed to create one
   ('guild.exp-per-kill',       '1',  NOW(3)),   -- guild exp per kill of a member in a team mode (guild.md §2)
-  ('guild.exp-per-win',        '10', NOW(3));   -- guild exp per qualified match win of a member (guild.md §2)
+  ('guild.exp-per-win',        '10', NOW(3)),   -- guild exp per qualified match win of a member (guild.md §2)
+  ('guild.treasury-blue-per-member', '20', NOW(3)),  -- treasury income per winning member of a match (guild.md §3)
+  ('guild.treasury-blue-per-kill',   '1',  NOW(3)),  -- and per kill of those members
+  ('guild.treasury-min-members',     '2',  NOW(3)),  -- winning members needed for an income
+  ('guild.treasury-daily-cap',       '1000', NOW(3)),  -- income from matches per guild and game day
+  ('guild.treasury-member-hours',    '24', NOW(3)),  -- a member that long earns for the treasury and may get payouts
+  ('guild.payout-daily-cap',         '1000', NOW(3));  -- blue gems an account may get from payouts per game day, all guilds
 
 -- 20 guild levels: exp to the next level = 1000 x level, member limit 20 + 2 per level (at most 50),
 -- treasury bonus 2 % per level.

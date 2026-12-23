@@ -129,6 +129,8 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `GUILD_REQUEST_LIMIT` · `GUILD_INVITE_LIMIT` · `GUILD_VICE_LIMIT` | 409 | 5 open requests of a player · 50 open invites of a guild · 2 vices |
 | `GUILD_LEADER_MUST_TRANSFER` · `GUILD_NOT_EMPTY` | 409 | a leader leaves or disbands while other members are there |
 | `GUILD_LEADER_ACTIVE` | 409 | a claim: the leader was here less than 14 days ago, or plays now |
+| `GUILD_TREASURY_TOO_LOW` · `GUILD_TREASURY_NOT_EMPTY` | 409 | a payout or an admin correction is more than the treasury has · the last member disbands or leaves while the treasury has gems (step 4f) |
+| `GUILD_PAYOUT_TOO_EARLY` · `GUILD_PAYOUT_DAILY_CAP` | 409 | the receiver joined less than `guild.treasury-member-hours` ago · the receiver would get more than `guild.payout-daily-cap` today; the message names it and what it can still get |
 | `INTERNAL_ERROR` | 500 | our mistake; find it in the log with `requestId` |
 
 **Rules for the client: requests that cost something**
@@ -263,12 +265,17 @@ everything stored is here:
 | `POST /social/guild/members/{id}/role {role}` · `POST /social/guild/transfer {accountId}` | `VICE` or `MEMBER` · a new leader | 3e ✔ |
 | `POST /social/guild/claim` · `DELETE /social/guild` | claim the lead after 14 days without the leader · disband (no other members) | 3e ✔ |
 
-Phase 4–5 (the treasury and guild battles, `guild.md` §3, `guild-battles.md`):
+The treasury (step 4f, `guild.md` §3, §8, D172):
+
+| Method & path | Purpose | Step |
+|---|---|---|
+| `GET /social/guild/treasury?limit=&cursor=` | every member: balance, today's income, the daily cap, the ledger newest first (a payout with receiver and phrase) | 4f ✔ |
+| `POST /social/guild/treasury/distribute` | leader, with an `Idempotency-Key`: `{allocations:[{accountId, amount}] (1–50), phraseId?}` → `{blue, payouts [{payoutId, accountId, amount}]}` | 4f ✔ |
+
+Phase 4–5 (guild battles, `guild-battles.md`):
 
 | Method & path | Purpose |
 |---|---|
-| `GET /social/guild/treasury?cursor=` | balance, income and payout history |
-| `POST /social/guild/treasury/distribute` | leader: `{allocations:[{accountId, amount}], phraseId?}` (`guild.md` §3) |
 | `GET /social/guild/matches?cursor=` · `GET /social/guild-matches/{id}` | my guild's match history · one match with sides, players, result |
 | `GET /social/guild/challenges` · `POST /social/guild/challenges` | open challenges · leader/vice: `{guildId, format, rules, startsAt?}` |
 | `POST /social/guild/challenges/{cid}/accept\|decline\|cancel` | leader/vice of the challenged guild · cancel: the challenger |

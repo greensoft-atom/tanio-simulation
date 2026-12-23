@@ -3,8 +3,11 @@ package io.tanio.lobby.admin.application;
 import io.tanio.common.admin.AdminAudit;
 import io.tanio.common.admin.AdminCall;
 import io.tanio.common.data.Transactions;
+import io.tanio.common.web.PageQuery;
 import io.tanio.lobby.guild.application.GuildAdminInfo;
 import io.tanio.lobby.guild.application.GuildService;
+import io.tanio.lobby.guild.application.GuildTreasury;
+import io.tanio.lobby.guild.application.TreasuryInfo;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,6 +18,7 @@ import org.springframework.stereotype.Service;
 public class AdminGuildService {
 
     private final GuildService guilds;
+    private final GuildTreasury treasury;
     private final AdminAudit audit;
     private final Transactions transactions;
 
@@ -42,6 +46,21 @@ public class AdminGuildService {
             audit.write(by, "GUILD_LEADER", "GUILD", guildId, "accountId", accountId);
         });
         return guilds.adminDetails(guildId);
+    }
+
+    /** The treasury and its ledger, newest first; also of a disbanded guild. */
+    public TreasuryInfo treasury(long guildId, PageQuery page) {
+        return treasury.of(guildId, page);
+    }
+
+    /** Gives or takes blue gems of an active guild's treasury; never below 0. The audit id is the reference in the ledger. */
+    public TreasuryInfo correctTreasury(AdminCall by, long guildId, long amount) {
+        transactions.run(() -> {
+            long before = treasury.lockBalance(guildId);
+            long auditId = audit.write(by, "GUILD_TREASURY", "GUILD", guildId, "amount", amount, "before", before);
+            treasury.correct(guildId, amount, auditId);
+        });
+        return treasury.of(guildId, new PageQuery());
     }
 
     /** @return the guild after it; a guild that waited for its fee is removed, then the answer shows it as it was */

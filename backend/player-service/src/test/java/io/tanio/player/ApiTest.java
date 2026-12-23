@@ -56,8 +56,13 @@ abstract class ApiTest extends ServiceTest {
         return send(request, body);
     }
 
+    /** An account id that no test used yet, without a player row. */
+    long newAccount() {
+        return NEXT_ACCOUNT.incrementAndGet();
+    }
+
     long newPlayer(int level, long blue, long red) throws Exception {
-        long account = NEXT_ACCOUNT.incrementAndGet();
+        long account = newAccount();
         assertThat(get(account, "/me").getStatus()).isEqualTo(200);
         db.update("UPDATE player SET level = ? WHERE account_id = ?", level, account);
         db.update("UPDATE wallet SET balance = IF(currency = 'BLUE', ?, ?) WHERE account_id = ?", blue, red, account);

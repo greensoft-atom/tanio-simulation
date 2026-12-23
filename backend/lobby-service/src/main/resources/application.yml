@@ -29,6 +29,10 @@ tanio.game:
 # tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121 (the first that answers is used)
 tanio.player.url: http://127.0.0.1:8120
 
+# Events of the lobby (docs/backend/database.md, section 6): guild payouts to player-service (guild.md, section 3).
+tanio.events.receivers:
+  player: ${tanio.player.url:http://127.0.0.1:8120}
+
 # The lobby socket and presence (docs/backend/lobby.md, sections 2 and 7). Limits of a socket: 4 KB per message (4400), 20 messages per
 # second (4429), 256 KB or 10 s of data a phone didn't take (1008).
 tanio.lobby:
@@ -45,3 +49,8 @@ tanio.purge.rules:
   guild-requests: {table: guild_join_request, time: expires_at, days: 1}  # open 7 days (guild.md §1), then gone
   guild-invites: {table: guild_invite, time: expires_at, days: 1}
   ccu: {table: ccu_history, time: at_minute, days: 400}   # more than a year, to compare with the same month last year
+  repeated-requests: {table: idempotent_request, time: created_at, days: 2}   # Idempotency-Key of payouts and corrections
+  guild-days: {table: guild_daily, time: game_day, days: 35}           # the daily caps of treasury income
+  payout-days: {table: guild_payout_daily, time: game_day, days: 35}   # and of payouts per account
+  treasury-ledger: {table: guild_treasury_tx, time: created_at, days: 400, only: "reason <> 'ADMIN'"}   # 13 months; corrections for ever
+  payouts: {table: guild_payout, time: created_at, days: 400}

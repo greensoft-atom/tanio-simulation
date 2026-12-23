@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -88,6 +89,11 @@ public final class Room {
     /** Match rooms only (game-modes.md §8): the phases and the books of the matches, and the goal of the mode; else null. */
     private final Match match;
     private final MatchGoal goal;
+    /**
+     * Accounts that left the room during the running match (left, lost the connection, were kicked), with their tank: each gets an
+     * empty final life at the end of the match, so a guild member who left the losing team still lost (guild.md §3, D172).
+     */
+    private final Map<Long, Tank> departed = new LinkedHashMap<>();
     /** The last ModeState sent; a new one goes out in a tick where it differs. */
     private RoomMessages.ModeState sentModeState;
 
@@ -481,6 +487,7 @@ public final class Room {
     private void startMatch() {
         world.mines.clear();
         match.start(world.tick, world.now, LifeIds.create(world.now));
+        departed.clear();
         goal.matchStarted();
         goal.setRunning(true);
         newLives();
@@ -531,46 +538,85 @@ public final class Room {
         try {
             handleEndedLives();
             Instant now = world.now;
-            List<EndedLife> ended = world.events.endedLives;
+            // who left during a fight goes now; its life ends with LEFT and it gets an empty final life, as everyone who left
             scratch.clear();
             scratch.addAll(players.values());
             for (Player p : scratch) {
-                finalLife(p, reason, winner, counted, now, ended);
+                if (p.leavingInFight) {
+                    sim.lives().end(p.tank, EndReason.LEFT, Codes.KILLER_NONE, null);
+                    remove(p, "left during the fight, the match ended");
+                }
+            }
+            handleEndedLives(); // their kills and exp count for the match
+            List<EndedLife> ended = world.events.endedLives;
+            scratch.clear();
+            scratch.addAll(players.values());
+            List<Tank> gone = departedPlayers(scratch.size());
+            int finals = scratch.size() + gone.size();
+            for (Player p : scratch) {
+                finalLife(p, reason, winner, counted, finals, now, ended);
+            }
+            for (Tank tank : gone) {
+                departedLife(tank, reason, winner, counted, finals, now);
             }
             handleEndedLives();
         } finally {
             // also after an error: the match is over, a second end would give second final lives
             world.mines.clear();
+            departed.clear();
             match.end(world.tick, winner);
             goal.setRunning(false);
         }
         log.info("Room {}: match {} ended ({}, winner {}, {})", id, match.matchId(), reason, winner, counted ? "counted" : "not counted");
     }
 
-    /**
-     * The final life of a player in the room at the end; an empty one for a dead or waiting player. Who left during a fight is not in
-     * the room any more: its life ends with LEFT, without a match part (game-modes.md §8).
-     */
-    private void finalLife(Player p, MatchEnd reason, int winner, boolean counted, Instant now, List<EndedLife> ended) {
+    /** The final life of a player in the room at the end; an empty one for a dead or waiting player. */
+    private void finalLife(Player p, MatchEnd reason, int winner, boolean counted, int finals, Instant now, List<EndedLife> ended) {
         Tank tank = p.tank;
         long account = p.accountId();
         try {
-            if (p.leavingInFight) {
-                sim.lives().end(tank, EndReason.LEFT, Codes.KILLER_NONE, null);
-                remove(p, "left during the fight, the match ended");
-                return;
-            }
             EndedLife life = sim.lives().end(tank, EndReason.MATCH_END, Codes.KILLER_NONE, null);
             if (life != null) {
                 match.lifeEnded(account, tank.team, life.getKills(), life.getEarned());
                 // Lives.end put it last
-                ended.set(ended.size() - 1, life.withMatch(match.partOf(account, tank.team, now, reason, winner, counted)));
+                ended.set(ended.size() - 1, life.withMatch(match.partOf(account, tank.team, now, reason, winner, counted, finals)));
             } else {
-                MatchPart part = match.partOf(account, tank.team, now, reason, winner, counted);
+                MatchPart part = match.partOf(account, tank.team, now, reason, winner, counted, finals);
                 manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode));
             }
         } catch (RuntimeException e) {
             log.error("Room {}: the final life of account {} in match {} failed", id, account, match.matchId(), e);
+        }
+    }
+
+    /**
+     * Who played in this match and left the room gets an empty final life, never qualified (game-modes.md §8): its team lost or won
+     * without it. At most as many as MatchPart.MAX_PLAYERS allows next to the players in the room; the first ones to leave first.
+     */
+    private List<Tank> departedPlayers(int inRoom) {
+        List<Tank> gone = new ArrayList<>();
+        int room = MatchPart.MAX_PLAYERS - inRoom;
+        for (Map.Entry<Long, Tank> e : departed.entrySet()) {
+            if (players.containsKey(e.getKey()) || !match.played(e.getKey(), e.getValue().team)) {
+                continue;
+            }
+            if (gone.size() == room) {
+                log.warn("Room {}: more than {} final lives in match {}; the later ones who left get none", id, MatchPart.MAX_PLAYERS,
+                        match.matchId());
+                break;
+            }
+            gone.add(e.getValue());
+        }
+        return gone;
+    }
+
+    private void departedLife(Tank tank, MatchEnd reason, int winner, boolean counted, int finals, Instant now) {
+        try {
+            MatchPart part = match.partOf(tank.accountId(), tank.team, now, reason, winner, counted, finals).toBuilder()
+                    .qualified(false).build();
+            manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode));
+        } catch (RuntimeException e) {
+            log.error("Room {}: the final life of account {}, who left match {}, failed", id, tank.accountId(), match.matchId(), e);
         }
     }
 
@@ -765,6 +811,7 @@ public final class Room {
         sim.lives().start(tank, 1);
         p = new Player(tank, new ViewState(world.shapes.count(), world.gems.count()), connection, world.tick);
         players.put(account, p);
+        departed.remove(account);
         byTank[tankId] = p;
         log.info("Room {}: account {} joined as tank {} ({})", id, account, tankId, connection.describe());
     }
@@ -993,6 +1040,9 @@ public final class Room {
     private void remove(Player p, String why) {
         Tank tank = p.tank;
         players.remove(p.accountId());
+        if (match != null && match.isRunning()) {
+            departed.put(p.accountId(), tank);
+        }
         byTank[tank.id] = null;
         lastHumanTick = world.tick;
         world.removeTank(tank);

@@ -5,9 +5,9 @@
 | Schema | File | Tables |
 |---|---|---|
 | `tanio_identity` | [identity-service/db/schema.sql](../../backend/identity-service/db/schema.sql) | 9 |
-| `tanio_player` | [player-service/db/schema.sql](../../backend/player-service/db/schema.sql) | 33 |
+| `tanio_player` | [player-service/db/schema.sql](../../backend/player-service/db/schema.sql) | 34 |
 | `tanio_ranking` | [ranking-service/db/schema.sql](../../backend/ranking-service/db/schema.sql) | 13 |
-| `tanio_social` | [lobby-service/db/schema.sql](../../backend/lobby-service/db/schema.sql) | 37 |
+| `tanio_social` | [lobby-service/db/schema.sql](../../backend/lobby-service/db/schema.sql) | 38 |
 
 This page shows what the SQL files can't show well: all tables at a glance, how they belong together, and rules that are bigger
 than one column. After a change of a column there's nothing to do here. A new table gets one line.
@@ -181,6 +181,7 @@ player_card ─── n friendship · friend_request · block · presence_sessio
 guild 1 ─┬─ n guild_member · guild_join_request · guild_invite
          ├─ 1 guild_stats,  n guild_points · guild_daily
          └─ n guild_treasury_tx · guild_payout
+guild_payout_daily (per player and game day)
 guild_challenge ─ 0..1 guild_match 1 ─┬─ 2..4 guild_match_side
                                       └─ n guild_match_player
 contest 1 ─── n contest_entry · contest_roster · contest_bracket · contest_member_score · contest_prize
@@ -208,7 +209,8 @@ rules:  chat_phrase · emoticon · guild_command · guild_level_rule
 | `guild_cooldown` | who has to wait before joining another guild |
 | `guild_level_rule` | rules: 20 guild levels |
 | `guild_stats` · `guild_points` · `guild_daily` | all-time sums, points per week and season, counters per day |
-| `guild_treasury_tx` · `guild_payout` | the ledger of the treasury, and gems given to members |
+| `guild_treasury_tx` · `guild_payout` | the ledger of the treasury, and gems given to members (13 months; corrections of admins for ever) |
+| `guild_payout_daily` | blue gems a player got from guild payouts on a game day, from all guilds: the daily limit (35 days) |
 
 ### 6.3 Guild matches and contests
 

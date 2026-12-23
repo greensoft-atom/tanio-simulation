@@ -1,7 +1,8 @@
-// Guilds of lobby-service (administration.md §4.5): search, one guild, rename, a new leader, disband.
+// Guilds of lobby-service (administration.md §4.5): search, one guild, its treasury, rename, a new leader, a correction of the
+// treasury, disband.
 
 import * as api from '../api.js';
-import {REST, actionForm, card, details, el, errorBox, go, link, showAgain, table} from '../ui.js';
+import {REST, actionForm, card, details, el, errorBox, go, link, pagedTable, showAgain, table} from '../ui.js';
 
 export async function list(main, args, query) {
   main.append(el('h1', {text: 'Guilds'}));
@@ -32,6 +33,16 @@ export async function one(main, [id]) {
     box.append(errorBox(e));
     return;
   }
+  const treasury = path + '/treasury';
+  const balance = el('div');
+  main.append(card('Treasury (blue gems; the newest changes first)', balance, pagedTable(async cursor => {
+    const info = await api.get(treasury, {cursor});
+    if (!cursor) {
+      balance.replaceChildren(details({blue: info.blue, todayIncome: info.todayIncome, dailyCap: info.dailyCap}));
+    }
+    return info.history;
+  }, [{key: 'id'}, {key: 'delta'}, {key: 'balanceAfter'}, {key: 'reason'}, {key: 'refId'},
+    {key: 'accountId', cell: row => row.accountId ? link(String(row.accountId), '#/player/' + row.accountId) : ''}, REST])));
   const again = showAgain;
   main.append(card('Actions',
     actionForm({title: 'Rename (a bad name or tag)', button: 'Rename', fields: [{name: 'name'}, {name: 'tag'}],
@@ -39,6 +50,11 @@ export async function one(main, [id]) {
     actionForm({title: 'A new leader (a member)', button: 'Change the leader',
       fields: [{name: 'accountId', type: 'number', required: true}],
       send: values => api.change('POST', path + '/leader', values), done: again}),
-    actionForm({title: 'Disband', button: 'Disband', danger: true, confirm: () => 'Disband guild ' + id + '? Every member leaves it.',
+    actionForm({title: 'Correct the treasury (+ or −; never below 0)', button: 'Correct', needsKey: true,
+      fields: [{name: 'amount', type: 'number', required: true}],
+      confirm: values => values.amount + ' blue gems for the treasury of guild ' + id + '?',
+      send: (values, key) => api.change('POST', treasury, values, key), done: again}),
+    actionForm({title: 'Disband', button: 'Disband', danger: true,
+      confirm: () => 'Disband guild ' + id + '? Every member leaves it, and what is left in the treasury goes.',
       send: values => api.change('POST', path + '/disband', values), done: again})));
 }

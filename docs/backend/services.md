@@ -1,8 +1,8 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v3.7** (2026-12-22). Implements D23, D91, D95, D111, D112 and D120: domain-driven, separately buildable and deployable
-projects, **without** a complex microservice setup. There's no message broker, no service mesh and no container platform: five
-Spring Boot / Netty processes, one MySQL server, and nginx.
+Status: **DESIGN v3.8** (2026-12-23; the events of the treasury, D172). Implements D23, D91, D95, D111, D112 and D120:
+domain-driven, separately buildable and deployable projects, **without** a complex microservice setup. There's no message broker,
+no service mesh and no container platform: five Spring Boot / Netty processes, one MySQL server, and nginx.
 
 ## 1. Bounded contexts → deployable services
 
@@ -74,11 +74,11 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | `AccountStatusChanged` (banned/deleted) | identity | lobby: kick from the game, disconnect, hide · player: block changes, then `ProfileChanged` with the new status (ranking gets the ban this way, `ranking.md` §6). Deleted: the leader role moves on, friends and nickname are removed |
 | `ProfileChanged` (nickname, tag, avatar, level, VIP, status, `profileVersion`) | player | ranking, lobby (3a): update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
 | `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason, equipment used, guildId; later won). Event id = lifeId | ranking | player: equipment out of the inventory, exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); later quest progress · lobby/guild (only lives with a guild): guild exp (3e); later stats, treasury income |
-| `MatchRecorded` (per match: mode, sides, winner, participants, guildMatchId) | ranking | lobby/guild: treasury income, guild rating, contest progress |
+| `MatchRecorded` (per counted match: matchId, mode, end, end reason, winner, participants with team, guild, won, qualified, kills, seconds; later guildMatchId). Event id = matchId | ranking | lobby/guild: guild stats, treasury income (4f); later guild rating, contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
 | `GuildChanged` (name, tag, level) | lobby | ranking: guild board names · player: profile card |
 | `GuildMembershipChanged` | lobby | player: profile card · ranking: guild tag on boards |
-| `GuildPayoutIssued` (payoutId, accountId, amount) | lobby | player: credit blue gems (`GUILD_PAYOUT`) |
+| `GuildPayoutIssued` (payoutId, guildId, blue, phraseId). Aggregate = the account | lobby | player: credit blue gems (`GUILD_PAYOUT`, once per payout id) |
 | `GuildRatingChanged` (guildId, rating, tier, points) | lobby | ranking: guild boards |
 | `ContestRewardIssued` (contestId, accountId, reward) | lobby | player: create a reward box (source `CONTEST`) |
 
@@ -89,7 +89,8 @@ its eventId in the **same** transaction. Details (one row per receiver, lists, r
 **In the code**: `AccountRegistered` and `AccountStatusChanged` from identity to player, `AccountStatusChanged` to lobby (step 2d),
 `ProfileChanged` from player to ranking and `ResultRecorded` from ranking to player (step 2e). Phase 3 adds
 `ProfileChanged` to lobby (3a), the equipment used in `ResultRecorded` (3d), `ResultRecorded` to lobby with the guild id (3e)
-(D136). `GuildPayoutIssued` comes with the treasury in Phase 4. The other events come with their features.
+(D136). Phase 4 adds `MatchRecorded` from ranking to lobby and `GuildPayoutIssued` from lobby to player with the treasury (4f, D172).
+The other events come with their features.
 An event class only gets new fields, never other meanings, because during a release old and new versions run together (D95).
 
 ## 3. Project layout (one main project, separate services, D83)

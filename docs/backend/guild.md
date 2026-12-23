@@ -1,6 +1,7 @@
 # Guild (persistent team)
 
-Status: **DESIGN v1.4**, §7 as built in step 3e (D154–D156), the win exp in step 4e (D171). Implements D27, D52, D57 and D144
+Status: **DESIGN v1.5**, §7 as built in step 3e (D154–D156), the win exp in step 4e (D171), the treasury (§3, §8) in step 4f (D172).
+Implements D27, D52, D57 and D144
 (requirements R7, R12). Service: `lobby-service`, module `guild`, schema `tanio_social`. Numbers marked **(default)** are starting
 values in config/seed data. Phase 3 builds the part in §7 (step 3e).
 Guild vs guild matches and contests: `guild-battles.md` (D40–D43, D61).
@@ -47,24 +48,35 @@ over `/ws/lobby` (`guild.updated`).
 R7: "team leader would share the team's rewards gained in team based matches with every team
 members and he would assign specific amounts to each member."
 
-1. **Earning** (guild wars, clashes and contests have their own amounts, `guild-battles.md` §6): when a
-   normal team-mode match ends and ≥ 2 members of the same guild played on the
-   **winning team**, the guild earns a guild reward **(default)**: 20 blue per such member + 1 per
-   kill they made, ×(1 + guild level × 2 %). This is extra, on top of the players' personal
-   rewards. It goes into the **guild treasury** (blue gems only), not to the players directly.
-   - Limit: at most **2,000 blue per guild and game day** from normal team modes **(default)**, so friendly guilds can't farm.
+Built in step 4f (D164, D172; §8). The numbers are settings that an admin may change (`administration.md` §5).
+
+1. **Earning** (guild wars, clashes and contests have their own amounts, `guild-battles.md` §6): ranking sends one `MatchRecorded`
+   when all final lives of a counted match are stored (`ranking.md` §11). A guild earns if ≥ 2 of its members won, were `qualified`
+   and have been members for ≥ 24 h, and **none of its members was on a losing team**: (20 blue × those members + 1 × their kills)
+   × (100 + `treasury_bonus_pct` of the guild level, 2 % per level) / 100, rounded down **(default)**. This is extra, on top of the
+   players' personal rewards. It goes into the **guild treasury** (blue gems only), not to the players directly.
+   - Limit: at most **1,000 blue per guild and game day** **(default)** (`guild_daily`), so friendly guilds can't farm.
+   - The membership is the one when the event arrives: a player who left the guild since neither earns nor blocks. A member who left
+     the match room before the end still counts on its team: leaving the losing team doesn't free the income (D172).
+   - Every guild with a qualified member counts the match in `guild_stats` (matches, wins, kills, play time), also without income.
    - 2 Teams and 4 Teams are endless and have no winner. They give guild exp for kills, but no treasury
      income. So the treasury starts to grow when Domination opens (`game-modes.md` §4).
 2. **Distribution** (only the leader, not the vices): the leader sends `POST /social/guild/treasury/distribute {allocations:
-   [{accountId, amount}], phraseId?}` (a predefined phrase, because free text between players isn't allowed, D22). In one transaction:
-   - sum ≤ treasury, each amount > 0, each recipient has been a member for ≥ 24 h
-   - debit the treasury
-   - write a `guild_payout` row per allocation
-   - insert `GuildPayoutIssued` into the outbox
-3. **Credit**: player-service consumes `GuildPayoutIssued` (inbox dedupe by payout id) and credits
-   each member's blue wallet with `wallet_tx(GUILD_PAYOUT)`.
-4. **Transparency**: every member can see the treasury balance, income per match and the payout
-   history (`GET /social/guild/treasury`).
+   [{accountId, amount}] (1–50), phraseId?}` with an `Idempotency-Key` (a predefined phrase, because free text between players isn't
+   allowed, D22). In one transaction under the guild lock:
+   - sum ≤ treasury, each amount 1–1,000,000, nobody twice, each recipient a member for ≥ 24 h and not banned or deleted
+   - each recipient gets at most **1,000 blue per game day from all guilds** **(default)** (`guild_payout_daily`); all or nothing
+   - debit the treasury with a `PAYOUT` row of the ledger per allocation
+   - write a `guild_payout` row and insert a `GuildPayoutIssued` into the outbox per allocation
+3. **Credit**: player-service consumes `GuildPayoutIssued` and credits the member's blue wallet with `wallet_tx(GUILD_PAYOUT)`,
+   reference = the payout id, once. Also for a member who was banned or left the guild since: the gems have left the treasury.
+4. **Transparency**: every member sees the balance, today's income, the daily cap and the ledger, newest first, with the receiver
+   and the phrase of each payout (`GET /social/guild/treasury?limit=&cursor=`).
+5. **The end of a guild**: the last member (the leader) can't disband or leave while the treasury has gems
+   (`GUILD_TREASURY_NOT_EMPTY`); it pays itself out first, within its daily limit. When an admin disbands a guild, or the account of
+   its last member is deleted, the rest is written off with a `DISBAND` row of the ledger.
+6. **Admins** correct the balance (+ or −, never below 0) with a reason (an `ADMIN` row, reference = the audit id). The nightly guild
+   check compares each balance with its newest ledger row (`administration.md` §4.5).
 
 ## 4. Leader commands and broadcasts
 
@@ -87,13 +99,14 @@ For guild vs guild matches the guild forms a **squad** of 5 or 10 instead (`guil
 ## 6. Data (`tanio_social`)
 
 `guild`, `guild_member`, `guild_join_request`, `guild_invite`, `guild_cooldown`, `guild_level_rule`, `guild_stats`, `guild_points`
-(per week and season), `guild_daily` (daily limits), `guild_treasury_tx`, `guild_payout`. All columns: `database-schema.md` §6.2.
+(per week and season), `guild_daily` (daily limits), `guild_treasury_tx`, `guild_payout`, `guild_payout_daily` (payouts per player
+and game day). All columns: `database-schema.md` §6.2.
 Every change locks the `guild` row first (`database.md` §5). If a leader deletes the account, the longest-serving vice becomes leader,
 or the longest-serving member if there's no vice.
 
 Events published: `GuildChanged` (name, tag, level → ranking, player caches),
 `GuildMembershipChanged` (→ player and ranking, for profile card and boards), `GuildPayoutIssued` (→ player).
-Events consumed: `ResultRecorded` / `MatchRecorded` from ranking (→ guild exp, stats, treasury income).
+Events consumed: `ResultRecorded` (→ guild exp) and `MatchRecorded` (→ stats, treasury income) from ranking.
 
 ## 7. What Phase 3 builds (step 3e, D144; as built: D154–D156)
 
@@ -101,7 +114,7 @@ Events consumed: `ResultRecorded` / `MatchRecorded` from ranking (→ guild exp,
 |---|---|---|
 | Membership (§1) | everything: create (level 10, 500 blue through player-service, the steps of `database.md` §5), join policy and lowest level, requests and invites, roles, leave and kick with the 24 h wait, transfer, the claim after 14 inactive days, disband, member cap by level, one guild per player | |
 | Level and exp (§2) | guild exp from 2 Teams: +1 per kill of a player's tank by a member (`ResultRecorded` to lobby, with the guild id from the ticket); bots don't count | +10 per qualified win of a member in a match mode (built in step 4e); stats and boards (`guild`, `guild_rating`) with guild battles, Phase 4 |
-| Treasury (§3) | none: without income from matches there's nothing to pay out | balance, ledger, payouts by the leader (`GuildPayoutIssued` → player), admin corrections, income from the match modes (Domination first, `game-modes.md` §4), Phase 4 |
+| Treasury (§3) | none: without income from matches there's nothing to pay out | balance, ledger, payouts by the leader (`GuildPayoutIssued` → player), admin corrections, income from the match modes (Domination first, `game-modes.md` §4): built in step 4f (§8) |
 | Commands and broadcasts (§4) | broadcasts (leader and vices, 1 per 10 s) and the guild channel for quick chat and emotes, both over the lobby socket | battle commands in rooms, with the guild matches, Phase 4 |
 | Matchmaking (§5) | a guild party plays together like any party (`lobby.md` §10); guild mates can invite each other to a party and join each other in a room | squads (`guild-battles.md`), Phase 4 |
 | Ticket and roster | guild id and tag in the ticket (`guild`, `gtag`); `[TAG]` in the roster | the role in the ticket (battle commands); tag on the boards (`GuildChanged`, `GuildMembershipChanged` → ranking), Phase 4 |
@@ -128,3 +141,17 @@ Events consumed: `ResultRecorded` / `MatchRecorded` from ranking (→ guild exp,
 A kicked member or a member who left loses the guild channel and broadcasts at once: the lobby checks the membership in memory. Its
 tag stays on its tank until its next ticket, and the guild exp of a result counts only if the player is still a member when the result
 arrives. Without battle commands the game-server needs no news about guilds.
+
+## 8. The treasury as built (step 4f, D172)
+
+| Topic | How it works |
+|---|---|
+| Trigger | ranking publishes `MatchRecorded` (event id = the match id) once the stored final lives of a counted match reach the `players` of its match part (`ranking.md` §11). The lobby handles it in the transaction of the event inbox, so a match pays once |
+| Locks | the guilds of the participants (their membership now) are locked one by one in id order, and their members are read after the lock. A payout locks the guild, then the daily rows of its recipients in account order |
+| Ledger | `guild_treasury_tx`: delta, balance after, reason `MATCH` (reference = the match id), `PAYOUT` (the payout id), `ADMIN` (the audit id) or `DISBAND` (`-`). Every change writes one row; a match pays a guild once (the reference is checked) |
+| Daily rows | `guild_daily` (income per guild and game day) and `guild_payout_daily` (payouts per player and game day from all guilds; one conditional update, so two leaders can't pass the limit together). Both are kept 35 days |
+| Player API | `GET /social/guild/treasury?limit=&cursor=` → `{guildId, blue, todayIncome, dailyCap, history {items [{id, delta, balanceAfter, reason, refId, accountId?, phraseId?, createdAt}], nextCursor}}` (the `refId` of an `ADMIN` row, an audit id, only for admins); `POST /social/guild/treasury/distribute` → `{blue, payouts [{payoutId, accountId, amount}]}` |
+| Errors | `GUILD_NONE` (404), `GUILD_NOT_ALLOWED` (403, not the leader), `GUILD_TREASURY_TOO_LOW` (409), `GUILD_MEMBER_NOT_FOUND` (404), `GUILD_PAYOUT_TOO_EARLY` (409, a member for less than 24 h), `GUILD_PAYOUT_DAILY_CAP` (409, with what the player can still get), `PLAYER_NOT_FOUND` (404, a banned or deleted member), `GUILD_TREASURY_NOT_EMPTY` (409), `VALIDATION_FAILED` (400: no allocations, more than 50, an amount below 1, a player twice, a phrase not in the catalog) |
+| Admin | `GET /admin/lobby/guilds/{id}/treasury` (also of a disbanded guild) and `POST /admin/lobby/guilds/{id}/treasury {amount, reason}` with an `Idempotency-Key` (`GUILD_TREASURY` in the audit); the guild screen of the admin page shows the balance and the ledger, with a form for the correction (`administration.md` §4.5) |
+| Settings | `guild.treasury-blue-per-member` (20), `guild.treasury-blue-per-kill` (1), `guild.treasury-min-members` (2), `guild.treasury-daily-cap` (1,000), `guild.treasury-member-hours` (24, also for payouts), `guild.payout-daily-cap` (1,000) |
+| Nightly check | `guilds`: a balance that isn't the balance after of its newest ledger row (somebody changed a table by hand), with the admin path of the ledger. The ledger is kept 13 months, the `ADMIN` rows for ever |

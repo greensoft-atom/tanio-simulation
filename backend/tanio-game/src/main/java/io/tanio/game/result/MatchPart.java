@@ -12,8 +12,11 @@ import lombok.Value;
  * this result.
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class MatchPart {
+
+    /** more than any room has seats */
+    public static final int MAX_PLAYERS = 255;
 
     /** time-ordered UUID made by the game-server, the same in every final life of the match */
     UUID matchId;
@@ -30,10 +33,15 @@ public class MatchPart {
     Integer kills;
     Long score;
     Integer seconds;
-    /** counted, active long enough and in the room at the end: only then does a win pay */
+    /** counted, active long enough and in the room at the end (who left gets false): only then does a win pay */
     Boolean qualified;
     /** true for the winner's team, false for the others, null for a draw or no winner */
     Boolean won;
+    /**
+     * how many final lives the match has (step 4f): ranking knows when it has all of them (ranking.md §11). Null from a game-server
+     * before step 4f: the life counts, the match gives the lobby nothing.
+     */
+    Integer players;
 
     /** @return what is wrong with this part, or null */
     public String problem() {
@@ -56,6 +64,9 @@ public class MatchPart {
         }
         if (kills < 0 || score < 0 || seconds < 0) {
             return "a number is negative";
+        }
+        if (players != null && (players < 1 || players > MAX_PLAYERS)) {
+            return "players 1 to " + MAX_PLAYERS;
         }
         if (qualified && !counted) {
             return "qualified, but the match didn't count";

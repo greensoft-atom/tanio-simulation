@@ -2,14 +2,19 @@ package io.tanio.lobby.guild.api;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.tanio.common.data.IdempotentRequests;
 import io.tanio.common.security.CurrentAccount;
+import io.tanio.common.web.PageQuery;
 import io.tanio.lobby.guild.application.GuildCard;
 import io.tanio.lobby.guild.application.GuildCreation;
 import io.tanio.lobby.guild.application.GuildJoins;
 import io.tanio.lobby.guild.application.GuildService;
+import io.tanio.lobby.guild.application.GuildTreasury;
 import io.tanio.lobby.guild.application.JoinAnswer;
 import io.tanio.lobby.guild.application.MyGuild;
 import io.tanio.lobby.guild.application.MyInvites;
+import io.tanio.lobby.guild.application.PayoutAnswer;
+import io.tanio.lobby.guild.application.TreasuryInfo;
 import java.util.List;
 import javax.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +25,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -38,6 +44,8 @@ public class GuildController {
     private final GuildService guilds;
     private final GuildJoins joins;
     private final GuildCreation creation;
+    private final GuildTreasury treasury;
+    private final IdempotentRequests requests;
 
     @Operation(summary = "Find active guilds: name or tag starting with the query (2 or more characters), or the biggest. At most 20")
     @GetMapping("/guilds")
@@ -61,6 +69,20 @@ public class GuildController {
     @GetMapping("/guild")
     MyGuild mine(@CurrentAccount Long me) {
         return guilds.mine(me);
+    }
+
+    @Operation(summary = "The treasury of my guild: blue gems, today's income from matches and the ledger, newest first")
+    @GetMapping("/guild/treasury")
+    TreasuryInfo treasury(@CurrentAccount Long me, PageQuery page) {
+        return treasury.mine(me, page);
+    }
+
+    @Operation(summary = "The leader pays members from the treasury, within the daily limit per player (guild.md §3)")
+    @PostMapping("/guild/treasury/distribute")
+    PayoutAnswer distribute(@CurrentAccount Long me, @RequestHeader(IdempotentRequests.HEADER) String key,
+            @Valid @RequestBody DistributeRequest request) {
+        return requests.once(me, key, "POST /social/guild/treasury/distribute", request, PayoutAnswer.class,
+                () -> treasury.distribute(me, request.toAllocations(), request.getPhraseId()));
     }
 
     @Operation(summary = "The leader changes the join policy or the lowest level")

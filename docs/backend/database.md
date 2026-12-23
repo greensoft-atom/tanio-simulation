@@ -1,6 +1,6 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v4.4**. Implements D3, D21, D66–D73, D92, D95, D96 and D105.
+Status: **DESIGN v4.5** (the treasury, step 4f). Implements D3, D21, D66–D73, D92, D95, D96 and D105.
 Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
 
 | Doc | Content |
@@ -202,7 +202,8 @@ the whole transaction up to 3 times. Every transaction starts there (`code-guide
 | Payment credited | player | **lock player** · order still `CREATED` or `EXPIRED`? · order `PAID` · wallet + ledger · `payment_event` |
 | Join, leave, kick | social | **lock guild** · member limit · member row · cooldown · the player's other requests and invites (step 3e; the outbox with the events of Phase 4) |
 | Guild exp of a result | social | inbox · still a member? · **lock guild** · still a member? · exp and level (step 3e, D155) |
-| Treasury distribution | social | **lock guild** · sum ≤ treasury · per member: payout + ledger + outbox |
+| Treasury distribution | social | key · **lock guild** · leader? · sum ≤ treasury · members for 24 h? · daily rows of the receivers in account order (`blue + amount <= cap`) · per member: payout + ledger + outbox (step 4f) |
+| Treasury income of a match | social | inbox · the guilds of the players in id order: **lock guild** · members · stats · income, the daily cap, ledger (step 4f, D172) |
 | Guild match finished | social | (contest) · **lock guilds by id** · inbox · match, sides, players · rating · points · daily limit · treasury + ledger · bracket · outbox |
 | Refresh token | identity | lock the session row · compare the hash · write the new one |
 
@@ -413,13 +414,13 @@ After the purge, at 04:30 UTC, the job `nightly-checks` compares numbers that mu
 the status page shows how many each check found. It never repairs anything by itself (D105).
 
 **In the code**: wallets, payments, events, battle uses and guilds (step 3e: `member_count` and the leader of active guilds, no
-members in a disbanded guild, no guild that waits for its fee for an hour). Each is a bean of the type `NightlyCheck`; a new check
-needs no other change.
+members in a disbanded guild, no guild that waits for its fee for an hour; step 4f: the treasury).
+Each is a bean of the type `NightlyCheck`; a new check needs no other change.
 
 | Check | Must be |
 |---|---|
 | `wallet.balance` | = `balance_after` of the newest ledger row. Only if that row is younger than the shortest purge time of `wallet_tx` (35 days), because newer rows of an inactive player may be deleted already. 1,000 players per query |
-| `guild.treasury_blue` | = `balance_after` of the newest treasury row |
+| `guild.treasury_blue` | = `balance_after` of the newest treasury row, as for the wallet only if that row is younger than the purge time (400 days); a guild made since then without rows has 0 (step 4f) |
 | `guild.member_count` | = number of `guild_member` rows; exactly one `LEADER`, the one of `leader_id` |
 | `player.guild_id` | = `guild_member` (compared through the internal API) |
 | outbox | no `DEAD` rows, no `PENDING` rows older than 10 min |

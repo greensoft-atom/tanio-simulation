@@ -12,4 +12,6 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
     List<MatchParticipant> findByAccountIdAndEndedAtBeforeOrderByEndedAtDesc(Long accountId, Instant before, Pageable rows);
 
     List<MatchParticipant> findByMatchIdOrderByTeamAscScoreDescAccountIdAsc(UUID matchId);
+
+    long countByMatchId(UUID matchId);
 }

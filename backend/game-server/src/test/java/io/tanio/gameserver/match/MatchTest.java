@@ -84,7 +84,7 @@ class MatchTest {
         match.lifeEnded(7, 1, 1, 200);
         Instant end = START.plusSeconds(30);
 
-        MatchPart blue = match.partOf(7, 1, end, MatchEnd.TIME, 1, match.counted());
+        MatchPart blue = match.partOf(7, 1, end, MatchEnd.TIME, 1, match.counted(), 2);
         assertThat(blue.getMatchId()).isEqualTo(ID);
         assertThat(blue.getStartedAt()).isEqualTo(START);
         assertThat(blue.getEndedAt()).isEqualTo(end);
@@ -97,18 +97,18 @@ class MatchTest {
         assertThat(blue.getWon()).isTrue();
         assertThat(blue.problem()).isNull();
 
-        MatchPart red = match.partOf(8, 2, end, MatchEnd.TIME, 1, true);
+        MatchPart red = match.partOf(8, 2, end, MatchEnd.TIME, 1, true, 2);
         assertThat(red.getQualified()).as("one tick short").isFalse();
         assertThat(red.getWon()).isFalse();
         assertThat(red.problem()).isNull();
 
-        MatchPart nobody = match.partOf(9, 2, end, MatchEnd.TIME, 0, true);
+        MatchPart nobody = match.partOf(9, 2, end, MatchEnd.TIME, 0, true, 2);
         assertThat(nobody.getKills()).isZero();
         assertThat(nobody.getSeconds()).isZero();
         assertThat(nobody.getWon()).as("a draw: neither won nor lost").isNull();
         assertThat(nobody.problem()).isNull();
 
-        MatchPart drained = match.partOf(7, 1, end, MatchEnd.DRAIN, 0, false);
+        MatchPart drained = match.partOf(7, 1, end, MatchEnd.DRAIN, 0, false, 2);
         assertThat(drained.getQualified()).as("a match that doesn't count qualifies nobody").isFalse();
         assertThat(drained.problem()).isNull();
     }
@@ -121,12 +121,12 @@ class MatchTest {
             match.active(7, 1);
         }
         match.lifeEnded(7, 1, 4, 900);
-        assertThat(match.partOf(7, 2, START.plusSeconds(30), MatchEnd.GOAL, 2, true).getQualified())
+        assertThat(match.partOf(7, 2, START.plusSeconds(30), MatchEnd.GOAL, 2, true, 2).getQualified())
                 .as("the time on Blue doesn't qualify it for Red's win").isFalse();
         match.active(7, 2);
         match.lifeEnded(7, 2, 1, 100);
 
-        MatchPart red = match.partOf(7, 2, START.plusSeconds(30), MatchEnd.GOAL, 2, true);
+        MatchPart red = match.partOf(7, 2, START.plusSeconds(30), MatchEnd.GOAL, 2, true, 2);
         assertThat(red.getKills()).as("only the lives for Red").isEqualTo(1);
         assertThat(red.getScore()).isEqualTo(100);
         assertThat(red.getSeconds()).isZero();
@@ -144,7 +144,7 @@ class MatchTest {
         UUID next = UUID.fromString("00000000-0000-0000-0000-000000000002");
         match.start(20 * T, START.plusSeconds(20), next);
         assertThat(match.secondsLeft(20 * T)).isEqualTo(60);
-        MatchPart part = match.partOf(7, 1, START.plusSeconds(21), MatchEnd.GOAL, 1, false);
+        MatchPart part = match.partOf(7, 1, START.plusSeconds(21), MatchEnd.GOAL, 1, false, 2);
         assertThat(part.getMatchId()).isEqualTo(next);
         assertThat(part.getKills()).isZero();
         assertThat(part.getScore()).isZero();

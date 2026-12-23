@@ -36,6 +36,8 @@ public class MatchRecord extends AssignedIdEntity<UUID> {
     private Integer winner;
     private String endReason;
     private boolean counted;
+    /** How many final lives the match has; null from a game-server before step 4f. */
+    private Integer players;
     private Instant receivedAt;
 
     @Override

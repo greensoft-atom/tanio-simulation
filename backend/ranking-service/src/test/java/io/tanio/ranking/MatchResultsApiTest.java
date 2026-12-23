@@ -3,13 +3,16 @@ package io.tanio.ranking;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.tanio.common.data.NightlyCheck;
 import io.tanio.game.result.LifeResult;
 import io.tanio.game.result.MatchPart;
 import io.tanio.test.Answer;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * The final lives of a match (ranking.md §11, D171): the match once, a row per player, the wins in the statistics and on the board,
@@ -20,6 +23,9 @@ class MatchResultsApiTest extends ApiTest {
     private static final int BLUE = 1;
     private static final int RED = 2;
 
+    @Autowired
+    List<NightlyCheck> checks;
+
     @Test
     void theFinalLivesOfAMatchGiveTheMatchItsPlayersAndTheirWins() throws Exception {
         long blue = newAccount();
@@ -28,9 +34,10 @@ class MatchResultsApiTest extends ApiTest {
         cardOf(blue, red, deadBlue);
         UUID matchId = UUID.randomUUID();
         Instant end = minutesAgo(1);
-        LifeResult blueLife = finalLife(blue, part(matchId, end, BLUE, BLUE).kills(4).score(2500L).build()).kills(1).build();
-        LifeResult redLife = finalLife(red, part(matchId, end, BLUE, RED).build()).build();
-        LifeResult empty = emptyFinal(deadBlue, part(matchId, end, BLUE, BLUE).seconds(70).build());
+        LifeResult blueLife = finalLife(blue, part(matchId, end, BLUE, BLUE).kills(4).score(2500L).players(3).build()).kills(1)
+                .guildId(77L).build();
+        LifeResult redLife = finalLife(red, part(matchId, end, BLUE, RED).players(3).build()).build();
+        LifeResult empty = emptyFinal(deadBlue, part(matchId, end, BLUE, BLUE).seconds(70).players(3).build());
         played(blueLife, redLife, empty);
         assertThat(results(blueLife, redLife, empty).at("duplicates").asInt()).as("sent again").isEqualTo(3);
 
@@ -47,6 +54,17 @@ class MatchResultsApiTest extends ApiTest {
         assertThat(count("leaderboard_entry WHERE board = 'wins' AND subject_id = ?", red)).isZero();
         assertThat(count("leaderboard_entry WHERE board = 'score' AND subject_id = ?", deadBlue)).isZero();
         assertThat(count("leaderboard_entry WHERE board = 'wins' AND subject_id = ?", deadBlue)).isEqualTo(4);
+
+        assertThat(count("outbox WHERE destination = 'lobby' AND type = 'MatchRecorded'")).as("once per match").isEqualTo(1);
+        JsonNode recorded = json.readTree(db.queryForObject("SELECT payload FROM outbox WHERE type = 'MatchRecorded'"
+                + " AND event_id = UUID_TO_BIN(?)", String.class, matchId.toString()));
+        assertThat(recorded.get("matchId").asText()).isEqualTo(matchId.toString());
+        assertThat(recorded.get("winner").asInt()).isEqualTo(BLUE);
+        assertThat(recorded.get("participants")).hasSize(3);
+        assertThat(recorded.at("/participants/0/accountId").asLong()).as("Blue first, the highest score first").isEqualTo(blue);
+        assertThat(recorded.at("/participants/0/guildId").asLong()).isEqualTo(77L);
+        assertThat(recorded.at("/participants/0/kills").asInt()).isEqualTo(4);
+        assertThat(recorded.at("/participants/2/won").asBoolean()).isFalse();
 
         JsonNode won = payload(blueLife);
         assertThat(won.get("qualified").asBoolean()).isTrue();
@@ -121,6 +139,66 @@ class MatchResultsApiTest extends ApiTest {
     }
 
     @Test
+    void theLobbyGetsACountedMatchWhenAllItsFinalLivesAreStored() throws Exception {
+        long a = newAccount();
+        long b = newAccount();
+        UUID counted = UUID.randomUUID();
+        UUID notCounted = UUID.randomUUID();
+        played(finalLife(a, part(counted, minutesAgo(3), BLUE, BLUE).build()).build());
+        assertThat(count("outbox WHERE type = 'MatchRecorded'")).as("1 of 2 final lives").isZero();
+        played(finalLife(b, part(counted, minutesAgo(3), BLUE, RED).build()).build());
+        assertThat(count("outbox WHERE type = 'MatchRecorded' AND event_id = UUID_TO_BIN(?)", counted.toString())).isEqualTo(1);
+
+        played(finalLife(a, part(notCounted, minutesAgo(1), BLUE, BLUE).counted(false).qualified(false).build()).build(),
+                finalLife(b, part(notCounted, minutesAgo(1), BLUE, RED).counted(false).qualified(false).build()).build());
+        assertThat(count("outbox WHERE type = 'MatchRecorded'")).as("nothing for a match that didn't count").isEqualTo(1);
+    }
+
+    @Test
+    void twoFinalLivesStoredAtTheSameMomentTellTheLobbyOnce() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            long a = newAccount();
+            long b = newAccount();
+            UUID match = UUID.randomUUID();
+            List<Answer> answers = parallel(2, i -> () -> results(finalLife(i == 0 ? a : b, part(match, minutesAgo(2), BLUE, i == 0
+                    ? BLUE : RED).build()).build()));
+            assertThat(answers).allSatisfy(answer -> assertThat(answer.at("stored").asInt()).isEqualTo(1));
+            assertThat(count("outbox WHERE type = 'MatchRecorded' AND event_id = UUID_TO_BIN(?)", match.toString())).as("round " + round)
+                    .isEqualTo(1);
+        }
+    }
+
+    @Test
+    void aFinalLifeOfAnOlderGameServerCountsButTellsTheLobbyNothing() throws Exception {
+        long a = newAccount();
+        long b = newAccount();
+        UUID match = UUID.randomUUID();
+        played(finalLife(a, part(match, minutesAgo(3), BLUE, BLUE).players(null).build()).build(),
+                finalLife(b, part(match, minutesAgo(3), BLUE, RED).players(null).build()).build());
+        assertThat(stats(a).get("wins")).isEqualTo(1L);
+        assertThat(count("match_result WHERE match_id = UUID_TO_BIN(?) AND players IS NULL", match.toString())).isEqualTo(1);
+        assertThat(count("outbox WHERE type = 'MatchRecorded'")).isZero();
+    }
+
+    @Test
+    void theNightlyCheckNamesACountedMatchWhoseFinalLivesDidntAllArrive() throws Exception {
+        UUID old = UUID.randomUUID();
+        UUID recent = UUID.randomUUID();
+        UUID complete = UUID.randomUUID();
+        played(finalLife(newAccount(), part(old, minutesAgo(90), BLUE, BLUE).players(3).build()).build(),
+                finalLife(newAccount(), part(old, minutesAgo(90), BLUE, RED).players(3).build()).build(),
+                finalLife(newAccount(), part(recent, minutesAgo(10), BLUE, BLUE).build()).build(),
+                finalLife(newAccount(), part(complete, minutesAgo(90), BLUE, BLUE).build()).build(),
+                finalLife(newAccount(), part(complete, minutesAgo(90), BLUE, RED).build()).build());
+        NightlyCheck check = checks.stream().filter(c -> c.name().equals("matches")).findFirst().orElseThrow(IllegalStateException::new);
+        List<String> problems = check.problems();
+        assertThat(problems).filteredOn(p -> p.contains(old.toString())).singleElement().asString()
+                .startsWith("match " + old + ": 2 of 3 final lives").endsWith("/admin/ranking/matches/" + old);
+        assertThat(problems).as("not the one of 10 minutes ago, nor the complete one")
+                .noneMatch(p -> p.contains(recent.toString()) || p.contains(complete.toString()));
+    }
+
+    @Test
     void aStoppedMatchIsNeitherWonNorADraw() throws Exception {
         long a = newAccount();
         played(finalLife(a, part(UUID.randomUUID(), minutesAgo(5), 0, BLUE).endReason("DRAIN").counted(false).qualified(false).won(null)
@@ -149,7 +227,8 @@ class MatchResultsApiTest extends ApiTest {
     /** Domination on node 2, room 2-7: 10 minutes until `end`, a counted match, qualified. */
     private static MatchPart.MatchPartBuilder part(UUID matchId, Instant end, int winner, int team) {
         return MatchPart.builder().matchId(matchId).startedAt(end.minusSeconds(600)).endedAt(end).endReason("GOAL").winner(winner)
-                .counted(true).team(team).kills(0).score(0L).seconds(500).qualified(true).won(winner == 0 ? null : winner == team);
+                .counted(true).team(team).kills(0).score(0L).seconds(500).qualified(true).won(winner == 0 ? null : winner == team)
+                .players(2);
     }
 
     /** The real final life of a player who was alive at the end. */

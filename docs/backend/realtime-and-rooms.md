@@ -1,6 +1,6 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5.7** (2026-12-23, R31–R35, D111–D135, D171): the game-server of Phase 2, match rooms in step 4e. Built: the library
+Status: **v5.8** (2026-12-23, R31–R35, D111–D135, D171, D172): the game-server of Phase 2, match rooms in step 4e. Built: the library
 `tanio-game` (step 2a), the game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), the bots
 (step 2c, D129, D130), and the lobby that places players (step 2d, D131, D132). Load-tested with 2,000 players in step 2f
 (`load-test.md`, D135). The wire protocol is in `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`,
@@ -321,7 +321,7 @@ result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
 | `team` | 1 Blue, 2 Red, and in 4 Teams 3 Green, 4 Purple; empty without teams (steps 3c, 4d) |
 | `itemsUsed` | item code → uses of equipment in this life, at most 8 codes and 255 uses each; empty if none (step 3d). player-service takes them out of the inventory (`economy-and-shop.md` §4.1) |
 | `guildId` | the guild of the ticket; empty without a guild (step 3e, D155). ranking sends such a life to the lobby too (guild exp) |
-| `match` | only in a final life (`MATCH_END`, step 4e, D171): `matchId`, `startedAt`, `endedAt`, `endReason` (`GOAL`, `TIME`, `FORFEIT`, `DRAIN`), `winner` (0 = none), `counted`, `team`, and over all the account's lives of the match `kills`, `score` (exp earned), `seconds` (active); `qualified`, `won` (empty for a draw). A player dead or waiting at the end gets an empty life (start = end, `maxLevel` 0) with it. ranking stores the match once (`ranking.md` §11) |
+| `match` | only in a final life (`MATCH_END`, step 4e, D171): `matchId`, `startedAt`, `endedAt`, `endReason` (`GOAL`, `TIME`, `FORFEIT`, `DRAIN`), `winner` (0 = none), `counted`, `team`, and over all the account's lives of the match `kills`, `score` (exp earned), `seconds` (active); `qualified`, `won` (empty for a draw), `players` (how many final lives the match has, step 4f, D172). A player dead or waiting at the end gets an empty life (start = end, `maxLevel` 0) with it, and from step 4f also an account that played in the match and left the room before the end (never qualified). ranking stores the match once and tells the lobby when all its final lives are in (`ranking.md` §11) |
 
 **Every result goes through the spool** (D117): one thread, every second:
 

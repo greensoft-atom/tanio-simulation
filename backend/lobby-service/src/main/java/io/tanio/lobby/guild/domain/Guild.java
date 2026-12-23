@@ -38,7 +38,7 @@ public class Guild {
     private int level;
     /** Inside the current level. */
     private long exp;
-    /** Phase 4 (guild.md §3); always 0 now. */
+    /** Blue gems of the treasury (guild.md §3); never below 0 (CHECK). Every change has a row in guild_treasury_tx. */
     private long treasuryBlue;
     private int memberCount;
     /** +1 for every change of name, tag or level. */
@@ -86,6 +86,14 @@ public class Guild {
 
     public void memberLeft() {
         memberCount--;
+    }
+
+    /** @param delta + income, − payout; the caller checks that it doesn't go below 0 */
+    public void changeTreasury(long delta) {
+        if (treasuryBlue + delta < 0) {
+            throw new IllegalStateException("guild " + id + ": the treasury would go below 0");
+        }
+        treasuryBlue += delta;
     }
 
     public void newLeader(long accountId) {

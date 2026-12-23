@@ -77,6 +77,11 @@ abstract class ApiTest extends ServiceTest {
         return send(HttpMethod.POST, account, path, body, values);
     }
 
+    /** With an Idempotency-Key: payouts and corrections of a treasury. */
+    Answer postOnce(long account, String key, String path, String body, Object... values) throws Exception {
+        return send(authorities(request(HttpMethod.POST, "/api/v1" + path, values).header("Idempotency-Key", key), account), body);
+    }
+
     Answer put(long account, String path, String body) throws Exception {
         return send(HttpMethod.PUT, account, path, body);
     }
@@ -138,8 +143,11 @@ abstract class ApiTest extends ServiceTest {
     }
 
     private Answer send(HttpMethod method, long account, String path, String body, Object... values) throws Exception {
-        MockHttpServletRequestBuilder request = request(method, "/api/v1" + path, values).with(jwt().jwt(t -> t.subject(String.valueOf(account)))
+        return send(authorities(request(method, "/api/v1" + path, values), account), body);
+    }
+
+    private static MockHttpServletRequestBuilder authorities(MockHttpServletRequestBuilder request, long account) {
+        return request.with(jwt().jwt(t -> t.subject(String.valueOf(account)))
                 .authorities(new SimpleGrantedAuthority(account == ADMIN ? "ROLE_ADMIN" : "ROLE_PLAYER")));
-        return send(request, body);
     }
 }

@@ -19,6 +19,12 @@ public interface GuildMemberRepository extends JpaRepository<GuildMember, Long> 
     /** The longest-serving first. */
     List<GuildMember> findByGuildIdOrderByJoinedAtAscAccountIdAsc(long guildId);
 
+    /** The guilds of these accounts, without reading the members (read them after the lock of the guild: Guilds.lockMine). */
+    @Query("select distinct m.guildId from GuildMember m where m.accountId in :accountIds order by m.guildId")
+    List<Long> guildIdsOf(@Param("accountIds") Collection<Long> accountIds);
+
+    List<GuildMember> findByGuildIdAndAccountIdIn(long guildId, Collection<Long> accountIds);
+
     long countByGuildIdAndRole(long guildId, GuildRole role);
 
     /** For the memory of the lobby (GuildDirectory): the members of all active guilds. */

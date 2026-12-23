@@ -192,8 +192,12 @@ public final class Match {
         return true;
     }
 
-    /** The match part of the final life of a player in the room at the end; only its play for this team counts. */
-    public MatchPart partOf(long account, int team, Instant now, MatchEnd reason, int winner, boolean counted) {
+    /**
+     * The match part of a final life; only the play for this team counts.
+     *
+     * @param players the number of final lives of the match
+     */
+    public MatchPart partOf(long account, int team, Instant now, MatchEnd reason, int winner, boolean counted, int players) {
         Entry e = entries.get(account);
         if (e != null && e.team != team) {
             e = null;
@@ -215,7 +219,14 @@ public final class Match {
                 .seconds((int) (active / Protocol.TICK_RATE))
                 .qualified(qualified)
                 .won(winner == 0 ? null : winner == team)
+                .players(players)
                 .build();
+    }
+
+    /** The account played in the running match on this team: was active or had a life end. */
+    public boolean played(long account, int team) {
+        Entry e = entries.get(account);
+        return e != null && e.team == team;
     }
 
     /** The match ended: the intermission begins. */

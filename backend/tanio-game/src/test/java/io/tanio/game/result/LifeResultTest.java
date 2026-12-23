@@ -84,7 +84,8 @@ class LifeResultTest {
                 .score(18000L)
                 .seconds(840)
                 .qualified(true)
-                .won(true);
+                .won(true)
+                .players(6);
     }
 
     /** A final life of a match (D171): the match part comes with MATCH_END, and only then. */
@@ -106,6 +107,8 @@ class LifeResultTest {
         assertThat(last.match(match().winner(0).build()).build().problem(NOW))
                 .isEqualTo("match: won must be null without a winner, else whether team is the winner");
         assertThat(last.match(match().team(5).build()).build().problem(NOW)).isEqualTo("match: winner 0 to 4, team 1 to 4");
+        assertThat(last.match(match().players(null).build()).build().problem(NOW)).as("from a game-server before step 4f").isNull();
+        assertThat(last.match(match().players(0).build()).build().problem(NOW)).isEqualTo("match: players 1 to 255");
     }
 
     @Test
