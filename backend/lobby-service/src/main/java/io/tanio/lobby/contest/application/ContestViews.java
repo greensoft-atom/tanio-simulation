@@ -187,7 +187,7 @@ public class ContestViews {
             } else if (c.getType() == ContestType.POINTS && running) {
                 standings = pointsTop(c);
                 mine = guildId == null ? null : inPoints(c, standings, guildId);
-            } else if (c.getType() != ContestType.TOURNAMENT && closed) {
+            } else if (closed) { // a tournament too: its places from the end of the final
                 standings = admin.placed(c);
                 mine = guildId == null ? null : placed(c, guildId);
             }

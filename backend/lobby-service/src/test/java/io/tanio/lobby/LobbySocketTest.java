@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.data.Settings;
 import io.tanio.game.data.RuleSet;
+import io.tanio.lobby.contest.application.TournamentRunner;
 import io.tanio.lobby.game.application.GameNodes;
 import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.guild.application.GuildChallenges;
@@ -106,6 +107,8 @@ class LobbySocketTest {
     ObjectMapper json;
     @Autowired
     GuildChallenges challenges;
+    @Autowired
+    TournamentRunner runner;
     private final List<Client> clients = new ArrayList<>();
 
     @TestConfiguration
@@ -605,6 +608,83 @@ class LobbySocketTest {
     }
 
     @Test
+    void aTournamentOpensTheSquadsOfAGameItsRosterJoinsAndTheReadyOnesStartItAndTheSquadsEndWithTheMatch() throws Exception {
+        guildWar(true);
+        long contestId = 0;
+        try {
+            WarGuild a = warGuild("TA");
+            WarGuild b = warGuild("TB");
+            readySquad(a);
+            a.lead().send("{\"t\":\"squad.queue\",\"rid\":10}");
+            a.lead().next("ok");
+            Instant starts = clock.instant().plus(Duration.ofMinutes(2)).truncatedTo(ChronoUnit.SECONDS);
+            contestId = tournament(starts, a, b);
+
+            runner.runDue(clock.instant());
+            JsonNode soon = a.lead().next("notify").get("d");
+            assertThat(soon.get("kind").asText()).isEqualTo("CONTEST_MATCH_SOON");
+            assertThat(soon.at("/data/opponent/guildId").asLong()).isEqualTo(b.guildId);
+            assertThat(soon.at("/data/finalSlot").asBoolean()).as("a bracket of 2: the final").isTrue();
+            assertThat(a.phones.get(1).next("squad.gone").at("/d/reason").asText()).as("the queued squad closes").isEqualTo("CONTEST");
+            JsonNode squad = tournamentSquad(a.phones.get(2));
+            assertThat(squad.get("opener").asLong()).isZero();
+            assertThat(squad.get("members")).isEmpty();
+            assertThat(squad.at("/tournament/contestId").asLong()).isEqualTo(contestId);
+            assertThat(squad.at("/tournament/gameNo").asInt()).isEqualTo(1);
+            assertThat(Instant.parse(squad.at("/tournament/dueAt").asText())).isEqualTo(starts);
+
+            a.phones.get(4).send("{\"t\":\"squad.join\",\"rid\":1}");
+            assertThat(a.phones.get(4).next("error").at("/d/code").asText()).as("not on the roster").isEqualTo("GUILD_SQUAD_ROSTER");
+            for (WarGuild g : Arrays.asList(a, b)) {
+                for (int i = 0; i < (g == a ? 4 : 5); i++) {
+                    Client phone = g.phones.get(i);
+                    phone.send("{\"t\":\"squad.join\",\"rid\":2}");
+                    phone.next("ok");
+                    phone.send("{\"t\":\"squad.ready\",\"rid\":3,\"d\":{\"ready\":true}}");
+                    phone.next("ok");
+                }
+            }
+            a.lead().send("{\"t\":\"squad.close\",\"rid\":4}");
+            assertThat(a.lead().next("error").at("/d/code").asText()).isEqualTo("GUILD_SQUAD_NOT_OPENER");
+            service.tick();
+            assertThat(squadIn(b.lead(), "FORMING", 5)).as("one squad isn't full: no start before the 2 minutes").isNotNull();
+
+            clock.goForward(Duration.between(clock.instant(), starts.plus(Duration.ofMinutes(2))));
+            for (WarGuild g : Arrays.asList(a, b)) {
+                for (Client phone : g.phones) {
+                    ping(phone); // not silent after the minutes that went by
+                }
+            }
+            service.tick();
+            for (WarGuild g : Arrays.asList(a, b)) {
+                for (int i = 0; i < (g == a ? 4 : 5); i++) {
+                    assertThat(g.phones.get(i).next("match.found").at("/d/mode").asText()).isEqualTo("GUILD_WAR");
+                }
+            }
+            NodeApi.Lineup lineup = nodes.node(1).lineups.get(nodes.node(1).lineups.size() - 1);
+            assertThat(lineup.getSides().get(0).getAccountIds()).as("the ready ones").containsExactlyElementsOf(a.members.subList(0, 4));
+            long guildMatchId = squadIn(a.phones.get(3), "PLAYING", 4).get("guildMatchId").asLong();
+            assertThat(lineup.getGuildMatchId()).isEqualTo(guildMatchId);
+            assertThat(db.queryForObject("SELECT status FROM contest_bracket WHERE contest_id = ?", String.class, contestId))
+                    .isEqualTo("PLAYING");
+
+            String voidPath = "/api/v1/admin/lobby/guild-matches/" + guildMatchId + "/void";
+            assertThat(admin(voidPath, "{\"reason\":\"a test\"}").getStatusCodeValue()).isEqualTo(200);
+            assertThat(b.phones.get(2).next("squad.gone").at("/d/reason").asText()).as("its match ended").isEqualTo("CONTEST");
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!"WAITING 1".equals(db.queryForObject("SELECT CONCAT(status, ' ', wins_a) FROM contest_bracket WHERE contest_id = ?",
+                    String.class, contestId))) {
+                assertThat(System.nanoTime()).as("a void game goes to the better seed").isLessThan(end);
+                Thread.sleep(20);
+            }
+        } finally {
+            guildWar(false);
+            db.update("UPDATE contest SET status = 'CANCELLED' WHERE id = ?", contestId);
+            runner.runDue(clock.instant());
+        }
+    }
+
+    @Test
     void anAcceptedChallengeStartsAFriendlyMatchAndAFailedStartTellsBothSquads() throws Exception {
         guildWar(true);
         try {
@@ -835,6 +915,40 @@ class LobbySocketTest {
             phone.next("ok");
         }
         return squadIn(guild.lead(), "FORMING", 5).get("squadId").asLong();
+    }
+
+    /** A running tournament of the two guilds, a bracket of 2 (the final): a with 4 players on its roster, b with 5. */
+    private long tournament(Instant starts, WarGuild a, WarGuild b) {
+        String now = utc(clock.instant());
+        db.update("INSERT INTO contest (type, name, rules, prizes, stat_policy, max_guilds, starts_at, ends_at, status, created_at,"
+                + " published_at) VALUES ('TOURNAMENT', '{\"en\": \"Cup\"}', '{\"playersPerSide\": 5, \"ruleSet\": \"KILLS\","
+                + " \"statPolicy\": \"EQUAL\"}', '{\"places\": [100]}', 'EQUAL', 8, ?, ?, 'RUNNING', ?, ?)", utc(starts),
+                utc(starts.plus(Duration.ofHours(1))), now, now);
+        long id = db.queryForObject("SELECT MAX(id) FROM contest", Long.class);
+        for (WarGuild g : Arrays.asList(a, b)) {
+            db.update("INSERT INTO contest_entry (contest_id, guild_id, status, seed, registered_at) VALUES (?, ?, 'ACTIVE', ?, ?)", id,
+                    g.guildId, g == a ? 1 : 2, now);
+            for (Long member : g == a ? g.members.subList(0, 4) : g.members) {
+                db.update("INSERT INTO contest_roster (contest_id, account_id, guild_id) VALUES (?, ?, ?)", id, member, g.guildId);
+            }
+        }
+        db.update("INSERT INTO contest_bracket (contest_id, round, slot, guild_a, guild_b, starts_at) VALUES (?, 1, 0, ?, ?, ?)", id,
+                a.guildId, b.guildId, utc(starts));
+        return id;
+    }
+
+    /** The next squad push of a tournament squad. */
+    private static JsonNode tournamentSquad(Client client) throws InterruptedException {
+        while (true) {
+            JsonNode squad = client.next("squad").get("d");
+            if (!squad.get("tournament").isNull()) {
+                return squad;
+            }
+        }
+    }
+
+    private static String utc(Instant moment) {
+        return moment.toString().replace('T', ' ').replace("Z", "");
     }
 
     /** The next squad push with this state and this many members ready. */

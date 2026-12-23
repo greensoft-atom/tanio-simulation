@@ -183,10 +183,11 @@ each user may log in only from the app host, and the connection uses TLS. The st
    the lock is simple: read, check, write. Different players never wait for each other. Read the rows to change **after** the
    lock: Hibernate gives a row that the transaction read before again, without the changes committed meanwhile (D156).
 3. **Always the same order**, so that two transactions can't block each other: contest → guilds by ascending id →
-   everything else. Never lock two players in one transaction, with two exceptions in lobby: a change between two players (a friend
-   request, accept, removal, block) locks both `player_card` rows, the lower account id first (D139), and locks nothing else; a
-   change of guild membership locks the guild, then the `player_card` rows whose `guild_version` rises (a disband: all members),
-   also the lower account id first (D173). Friend changes never lock a guild, so the order stays fixed.
+   everything else; a guild match that ends (its result, a void) locks its row before its guilds, and nothing locks a guild
+   before a guild match (D186). Never lock two players in one transaction, with two exceptions in lobby: a change between two
+   players (a friend request, accept, removal, block) locks both `player_card` rows, the lower account id first (D139), and locks
+   nothing else; a change of guild membership locks the guild, then the `player_card` rows whose `guild_version` rises (a
+   disband: all members), also the lower account id first (D173). Friend changes never lock a guild, so the order stays fixed.
 
 If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), the class `Transactions` in `tanio-common` repeats
 the whole transaction up to 3 times. Every transaction starts there (`code-guide.md` §7). No HTTP call is made inside a transaction.
@@ -206,7 +207,9 @@ the whole transaction up to 3 times. Every transaction starts there (`code-guide
 | Treasury distribution | social | key · **lock guild** · leader? · sum ≤ treasury · members for 24 h? · daily rows of the receivers in account order (`blue + amount <= cap`) · per member: payout + ledger + outbox (step 4f) |
 | Treasury income of a match | social | inbox · the guilds of the players in id order: **lock guild** · members · stats · income, the daily cap, ledger (step 4f, D172) |
 | Tournament step: register, withdraw, check-in, seating | social | **lock contest** · status and times · entries and roster · the guild's tournament columns by an update of just them, guilds in id order (step 5f, D186) |
-| Guild match finished | social | (contest) · **lock guilds by id** · inbox · match, sides, players · rating · points · daily limit · treasury + ledger · bracket · outbox |
+| Guild match finished | social | inbox · **lock the guild match** · **lock guilds by id** · sides, players · rating · points · daily limit · treasury + ledger · outbox; a tournament game: no rating or treasury, its bracket changes in the next tournament run |
+| Tournament run (the engine, after a game's end, an admin's decide or replay) | social | **lock contest** · bracket, entries · an admin's void: lock the guild match · the guilds' tournament columns by updates of just them, in id order · the end: entries, prize rows, `CLOSING` (step 5f part 2, D186) |
+| Tournament game start · not started | social | **lock contest** · its slot `DUE` for that game · **lock guilds by id** · match, sides · slot `PLAYING` · or: lock the guild match · `VOID` · slot `DUE` again (D186) |
 | Refresh token | identity | lock the session row · compare the hash · write the new one |
 
 "Key" = the row in `idempotent_request`. It's the only thing written before the lock. A second request with the same key waits

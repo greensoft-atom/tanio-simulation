@@ -132,6 +132,11 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `CONTEST_REGISTRATION_CLOSED` · `CONTEST_CHECK_IN_CLOSED` | 409 | a tournament (D186): its registration isn't open now (a withdrawal: the bracket is made) · the check-in is only from 20 to 5 min before the start |
 | `CONTEST_NOT_ENTERED` · `CONTEST_GUILD_LEVEL` | 404 · 409 | your guild isn't registered for this tournament · its level is below the tournament's `minGuildLevel` |
 | `CONTEST_ROSTER_TAKEN` · `CONTEST_FULL` | 409 | a player of the roster is on another guild's roster in this tournament · as many guilds wait as there are places |
+| `CONTEST_NOT_RUNNING` · `CONTEST_SLOT_NOT_FOUND` | 409 · 404 | admin endpoints of a tournament's slot (D186): it isn't a tournament that runs · the bracket has no such round and slot |
+| `CONTEST_SLOT_DECIDED` · `CONTEST_SLOT_WAITING` | 409 | `…/decide`: the slot is decided (play it again first) · one of its guilds isn't known yet (decide the slot before it) |
+| `CONTEST_SLOT_BYE` · `CONTEST_SLOT_NOT_BEGUN` · `CONTEST_SLOT_NEXT_BEGUN` | 409 | `…/replay`: the slot has no two guilds to play · its first game is still ahead · the slot after it is due, plays, is decided or is a final between its games |
+| `CONTEST_GAME_DECIDED` | 409 | in `squad.failed` (D186): the tournament game isn't due any more (decided, or the tournament ended), its squads don't start |
+| `GUILD_SQUAD_ROSTER` | 409 | `squad.join` of a tournament squad (D186): only the players on the guild's roster for the tournament join |
 | `GUILD_IN_TOURNAMENT` | 409 | your guild or the other one checked in to a tournament that goes on: no queue, challenge, agree or accept until it is out (D186); also a check-in while in another one |
 | `GUILD_NAME_INVALID` · `GUILD_NAME_NOT_ALLOWED` | 400 | guild name or tag: not the format of `guild.md` §7.1 · a blocked word |
 | `GUILD_NAME_TAKEN` · `GUILD_TAG_TAKEN` | 409 | another guild has this name or tag (without case) |

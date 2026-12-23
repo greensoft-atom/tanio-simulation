@@ -48,7 +48,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * queue (Guild War or Guild Clash), unqueue and accept. The squads are in {@link SquadBook}; here are the checks that need the guild,
  * the settings and the sockets, the pushes, and the start of a guild match for its squads: on a thread of its own, so the timer of
  * the sockets never waits for the calls of a start (MySQL, a game-server). The timer still reads the guild directory and the cards,
- * like it does for the parties.
+ * like it does for the parties. The squads of tournament games (D186) are opened and closed by the module contest
+ * ({@link #tournamentSquads}), and their games are stored through {@link TournamentGames}.
  */
 @Slf4j
 @Service
@@ -68,6 +69,7 @@ public class SquadService {
     private final GuildChallenges challenges;
     private final GameSwitchSettings switches;
     private final PlayService play;
+    private final TournamentGames games;
     private final Clock clock;
     private ExecutorService starter;
 
@@ -101,7 +103,7 @@ public class SquadService {
                     push(book.leave(me));
                     break;
                 case "squad.kick":
-                    push(book.kick(me, PartyService.id(data, "accountId")));
+                    push(kick(me, PartyService.id(data, "accountId")));
                     break;
                 case "squad.ready":
                     JsonNode ready = data.path("ready");
@@ -138,6 +140,38 @@ public class SquadService {
     @TransactionalEventListener
     public void matchEnded(GuildNews.MatchEnded news) {
         push(book.matchEnded(news.getGuildMatchId()));
+    }
+
+    /**
+     * The module contest, after each run of a tournament (D186): the squads of these games, opened if they aren't; the tournament's
+     * other squads that form close (their games were decided). A guild whose squad starts or plays a match gets its squad in a later
+     * run.
+     */
+    public void tournamentSquads(long contestId, List<TournamentGames.Opening> openings) {
+        Set<TournamentGames.Key> keep = new HashSet<>();
+        for (TournamentGames.Opening opening : openings) {
+            keep.add(opening.getKey());
+            SquadBook.Outcome outcome = book.openForTournament(opening, clock.instant());
+            if (outcome != null) {
+                push(outcome);
+            }
+        }
+        push(book.closeTournament(contestId, keep));
+    }
+
+    /** The tournaments that have squads now. */
+    public Set<Long> tournamentsWithSquads() {
+        return book.tournaments();
+    }
+
+    /** The ready members of the guild's squad for the tournament game; 0 without one. */
+    public int readyFor(long guildId, TournamentGames.Key game) {
+        return book.readyFor(guildId, game);
+    }
+
+    /** The guild checked in to a tournament (D186): its queued squad leaves the queue, and it can't queue again until it is out. */
+    public void unqueueGuild(long guildId) {
+        push(book.unqueueGuild(guildId));
     }
 
     /** For hello: the squad of the account's guild, if it has one. */
@@ -209,6 +243,16 @@ public class SquadService {
             throw new ApiException(HttpStatus.FORBIDDEN, "GUILD_NOT_ALLOWED", "Only the leader and the vices open a squad");
         }
         return book.open(guild.getGuildId(), me, size, clock.instant());
+    }
+
+    /** The opener kicks; in a tournament squad, which has no opener, a leader or vice of the guild (D186). */
+    private SquadBook.Outcome kick(long me, long member) {
+        GuildDirectory.Membership guild = directory.of(me);
+        SquadBook.Snapshot squad = guild == null ? null : book.ofGuild(guild.getGuildId());
+        if (squad != null && squad.getGame() != null && guild.getRole().leads()) {
+            return book.kickFromTournament(guild.getGuildId(), me, member);
+        }
+        return book.kick(me, member);
     }
 
     /** squad.queue {mode}: GUILD_WAR (the ranked queue, also without a mode) or GUILD_CLASH. */
@@ -298,14 +342,17 @@ public class SquadService {
      * On the start thread: the guild match is stored, its room opened and marked in the match, then the tickets are pushed with
      * match.found and the squads with PLAYING. Or the members get squad.failed, then their squads as they are back; a stored match
      * whose starters got no ticket is VOID (NO_ROOM or START_FAILED). Once the tickets are signed the match is played, whatever
-     * fails after that: a phone without its match.found gets back in with /play.
+     * fails after that: a phone without its match.found gets back in with /play. A tournament game starts the ready members of the
+     * squads, and the module contest stores it.
      */
     void start(SquadBook.Group group, Long challengeId) {
+        TournamentGames.Key game = group.getGame();
         List<Long> starters = new ArrayList<>();
         List<GuildMatches.Side> sides = new ArrayList<>();
         for (SquadBook.Snapshot squad : group.getSquads()) {
-            starters.addAll(squad.getMembers());
-            sides.add(new GuildMatches.Side(squad.getGuildId(), squad.getMembers()));
+            List<Long> own = game == null ? squad.getMembers() : squad.getReady();
+            starters.addAll(own);
+            sides.add(new GuildMatches.Side(squad.getGuildId(), own));
         }
         Mode mode = group.getMode();
         Map<Long, Integer> versions = new HashMap<>();
@@ -321,7 +368,10 @@ public class SquadService {
             room = play.playGuildMatch(mode, starters, versions, new PlayService.GuildMatchStore() {
                 @Override
                 public GuildMatches.Created store() {
-                    GuildMatches.Created created = matches.create(mode, sides, challengeId);
+                    GuildMatches.Created created = game == null ? matches.create(mode, sides, challengeId) : games.store(game, sides);
+                    if (created == null) {
+                        throw new ApiException(HttpStatus.CONFLICT, "CONTEST_GAME_DECIDED", "This tournament game is decided");
+                    }
                     stored[0] = created.getGuildMatchId();
                     return created;
                 }
@@ -335,7 +385,11 @@ public class SquadService {
             if (stored[0] != 0) {
                 boolean noRoom = e instanceof ApiException && "PLAY_NO_ROOM".equals(((ApiException) e).getCode());
                 try {
-                    matches.notStarted(stored[0], noRoom);
+                    if (game == null) {
+                        matches.notStarted(stored[0], noRoom);
+                    } else {
+                        games.notStarted(game, stored[0], noRoom);
+                    }
                 } catch (RuntimeException again) {
                     log.error("Guild match {}: not started, and it can't be made VOID now; the timeout does it", stored[0], again);
                 }
@@ -344,10 +398,10 @@ public class SquadService {
             return;
         }
         SquadBook.Outcome playing = book.playing(group, room.getGuildMatchId(), clock.instant());
-        log.info("Guild match {} ({} {}): squads {} of guilds {} in room {} on node {}", room.getGuildMatchId(), mode,
-                challengeId == null ? "from the queue" : "challenge " + challengeId, squadIds(group),
-                group.getSquads().stream().map(SquadBook.Snapshot::getGuildId).collect(Collectors.toList()), room.getRoomId(),
-                room.getNode().getId());
+        String from = game != null ? "tournament game " + game : challengeId == null ? "from the queue" : "challenge " + challengeId;
+        log.info("Guild match {} ({} {}): squads {} of guilds {} in room {} on node {}", room.getGuildMatchId(), mode, from,
+                squadIds(group), group.getSquads().stream().map(SquadBook.Snapshot::getGuildId).collect(Collectors.toList()),
+                room.getRoomId(), room.getNode().getId());
         for (Map.Entry<Long, PlayAnswer> answer : room.getAnswers().entrySet()) {
             try {
                 sockets.push(answer.getKey(), "match.found", answer.getValue()); // first: the phones connect at once
@@ -430,12 +484,17 @@ public class SquadService {
             CardInfo card = found.get(member);
             members.add(new Member(card != null ? card : CardInfo.unknown(member), squad.getReady().contains(member)));
         }
+        TournamentGames.Key game = squad.getGame();
         return new SquadInfo(squad.getSquadId(), squad.getGuildId(), squad.getOpener(), squad.getSize(), squad.getState(),
                 squad.getMode() == null ? null : squad.getMode().name(), members, squad.getQueuedAt(), squad.getGuildMatchId(),
-                squad.getCreatedAt());
+                squad.getCreatedAt(), game == null ? null : new Tournament(game.getContestId(), game.getRound(), game.getSlot(),
+                        game.getGameNo(), squad.getDueAt()));
     }
 
-    /** squad {squadId, guildId, opener, size, state, mode, members [{card, ready}], queuedAt, guildMatchId, createdAt}. */
+    /**
+     * squad {squadId, guildId, opener, size, state, mode, members [{card, ready}], queuedAt, guildMatchId, createdAt, tournament}: a
+     * tournament squad has the opener 0 and its game.
+     */
     @Value
     public static class SquadInfo {
         long squadId;
@@ -452,6 +511,18 @@ public class SquadService {
         /** Only while PLAYING. */
         Long guildMatchId;
         Instant createdAt;
+        /** A tournament game's squad (D186), else null. */
+        Tournament tournament;
+    }
+
+    /** The tournament game of a squad: its slot of the bracket, the game (1; 1 to 3 in the final), and when it is due. */
+    @Value
+    public static class Tournament {
+        long contestId;
+        int round;
+        int slot;
+        int gameNo;
+        Instant dueAt;
     }
 
     @Value

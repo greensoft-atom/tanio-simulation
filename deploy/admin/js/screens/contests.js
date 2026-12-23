@@ -1,6 +1,7 @@
 // Guild contests of lobby-service (administration.md §4.5, guild-battles.md §5, D184 to D186): the list, a new points event or
-// tournament (a draft), one contest with its standings (a tournament: its entries and bracket), a change until its close (a draft:
-// everything), the publish and the cancel. The lobby makes the season contest itself while contest.enabled is 1.
+// tournament (a draft), one contest with its standings (a tournament: its entries and bracket, and while it runs the decide and
+// the replay of a slot), a change until its close (a draft: everything), the publish and the cancel. The lobby makes the season
+// contest itself while contest.enabled is 1.
 
 import * as api from '../api.js';
 import {REST, actionForm, card, details, el, errorBox, go, jsonForm, link, pagedTable, showAgain, table} from '../ui.js';
@@ -60,7 +61,7 @@ export async function one(main, [id]) {
   }
   box.append(details(info));
   if (info.type === 'TOURNAMENT') {
-    await tournament(main, path);
+    await tournament(main, path, info);
   } else {
     await standings(main, path, info);
   }
@@ -104,8 +105,11 @@ async function standings(main, path, info) {
   }
 }
 
-/** A tournament: its entries in the order of registration (beyond maxGuilds they wait) and, from the seating on, its bracket. */
-async function tournament(main, path) {
+/**
+ * A tournament: its entries in the order of registration (beyond maxGuilds they wait) and, from the seating on, its bracket; while it
+ * runs, an admin decides a slot or plays it again.
+ */
+async function tournament(main, path, info) {
   const entries = card('Entries (in the order of registration; 5 min before the start the checked-in ones take the places)');
   main.append(entries);
   try {
@@ -124,4 +128,18 @@ async function tournament(main, path) {
   } catch (e) {
     bracket.append(errorBox(e));
   }
+  if (info.status !== 'RUNNING') {
+    return;
+  }
+  const slotFields = [{name: 'round', type: 'number', required: true}, {name: 'slot', type: 'number', required: true}];
+  const slotPath = values => path + '/bracket/' + values.round + '/' + values.slot;
+  bracket.append(
+    actionForm({title: 'Decide a slot that isn\u2019t decided: this guild goes on (the final too); its open game is VOID',
+      button: 'Decide', fields: [...slotFields, {name: 'winnerGuildId', type: 'number', required: true}],
+      confirm: values => 'Guild ' + values.winnerGuildId + ' wins round ' + values.round + ' slot ' + values.slot + '?',
+      send: values => api.change('POST', slotPath(values) + '/decide', {winnerGuildId: values.winnerGuildId,
+        reason: values.reason}), done: showAgain}),
+    actionForm({title: 'Play a slot again from its first game, due in 3 min (only while the slot after it waits)', button: 'Replay',
+      fields: slotFields, confirm: values => 'Play round ' + values.round + ' slot ' + values.slot + ' again? Its open game is VOID.',
+      send: values => api.change('POST', slotPath(values) + '/replay', {reason: values.reason}), done: showAgain}));
 }

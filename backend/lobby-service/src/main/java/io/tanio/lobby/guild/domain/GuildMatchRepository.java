@@ -8,6 +8,7 @@ import javax.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -46,6 +47,37 @@ public interface GuildMatchRepository extends JpaRepository<GuildMatch, Long> {
             + " JOIN guild_match_player p ON p.guild_match_id = m.id AND p.team = s.team WHERE s.guild_id = :guildId AND m.rated"
             + " AND m.status = 'FINISHED' AND m.ended_at >= :from AND m.ended_at < :to AND p.played")
     List<Number> ratedPlayersOf(@Param("guildId") long guildId, @Param("from") Instant from, @Param("to") Instant to);
+
+    /** A tournament (D186): the games of a slot of its bracket, the newest first (an admin's replay starts again from game 1). */
+    List<GuildMatch> findByContestIdAndBracketRoundAndBracketSlotOrderByIdDesc(long contestId, int round, int slot, Pageable limit);
+
+    /** A tournament (D186): the ids of its open games, to lock each before it is read. */
+    @Query("select m.id from GuildMatch m where m.contestId = :contestId and m.status in :statuses order by m.id")
+    List<Long> idsOfContest(@Param("contestId") long contestId, @Param("statuses") Collection<GuildMatchStatus> statuses);
+
+    /** A tournament (D186): the ids of the open games of a slot, to lock each before it is read. */
+    @Query("select m.id from GuildMatch m where m.contestId = :contestId and m.bracketRound = :round and m.bracketSlot = :slot"
+            + " and m.status in :statuses order by m.id")
+    List<Long> idsOfSlot(@Param("contestId") long contestId, @Param("round") int round, @Param("slot") int slot,
+            @Param("statuses") Collection<GuildMatchStatus> statuses);
+
+    /**
+     * A tournament game stored by the lobby before its restart, still without a room (D186): VOID (START_FAILED). An update of just
+     * these columns, and only while it is CREATED: the caller read the match before, and a stale match written back whole would undo
+     * its timeout.
+     */
+    @Modifying
+    @Query("update GuildMatch m set m.status = io.tanio.lobby.guild.domain.GuildMatchStatus.VOID, m.endReason = :reason,"
+            + " m.endedAt = :now where m.id = :id and m.status = io.tanio.lobby.guild.domain.GuildMatchStatus.CREATED")
+    int voidIfCreated(@Param("id") long id, @Param("reason") String reason, @Param("now") Instant now);
+
+    long countByContestIdAndBracketRoundAndBracketSlotAndGameNo(long contestId, int round, int slot, int gameNo);
+
+    /** For the box of a tournament (D186): the starters of the guild who played one of its games to the end. */
+    @Query(nativeQuery = true, value = "SELECT DISTINCT p.account_id FROM guild_match_side s JOIN guild_match m ON m.id = s.guild_match_id"
+            + " JOIN guild_match_player p ON p.guild_match_id = m.id AND p.team = s.team WHERE m.contest_id = :contestId"
+            + " AND s.guild_id = :guildId AND m.status = 'FINISHED' AND p.played")
+    List<Number> contestPlayersOf(@Param("contestId") long contestId, @Param("guildId") long guildId);
 
     /** For the admin: the guild matches of a guild, newest first, below an id. */
     @Query(nativeQuery = true, value = "SELECT m.* FROM guild_match m JOIN guild_match_side s ON s.guild_match_id = m.id"

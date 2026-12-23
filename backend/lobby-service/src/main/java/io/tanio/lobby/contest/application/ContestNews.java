@@ -34,17 +34,22 @@ final class ContestNews {
     private ContestNews() {
     }
 
-    /** @param firstThree "[TAG] Name" of the first three guilds, best first; empty when nobody was placed */
-    static SystemNewsRequested end(Contest contest, Map<String, String> name, List<String> firstThree, Instant now) {
+    /**
+     * @param firstPlaces the guilds of the places 1 to 3, best first, "[TAG] Name" by place (a tournament has two of the 3rd place);
+     *                    empty when nobody was placed
+     */
+    static SystemNewsRequested end(Contest contest, Map<String, String> name, List<Map.Entry<Integer, String>> firstPlaces,
+            Instant now) {
         String key = contest.getType() == ContestType.SEASON ? "season-" + contest.getSeasonKey() : "contest-" + contest.getId() + "-end";
         StringBuilder en = new StringBuilder();
         StringBuilder ko = new StringBuilder();
-        for (int i = 0; i < firstThree.size(); i++) {
+        for (int i = 0; i < firstPlaces.size(); i++) {
             String sep = i == 0 ? "" : " · ";
-            en.append(sep).append(EN_PLACES[i]).append(' ').append(firstThree.get(i));
-            ko.append(sep).append(i + 1).append("위 ").append(firstThree.get(i));
+            int place = firstPlaces.get(i).getKey();
+            en.append(sep).append(EN_PLACES[place - 1]).append(' ').append(firstPlaces.get(i).getValue());
+            ko.append(sep).append(place).append("위 ").append(firstPlaces.get(i).getValue());
         }
-        if (firstThree.isEmpty()) {
+        if (firstPlaces.isEmpty()) {
             en.append("No guild was placed.");
             ko.append("순위에 든 길드가 없습니다.");
         } else {

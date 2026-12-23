@@ -202,6 +202,9 @@ What deploy does, in this order. When a step fails, it stops there and says what
   (`database.md` §3). Remove a column one release later.
 - A running instance keeps its own release folder, so `current` can move on while it runs.
 - During a drain the lobby sends new players to the other node. With one node, players wait until it's back (`PLAY_NO_ROOM`).
+- **Tournaments** (D186): better deploy outside a tournament's time. A lobby restart ends its squads; they open again in the next
+  run, and a game that hadn't started gets its full time from the restart on. A game that plays goes on. With one node, its drain
+  can make a game wait: after 10 min the better seed wins it. Keep `mode.GUILD_WAR.enabled` on while a tournament runs.
 - After the deploy: `sudo tanio status`. Every line `healthy`, no node `doesn't answer`.
 
 ## 5. Rollback

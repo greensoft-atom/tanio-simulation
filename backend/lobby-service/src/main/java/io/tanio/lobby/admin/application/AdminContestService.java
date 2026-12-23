@@ -9,6 +9,7 @@ import io.tanio.lobby.contest.application.ContestForm;
 import io.tanio.lobby.contest.application.ContestInfo;
 import io.tanio.lobby.contest.application.ContestStanding;
 import io.tanio.lobby.contest.application.Contests;
+import io.tanio.lobby.contest.application.TournamentRunner;
 import io.tanio.lobby.contest.application.Tournaments;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ public class AdminContestService {
 
     private final Contests contests;
     private final Tournaments tournaments;
+    private final TournamentRunner runner;
     private final AdminAudit audit;
     private final Transactions transactions;
 
@@ -86,6 +88,28 @@ public class AdminContestService {
             ContestInfo before = contests.cancel(contestId);
             audit.write(by, "CONTEST_CANCEL", "CONTEST", contestId, "status", before.getStatus());
         });
+        runner.cancelled(contestId); // a tournament's squads close
         return contests.details(contestId);
+    }
+
+    /** A slot of a tournament is decided (D186); then the tournament runs at once: the next slot, its squads, or the end. */
+    public List<Tournaments.SlotInfo> decide(AdminCall by, long contestId, int round, int slot, long winnerGuildId) {
+        transactions.run(() -> {
+            Long voided = runner.decideByAdmin(contestId, round, slot, winnerGuildId);
+            audit.write(by, "CONTEST_SLOT_DECIDE", "CONTEST", contestId, "round", round, "slot", slot, "winnerGuildId", winnerGuildId,
+                    "voidedGuildMatchId", voided);
+        });
+        runner.runOne(contestId);
+        return tournaments.bracketOf(contestId);
+    }
+
+    /** A slot of a tournament plays again from its first game (D186); then the tournament runs at once: its squads open. */
+    public List<Tournaments.SlotInfo> replay(AdminCall by, long contestId, int round, int slot) {
+        transactions.run(() -> {
+            Long voided = runner.replayByAdmin(contestId, round, slot);
+            audit.write(by, "CONTEST_SLOT_REPLAY", "CONTEST", contestId, "round", round, "slot", slot, "voidedGuildMatchId", voided);
+        });
+        runner.runOne(contestId);
+        return tournaments.bracketOf(contestId);
     }
 }

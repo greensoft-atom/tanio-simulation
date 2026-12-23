@@ -88,6 +88,15 @@ public class GuildMatch {
         return m;
     }
 
+    /** A game of a tournament (D186): its slot of the bracket, the game of the slot (a final has up to 3) and its attempt. */
+    public void inContest(long contestId, int round, int slot, int gameNo, int attempt) {
+        this.contestId = contestId;
+        this.bracketRound = round;
+        this.bracketSlot = slot;
+        this.gameNo = gameNo;
+        this.attempt = attempt;
+    }
+
     public boolean isFriendly() {
         return kind == GuildMatchKind.CHALLENGE;
     }

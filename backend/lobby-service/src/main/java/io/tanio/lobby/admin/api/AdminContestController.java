@@ -66,6 +66,24 @@ public class AdminContestController {
         return contests.bracket(id);
     }
 
+    @Operation(summary = "A tournament's slot that isn't decided and has both guilds: one of them goes on (the final too, at once);"
+            + " its open game is VOID (ADMIN). CONTEST_NOT_RUNNING, CONTEST_SLOT_NOT_FOUND, CONTEST_SLOT_DECIDED, CONTEST_SLOT_WAITING,"
+            + " VALIDATION_FAILED")
+    @PostMapping("/{id}/bracket/{round}/{slot}/decide")
+    List<Tournaments.SlotInfo> decide(@CurrentAccount Long adminId, @PathVariable("id") long id, @PathVariable("round") int round,
+            @PathVariable("slot") int slot, @Valid @RequestBody SlotDecideRequest request, HttpServletRequest http) {
+        return contests.decide(AdminCall.of(adminId, http, request), id, round, slot, request.getWinnerGuildId());
+    }
+
+    @Operation(summary = "A tournament's slot that has begun plays again from its first game, due in 3 minutes (its open game is"
+            + " VOID, ADMIN), while the slot after it waits for its first game. CONTEST_NOT_RUNNING, CONTEST_SLOT_NOT_FOUND,"
+            + " CONTEST_SLOT_BYE, CONTEST_SLOT_NOT_BEGUN, CONTEST_SLOT_NEXT_BEGUN")
+    @PostMapping("/{id}/bracket/{round}/{slot}/replay")
+    List<Tournaments.SlotInfo> replay(@CurrentAccount Long adminId, @PathVariable("id") long id, @PathVariable("round") int round,
+            @PathVariable("slot") int slot, @Valid @RequestBody ReasonRequest request, HttpServletRequest http) {
+        return contests.replay(AdminCall.of(adminId, http, request), id, round, slot);
+    }
+
     @Operation(summary = "A new points event or tournament, a draft: players see it from its publish on")
     @PostMapping
     ContestInfo create(@CurrentAccount Long adminId, @Valid @RequestBody ContestCreateRequest request, HttpServletRequest http) {
@@ -89,7 +107,7 @@ public class AdminContestController {
     }
 
     @Operation(summary = "Cancel a contest that hasn't ended: no places, no prizes; a news post unless it was a draft. A cancelled"
-            + " season contest isn't made again")
+            + " season contest isn't made again; a tournament's open games are VOID (ADMIN)")
     @PostMapping("/{id}/cancel")
     ContestInfo cancel(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ReasonRequest request,
             HttpServletRequest http) {

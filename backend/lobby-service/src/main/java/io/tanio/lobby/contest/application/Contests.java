@@ -19,6 +19,7 @@ import io.tanio.lobby.contest.domain.ContestType;
 import io.tanio.lobby.contest.domain.PointsRules;
 import io.tanio.lobby.contest.domain.TournamentRules;
 import io.tanio.lobby.guild.application.GuildBadge;
+import io.tanio.lobby.guild.application.GuildMatches;
 import io.tanio.lobby.guild.application.GuildSettings;
 import io.tanio.lobby.guild.application.GuildsForContests;
 import io.tanio.lobby.guild.application.GuildsForContests.SeasonRow;
@@ -69,6 +70,7 @@ public class Contests {
     private final GuildSettings guildSettings;
     private final ContestPrizeRepository prizes;
     private final GuildsForContests guilds;
+    private final GuildMatches matches;
     private final ContestSettings settings;
     private final ContestEngine engine;
     private final Outbox outbox;
@@ -247,8 +249,8 @@ public class Contests {
     }
 
     /**
-     * Cancels a contest that hasn't ended: no places, no prizes. Players read the news post contest-(id)-cancel, unless it was a draft
-     * they never saw. The season contest of a cancelled season is not made again.
+     * Cancels a contest that hasn't ended: no places, no prizes; a tournament's open games are VOID (ADMIN). Players read the news
+     * post contest-(id)-cancel, unless it was a draft they never saw. The season contest of a cancelled season is not made again.
      *
      * @return the contest as it was before
      * @throws ApiException CONTEST_NOT_FOUND, CONTEST_ENDED
@@ -259,6 +261,7 @@ public class Contests {
             ContestInfo before = info(c);
             c.cancelled();
             if (c.getType() == ContestType.TOURNAMENT && c.isPublished()) { // a draft has no entries
+                matches.voidContestGames(c.getId(), null, 0); // its open games end without rewards; the guild matches before the guilds
                 guilds.endTournament(c.getId()); // the checked-in guilds may queue and challenge again
                 entries.outAll(c.getId()); // as after a seating with too few guilds
             }
@@ -271,23 +274,24 @@ public class Contests {
 
     /**
      * The first {@link #STANDINGS} places. Running: the order now and the prize each place would get; from the close: the places as
-     * written, with the prize and when it was paid. Drafts, cancelled contests and tournaments (they have a bracket): nothing.
+     * written, with the prize and when it was paid. Drafts, cancelled contests and tournaments before their close (they have a
+     * bracket): nothing.
      *
      * @throws ApiException CONTEST_NOT_FOUND
      */
     public List<ContestStanding> standings(long contestId) {
         return transactions.run(() -> {
             Contest c = find(contestId);
+            if (c.getStatus() == ContestStatus.CLOSING || c.getStatus() == ContestStatus.FINISHED) {
+                return placed(c);
+            }
             if (c.getType() == ContestType.TOURNAMENT) {
-                return new ArrayList<ContestStanding>();
+                return new ArrayList<ContestStanding>(); // it has a bracket
             }
             if (c.getStatus() == ContestStatus.RUNNING) {
                 return c.getType() == ContestType.SEASON
                         ? seasonStandings(c, guilds.seasonOrder(c.getSeasonKey(), settings.seasonMinWars(), STANDINGS))
                         : pointsStandings(c);
-            }
-            if (c.getStatus() == ContestStatus.CLOSING || c.getStatus() == ContestStatus.FINISHED) {
-                return placed(c);
             }
             return new ArrayList<ContestStanding>();
         });

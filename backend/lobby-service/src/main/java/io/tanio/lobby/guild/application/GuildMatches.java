@@ -89,6 +89,19 @@ public class GuildMatches {
         }
     }
 
+    /** A game of a tournament (D186): its slot of the bracket, the game of the slot, and how it is played. */
+    @Value
+    public static class ContestGame {
+        long contestId;
+        int round;
+        int slot;
+        /** 1, or 1 to 3 in the best-of-3 final. */
+        int gameNo;
+        int playersPerSide;
+        RuleSet ruleSet;
+        StatPolicy statPolicy;
+    }
+
     /** Where the open guild match of a starter is played, and how its tickets are signed. */
     @Value
     public static class Room {
@@ -128,12 +141,7 @@ public class GuildMatches {
         }
         return transactions.run(() -> {
             Instant now = guilds.now();
-            for (Long guildId : new TreeSet<>(sides.stream().map(Side::getGuildId).collect(Collectors.toList()))) {
-                Optional<Guild> guild = guilds.guilds.lockById(guildId).filter(Guild::isActive); // in id order: no deadlock
-                if (!guild.isPresent()) {
-                    throw new GuildWarNotReady(accountsOf(sides, guildId), "The guild " + guildId + " is gone");
-                }
-            }
+            lockSides(sides);
             checkMembers(sides, now);
             GuildChallenge challenge = challengeId == null ? null : challenge(challengeId, sides, now);
             RuleSet ruleSet = challenge == null ? RuleSet.defaultOf(mode) : challenge.getRuleSet();
@@ -143,15 +151,7 @@ public class GuildMatches {
             boolean paid = rated || kind == GuildMatchKind.CLASH;
             GuildMatch match = matches.saveAndFlush(GuildMatch.created(kind, sides.get(0).getAccountIds().size(), ruleSet, statPolicy,
                     rated, paid, now.plusSeconds(matchSeconds(mode)), now));
-            for (int i = 0; i < sides.size(); i++) {
-                Side side = sides.get(i);
-                int team = i + 1;
-                int rating = ratings.of(side.getGuildId(), ratings.season(now));
-                this.sides.save(GuildMatchSide.of(match.getId(), team, side.getGuildId(), rating));
-                for (Long account : side.getAccountIds()) {
-                    players.save(GuildMatchPlayer.of(match.getId(), account, team));
-                }
-            }
+            saveSides(match, sides, now);
             if (challenge != null) {
                 challenge.accepted(match.getId());
             }
@@ -160,6 +160,59 @@ public class GuildMatches {
                     sides.stream().map(Side::getGuildId).collect(Collectors.toList()));
             return new Created(match.getId(), match.isFriendly(), ruleSet, statPolicy, sides);
         });
+    }
+
+    /**
+     * Stores a game of a tournament (D186): CONTEST, never rated and never paid, with the tournament's size, rule set and stat policy;
+     * the same checks as {@link #create}. In the caller's transaction, which holds the tournament's lock (the contest is locked
+     * before the guilds). Its attempt is one more than the game had: a start that failed, or an admin's replay.
+     *
+     * @param sides side A of the slot first (Blue): each guild with its ready starters
+     * @throws GuildWarNotReady with the starters that can't play
+     */
+    public Created createForContest(ContestGame game, List<Side> sides) {
+        if (sides.size() != 2) {
+            throw new IllegalArgumentException(sides.size() + " sides for a tournament game");
+        }
+        return transactions.run(() -> {
+            Instant now = guilds.now();
+            lockSides(sides);
+            checkMembers(sides, now);
+            int attempt = (int) matches.countByContestIdAndBracketRoundAndBracketSlotAndGameNo(game.getContestId(), game.getRound(),
+                    game.getSlot(), game.getGameNo()) + 1;
+            GuildMatch match = GuildMatch.created(GuildMatchKind.CONTEST, game.getPlayersPerSide(), game.getRuleSet(),
+                    game.getStatPolicy(), false, false, now.plusSeconds(matchSeconds(Mode.GUILD_WAR)), now);
+            match.inContest(game.getContestId(), game.getRound(), game.getSlot(), game.getGameNo(), attempt);
+            matches.saveAndFlush(match);
+            saveSides(match, sides, now);
+            log.info("Guild match {} (CONTEST {}, round {} slot {} game {} attempt {}, {} {}) made: guilds {}", match.getId(),
+                    game.getContestId(), game.getRound(), game.getSlot(), game.getGameNo(), attempt, game.getRuleSet(),
+                    game.getStatPolicy(), sides.stream().map(Side::getGuildId).collect(Collectors.toList()));
+            return new Created(match.getId(), false, game.getRuleSet(), game.getStatPolicy(), sides);
+        });
+    }
+
+    /** In id order, as every guild change: no deadlock. */
+    private void lockSides(List<Side> sides) {
+        for (Long guildId : new TreeSet<>(sides.stream().map(Side::getGuildId).collect(Collectors.toList()))) {
+            Optional<Guild> guild = guilds.guilds.lockById(guildId).filter(Guild::isActive);
+            if (!guild.isPresent()) {
+                throw new GuildWarNotReady(accountsOf(sides, guildId), "The guild " + guildId + " is gone");
+            }
+        }
+    }
+
+    /** The sides in team order with the rating of now, and their starters. */
+    private void saveSides(GuildMatch match, List<Side> list, Instant now) {
+        for (int i = 0; i < list.size(); i++) {
+            Side side = list.get(i);
+            int team = i + 1;
+            int rating = ratings.of(side.getGuildId(), ratings.season(now));
+            sides.save(GuildMatchSide.of(match.getId(), team, side.getGuildId(), rating));
+            for (Long account : side.getAccountIds()) {
+                players.save(GuildMatchPlayer.of(match.getId(), account, team));
+            }
+        }
     }
 
     /**
@@ -182,18 +235,21 @@ public class GuildMatches {
      * The start failed before any starter got its ticket: VOID, with NO_ROOM when no node opened the room, else START_FAILED. The
      * accepted challenge may be started again while it may be played (OPEN, or AGREED at a time); not when an admin ended the match
      * meanwhile.
+     *
+     * @return false if it had ended (an admin voided it)
      */
-    public void notStarted(long guildMatchId, boolean noRoom) {
-        transactions.run(() -> {
+    public boolean notStarted(long guildMatchId, boolean noRoom) {
+        return transactions.run(() -> {
             GuildMatch match = matches.lockById(guildMatchId).orElseThrow(IllegalStateException::new);
             if (!match.getStatus().isOpen()) {
-                return; // an admin ended it: its challenge stays ACCEPTED with it
+                return false; // an admin ended it: its challenge stays ACCEPTED with it
             }
             match.voided(null, noRoom ? GuildMatch.NO_ROOM : GuildMatch.START_FAILED, guilds.now());
             for (GuildChallenge challenge : challenges.findByGuildMatchId(guildMatchId)) {
                 challenges.lockById(challenge.getId()).filter(c -> c.getStatus() == GuildChallengeStatus.ACCEPTED)
                         .ifPresent(GuildChallenge::reopened);
             }
+            return true;
         });
     }
 
@@ -228,6 +284,28 @@ public class GuildMatches {
         match.voided(null, GuildMatch.ADMIN, guilds.now());
         guilds.matchEnded(guildMatchId, guildIdsOf(guildMatchId));
         return info(match);
+    }
+
+    /**
+     * A tournament's open games end as VOID (ADMIN), without rewards (D186): those of one slot (an admin decides it or plays it
+     * again), or with round null all of them (its cancel). In the caller's transaction, after the tournament's lock; each is locked
+     * before it is read, so a game that a result ended meanwhile keeps its result.
+     *
+     * @return the guild matches it voided
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> voidContestGames(long contestId, Integer round, int slot) {
+        List<Long> open = round == null ? matches.idsOfContest(contestId, OPEN) : matches.idsOfSlot(contestId, round, slot, OPEN);
+        List<Long> voided = new ArrayList<>();
+        for (Long id : open) {
+            GuildMatch match = matches.lockById(id).orElseThrow(IllegalStateException::new);
+            if (match.getStatus().isOpen()) {
+                match.voided(null, GuildMatch.ADMIN, guilds.now());
+                guilds.matchEnded(id, guildIdsOf(id));
+                voided.add(id);
+            }
+        }
+        return voided;
     }
 
     /** Every minute: the open guild matches 10 minutes after their deadline are VOID (TIMEOUT). */

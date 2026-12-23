@@ -2,7 +2,10 @@ package io.tanio.lobby.guild.application;
 
 import io.tanio.common.error.ApiException;
 import io.tanio.lobby.guild.domain.Guild;
+import io.tanio.lobby.guild.domain.GuildMatch;
 import io.tanio.lobby.guild.domain.GuildMatchRepository;
+import io.tanio.lobby.guild.domain.GuildMatchSide;
+import io.tanio.lobby.guild.domain.GuildMatchSideRepository;
 import io.tanio.lobby.guild.domain.GuildMatchStatus;
 import io.tanio.lobby.guild.domain.GuildMember;
 import io.tanio.lobby.guild.domain.GuildMemberRepository;
@@ -27,6 +30,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * What the contests (module contest, D184 to D186) read of the guilds: the order of a season, the guild matches of a season, members,
@@ -42,6 +47,7 @@ public class GuildsForContests {
 
     private final GuildPointsRepository points;
     private final GuildMatchRepository matches;
+    private final GuildMatchSideRepository sides;
     private final GuildMemberRepository members;
     private final GuildRepository guilds;
     private final GuildRatings ratings;
@@ -152,6 +158,71 @@ public class GuildsForContests {
     /** The end or the cancel of a tournament: every guild in it is free again. @return how many */
     public int endTournament(long contestId) {
         return guilds.endTournament(contestId);
+    }
+
+    /** A game of a tournament (D186), as the contest module sees it. */
+    @Value
+    public static class ContestGameState {
+        long guildMatchId;
+        long contestId;
+        int round;
+        int slot;
+        int gameNo;
+        /** CREATED or RESERVED: it starts or plays. */
+        boolean open;
+        /** CREATED: stored, its room isn't open yet. */
+        boolean starting;
+        Instant createdAt;
+        /** Ended with a result: FINISHED (else VOID, or still open). */
+        boolean finished;
+        /** It ended before any starter got a ticket (NO_ROOM, START_FAILED; TIMEOUT before its room opened): it may start again. */
+        boolean notStarted;
+        /** GOAL, TIME, FORFEIT; VOID, DRAIN, NO_ROOM, START_FAILED, TIMEOUT, ADMIN; null while open. */
+        String endReason;
+        /** Finished: the guild of the side that won; null for a draw, and while it isn't finished. */
+        Long winnerGuildId;
+    }
+
+    /** The last game of a slot of a tournament's bracket (the newest), if one was made. */
+    public Optional<ContestGameState> lastGame(long contestId, int round, int slot) {
+        return matches.findByContestIdAndBracketRoundAndBracketSlotOrderByIdDesc(contestId, round, slot, PageRequest.of(0, 1)).stream()
+                .findFirst().map(this::gameState);
+    }
+
+    /** The guild match, if it is a game of a tournament. */
+    public Optional<ContestGameState> contestGame(long guildMatchId) {
+        return matches.findById(guildMatchId).filter(m -> m.getContestId() != null).map(this::gameState);
+    }
+
+    /** The guild's starters who played a game of the tournament to its result (the box of its prize). */
+    public List<Long> contestPlayers(long contestId, long guildId) {
+        return matches.contestPlayersOf(contestId, guildId).stream().map(Number::longValue).collect(Collectors.toList());
+    }
+
+    private ContestGameState gameState(GuildMatch m) {
+        boolean finished = m.getStatus() == GuildMatchStatus.FINISHED;
+        Long winner = null;
+        if (finished) {
+            List<GuildMatchSide> list = sides.findByGuildMatchIdOrderByTeam(m.getId());
+            List<GuildMatchSide> first = list.stream().filter(s -> Integer.valueOf(1).equals(s.getPlace())).collect(Collectors.toList());
+            winner = first.size() == 1 ? first.get(0).getGuildId() : null; // both 1st: a draw
+        }
+        boolean notStarted = GuildMatch.NO_ROOM.equals(m.getEndReason()) || GuildMatch.START_FAILED.equals(m.getEndReason())
+                || GuildMatch.TIMEOUT.equals(m.getEndReason()) && m.getRoomId() == null; // the lobby stopped in its start
+        return new ContestGameState(m.getId(), m.getContestId(), m.getBracketRound(), m.getBracketSlot(), m.getGameNo(),
+                m.getStatus().isOpen(), m.getStatus() == GuildMatchStatus.CREATED, m.getCreatedAt(), finished, notStarted,
+                m.getEndReason(), winner);
+    }
+
+    /**
+     * A tournament game that the lobby stored before its restart and that has no room yet: the start that made it is gone, so it
+     * is VOID (START_FAILED) now, not at its timeout. In the caller's transaction, after the tournament's lock.
+     *
+     * @return false if it isn't CREATED any more
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean voidLostStart(long guildMatchId, Instant now) {
+        return matches.voidIfCreated(guildMatchId, GuildMatch.START_FAILED, now) == 1;
     }
 
     /** The guild of a player, if it is in one. */

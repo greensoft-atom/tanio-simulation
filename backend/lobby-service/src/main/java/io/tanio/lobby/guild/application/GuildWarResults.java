@@ -105,6 +105,8 @@ public class GuildWarResults {
         boolean forfeit = "FORFEIT".equals(reason);
         if (clash && match.isPaid()) {
             clashRewards(match, list, starters, winner, forfeit, gameDay.of(result.getEndedAt()));
+        } else if (match.getKind() == GuildMatchKind.CONTEST) {
+            contestRewards(list, starters, winner, forfeit, gameDay.of(result.getEndedAt()));
         } else if (match.isRated() && list.size() == 2) {
             rewards(match, list, starters, winner, forfeit, gameDay.of(result.getEndedAt()));
         }
@@ -211,6 +213,42 @@ public class GuildWarResults {
                 if (exp > 0 && guild.addExp(exp, guilds.levels::expToNext)) {
                     guilds.cardEvents.guildChanged(guild);
                 }
+            }
+            guilds.updated(guild);
+        }
+    }
+
+    /**
+     * A tournament game (guild-battles.md §6, D186), both guilds locked in id order: 30 guild points for the winner (week and season;
+     * by forfeit half), nothing for a draw or a loss, and 2 × the guild exp as in a war. Never a rating and no treasury: the
+     * tournament pays its prizes. Not a ranked war on the points boards.
+     */
+    private void contestRewards(List<GuildMatchSide> list, Map<Long, GuildMatchPlayer> starters, int winner, boolean forfeit,
+            LocalDate day) {
+        Map<Long, Guild> active = lockActive(list);
+        String week = GameDay.weekKey(day);
+        String season = seasons.key(day).orElse(null);
+        for (GuildMatchSide side : list) {
+            Guild guild = active.get(side.getGuildId());
+            if (guild == null) {
+                continue;
+            }
+            List<GuildMatchPlayer> played = playedOf(starters, side);
+            int sideKills = played.stream().mapToInt(GuildMatchPlayer::getKills).sum();
+            long seconds = played.stream().mapToLong(GuildMatchPlayer::getSeconds).sum();
+            boolean won = winner == side.getTeam();
+            stats.addMatch(guild.getId(), won ? 1 : 0, sideKills, seconds);
+            int half = forfeit && won ? 2 : 1;
+            if (won) {
+                points.add(guild.getId(), week, GuildWarSettings.POINTS_WIN / half, 0);
+                if (season != null) {
+                    points.add(guild.getId(), season, GuildWarSettings.POINTS_WIN / half, 0);
+                }
+            }
+            long exp = (long) GuildWarSettings.EXP_FACTOR * ((long) sideKills * guildSettings.expPerKill()
+                    + (won ? (long) played.size() * guildSettings.expPerWin() : 0)) / half;
+            if (exp > 0 && guild.addExp(exp, guilds.levels::expToNext)) {
+                guilds.cardEvents.guildChanged(guild);
             }
             guilds.updated(guild);
         }

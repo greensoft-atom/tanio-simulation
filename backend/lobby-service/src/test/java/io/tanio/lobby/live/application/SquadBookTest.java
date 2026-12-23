@@ -7,6 +7,7 @@ import io.tanio.common.error.ApiException;
 import io.tanio.game.data.Mode;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -31,6 +32,7 @@ class SquadBookTest {
     private static final Mode CLASH = Mode.GUILD_CLASH;
     private static final Set<Mode> OPEN = EnumSet.of(WAR, CLASH);
     private static final Set<Mode> CLOSED = EnumSet.noneOf(Mode.class);
+    private static final TournamentGames.Key GAME = new TournamentGames.Key(9, 1, 0, 1);
 
     private final SquadBook book = new SquadBook();
     private final Set<Long> offline = new HashSet<>();
@@ -307,6 +309,131 @@ class SquadBookTest {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    @Test
+    void aTournamentSquadHasNoOpenerTakesOnlyItsRosterAndStartsWithTheOtherGuildsWhenBothAreFullAndReady() {
+        queued(1, 1000, T0.minusSeconds(200));
+        SquadBook.Outcome first = opened(1, 1, GAME);
+        assertThat(gone(first)).as("the queued squad closes for it").containsExactly("100:CONTEST", "101:CONTEST", "102:CONTEST",
+                "103:CONTEST", "104:CONTEST");
+        assertThat(first.ended.values()).containsExactly(1L);
+        assertThat(squads(first)).containsExactly("1:FORMING:[]:[]");
+        assertThat(opened(1, 1, GAME).changed).as("again: nothing").isEmpty();
+        SquadBook.Snapshot squad = book.ofGuild(1);
+        assertThat(squad.getOpener()).isZero();
+        assertThat(squad.getGame()).isEqualTo(GAME);
+        assertThat(squad.getDueAt()).isEqualTo(T0);
+        book.join(1, 100);
+        TournamentGames.Opening later = new TournamentGames.Opening(1, GAME, 1, 5, opening(1, 1, GAME).getRoster(), T0.plusSeconds(600),
+                T0.plusSeconds(720), 3);
+        assertThat(squads(book.openForTournament(later, T0))).as("the same game at a new time (a replay)")
+                .containsExactly("1:FORMING:[100]:[]");
+        assertThat(book.ofGuild(1).getDueAt()).isEqualTo(T0.plusSeconds(600));
+        book.openForTournament(opening(1, 1, GAME), T0);
+        book.leave(100);
+
+        assertRefused(() -> book.join(1, 106), "GUILD_SQUAD_ROSTER");
+        for (long a = 100; a <= 104; a++) {
+            book.join(1, a);
+        }
+        assertRefused(() -> book.join(1, 105), "GUILD_SQUAD_FULL");
+        assertRefused(() -> book.close(100), "GUILD_SQUAD_NOT_OPENER");
+        assertRefused(() -> book.queue(100, WAR, 1000, T0), "GUILD_SQUAD_NOT_OPENER");
+        assertRefused(() -> book.kick(100, 104), "GUILD_SQUAD_NOT_OPENER");
+        assertRefused(() -> book.kickFromTournament(1, 100, 100), "VALIDATION_FAILED");
+        assertThat(gone(book.kickFromTournament(1, 100, 104))).as("a leader makes room for the substitute")
+                .containsExactly("104:KICKED");
+        book.join(1, 105);
+        readyAll(100, 101, 102, 103);
+        opened(2, 2, GAME);
+        for (long a = 200; a <= 204; a++) {
+            book.join(2, a);
+            book.ready(a, true);
+        }
+        assertThat(groups(T0.minusSeconds(150))).as("one not ready").isEmpty();
+        book.ready(105, true);
+
+        List<SquadBook.Group> started = book.tick(T0.minusSeconds(140), online, guildOf, CLOSED).getGroups();
+        assertThat(started).as("the queue hours don't matter").hasSize(1);
+        SquadBook.Group group = started.get(0);
+        assertThat(group.getGame()).isEqualTo(GAME);
+        assertThat(group.getMode()).isEqualTo(WAR);
+        assertThat(group.getSquads()).extracting(SquadBook.Snapshot::getGuildId).as("side A first").containsExactly(1L, 2L);
+        assertRefused(() -> book.leave(101), "GUILD_SQUAD_BUSY");
+        assertThat(book.openForTournament(opening(1, 1, new TournamentGames.Key(9, 2, 0, 1)), T0)).as("it starts: later").isNull();
+        book.playing(group, 55, T0);
+        assertThat(book.closeTournament(9, Collections.<TournamentGames.Key>emptySet()).ended).as("not while it plays").isEmpty();
+
+        SquadBook.Outcome ended = book.matchEnded(55);
+        assertThat(ended.ended.values()).as("the next game gets new squads").containsExactlyInAnyOrder(1L, 2L);
+        assertThat(gone(ended)).hasSize(10).allMatch(g -> g.endsWith(":CONTEST"));
+        assertThat(book.sizes()).containsExactly(0, 0, 0, 0);
+    }
+
+    @Test
+    void fromTheirFewerTimeBothTournamentSquadsStartWithTheirReadyMembersAndAFailedStartWaitsBeforeTheNext() {
+        opened(1, 1, GAME);
+        opened(2, 2, GAME);
+        for (long a : new long[] {100, 101, 102, 200, 201, 202}) {
+            book.join(a / 100, a);
+            book.ready(a, true);
+        }
+        book.join(1, 103);
+        Instant fewer = T0.plus(Duration.ofMinutes(2));
+        assertThat(groups(fewer.minusSeconds(1))).isEmpty();
+        SquadBook.Group group = book.tick(fewer, online, guildOf, OPEN).getGroups().get(0);
+        assertThat(group.getSquads().get(0).getReady()).as("the ready ones start").containsExactly(100L, 101L, 102L);
+
+        assertThat(squads(book.failed(group, Collections.singleton(102L), false))).as("nobody stays ready for an opener")
+                .containsExactlyInAnyOrder("1:FORMING:[100, 101, 102, 103]:[100, 101]", "2:FORMING:[200, 201, 202]:[200, 201, 202]");
+        book.ready(102, true);
+        assertThat(groups(fewer.plus(SquadBook.TOURNAMENT_RETRY).minusSeconds(1))).as("not at once again").isEmpty();
+        assertThat(groups(fewer.plus(SquadBook.TOURNAMENT_RETRY))).containsExactly("1-2");
+    }
+
+    @Test
+    void aTournamentClosesTheSquadsOfOtherGamesAndReadsTheirReadiness() {
+        TournamentGames.Key other = new TournamentGames.Key(9, 1, 1, 1);
+        opened(1, 1, GAME);
+        opened(2, 2, GAME);
+        opened(3, 1, other);
+        opened(4, 2, other);
+        for (long a : new long[] {100, 101, 300}) {
+            book.join(a / 100, a);
+            book.ready(a, true);
+        }
+        assertThat(book.readyFor(1, GAME)).isEqualTo(2);
+        assertThat(book.readyFor(1, other)).isZero();
+        assertThat(book.readyFor(5, GAME)).isZero();
+        assertThat(book.tournaments()).containsExactly(9L);
+
+        SquadBook.Outcome closed = book.closeTournament(9, Collections.singleton(GAME));
+        assertThat(closed.ended.values()).containsExactlyInAnyOrder(3L, 4L);
+        assertThat(gone(closed)).containsExactly("300:CONTEST");
+        queued(5, 1000, T0);
+        assertThat(squads(book.unqueueGuild(5))).as("a check-in").containsExactly(
+                "5:FORMING:[500, 501, 502, 503, 504]:[500, 501, 502, 503, 504]");
+        assertThat(book.unqueueGuild(5).changed).isEmpty();
+
+        Instant limit = T0.plus(Duration.ofMinutes(2)).plus(SquadBook.TOURNAMENT_LIMIT);
+        assertThat(book.tick(limit.minusSeconds(1), online, guildOf, OPEN).getOutcome().ended).isEmpty();
+        assertThat(book.tick(limit, online, guildOf, OPEN).getOutcome().ended.values()).as("the tournament stopped looking after them")
+                .containsExactlyInAnyOrder(1L, 2L);
+        assertThat(book.tournaments()).isEmpty();
+    }
+
+    /** Guild g's squad for the game on this side; its roster g00–g05, due at T0, 3 of 5 may start from T0 + 2 min. */
+    private SquadBook.Outcome opened(long guild, int team, TournamentGames.Key key) {
+        return book.openForTournament(opening(guild, team, key), T0.minus(Duration.ofMinutes(3)));
+    }
+
+    private static TournamentGames.Opening opening(long guild, int team, TournamentGames.Key key) {
+        List<Long> roster = new ArrayList<>();
+        for (long a = guild * 100; a <= guild * 100 + 5; a++) {
+            roster.add(a);
+        }
+        return new TournamentGames.Opening(guild, key, team, 5, roster, T0, T0.plus(Duration.ofMinutes(2)), 3);
+    }
 
     /** Guild g's full squad of 5 (accounts g00–g04), everybody ready, in the war queue at this rating. */
     private void queued(long guild, int rating, Instant at) {

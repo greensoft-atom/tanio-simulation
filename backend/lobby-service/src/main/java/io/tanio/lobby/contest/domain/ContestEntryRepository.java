@@ -23,6 +23,9 @@ public interface ContestEntryRepository extends JpaRepository<ContestEntry, Cont
     /** The placed guilds, best first. */
     List<ContestEntry> findByContestIdAndFinalPlaceNotNullOrderByFinalPlace(long contestId, Pageable limit);
 
+    /** The first places, best first: a tournament has two of the 3rd place. */
+    List<ContestEntry> findByContestIdAndFinalPlaceLessThanEqualOrderByFinalPlaceAscGuildIdAsc(long contestId, int place);
+
     /** A points event: the guilds with points, the most first (index contest_id, points). */
     List<ContestEntry> findByContestIdAndPointsGreaterThanOrderByPointsDescGuildIdAsc(long contestId, long points, Pageable limit);
 

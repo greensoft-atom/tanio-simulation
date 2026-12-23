@@ -217,9 +217,9 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | Treasury | never below 0; payouts = debits, checked by the nightly guild check |
    | Load test | the targets of D119 with a mix of the open modes (FFA, 2 Teams, 4 Teams, Domination) |
 
-5. **Guild contests** (designed 2026-12-23, D180–D186, changed after the review of the design): six steps, each with its tests and
-   admin part. They need real guilds and tuned guild wars first, so contests open only when the owner switches them on
-   (`contest.enabled` 0 at the start).
+5. **Guild contests** (designed 2026-12-23, D180–D186, changed after the review of the design; done 2026-12-23): six steps,
+   each with its tests and admin part. They need real guilds and tuned guild wars first, so contests open only when the owner
+   switches them on (`contest.enabled` 0 at the start).
 
    | Step | What | Admin part | Done when |
    |---|---|---|---|
@@ -228,7 +228,7 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | 5c ✔ | rule sets and challenges at a time (§2, §4, D183): `DOMINATION` in Guild War rooms (game-server, protocol), `EQUAL` stats in every ticket of such a match, `startsAt`, `agree`, the window to play | the rule set and stat policy in the guild match details | a Domination war ends by its rules; every equal ticket (also back in) has no bonus, all classes and no items; a challenge at a time plays only in its window |
    | 5d ✔ | the contest engine and the season contest (§5, §5.1, D184): `ContestJob`, `CLOSING`, prize rows, pay, boxes, news; the season's close; the players' `GET /social/contests[/{id}]` | contests list and details, prizes of the running season, standings | each prize once, also after a crash between the steps of the close; the order from the season's ratings also when the close runs late |
    | 5e ✔ | points events (§5.2, D185): rules, counting from `ResultRecorded`, the best members, the standings, the close | create, change, publish, cancel, standings | a result counts within 2 s, once; a player's points stay with one guild; two results at once lose nothing |
-   | 5f (part 1 ✔) | tournaments (§5.3, D186), part 1: make, registration with rosters, check-in, places, seeds and the bracket; part 2: the tournament squads, the starts, no-shows, results, draws, the best-of-3 final, the end with places and prizes | entries, rosters, bracket, decide or replay a slot, cancel | a tournament of 16 runs to its end by itself; a lobby restart in the middle loses no slot; no prize twice |
+   | 5f ✔ | tournaments (§5.3, D186), part 1: make, registration with rosters, check-in, places, seeds and the bracket; part 2: the tournament squads, the starts, no-shows, results, draws, the best-of-3 final, the end with places and prizes | entries, rosters, bracket, decide or replay a slot, cancel | a tournament of 16 runs to its end by itself; a lobby restart in the middle loses no slot; no prize twice |
 
    **Targets of Phase 5** (D180), in addition to those of Phases 2–4:
 

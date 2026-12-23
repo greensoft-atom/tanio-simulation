@@ -62,6 +62,9 @@ public interface ContestRepository extends JpaRepository<Contest, Long> {
 
     List<Contest> findByStatusOrderById(ContestStatus status, Pageable limit);
 
+    /** For the tournament runs: the running tournaments. */
+    List<Contest> findByTypeAndStatusOrderById(ContestType type, ContestStatus status, Pageable limit);
+
     /** For the players: the published contests that run or come. */
     List<Contest> findByStatusInAndPublishedAtIsNotNullOrderByStartsAtAscIdAsc(Collection<ContestStatus> statuses);
 

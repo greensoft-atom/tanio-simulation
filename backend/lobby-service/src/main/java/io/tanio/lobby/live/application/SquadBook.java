@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +28,10 @@ import org.springframework.stereotype.Component;
  * squad per guild; its members are its starters. A squad queues for a Guild War (GUILD_WAR, two squads by rating) or a Guild Clash
  * (GUILD_CLASH, the 4 oldest, or 3 after a wait). One lock for everything; every change returns an {@link Outcome}, which
  * {@link SquadService} pushes after the lock is released. The checks that need the guilds or the sockets are made there first.
+ *
+ * <p>A tournament opens the squad of a guild for a game of its bracket (D186): it has no opener (0), only the guild's roster joins,
+ * it never queues; it starts with the other guild's squad of the game when both are full and ready, or, from a time on, when both
+ * have 60 % of their places ready. It ends when its match ends, or when the tournament closes it.
  *
  * <pre>
  * FORMING ──queue──▶ QUEUED ──matched──▶ STARTING ──room open──▶ PLAYING ──match ended──▶ FORMING (only the opener ready)
@@ -53,6 +58,10 @@ public class SquadBook {
     /** A Guild Clash starts with 4 squads, or with 3 when the oldest has waited this long (guild-battles.md §4). */
     static final Duration CLASH_OF_THREE_AFTER = Duration.ofSeconds(60);
     static final int CLASH_SQUADS = 4;
+    /** The two squads of a tournament game try their next start this long after the last one (a failed start: no room, …). */
+    static final Duration TOURNAMENT_RETRY = Duration.ofSeconds(20);
+    /** A tournament squad that forms this long after its fewer-from time ends: the tournament stopped looking after it. */
+    static final Duration TOURNAMENT_LIMIT = Duration.ofMinutes(20);
 
     /** Why a member is no longer in a squad: the reason of squad.gone. */
     static final String LEFT = "LEFT";
@@ -64,6 +73,10 @@ public class SquadBook {
     static final String CLOSED = "CLOSED";
     /** By an admin. */
     static final String BROKEN = "BROKEN";
+    /** A tournament game opened the guild's squad, or the tournament closed it (its game was decided or played, D186). */
+    static final String CONTEST = "CONTEST";
+    /** The reasons that every member of a squad that ends hears; for the others only the one who ended it, the rest hear CLOSED. */
+    private static final Set<String> EVERYONE_HEARS = new HashSet<>(Arrays.asList(CLOSED, BROKEN, CONTEST));
 
     enum State {
         FORMING, QUEUED, STARTING, PLAYING
@@ -106,6 +119,9 @@ public class SquadBook {
         if (squad.state != State.FORMING) {
             throw busy(squad);
         }
+        if (squad.game != null && !squad.game.roster.contains(me)) {
+            throw refused("GUILD_SQUAD_ROSTER", "Only the players on your guild's roster for the tournament join this squad");
+        }
         if (squad.members.size() >= squad.size) {
             throw refused("GUILD_SQUAD_FULL", "The squad has " + squad.size + " players");
         }
@@ -130,6 +146,21 @@ public class SquadBook {
     synchronized Outcome kick(long opener, long member) {
         Squad squad = openedBy(opener);
         if (member == opener || !squad.members.contains(member)) {
+            throw refused("VALIDATION_FAILED", "accountId: another member of the squad");
+        }
+        checkNotStarting(squad);
+        Outcome outcome = new Outcome();
+        remove(squad, member, KICKED, outcome);
+        return outcome;
+    }
+
+    /** A leader or vice of the guild takes a member out of its tournament squad, to make room for a substitute (D186). */
+    synchronized Outcome kickFromTournament(long guildId, long by, long member) {
+        Squad squad = byGuild.get(guildId);
+        if (squad == null || squad.game == null) {
+            throw refused("GUILD_SQUAD_NOT_OPENER", "Only the player who opened the squad may do this");
+        }
+        if (member == by || !squad.members.contains(member)) {
             throw refused("VALIDATION_FAILED", "accountId: another member of the squad");
         }
         checkNotStarting(squad);
@@ -212,7 +243,7 @@ public class SquadBook {
             throw refused("GUILD_SQUAD_SIZE", "The challenge is for " + size + " players a side; your squad has " + mine.size);
         }
         Squad challenger = byGuild.get(challengerGuildId);
-        if (challenger == null || challenger.size != size || !isReady(challenger)) {
+        if (challenger == null || challenger.game != null || challenger.size != size || !isReady(challenger)) {
             throw refused("GUILD_CHALLENGER_NOT_READY", "The guild that challenged yours has no full and ready squad of " + size
                     + " players now");
         }
@@ -232,8 +263,16 @@ public class SquadBook {
      */
     synchronized Tick tick(Instant now, LongPredicate online, LongUnaryOperator guildOf, Set<Mode> openQueues) {
         Outcome outcome = new Outcome();
-        for (Squad squad : squads.values()) {
-            if (squad.state == State.QUEUED && !openQueues.contains(squad.mode)
+        for (Squad squad : new ArrayList<>(squads.values())) {
+            if (squad.game != null && squad.state == State.FORMING && !now.isBefore(squad.game.fewerFrom.plus(TOURNAMENT_LIMIT))) {
+                log.warn("Squad {} of guild {} for tournament game {} forms since {}: it ends", squad.id, squad.guildId, squad.game.key,
+                        squad.game.dueAt);
+                end(squad, CONTEST, outcome);
+            } else if (squad.state == State.PLAYING && squad.game != null && !now.isBefore(squad.playingSince.plus(PLAYING_LIMIT))) {
+                log.warn("Squad {} of guild {} plays tournament game {} since {}: it ends", squad.id, squad.guildId, squad.game.key,
+                        squad.playingSince);
+                end(squad, CONTEST, outcome);
+            } else if (squad.state == State.QUEUED && !openQueues.contains(squad.mode)
                     || squad.state == State.PLAYING && !now.isBefore(squad.playingSince.plus(PLAYING_LIMIT))
                     || squad.state == State.STARTING && !now.isBefore(squad.startingSince.plus(STARTING_LIMIT))) {
                 if (squad.state != State.QUEUED) {
@@ -274,7 +313,36 @@ public class SquadBook {
         if (openQueues.contains(Mode.GUILD_CLASH)) {
             matchClashes(queued(Mode.GUILD_CLASH), now, groups);
         }
+        matchTournamentGames(now, groups);
         return new Tick(outcome, groups);
+    }
+
+    /**
+     * The two squads of a tournament game start when both are full and ready, or from their fewer-from time on when both have
+     * their fewest ready: then the ready members start. Not again within {@link #TOURNAMENT_RETRY} of the last start.
+     */
+    private void matchTournamentGames(Instant now, List<Group> groups) {
+        Map<TournamentGames.Key, Squad[]> pairs = new HashMap<>();
+        for (Squad squad : squads.values()) {
+            if (squad.game != null && squad.state == State.FORMING) {
+                pairs.computeIfAbsent(squad.game.key, k -> new Squad[2])[squad.game.team - 1] = squad;
+            }
+        }
+        for (Squad[] pair : pairs.values()) {
+            if (pair[0] == null || pair[1] == null || tooSoon(pair[0], now) || tooSoon(pair[1], now)) {
+                continue;
+            }
+            boolean full = isReady(pair[0]) && isReady(pair[1]);
+            boolean fewer = !now.isBefore(pair[0].game.fewerFrom) && pair[0].ready.size() >= pair[0].game.fewest
+                    && pair[1].ready.size() >= pair[1].game.fewest;
+            if (full || fewer) {
+                groups.add(starting(Mode.GUILD_WAR, Arrays.asList(pair[0], pair[1]), now));
+            }
+        }
+    }
+
+    private static boolean tooSoon(Squad squad, Instant now) {
+        return squad.startingSince != null && now.isBefore(squad.startingSince.plus(TOURNAMENT_RETRY));
     }
 
     /** The queued squads of the mode, the longest waiting first. */
@@ -352,7 +420,9 @@ public class SquadBook {
             }
             boolean hit = squad.members.stream().anyMatch(notReady::contains);
             squad.ready.removeAll(notReady);
-            squad.ready.add(squad.opener);
+            if (squad.game == null) {
+                squad.ready.add(squad.opener);
+            }
             if (toQueue && !hit && squad.queuedFor != null) {
                 squad.state = State.QUEUED; // its own queue: a squad of the clash queue may have started a challenge
                 squad.mode = squad.queuedFor;
@@ -364,14 +434,90 @@ public class SquadBook {
         return outcome;
     }
 
-    /** The guild match ended (its result, the timeout, an admin): its squads form again, with nobody ready but the opener. */
+    /**
+     * The guild match ended (its result, the timeout, an admin): its squads form again, with nobody ready but the opener; a
+     * tournament squad ends (the tournament opens the next game's).
+     */
     synchronized Outcome matchEnded(long guildMatchId) {
         Outcome outcome = new Outcome();
-        for (Squad squad : squads.values()) {
+        for (Squad squad : new ArrayList<>(squads.values())) {
             if (squad.state == State.PLAYING && squad.guildMatchId == guildMatchId) {
-                formAgain(squad);
-                outcome.changed(squad);
+                if (squad.game != null) {
+                    end(squad, CONTEST, outcome);
+                } else {
+                    formAgain(squad);
+                    outcome.changed(squad);
+                }
             }
+        }
+        return outcome;
+    }
+
+    /**
+     * The squad of a tournament game (D186). The guild's squad that forms or queues closes for it (CONTEST); one that starts or plays
+     * a match stays, and the tournament tries again in its next run. Again for the same game changes nothing.
+     *
+     * @return null if the guild's squad starts or plays now
+     */
+    synchronized Outcome openForTournament(TournamentGames.Opening opening, Instant now) {
+        Outcome outcome = new Outcome();
+        Squad old = byGuild.get(opening.getGuildId());
+        if (old != null) {
+            if (old.game != null && old.game.key.equals(opening.getKey())) {
+                if (!old.game.dueAt.equals(opening.getDueAt()) || !old.game.fewerFrom.equals(opening.getFewerFrom())) {
+                    old.game = new Game(opening); // the same game at a new time (a replay, a lost start): the new times count
+                    outcome.changed(old);
+                }
+                return outcome;
+            }
+            if (old.state == State.STARTING || old.state == State.PLAYING) {
+                return null;
+            }
+            end(old, CONTEST, outcome);
+        }
+        Squad squad = new Squad(squadIds.incrementAndGet(), opening.getGuildId(), 0, opening.getSize(), now, new Game(opening));
+        squads.put(squad.id, squad);
+        byGuild.put(squad.guildId, squad);
+        outcome.changed(squad);
+        return outcome;
+    }
+
+    /** The tournament's squads that form for a game not in keep end (CONTEST): it was decided, or the tournament ended. */
+    synchronized Outcome closeTournament(long contestId, Set<TournamentGames.Key> keep) {
+        Outcome outcome = new Outcome();
+        for (Squad squad : new ArrayList<>(squads.values())) {
+            if (squad.game != null && squad.game.key.getContestId() == contestId && squad.state == State.FORMING
+                    && !keep.contains(squad.game.key)) {
+                end(squad, CONTEST, outcome);
+            }
+        }
+        return outcome;
+    }
+
+    /** The tournaments that have squads now. */
+    synchronized Set<Long> tournaments() {
+        Set<Long> ids = new HashSet<>();
+        for (Squad squad : squads.values()) {
+            if (squad.game != null) {
+                ids.add(squad.game.key.getContestId());
+            }
+        }
+        return ids;
+    }
+
+    /** The ready members of the guild's squad for the tournament game; 0 without one. */
+    synchronized int readyFor(long guildId, TournamentGames.Key key) {
+        Squad squad = byGuild.get(guildId);
+        return squad != null && squad.game != null && squad.game.key.equals(key) ? squad.ready.size() : 0;
+    }
+
+    /** The guild checked in to a tournament (D186): its queued squad leaves the queue. */
+    synchronized Outcome unqueueGuild(long guildId) {
+        Outcome outcome = new Outcome();
+        Squad squad = byGuild.get(guildId);
+        if (squad != null && squad.state == State.QUEUED) {
+            squad.state = State.FORMING;
+            outcome.changed(squad);
         }
         return outcome;
     }
@@ -434,7 +580,9 @@ public class SquadBook {
             squad.guildMatchId = 0;
             squad.playingSince = null;
             squad.ready.clear();
-            squad.ready.add(squad.opener);
+            if (squad.game == null) {
+                squad.ready.add(squad.opener);
+            }
         }
         squad.state = State.FORMING;
     }
@@ -451,7 +599,8 @@ public class SquadBook {
             squad.startingSince = now;
             list.add(squad.snapshot());
         }
-        return new Group(start, mode, Collections.unmodifiableList(list));
+        Squad first = inTeamOrder.get(0);
+        return new Group(start, mode, first.game == null ? null : first.game.key, Collections.unmodifiableList(list));
     }
 
     /** The squads of the group that still exist and are still in its start (not formed again and started anew). */
@@ -529,7 +678,7 @@ public class SquadBook {
         for (Long member : squad.members) {
             squadOf.remove(member);
             goneSince.remove(member);
-            outcome.gone(member, squad.id, member == squad.opener || reason.equals(CLOSED) || reason.equals(BROKEN) ? reason : CLOSED);
+            outcome.gone(member, squad.id, member == squad.opener || EVERYONE_HEARS.contains(reason) ? reason : CLOSED);
         }
         squad.members.clear();
         squads.remove(squad.id);
@@ -567,13 +716,20 @@ public class SquadBook {
         long guildMatchId;
         Instant startingSince;
         Instant playingSince;
+        /** A tournament game's squad (D186), else null; its times change when its game gets a new time. */
+        Game game;
 
         Squad(long id, long guildId, long opener, int size, Instant createdAt) {
+            this(id, guildId, opener, size, createdAt, null);
+        }
+
+        Squad(long id, long guildId, long opener, int size, Instant createdAt, Game game) {
             this.id = id;
             this.guildId = guildId;
             this.opener = opener;
             this.size = size;
             this.createdAt = createdAt;
+            this.game = game;
         }
 
         Snapshot snapshot() {
@@ -586,7 +742,27 @@ public class SquadBook {
             return new Snapshot(id, guildId, opener, size, state.name(), state == State.FORMING ? null : mode,
                     Collections.unmodifiableList(new ArrayList<>(members)), Collections.unmodifiableList(readyList),
                     state == State.QUEUED ? queuedAt : null,
-                    guildMatchId == 0 ? null : guildMatchId, createdAt);
+                    guildMatchId == 0 ? null : guildMatchId, createdAt, game == null ? null : game.key,
+                    game == null ? null : game.dueAt);
+        }
+    }
+
+    /** What a tournament squad is for: the game, its side (1 = A, Blue), who may join, and the times of its start. */
+    private static final class Game {
+        final TournamentGames.Key key;
+        final int team;
+        final Set<Long> roster;
+        final Instant dueAt;
+        final Instant fewerFrom;
+        final int fewest;
+
+        Game(TournamentGames.Opening o) {
+            key = o.getKey();
+            team = o.getTeam();
+            roster = new HashSet<>(o.getRoster());
+            dueAt = o.getDueAt();
+            fewerFrom = o.getFewerFrom();
+            fewest = o.getFewest();
         }
     }
 
@@ -608,6 +784,10 @@ public class SquadBook {
         /** Only while PLAYING. */
         Long guildMatchId;
         Instant createdAt;
+        /** A tournament squad's game (D186), else null. */
+        TournamentGames.Key game;
+        /** A tournament squad: when its game is due. */
+        Instant dueAt;
     }
 
     /**
@@ -619,6 +799,8 @@ public class SquadBook {
         /** The number of this start. */
         long start;
         Mode mode;
+        /** A tournament game (side A's squad first), else null. */
+        TournamentGames.Key game;
         List<Snapshot> squads;
     }
 

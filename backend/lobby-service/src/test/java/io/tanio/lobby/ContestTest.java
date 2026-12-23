@@ -376,6 +376,7 @@ class ContestTest extends ApiTest {
         assertThat(beyond.at("myGuild.treasuryBlue").asLong()).as("no place prize, no Platinum prize").isZero();
         assertThat(get(loner, "/social/contests/{id}", draft).errorCode()).isEqualTo("CONTEST_NOT_FOUND");
         assertThat(get(loner, "/social/contests/{id}", 999_999_999L).getStatus()).isEqualTo(404);
+        db.update("UPDATE contest SET status = 'CANCELLED' WHERE id = ?", coming); // no seating for it in the engine runs of later tests
     }
 
     // ---------------------------------------------------------------- helpers

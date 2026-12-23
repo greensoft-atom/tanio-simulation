@@ -21,6 +21,7 @@ import io.tanio.lobby.contest.domain.TournamentRules;
 import io.tanio.lobby.guild.application.GuildBadge;
 import io.tanio.lobby.guild.application.GuildSettings;
 import io.tanio.lobby.guild.application.GuildsForContests;
+import io.tanio.lobby.live.application.SquadService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -62,6 +63,7 @@ public class Tournaments {
     private final ContestBracketRepository brackets;
     private final GuildsForContests guilds;
     private final GuildSettings guildSettings;
+    private final SquadService squads;
     private final Outbox outbox;
     private final Json json;
     private final Transactions transactions;
@@ -180,7 +182,7 @@ public class Tournaments {
      *                      GUILD_IN_TOURNAMENT (it checked in to another tournament that goes on)
      */
     public EntryInfo checkIn(long me, long contestId) {
-        return transactions.run(() -> {
+        EntryInfo checkedIn = transactions.run(() -> {
             long guildId = leading(me, contestId).getGuildId();
             Contest c = lock(contestId);
             Instant now = clock.instant();
@@ -197,6 +199,8 @@ public class Tournaments {
             entry.checkedIn();
             return entry(c, guildId, true);
         });
+        squads.unqueueGuild(checkedIn.getGuild().getGuildId()); // a squad that queued before can't stay in the queue
+        return checkedIn;
     }
 
     /** @return the tournaments seated or cancelled now (the engine's step, 5 minutes before their start) */
