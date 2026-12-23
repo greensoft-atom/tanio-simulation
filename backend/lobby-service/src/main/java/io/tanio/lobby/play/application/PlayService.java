@@ -51,13 +51,16 @@ import org.springframework.stereotype.Service;
  *
  * <p>Two more ways in (lobby.md §10, D141): {@link #playParty} places a whole party in one room, all or nothing, and joining a
  * friend reserves a seat in the friend's room. A guild war (D175): {@link #playGuildMatch} opens a closed room for two squads, and
- * a /play of the closed mode brings a starter back into its open guild match.
+ * a /play of the closed mode brings a starter back into its open guild match. Every ticket into the room of a guild match with
+ * EQUAL stats (D183), the first and every way back in, has no persistent bonuses, no equipment and every class open.
  */
 @Slf4j
 @Service
 public class PlayService {
 
     static final int MAX_TRIES = 3;
+    /** EQUAL stats (D183): no persistent bonuses. */
+    private static final Stats NO_BONUS = Stats.of(new double[Stat.values().length]);
 
     private final GameNodes nodes;
     private final GameSwitchSettings switches;
@@ -75,7 +78,7 @@ public class PlayService {
     public interface GuildMatchStore {
 
         /** Saves the guild match after the checks; it may refuse with its own exception. */
-        NodeApi.Lineup store();
+        GuildMatches.Created store();
 
         /** Its room is open: false if the match ended meanwhile (an admin), and then nobody gets a ticket. */
         boolean opened(long guildMatchId, GameNode node, String roomId);
@@ -248,7 +251,8 @@ public class PlayService {
             if (!notReady.isEmpty()) {
                 throw new PartyNotReady(notReady);
             }
-            NodeApi.Lineup lineup = store.store();
+            GuildMatches.Created created = store.store();
+            NodeApi.Lineup lineup = lineup(created);
             for (int i = 0; i < targets.size() && i < MAX_TRIES; i++) {
                 GameNode node = targets.get(i).getNode();
                 NodeApi.Reservation room = nodes.reserve(node, mode.name(), lineup);
@@ -268,7 +272,8 @@ public class PlayService {
                     Map<Long, PlayAnswer> answers = new LinkedHashMap<>();
                     for (int m = 0; m < team.size(); m++) {
                         holds.add(node.getId(), room.getRoomId(), now);
-                        answers.put(starters.get(m), sign(team.get(m), bonuses.get(m), node, room.getRoomId(), mode));
+                        answers.put(starters.get(m), sign(team.get(m), bonuses.get(m), node, room.getRoomId(), mode,
+                                created.isEqualStats()));
                     }
                     return new GuildRoom(lineup.getGuildMatchId(), node, room.getRoomId(), answers);
                 }
@@ -280,6 +285,16 @@ public class PlayService {
                 limiter.finished(account);
             }
         }
+    }
+
+    /** The lineup of the room (D174, D183): the sides in team order and the rule set. */
+    private static NodeApi.Lineup lineup(GuildMatches.Created created) {
+        List<NodeApi.Side> sides = new ArrayList<>();
+        for (int i = 0; i < created.getSides().size(); i++) {
+            GuildMatches.Side side = created.getSides().get(i);
+            sides.add(new NodeApi.Side(i + 1, side.getGuildId(), side.getAccountIds()));
+        }
+        return new NodeApi.Lineup(created.getGuildMatchId(), created.isFriendly(), created.getRuleSet(), sides);
     }
 
     /** The game data version of most starters with a socket (of two as common, the newer); null if none has a socket. */
@@ -302,7 +317,8 @@ public class PlayService {
 
     /**
      * Back into the guild match (D165(4), D175): a starter of an open guild match whose room is open gets a ticket for that room, also
-     * when the mode was switched off or the node drains since then: its side is its seat. A place elsewhere is given up first.
+     * when the mode was switched off or the node drains since then: its side is its seat. A place elsewhere is given up first. The
+     * ticket has the stats of the match's policy (D183).
      */
     private PlayAnswer backToGuildMatch(long accountId, Mode mode, int gameDataVersion) {
         if (nodes.isBlocked(accountId)) {
@@ -335,7 +351,7 @@ public class PlayService {
                 throw unavailable(); // the old tank or ticket may still be used: no second one
             }
         }
-        return ticket(profile, bonus, node, seat.getRoomId(), mode);
+        return ticket(profile, bonus, node, seat.getRoomId(), mode, match.isEqualStats());
     }
 
     /** @throws PartyNotReady with the members that left or joined */
@@ -520,7 +536,8 @@ public class PlayService {
     /**
      * One tank per account (D115, D132): a tank or a fresh ticket → the same room; the node needs no free seat for it. If that room
      * can't take the player (other game data, a refusal), the old place is kicked first: its tank ends, its tickets are void, and
-     * only then may the player get a room elsewhere.
+     * only then may the player get a room elsewhere. A guild match room: the ticket has the stats of the match's policy (D183); if
+     * the lobby has ended that match, the place is kicked.
      *
      * @return null when the account had no place, or its old place is cleared now
      */
@@ -537,15 +554,19 @@ public class PlayService {
         }
         GameNode node = view.get().getNode();
         Mode mode = Mode.ofName(place.getMode());
+        Optional<GuildMatches.Room> guildMatch = mode != null && mode.isClosed()
+                ? guildMatches.roomOf(accountId).filter(r -> r.isIn(node.getId(), place.getRoomId())) : Optional.empty();
         String why;
         if (mode == null) {
             why = "this lobby doesn't know the mode " + place.getMode();
         } else if (view.get().getStatus().getGameDataVersion() != gameDataVersion) {
             why = "the client has game data " + gameDataVersion;
+        } else if (mode.isClosed() && !guildMatch.isPresent()) {
+            why = "the lobby has ended its guild match";
         } else {
             NodeApi.Reservation seat = nodes.reserve(node, mode.name(), place.getRoomId(), accountId);
             if (seat.isHeld()) {
-                return ticket(profile, bonus, node, seat.getRoomId(), mode);
+                return ticket(profile, bonus, node, seat.getRoomId(), mode, guildMatch.map(GuildMatches.Room::isEqualStats).orElse(false));
             }
             why = seat.getRefusal();
         }
@@ -558,10 +579,14 @@ public class PlayService {
     }
 
     private PlayAnswer ticket(BattleProfile profile, Stats bonus, GameNode node, String roomId, Mode mode) {
+        return ticket(profile, bonus, node, roomId, mode, false);
+    }
+
+    private PlayAnswer ticket(BattleProfile profile, Stats bonus, GameNode node, String roomId, Mode mode, boolean equalStats) {
         if (nodes.isBlocked(profile.getAccountId())) {
             throw banned(); // the ban came during this call
         }
-        return sign(profile, bonus, node, roomId, mode);
+        return sign(profile, bonus, node, roomId, mode, equalStats);
     }
 
     /** A friend, or a member of the same guild without a block between us (lobby.md §10, step 3e). */
@@ -569,8 +594,16 @@ public class PlayService {
         return friends.areFriends(accountId, otherId) || guilds.sameGuild(accountId, otherId) && !friends.blockedEitherWay(accountId, otherId);
     }
 
-    /** The ticket, without the check for a ban: the caller made it. */
     private PlayAnswer sign(BattleProfile profile, Stats bonus, GameNode node, String roomId, Mode mode) {
+        return sign(profile, bonus, node, roomId, mode, false);
+    }
+
+    /**
+     * The ticket, without the check for a ban: the caller made it.
+     *
+     * @param equalStats a guild match with EQUAL stats (D183): no persistent bonuses, every class open, no equipment
+     */
+    private PlayAnswer sign(BattleProfile profile, Stats bonus, GameNode node, String roomId, Mode mode, boolean equalStats) {
         Instant issued = nodes.ticketTime(profile.getAccountId()); // whole seconds, after the second of a kick (D132)
         BattleProfile.Look look = profile.getLook();
         GuildDirectory.Membership guild = guilds.of(profile.getAccountId());
@@ -587,18 +620,19 @@ public class PlayService {
                 .level(profile.getLevel())
                 .vipLevel(profile.getVipLevel())
                 .stars(profile.getStars())
-                .bonusPct(bonus)
-                .classMask(classMask(profile.getClasses()))
+                .bonusPct(equalStats ? NO_BONUS : bonus)
+                .classMask(equalStats ? allClasses() : classMask(profile.getClasses()))
                 .look(new JoinTicket.Look(text(look == null ? null : look.getAvatar()), text(look == null ? null : look.getCannonShape()),
                         text(look == null ? null : look.getSkin())))
-                .items(items(profile.getEquipment()))
+                .items(equalStats ? new LinkedHashMap<>() : items(profile.getEquipment()))
                 .guildId(guild == null ? null : guild.getGuildId())
                 .guildTag(guild == null ? null : guild.getTag())
                 .guildRole(guild == null ? null : guild.getRole().name())
                 .build();
         String signed = tickets.sign(ticket);
         nodes.ticketSigned(profile.getAccountId(), node, roomId, mode.name());
-        log.info("Play: account {} → room {} on node {} ({})", profile.getAccountId(), roomId, node.getId(), mode);
+        log.info("Play: account {} → room {} on node {} ({}{})", profile.getAccountId(), roomId, node.getId(), mode,
+                equalStats ? ", equal stats" : "");
         return new PlayAnswer(mode.name(), node.wsPath(), signed, ticket.getExpiresAt());
     }
 
@@ -626,6 +660,17 @@ public class PlayService {
                 if (found.isPresent() && found.get().getIndex() < 32) {
                     mask |= 1L << found.get().getIndex();
                 }
+            }
+        }
+        return mask;
+    }
+
+    /** Every class of the game data with a protocol id below 32: EQUAL stats (D183). */
+    private long allClasses() {
+        long mask = 0;
+        for (TankClass c : gameData.getClasses().all()) {
+            if (c.getIndex() < 32) {
+                mask |= 1L << c.getIndex();
             }
         }
         return mask;

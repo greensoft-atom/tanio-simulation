@@ -8,6 +8,7 @@ import io.tanio.common.web.PageResponse;
 import io.tanio.game.data.GameData;
 import io.tanio.game.data.Mode;
 import io.tanio.game.data.ModeRules;
+import io.tanio.game.data.RuleSet;
 import io.tanio.lobby.guild.domain.Guild;
 import io.tanio.lobby.guild.domain.GuildChallenge;
 import io.tanio.lobby.guild.domain.GuildChallengeRepository;
@@ -21,6 +22,7 @@ import io.tanio.lobby.guild.domain.GuildMatchSide;
 import io.tanio.lobby.guild.domain.GuildMatchSideRepository;
 import io.tanio.lobby.guild.domain.GuildMatchStatus;
 import io.tanio.lobby.guild.domain.GuildMember;
+import io.tanio.lobby.guild.domain.StatPolicy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -73,28 +75,44 @@ public class GuildMatches {
         List<Long> accountIds;
     }
 
-    /** A stored guild match: what its room needs. The sides in team order (Blue, Red, Green, Purple). */
+    /** A stored guild match: what its room and its tickets need. The sides in team order (Blue, Red, Green, Purple). */
     @Value
     public static class Created {
         long guildMatchId;
         boolean friendly;
+        RuleSet ruleSet;
+        StatPolicy statPolicy;
         List<Side> sides;
+
+        public boolean isEqualStats() {
+            return statPolicy == StatPolicy.EQUAL;
+        }
     }
 
-    /** Where the open guild match of a starter is played. */
+    /** Where the open guild match of a starter is played, and how its tickets are signed. */
     @Value
     public static class Room {
         long guildMatchId;
         Mode mode;
         int node;
         String roomId;
+        StatPolicy statPolicy;
+
+        public boolean isIn(int node, String roomId) {
+            return this.node == node && this.roomId.equals(roomId);
+        }
+
+        public boolean isEqualStats() {
+            return statPolicy == StatPolicy.EQUAL;
+        }
     }
 
     /**
      * Stores a new guild match (CREATED) after the checks of the database, under the locks of its guilds: all active, every starter a
      * member of its side's guild for guild.treasury-member-hours. A ranked war is rated (and may pay) while the two guilds had fewer
      * than guild-war.rated-per-pair rated wars this game day; a clash is never rated and may pay (D179). An accepted challenge
-     * becomes ACCEPTED in the same transaction.
+     * becomes ACCEPTED in the same transaction, and gives the match its rule set and stat policy (D183); the others play their mode's
+     * own rule set with NORMAL stats.
      *
      * @param mode        GUILD_WAR (2 sides) or GUILD_CLASH (3 or 4)
      * @param sides       Blue first: the squad that waited longest, or the guild that challenged
@@ -118,11 +136,13 @@ public class GuildMatches {
             }
             checkMembers(sides, now);
             GuildChallenge challenge = challengeId == null ? null : challenge(challengeId, sides, now);
+            RuleSet ruleSet = challenge == null ? RuleSet.defaultOf(mode) : challenge.getRuleSet();
+            StatPolicy statPolicy = challenge == null ? StatPolicy.NORMAL : challenge.getStatPolicy();
             boolean rated = kind == GuildMatchKind.RANKED && matches.ratedWarsSince(sides.get(0).getGuildId(), sides.get(1).getGuildId(),
                     gameDay.start(gameDay.of(now))) < settings.ratedPerPair();
             boolean paid = rated || kind == GuildMatchKind.CLASH;
-            GuildMatch match = matches.saveAndFlush(GuildMatch.created(kind, sides.get(0).getAccountIds().size(), rated, paid,
-                    now.plusSeconds(matchSeconds(mode)), now));
+            GuildMatch match = matches.saveAndFlush(GuildMatch.created(kind, sides.get(0).getAccountIds().size(), ruleSet, statPolicy,
+                    rated, paid, now.plusSeconds(matchSeconds(mode)), now));
             for (int i = 0; i < sides.size(); i++) {
                 Side side = sides.get(i);
                 int team = i + 1;
@@ -135,10 +155,10 @@ public class GuildMatches {
             if (challenge != null) {
                 challenge.accepted(match.getId());
             }
-            log.info("Guild match {} ({}, {} sides of {}, {}) made: guilds {}", match.getId(), kind, sides.size(),
-                    match.getPlayersPerSide(), rated ? "rated" : paid ? "paid" : "not rated", sides.stream().map(Side::getGuildId)
-                            .collect(Collectors.toList()));
-            return new Created(match.getId(), match.isFriendly(), sides);
+            log.info("Guild match {} ({}, {} sides of {}, {} {}, {}) made: guilds {}", match.getId(), kind, sides.size(),
+                    match.getPlayersPerSide(), ruleSet, statPolicy, rated ? "rated" : paid ? "paid" : "not rated",
+                    sides.stream().map(Side::getGuildId).collect(Collectors.toList()));
+            return new Created(match.getId(), match.isFriendly(), ruleSet, statPolicy, sides);
         });
     }
 
@@ -160,14 +180,16 @@ public class GuildMatches {
 
     /**
      * The start failed before any starter got its ticket: VOID, with NO_ROOM when no node opened the room, else START_FAILED. The
-     * accepted challenge may be accepted again while it is open.
+     * accepted challenge may be started again while it may be played (OPEN, or AGREED at a time); not when an admin ended the match
+     * meanwhile.
      */
     public void notStarted(long guildMatchId, boolean noRoom) {
         transactions.run(() -> {
             GuildMatch match = matches.lockById(guildMatchId).orElseThrow(IllegalStateException::new);
-            if (match.getStatus().isOpen()) {
-                match.voided(null, noRoom ? GuildMatch.NO_ROOM : GuildMatch.START_FAILED, guilds.now());
+            if (!match.getStatus().isOpen()) {
+                return; // an admin ended it: its challenge stays ACCEPTED with it
             }
+            match.voided(null, noRoom ? GuildMatch.NO_ROOM : GuildMatch.START_FAILED, guilds.now());
             for (GuildChallenge challenge : challenges.findByGuildMatchId(guildMatchId)) {
                 challenges.lockById(challenge.getId()).filter(c -> c.getStatus() == GuildChallengeStatus.ACCEPTED)
                         .ifPresent(GuildChallenge::reopened);
@@ -180,11 +202,11 @@ public class GuildMatches {
         return transactions.run(() -> ratings.of(guildId, ratings.season(guilds.now())));
     }
 
-    /** For /play: the room of the open guild match of a starter who dropped out (D165(4)). */
+    /** For /play: the room of the open guild match of a starter who dropped out (D165(4)), and its stat policy (D183). */
     public Optional<Room> roomOf(long accountId) {
         return transactions.run(() -> matches.openOf(accountId))
                 .filter(m -> m.getNode() != null && m.getRoomId() != null)
-                .map(m -> new Room(m.getId(), m.mode(), m.getNode(), m.getRoomId()));
+                .map(m -> new Room(m.getId(), m.mode(), m.getNode(), m.getRoomId(), m.getStatPolicy()));
     }
 
     /**
@@ -203,7 +225,7 @@ public class GuildMatches {
         return info(match);
     }
 
-    /** Every minute: the open guild matches 10 minutes after their deadline are VOID (TIMEOUT); challenges that ran out EXPIRED. */
+    /** Every minute: the open guild matches 10 minutes after their deadline are VOID (TIMEOUT). */
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
     void everyMinute() {
         try {
@@ -234,12 +256,6 @@ public class GuildMatches {
                 log.warn("Guild match {} is VOID: no result 10 min after its deadline {} (node {}, room {})", m.getId(), m.getDeadlineAt(),
                         m.getNode(), m.getRoomId());
             }
-        }
-        List<GuildChallenge> expired = transactions.run(() -> challenges.findByStatusAndExpiresAtBeforeOrderById(GuildChallengeStatus.OPEN,
-                now, PageRequest.of(0, 500)));
-        for (GuildChallenge c : expired) {
-            transactions.run(() -> challenges.lockById(c.getId()).filter(x -> x.getStatus() == GuildChallengeStatus.OPEN)
-                    .ifPresent(x -> x.ended(GuildChallengeStatus.EXPIRED)));
         }
         return ended;
     }
@@ -323,11 +339,11 @@ public class GuildMatches {
         }
     }
 
-    /** The open challenge of the first side to the second, of their size. */
+    /** The challenge of the first side to the second, of their size, that may be played now. */
     private GuildChallenge challenge(long challengeId, List<Side> sides, Instant now) {
         GuildChallenge c = challenges.lockById(challengeId).orElse(null);
-        if (c == null || !c.isOpen(now) || c.getFromGuildId() != sides.get(0).getGuildId() || c.getToGuildId() != sides.get(1).getGuildId()
-                || c.getPlayersPerSide() != sides.get(0).getAccountIds().size()) {
+        if (c == null || !c.isPlayable(now) || c.getFromGuildId() != sides.get(0).getGuildId()
+                || c.getToGuildId() != sides.get(1).getGuildId() || c.getPlayersPerSide() != sides.get(0).getAccountIds().size()) {
             throw GuildChallenges.gone();
         }
         return c;

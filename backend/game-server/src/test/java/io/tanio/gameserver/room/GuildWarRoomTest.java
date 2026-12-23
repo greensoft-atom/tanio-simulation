@@ -58,6 +58,7 @@ class GuildWarRoomTest {
         assertThat(first.getPhase()).isEqualTo(RoomMessages.ModeState.WARMUP);
         assertThat(first.getSecondsLeft()).isEqualTo(WARM_UP);
         assertThat(first.getGoal()).as("5 v 5: the first side to 30 kills").isEqualTo(30);
+        assertThat(first.getDominators()).as("KILLS: the dominators of the file stay out").isEmpty();
         for (long account = 1; account <= 10; account++) {
             Tank tank = kit.tankOf(room, account);
             assertThat(tank.team).isEqualTo(account <= 5 ? BLUE : RED);

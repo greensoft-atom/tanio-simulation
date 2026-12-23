@@ -25,9 +25,15 @@ public class GuildWarSettings {
     /** The queues (a ranked war, a Guild Clash) take squads of 5; a challenge is 5 v 5 or 10 v 10. */
     public static final int RANKED_SIZE = 5;
     public static final int MAX_SIZE = 10;
-    /** A challenge is open this long. */
+    /** A challenge for now is open this long. */
     public static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(10);
-    /** Open challenges that one guild may have sent. */
+    /** A challenge at a time (D183) is on a full minute, at least this far ahead... */
+    public static final Duration SCHEDULE_FROM = Duration.ofMinutes(15);
+    /** ...and at most this far. */
+    public static final Duration SCHEDULE_UNTIL = Duration.ofDays(7);
+    /** A challenge at a time waits this long at most for the other guild to agree, and never past its time. */
+    public static final Duration AGREE_WITHIN = Duration.ofHours(24);
+    /** Open or agreed challenges that one guild may have sent. */
     public static final int MAX_OPEN_CHALLENGES = 5;
     /** The challenges a guild may send in an hour, of any status: each one notifies the other guild's leaders. */
     public static final int MAX_CHALLENGES_PER_HOUR = 10;

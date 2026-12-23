@@ -18,7 +18,8 @@ The files never change while a process runs. A change is a release (§2).
 
 ## 2. Changing a value
 
-1. Change the value and raise `version.json` by 1.
+1. Change the value and raise `version.json` by 1. Before the first release the files change with the code and the version stays 1,
+   as no client has the old values yet.
 2. Run the tests of `tanio-game`. They check every rule of §4 and compare classes, buffs, shapes and the exp table with the client
    values in `docs/mobile-client/extracted`. A value that is meant to differ from the client: change the test too, and list the
    change in `tank-classes.md` §7.
@@ -123,7 +124,7 @@ A mode can be played only if its file exists and the game-server has its code: `
 | `bots` | `allowed` in this mode, and a new bot every `joinSeconds` (`min` to `max`). How many: the switch `bots.fill-to` |
 | `teams` | team modes only: seats and soft cap per team, a base per team (`team` 1, 2, … in order, a rectangle), base damage and heal per second (`game-modes.md` §6) |
 | `match` | match modes only: `timeLimitSeconds`, `intermissionSeconds`, `minHumans`, `minActiveSeconds`, `forfeitSeconds`, `overtimeSeconds` (0: a tie at the limit is a draw at once; Guild War 120) (`game-modes.md` §8, §9) |
-| `domination` | Domination only: the dominators and how they change hands (`game-modes.md` §8) |
+| `domination` | Domination, the centre of Guild Clash, and Guild War for its `DOMINATION` rule set (D183): the dominators and how they change hands (`game-modes.md` §8, §9, §12) |
 | `guildMatch` | the guild modes only (closed rooms, D174): `warmUpSeconds`, `startLevel` (every life; a respawn keeps half the level, but at least this), `respawnDelaySeconds`, `showUpPercent` (the share of a side that must be connected at the end of the warm-up) (`game-modes.md` §9) |
 | `kills` | Guild War only: `perPlayer`, the kills that win per starter of the larger side (6: 5 v 5 → 30) |
 
@@ -143,7 +144,7 @@ all, for example `battle.json: drones.offsets needs one offset per place on the 
 | `battle.json` | every part present; `max` 2–255; bands growing, the last one ends at `max` − 1; one skill-point number per level, none at level 1, not more points than the stats can take; 3 rising class-choice levels and the buff level within 2–max; respawn factor 0 to under 1; sizes and times above 0, nothing negative; shares 0–1; drone offsets −1 to 1, at least one per place of the largest drone count |
 | `buffs.json` | 1–254 buffs, index = position, bonuses not negative and at least one above 0 |
 | `shapes.json` | 1–255 types, index = position, health and size above 0, shares add up to 1 |
-| `modes/*.json` | `mode` matches the file; border inside the map, half size at most 500; 1–200 seats, soft cap ≤ seats; up to 65,535 shapes and 255 gems; `tankDistanceLater` ≤ `tankDistance`, at least one try; ranges with 0 ≤ min ≤ max. `modes/ffa.json` must exist. Each part only and always in its modes (`teams` in the team modes, `match` in the match modes, `domination`, `guildMatch`, `kills`); a match mode has teams and no bots; `overtimeSeconds` 0–600; `warmUpSeconds` 5–120, `startLevel` 1 to `levels.max`, `respawnDelaySeconds` 0–30, `showUpPercent` 1–100, `kills.perPlayer` 1–100; a guild mode has respawns |
+| `modes/*.json` | `mode` matches the file; border inside the map, half size at most 500; 1–200 seats, soft cap ≤ seats; up to 65,535 shapes and 255 gems; `tankDistanceLater` ≤ `tankDistance`, at least one try; ranges with 0 ≤ min ≤ max. `modes/ffa.json` must exist. Each part only and always in its modes (`teams` in the team modes, `match` in the match modes, `domination`, `guildMatch`, `kills`; `domination` may also be in Guild War, D183); a match mode has teams and no bots; `overtimeSeconds` 0–600; `warmUpSeconds` 5–120, `startLevel` 1 to `levels.max`, `respawnDelaySeconds` 0–30, `showUpPercent` 1–100, `kills.perPlayer` 1–100; a guild mode has respawns |
 | `bot-names.json` | §3.6 |
 | `version.json` | 1 or more |
 

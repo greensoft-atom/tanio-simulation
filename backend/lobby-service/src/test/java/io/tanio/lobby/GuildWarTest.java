@@ -8,16 +8,21 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.tanio.common.data.GameDay;
 import io.tanio.common.data.Seasons;
 import io.tanio.common.error.ApiException;
+import io.tanio.game.data.GameData;
 import io.tanio.game.data.Mode;
+import io.tanio.game.data.RuleSet;
 import io.tanio.game.ticket.JoinTicket;
 import io.tanio.game.ticket.TicketCodec;
 import io.tanio.lobby.game.application.GameNode;
 import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.game.application.NodeStatus;
+import io.tanio.lobby.guild.application.GuildChallenges;
 import io.tanio.lobby.guild.application.GuildMatches;
 import io.tanio.lobby.guild.application.GuildRatings;
 import io.tanio.lobby.guild.application.GuildWarNotReady;
 import io.tanio.lobby.guild.application.GuildWarSettings;
+import io.tanio.lobby.guild.domain.GuildChallenge;
+import io.tanio.lobby.guild.domain.GuildChallengeStatus;
 import io.tanio.lobby.guild.domain.GuildTier;
 import io.tanio.lobby.play.application.PartyNotReady;
 import io.tanio.lobby.play.application.PlayService;
@@ -25,8 +30,10 @@ import io.tanio.test.Answer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +66,10 @@ class GuildWarTest extends ApiTest {
     Seasons seasons;
     @Autowired
     GameDay gameDay;
+    @Autowired
+    GuildChallenges challenges;
+    @Autowired
+    GameData gameData;
 
     /** One guild of the test: its id and five members for long enough, the leader first. */
     private static final class Team {
@@ -108,6 +119,7 @@ class GuildWarTest extends ApiTest {
         NodeApi.Lineup lineup = nodes.node(2).lineups.get(0);
         assertThat(lineup.getGuildMatchId()).isEqualTo(room.getGuildMatchId());
         assertThat(lineup.isFriendly()).isFalse();
+        assertThat(lineup.getRuleSet()).isEqualTo(RuleSet.KILLS);
         assertThat(lineup.getSides()).extracting(NodeApi.Side::getTeam, NodeApi.Side::getGuildId, NodeApi.Side::getAccountIds)
                 .containsExactly(tuple(1, blue.guildId, blue.members), tuple(2, red.guildId, red.members));
         for (Long starter : starters(blue, red)) {
@@ -115,11 +127,15 @@ class GuildWarTest extends ApiTest {
             assertThat(ticket.getRoomId()).isEqualTo(room.getRoomId()).isNotEqualTo("2-7");
             assertThat(ticket.getMode().name()).isEqualTo("GUILD_WAR");
             assertThat(ticket.getGuildId()).isEqualTo(blue.members.contains(starter) ? blue.guildId : red.guildId);
+            assertThat(ticket.getBonusPct().toArray()[0]).as("NORMAL stats: the bonuses").isEqualTo(6.0);
+            assertThat(Long.bitCount(ticket.getClassMask())).as("the own classes").isEqualTo(3);
         }
         long id = room.getGuildMatchId();
         assertThat(status(id)).as("its room is marked before the tickets").isEqualTo("RESERVED");
         JsonNode details = get(ADMIN, "/admin/lobby/guild-matches/{id}", id).getBody();
         assertThat(details.get("kind").asText()).isEqualTo("RANKED");
+        assertThat(details.get("ruleSet").asText()).isEqualTo("KILLS");
+        assertThat(details.get("statPolicy").asText()).isEqualTo("NORMAL");
         assertThat(details.get("rated").asBoolean()).isTrue();
         assertThat(details.get("players")).hasSize(10);
 
@@ -263,10 +279,10 @@ class GuildWarTest extends ApiTest {
         Team red = team();
         Store store = new Store(blue, red, null) {
             @Override
-            public NodeApi.Lineup store() {
-                NodeApi.Lineup lineup = super.store();
+            public GuildMatches.Created store() {
+                GuildMatches.Created created = super.store();
                 db.update("UPDATE guild_match SET status = 'VOID', end_reason = 'ADMIN' WHERE id = ?", stored); // an admin, meanwhile
-                return lineup;
+                return created;
             }
         };
         assertThatThrownBy(() -> play.playGuildMatch(Mode.GUILD_WAR, starters(blue, red), versions(starters(blue, red)), store))
@@ -335,7 +351,7 @@ class GuildWarTest extends ApiTest {
         long fourth = post(red.members.get(0), "/social/guild/challenges", "{'guildId': " + blue.guildId + ", 'playersPerSide': 5}")
                 .at("challengeId").asLong();
         clock.goForward(Duration.ofMinutes(11));
-        matches.endLate();
+        challenges.expire();
         assertThat(challengeStatus(fourth)).isEqualTo("EXPIRED");
 
         String again = "{'guildId': " + blue.guildId + ", 'playersPerSide': 5}";
@@ -348,6 +364,169 @@ class GuildWarTest extends ApiTest {
         assertThat(tooMany.getBody().toString()).contains("an hour");
         clock.goForward(Duration.ofHours(1));
         assertThat(post(red.members.get(0), "/social/guild/challenges", again).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void aChallengeAtATimeIsAgreedThenStartedFromFiveMinutesBeforeItsTimeToTenAfterAndRemindsBothGuildsOnce() throws Exception {
+        Team blue = team();
+        Team red = team();
+        long lead = blue.members.get(0);
+        long redLead = red.members.get(0);
+        String toRed = "{'guildId': " + red.guildId + ", 'playersPerSide': 5";
+        Instant minute = clock.instant().truncatedTo(ChronoUnit.MINUTES);
+        Instant at = minute.plus(Duration.ofHours(1));
+        assertThat(post(lead, "/social/guild/challenges", toRed + ", 'startsAt': '" + at.plusSeconds(30) + "'}").errorCode())
+                .as("on a full minute").isEqualTo("VALIDATION_FAILED");
+        assertThat(post(lead, "/social/guild/challenges", toRed + ", 'startsAt': '" + minute.plus(Duration.ofMinutes(10)) + "'}")
+                .errorCode()).as("15 min ahead at least").isEqualTo("VALIDATION_FAILED");
+        assertThat(post(lead, "/social/guild/challenges", toRed + ", 'startsAt': '" + minute.plus(Duration.ofDays(8)) + "'}")
+                .errorCode()).as("7 days at most").isEqualTo("VALIDATION_FAILED");
+        assertThat(post(lead, "/social/guild/challenges", toRed + ", 'ruleSet': 'CLASH'}").getBody().toString())
+                .contains("KILLS or DOMINATION");
+        assertThat(post(lead, "/social/guild/challenges", toRed + ", 'statPolicy': 'FAIR'}").getBody().toString())
+                .contains("NORMAL or EQUAL");
+
+        Answer sent = post(lead, "/social/guild/challenges", toRed + ", 'ruleSet': 'DOMINATION', 'startsAt': '" + at + "'}");
+        assertThat(sent.getStatus()).as(sent.getBody().toString()).isEqualTo(200);
+        long id = sent.at("challengeId").asLong();
+        assertThat(sent.text("ruleSet")).isEqualTo("DOMINATION");
+        assertThat(sent.text("statPolicy")).isEqualTo("NORMAL");
+        assertThat(Instant.parse(sent.text("startsAt"))).isEqualTo(at);
+        assertThat(Instant.parse(sent.text("expiresAt"))).as("answered before its time").isEqualTo(at);
+        assertThat(code(() -> challenges.playableTo(id, red.guildId))).as("agreed first").isEqualTo("GUILD_CHALLENGE_NOT_YET");
+        assertThat(post(redLead, "/social/guild/challenges/{id}/cancel", null, id).errorCode()).as("open: only who challenged")
+                .isEqualTo("GUILD_CHALLENGE_GONE");
+        Team green = team();
+        Instant earliest = clock.instant().plus(GuildWarSettings.SCHEDULE_FROM).truncatedTo(ChronoUnit.MINUTES);
+        long soonest = post(lead, "/social/guild/challenges", "{'guildId': " + green.guildId + ", 'playersPerSide': 5, 'startsAt': '"
+                + earliest + "'}").at("challengeId").asLong();
+        assertThat(challengeStatus(soonest)).as("the minute of now + 15 min").isEqualTo("OPEN");
+        assertThat(post(lead, "/social/guild/challenges/{id}/cancel", null, soonest).text("status")).isEqualTo("CANCELLED");
+        assertThat(post(lead, "/social/guild/challenges/{id}/agree", null, id).errorCode()).as("the challenged guild agrees")
+                .isEqualTo("GUILD_CHALLENGE_GONE");
+        assertThat(post(red.members.get(1), "/social/guild/challenges/{id}/agree", null, id).errorCode()).isEqualTo("GUILD_NOT_ALLOWED");
+        Answer agreed = post(redLead, "/social/guild/challenges/{id}/agree", null, id);
+        assertThat(agreed.text("status")).as(agreed.getBody().toString()).isEqualTo("AGREED");
+        assertThat(Instant.parse(agreed.text("expiresAt"))).as("started by then").isEqualTo(at.plus(Duration.ofMinutes(10)));
+        assertThat(post(lead, "/social/guild/challenges", toRed + "}").errorCode()).as("an agreed one counts")
+                .isEqualTo("GUILD_CHALLENGE_OPEN");
+        assertThat(get(blue.members.get(3), "/social/guild/challenges").getBody()).anyMatch(c -> c.get("challengeId").asLong() == id);
+        long now = post(redLead, "/social/guild/challenges", "{'guildId': " + blue.guildId + ", 'playersPerSide': 5}").at("challengeId")
+                .asLong();
+        assertThat(post(lead, "/social/guild/challenges/{id}/agree", null, now).errorCode()).isEqualTo("GUILD_CHALLENGE_NOW");
+        assertThat(post(redLead, "/social/guild/challenges/{id}/cancel", null, now).text("status")).isEqualTo("CANCELLED");
+
+        assertThat(code(() -> challenges.playableTo(id, red.guildId))).isEqualTo("GUILD_CHALLENGE_NOT_YET");
+        assertThatThrownBy(() -> start(blue, red, id)).hasMessageContaining("challenge");
+        challenges.remind();
+        assertThat(remindedAt(id)).as("not yet").isNull();
+        clock.goForward(Duration.between(clock.instant(), at.minus(GuildChallenge.PLAY_BEFORE)).plusSeconds(1));
+        challenges.remind();
+        String reminded = remindedAt(id);
+        assertThat(reminded).isNotNull();
+        challenges.remind();
+        assertThat(remindedAt(id)).as("once").isEqualTo(reminded);
+        assertThat(challenges.playableTo(id, red.guildId).getStatus()).isEqualTo(GuildChallengeStatus.AGREED);
+
+        nodes.node(2).refusals.add("NODE_FULL");
+        Store store = new Store(blue, red, id);
+        assertThatThrownBy(() -> play.playGuildMatch(Mode.GUILD_WAR, starters(blue, red), versions(starters(blue, red)), store))
+                .hasMessageContaining("No game-server");
+        matches.notStarted(store.stored, true);
+        assertThat(challengeStatus(id)).as("no room: agreed again").isEqualTo("AGREED");
+        PlayService.GuildRoom room = start(blue, red, id);
+        NodeApi.Lineup lineup = nodes.node(2).lineups.get(nodes.node(2).lineups.size() - 1);
+        assertThat(lineup.getRuleSet()).isEqualTo(RuleSet.DOMINATION);
+        assertThat(lineup.isFriendly()).isTrue();
+        assertThat(challengeStatus(id)).isEqualTo("ACCEPTED");
+        JsonNode details = get(ADMIN, "/admin/lobby/guild-matches/{id}", room.getGuildMatchId()).getBody();
+        assertThat(details.get("ruleSet").asText()).isEqualTo("DOMINATION");
+        assertThat(details.get("statPolicy").asText()).isEqualTo("NORMAL");
+        assertThat(get(lead, "/social/guild/matches").at("items.0.ruleSet").asText()).isEqualTo("DOMINATION");
+
+        Instant later = clock.instant().truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofHours(2));
+        String toBlue = "{'guildId': " + blue.guildId + ", 'playersPerSide': 5, 'startsAt': '" + later + "'}";
+        long off = post(redLead, "/social/guild/challenges", toBlue).at("challengeId").asLong();
+        assertThat(post(lead, "/social/guild/challenges/{id}/agree", null, off).text("status")).isEqualTo("AGREED");
+        assertThat(post(lead, "/social/guild/challenges/{id}/cancel", null, off).text("status")).as("either guild calls it off")
+                .isEqualTo("CANCELLED");
+        long late = post(redLead, "/social/guild/challenges", toBlue).at("challengeId").asLong();
+        assertThat(post(lead, "/social/guild/challenges/{id}/agree", null, late).text("status")).isEqualTo("AGREED");
+        clock.goForward(Duration.between(clock.instant(), later));
+        assertThat(post(redLead, "/social/guild/challenges/{id}/cancel", null, late).errorCode()).as("not from its time on")
+                .isEqualTo("GUILD_CHALLENGE_GONE");
+        clock.goForward(GuildChallenge.PLAY_AFTER);
+        assertThat(code(() -> challenges.playableTo(late, blue.guildId))).as("10 min after its time").isEqualTo("GUILD_CHALLENGE_GONE");
+        challenges.expire();
+        assertThat(challengeStatus(late)).as("not started").isEqualTo("EXPIRED");
+
+        Instant before = clock.instant();
+        String inTwoDays = "{'guildId': " + blue.guildId + ", 'playersPerSide': 5, 'startsAt': '"
+                + before.truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofDays(2)) + "'}";
+        Answer far = post(redLead, "/social/guild/challenges", inTwoDays);
+        assertThat(Instant.parse(far.text("expiresAt"))).as("answered within 24 h")
+                .isBetween(before.plus(GuildWarSettings.AGREE_WITHIN), clock.instant().plus(GuildWarSettings.AGREE_WITHIN));
+        clock.goForward(GuildWarSettings.AGREE_WITHIN.plusSeconds(1));
+        challenges.expire();
+        assertThat(challengeStatus(far.at("challengeId").asLong())).as("nobody agreed").isEqualTo("EXPIRED");
+
+        long toGreen = post(redLead, "/social/guild/challenges", "{'guildId': " + green.guildId + ", 'playersPerSide': 5, 'startsAt': '"
+                + clock.instant().truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofHours(3)) + "'}").at("challengeId").asLong();
+        assertThat(post(green.members.get(0), "/social/guild/challenges/{id}/agree", null, toGreen).text("status")).isEqualTo("AGREED");
+        assertThat(post(ADMIN, "/admin/lobby/guilds/{id}/disband", "{'reason': 'a test'}", green.guildId).getStatus()).isEqualTo(200);
+        assertThat(challengeStatus(toGreen)).as("a disbanded guild's challenges end with it").isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void everyTicketOfAMatchWithEqualStatsHasNoBonusesAndNoItemsAndEveryClass() throws Exception {
+        Team blue = team();
+        Team red = team();
+        long starter = red.members.get(2);
+        profiles.equipment.put(starter, Collections.singletonMap("MINE", 3));
+        long id = post(blue.members.get(0), "/social/guild/challenges", "{'guildId': " + red.guildId + ", 'playersPerSide': 5,"
+                + " 'statPolicy': 'EQUAL'}").at("challengeId").asLong();
+        PlayService.GuildRoom room = start(blue, red, id);
+        assertThat(nodes.node(2).lineups.get(nodes.node(2).lineups.size() - 1).getRuleSet()).as("KILLS by default")
+                .isEqualTo(RuleSet.KILLS);
+        for (Long each : starters(blue, red)) {
+            assertEqualStats(codec.read(room.getAnswers().get(each).getTicket(), clock.instant()));
+        }
+        clock.goForward(Duration.ofSeconds(2));
+        Answer back = play(starter, "GUILD_WAR", 1);
+        assertThat(back.getStatus()).as(back.getBody().toString()).isEqualTo(200);
+        assertEqualStats(codec.read(back.text("ticket"), clock.instant()));
+        clock.goForward(Duration.ofSeconds(2));
+        JoinTicket own = codec.read(play(starter, "FFA", 1).text("ticket"), clock.instant());
+        assertThat(own.getRoomId()).as("its own room first").isEqualTo(room.getRoomId());
+        assertEqualStats(own);
+
+        assertThat(post(ADMIN, "/admin/lobby/guild-matches/{id}/void", "{'reason': 'a test'}", room.getGuildMatchId()).getStatus())
+                .isEqualTo(200);
+        clock.goForward(Duration.ofSeconds(2));
+        JoinTicket elsewhere = codec.read(play(starter, "FFA", 1).text("ticket"), clock.instant());
+        assertThat(elsewhere.getRoomId()).as("the lobby ended the match: its place is kicked").isNotEqualTo(room.getRoomId());
+        assertThat(nodes.node(2).kicks).contains(starter + ":DUPLICATE");
+        assertThat(elsewhere.getBonusPct().toArray()[0]).as("normal stats").isEqualTo(6.0);
+        assertThat(elsewhere.getItems()).containsOnly(org.assertj.core.api.Assertions.entry("MINE", 3));
+    }
+
+    private void assertEqualStats(JoinTicket ticket) {
+        assertThat(ticket.getBonusPct().toArray()).containsOnly(0.0);
+        assertThat(ticket.getItems()).isEmpty();
+        assertThat(Long.bitCount(ticket.getClassMask())).as("every class").isEqualTo(gameData.getClasses().all().size());
+    }
+
+    private static String code(Runnable call) {
+        try {
+            call.run();
+            return null;
+        } catch (ApiException e) {
+            return e.getCode();
+        }
+    }
+
+    private String remindedAt(long challengeId) {
+        return db.queryForObject("SELECT reminded_at FROM guild_challenge WHERE id = ?", String.class, challengeId);
     }
 
     @Test
@@ -699,15 +878,10 @@ class GuildWarTest extends ApiTest {
         }
 
         @Override
-        public NodeApi.Lineup store() {
+        public GuildMatches.Created store() {
             GuildMatches.Created created = matches.create(mode, teams.stream().map(Team::side).collect(Collectors.toList()), challengeId);
             stored = created.getGuildMatchId();
-            List<NodeApi.Side> sides = new ArrayList<>();
-            for (int i = 0; i < created.getSides().size(); i++) {
-                GuildMatches.Side side = created.getSides().get(i);
-                sides.add(new NodeApi.Side(i + 1, side.getGuildId(), side.getAccountIds()));
-            }
-            return new NodeApi.Lineup(created.getGuildMatchId(), created.isFriendly(), sides);
+            return created;
         }
 
         @Override

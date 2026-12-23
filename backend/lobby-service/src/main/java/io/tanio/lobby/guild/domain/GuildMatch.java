@@ -1,6 +1,7 @@
 package io.tanio.lobby.guild.domain;
 
 import io.tanio.game.data.Mode;
+import io.tanio.game.data.RuleSet;
 import java.time.Instant;
 import java.util.UUID;
 import javax.persistence.Entity;
@@ -25,10 +26,6 @@ import org.hibernate.annotations.Type;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class GuildMatch {
 
-    public static final String RULES_KILLS = "KILLS";
-    /** Guild Clash: points for kills and for holding the centre (D178). */
-    public static final String RULES_CLASH = "CLASH";
-    public static final String STATS_NORMAL = "NORMAL";
     /** End reasons of the lobby; the others are those of the room (GOAL, TIME, FORFEIT, VOID, DRAIN). */
     public static final String NO_ROOM = "NO_ROOM";
     /** The start failed after the match was stored: a starter banned meanwhile, the database, a bug. */
@@ -42,8 +39,10 @@ public class GuildMatch {
     @Enumerated(EnumType.STRING)
     private GuildMatchKind kind;
     private int playersPerSide;
-    private String ruleSet;
-    private String statPolicy;
+    @Enumerated(EnumType.STRING)
+    private RuleSet ruleSet;
+    @Enumerated(EnumType.STRING)
+    private StatPolicy statPolicy;
     private boolean rated;
     private boolean paid;
     private Long contestId;
@@ -66,14 +65,20 @@ public class GuildMatch {
     private String endReason;
     private Instant createdAt;
 
-    /** @param deadline the start, the warm-up, the time limit, the overtime and the end screen */
-    public static GuildMatch created(GuildMatchKind kind, int playersPerSide, boolean rated, boolean paid, Instant deadline,
-            Instant now) {
+    /**
+     * @param ruleSet  of the mode of the kind (D183)
+     * @param deadline the start, the warm-up, the time limit, the overtime and the end screen
+     */
+    public static GuildMatch created(GuildMatchKind kind, int playersPerSide, RuleSet ruleSet, StatPolicy statPolicy, boolean rated,
+            boolean paid, Instant deadline, Instant now) {
         GuildMatch m = new GuildMatch();
         m.kind = kind;
         m.playersPerSide = playersPerSide;
-        m.ruleSet = kind == GuildMatchKind.CLASH ? RULES_CLASH : RULES_KILLS;
-        m.statPolicy = STATS_NORMAL;
+        if (!ruleSet.fits(m.mode())) {
+            throw new IllegalArgumentException("The rule set " + ruleSet + " in a " + kind + " match");
+        }
+        m.ruleSet = ruleSet;
+        m.statPolicy = statPolicy;
         m.rated = rated;
         m.paid = paid;
         m.attempt = 1;

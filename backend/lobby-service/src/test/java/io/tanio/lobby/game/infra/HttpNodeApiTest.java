@@ -3,7 +3,9 @@ package io.tanio.lobby.game.infra;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.tanio.game.data.RuleSet;
 import io.tanio.lobby.StubHttp;
 import io.tanio.lobby.game.application.GameNode;
 import io.tanio.lobby.game.application.GameNodeSettings;
@@ -90,6 +92,19 @@ class HttpNodeApiTest {
         assertThat(api.reserve(node, "FFA", "1-7", 5).getRefusal()).isEqualTo("ROOM_FULL");
         stub.answer("POST", "/internal/reservations", 503, "{'error': {'code': 'ROOM_BUSY', 'message': 'late'}}");
         assertThat(api.reserve(node, "FFA", "1-7", 5).getRefusal()).isEqualTo("ROOM_BUSY");
+    }
+
+    @Test
+    void aGuildMatchRoomGetsItsLineupWithTheRuleSet() throws Exception {
+        stub.answer("POST", "/internal/reservations", 200, "{'roomId': '1-8', 'expiresAt': '2026-12-22T12:00:30Z'}");
+        NodeApi.Lineup lineup = new NodeApi.Lineup(7, true, RuleSet.DOMINATION, Arrays.asList(
+                new NodeApi.Side(1, 11, Arrays.asList(1L, 2L)), new NodeApi.Side(2, 12, Arrays.asList(3L, 4L))));
+        assertThat(api.reserve(node, "GUILD_WAR", lineup).getRoomId()).isEqualTo("1-8");
+        JsonNode body = new ObjectMapper().readTree(stub.calls.get(0).getBody());
+        assertThat(body.get("mode").asText()).isEqualTo("GUILD_WAR");
+        assertThat(body.get("lineup").toString()).as("as the game-server reads it (D174, D183)").isEqualTo("{\"guildMatchId\":7,"
+                + "\"friendly\":true,\"ruleSet\":\"DOMINATION\",\"sides\":[{\"team\":1,\"guildId\":11,\"accountIds\":[1,2]},"
+                + "{\"team\":2,\"guildId\":12,\"accountIds\":[3,4]}]}");
     }
 
     @Test

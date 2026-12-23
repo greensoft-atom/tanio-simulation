@@ -279,13 +279,15 @@ CREATE TABLE guild_challenge (
   from_guild_id    BIGINT NOT NULL,
   to_guild_id      BIGINT NOT NULL,
   players_per_side INT NOT NULL,
-  rule_set         VARCHAR(16) COLLATE ascii_bin NOT NULL,
+  rule_set         VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- KILLS, DOMINATION
   starts_at        DATETIME(3) NULL,                        -- empty = now
-  status           VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- OPEN, ACCEPTED, DECLINED, CANCELLED, EXPIRED
+  status           VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- OPEN, AGREED (at a time), ACCEPTED, DECLINED, CANCELLED, EXPIRED
   created_by       BIGINT NOT NULL,
   guild_match_id   BIGINT NULL,
   created_at       DATETIME(3) NOT NULL,
-  expires_at       DATETIME(3) NOT NULL,
+  expires_at       DATETIME(3) NOT NULL,                    -- OPEN: answer by then; AGREED: start by then
+  stat_policy      VARCHAR(16) COLLATE ascii_bin NOT NULL DEFAULT 'NORMAL',  -- NORMAL, EQUAL
+  reminded_at      DATETIME(3) NULL,                        -- notify GUILD_CHALLENGE_SOON sent, 5 min before starts_at
   PRIMARY KEY (id),
   KEY ix_from_guild_id_status (from_guild_id, status),
   KEY ix_to_guild_id_status (to_guild_id, status),

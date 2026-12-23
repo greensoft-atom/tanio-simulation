@@ -86,6 +86,16 @@ public final class Match {
     }
 
     /**
+     * A match of an open room.
+     *
+     * @param changingTeams Tag (D176): tanks change their team during a match
+     * @param overtime      whether the overtime of the file plays after a tie ({@code MatchGoal.overtime})
+     */
+    public Match(ModeRules.Match rules, int teams, boolean changingTeams, boolean overtime) {
+        this(rules, teams, changingTeams, 0, null, overtime);
+    }
+
+    /**
      * A guild match (D174): its warm-up and the id of the lobby, which every final life carries.
      *
      * @param overtime whether the overtime of the file plays after a tie (not in the DOMINATION rule set, D183)

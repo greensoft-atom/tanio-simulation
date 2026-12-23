@@ -44,6 +44,7 @@ public class GuildService {
     private final PresenceLookup presence;
     private final GuildTreasury treasury;
     private final GuildRatings ratings;
+    private final GuildChallenges challenges;
     private final Transactions transactions;
 
     /** My guild with members, roles and presence; requests and invites only for the leader and the vices. */
@@ -383,8 +384,9 @@ public class GuildService {
     }
 
     /**
-     * All members leave without a wait; open requests and invites go; name and tag are free again. By the leader (its treasury is
-     * empty already), an admin or a deleted account: what is left in the treasury is written off.
+     * All members leave without a wait; open requests and invites go, pending challenges are cancelled; name and tag are free
+     * again. By the leader (its treasury is empty already), an admin or a deleted account: what is left in the treasury is written
+     * off.
      */
     private void disband(Guild guild) {
         treasury.writeOff(guild);
@@ -392,6 +394,7 @@ public class GuildService {
         guilds.members.deleteAll(all);
         guilds.requests.deleteOfGuild(guild.getId());
         guilds.invites.deleteOfGuild(guild.getId());
+        challenges.guildGone(guild.getId());
         guild.disband(guilds.now());
         guilds.guilds.saveAndFlush(guild);
         List<Long> accounts = all.stream().map(GuildMember::getAccountId).collect(Collectors.toList());

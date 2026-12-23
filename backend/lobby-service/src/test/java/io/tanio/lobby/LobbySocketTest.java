@@ -6,12 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.common.data.Settings;
+import io.tanio.game.data.RuleSet;
 import io.tanio.lobby.game.application.GameNodes;
 import io.tanio.lobby.game.application.NodeApi;
+import io.tanio.lobby.guild.application.GuildChallenges;
 import io.tanio.lobby.guild.application.GuildCreation;
 import io.tanio.lobby.guild.application.GuildDirectory;
 import io.tanio.lobby.guild.application.GuildJoins;
 import io.tanio.lobby.guild.application.GuildService;
+import io.tanio.lobby.guild.domain.GuildChallenge;
 import io.tanio.lobby.guild.domain.JoinPolicy;
 import io.tanio.lobby.live.application.SocketService;
 import io.tanio.lobby.social.application.FriendService;
@@ -20,6 +23,7 @@ import io.tanio.test.TestClock;
 import io.tanio.test.TestDatabase;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -99,6 +103,8 @@ class LobbySocketTest {
     GuildDirectory directory;
     @Autowired
     ObjectMapper json;
+    @Autowired
+    GuildChallenges challenges;
     private final List<Client> clients = new ArrayList<>();
 
     @TestConfiguration
@@ -644,6 +650,70 @@ class LobbySocketTest {
             assertThat(lineup.getSides().get(0).getGuildId()).as("who challenged: Blue").isEqualTo(a.guildId);
             assertThat(db.queryForObject("SELECT status FROM guild_challenge WHERE id = ?", String.class, challengeId))
                     .isEqualTo("ACCEPTED");
+        } finally {
+            guildWar(false);
+        }
+    }
+
+    @Test
+    void anAgreedChallengeAtATimeRemindsBothGuildsAndStartsInItsWindowWithItsRules() throws Exception {
+        guildWar(true);
+        try {
+            WarGuild a = warGuild("WG");
+            WarGuild b = warGuild("WH");
+            readySquad(a);
+            readySquad(b);
+            Instant at = clock.instant().truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(30));
+            HttpHeaders headers = headers(a.members.get(0));
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            JsonNode challenge = json.readTree(http.postForEntity("/api/v1/social/guild/challenges", new HttpEntity<>("{\"guildId\":"
+                    + b.guildId + ",\"playersPerSide\":5,\"ruleSet\":\"DOMINATION\",\"statPolicy\":\"EQUAL\",\"startsAt\":\"" + at
+                    + "\"}", headers), String.class).getBody());
+            long challengeId = challenge.get("challengeId").asLong();
+            assertThat(b.lead().next("notify").at("/d/kind").asText()).isEqualTo("GUILD_CHALLENGE");
+            String accept = "{\"t\":\"squad.accept\",\"rid\":30,\"d\":{\"challengeId\":" + challengeId + "}}";
+            b.lead().send(accept);
+            assertThat(b.lead().next("error").at("/d/code").asText()).as("agreed first").isEqualTo("GUILD_CHALLENGE_NOT_YET");
+
+            assertThat(http.exchange("/api/v1/social/guild/challenges/" + challengeId + "/agree", HttpMethod.POST,
+                    new HttpEntity<>(headers(b.members.get(0))), String.class).getStatusCodeValue()).isEqualTo(200);
+            assertThat(a.lead().next("notify").at("/d/kind").asText()).isEqualTo("GUILD_CHALLENGE_AGREED");
+            b.lead().send(accept);
+            assertThat(b.lead().next("error").at("/d/code").asText()).as("30 min before").isEqualTo("GUILD_CHALLENGE_NOT_YET");
+
+            clock.goForward(Duration.between(clock.instant(), at.minus(GuildChallenge.PLAY_BEFORE)).plusSeconds(1));
+            challenges.remind();
+            for (WarGuild g : Arrays.asList(a, b)) {
+                for (Client phone : g.phones) {
+                    JsonNode soon = phone.next("notify").get("d");
+                    assertThat(soon.get("kind").asText()).as("every member").isEqualTo("GUILD_CHALLENGE_SOON");
+                    assertThat(soon.at("/data/challengeId").asLong()).isEqualTo(challengeId);
+                }
+            }
+            b.lead().send(accept);
+            b.lead().next("ok");
+            for (WarGuild g : Arrays.asList(a, b)) {
+                for (Client phone : g.phones) {
+                    assertThat(phone.next("match.found").at("/d/mode").asText()).isEqualTo("GUILD_WAR");
+                }
+            }
+            NodeApi.Lineup lineup = nodes.node(1).lineups.get(nodes.node(1).lineups.size() - 1);
+            assertThat(lineup.getRuleSet()).isEqualTo(RuleSet.DOMINATION);
+            assertThat(count("guild_match WHERE id = ? AND kind = 'CHALLENGE' AND rule_set = 'DOMINATION' AND stat_policy = 'EQUAL'",
+                    lineup.getGuildMatchId())).isEqualTo(1);
+            assertThat(db.queryForObject("SELECT status FROM guild_challenge WHERE id = ?", String.class, challengeId))
+                    .isEqualTo("ACCEPTED");
+
+            HttpHeaders back = headers(b.members.get(0));
+            back.setContentType(MediaType.APPLICATION_JSON);
+            long other = json.readTree(http.postForEntity("/api/v1/social/guild/challenges", new HttpEntity<>("{\"guildId\":"
+                    + a.guildId + ",\"playersPerSide\":5}", back), String.class).getBody()).get("challengeId").asLong();
+            assertThat(a.lead().next("notify").at("/d/kind").asText()).isEqualTo("GUILD_CHALLENGE");
+            assertThat(http.exchange("/api/v1/social/guild/challenges/" + other + "/cancel", HttpMethod.POST,
+                    new HttpEntity<>(headers(b.members.get(0))), String.class).getStatusCodeValue()).isEqualTo(200);
+            JsonNode cancelled = a.lead().next("notify").get("d");
+            assertThat(cancelled.get("kind").asText()).as("taken back").isEqualTo("GUILD_CHALLENGE_CANCELLED");
+            assertThat(cancelled.at("/data/challengeId").asLong()).isEqualTo(other);
         } finally {
             guildWar(false);
         }

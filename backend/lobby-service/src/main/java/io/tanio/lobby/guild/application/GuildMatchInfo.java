@@ -1,10 +1,12 @@
 package io.tanio.lobby.guild.application;
 
+import io.tanio.game.data.RuleSet;
 import io.tanio.lobby.guild.domain.GuildMatch;
 import io.tanio.lobby.guild.domain.GuildMatchKind;
 import io.tanio.lobby.guild.domain.GuildMatchPlayer;
 import io.tanio.lobby.guild.domain.GuildMatchSide;
 import io.tanio.lobby.guild.domain.GuildMatchStatus;
+import io.tanio.lobby.guild.domain.StatPolicy;
 import java.time.Instant;
 import java.util.List;
 import lombok.Value;
@@ -15,6 +17,8 @@ public class GuildMatchInfo {
     long guildMatchId;
     GuildMatchKind kind;
     int playersPerSide;
+    RuleSet ruleSet;
+    StatPolicy statPolicy;
     boolean rated;
     boolean paid;
     GuildMatchStatus status;
@@ -64,13 +68,13 @@ public class GuildMatchInfo {
 
     /** For the members of a guild: without the node and the room. */
     GuildMatchInfo withoutRoom() {
-        return new GuildMatchInfo(guildMatchId, kind, playersPerSide, rated, paid, status, null, null, matchId, createdAt, startedAt,
-                deadlineAt, endedAt, endReason, sides, players);
+        return new GuildMatchInfo(guildMatchId, kind, playersPerSide, ruleSet, statPolicy, rated, paid, status, null, null, matchId,
+                createdAt, startedAt, deadlineAt, endedAt, endReason, sides, players);
     }
 
     static GuildMatchInfo of(GuildMatch m, List<SideInfo> sides, List<PlayerInfo> players) {
-        return new GuildMatchInfo(m.getId(), m.getKind(), m.getPlayersPerSide(), m.isRated(), m.isPaid(), m.getStatus(), m.getNode(),
-                m.getRoomId(), m.getMatchId() == null ? null : m.getMatchId().toString(), m.getCreatedAt(), m.getStartedAt(),
-                m.getDeadlineAt(), m.getEndedAt(), m.getEndReason(), sides, players);
+        return new GuildMatchInfo(m.getId(), m.getKind(), m.getPlayersPerSide(), m.getRuleSet(), m.getStatPolicy(), m.isRated(),
+                m.isPaid(), m.getStatus(), m.getNode(), m.getRoomId(), m.getMatchId() == null ? null : m.getMatchId().toString(),
+                m.getCreatedAt(), m.getStartedAt(), m.getDeadlineAt(), m.getEndedAt(), m.getEndReason(), sides, players);
     }
 }

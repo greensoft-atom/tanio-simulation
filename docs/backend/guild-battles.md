@@ -44,7 +44,8 @@ Two new modes in game-server, `GUILD_WAR` and `GUILD_CLASH` (`game-modes.md`). A
   forfeit. Otherwise it plays with the players it has. In Guild Clash such a side plays on with 0 points while two
   or more sides are there; a side without a connected player for 30 s is out (no more points, last places).
 - **Leader commands** (`guild.md` §4) work here as in other team modes.
-- **Persistent bonuses** (cannon features, VIP) and equipment count in Guild War, Guild Clash, challenges and points events.
+- **Persistent bonuses** (cannon features, VIP) and equipment count in Guild War, Guild Clash, challenges (not with `EQUAL` stats)
+  and points events.
   The bonuses are capped at +25 % as everywhere.
 - **Equal stats**: with `stat_policy = EQUAL` there are no persistent bonuses and no equipment, and all 31 classes are open to
   everyone. This is the **default for tournaments**, so the better team wins, not the richer one. The admin can change it per
@@ -61,9 +62,11 @@ again if it held it, it can't win, and it comes after the sides still in. Every 
 (`match.place`, `match.teamScore`); a tie at the top at 10 min is a draw, and sides with as many points share a place. The
 lobby's clash queue and the rewards by place: step 4h part 4 (§4, §6).
 
-**Phase 5 design (step 5c, D183)**: the lineup carries the match's `ruleSet` and the lobby its `statPolicy`. Part 1 ✔: the
-game-server plays the `DOMINATION` rule set from the lineup (`game-modes.md` §9); part 2: the lobby (equal stats, challenges at a
-time).
+**As built (step 5c, D183)**: the lineup carries the match's `ruleSet` and the lobby keeps its `statPolicy`. Part 1: the
+game-server plays the `DOMINATION` rule set from the lineup (`game-modes.md` §9). Part 2: the lobby stores both from the challenge
+(the queues: their mode's own rule set, `NORMAL`), sends the rule set and signs every ticket of an `EQUAL` match so; a `/play` of
+another mode while the player has a place in the room also gets such a ticket, and a place in the room of a match that the lobby
+ended is kicked first.
 
 | Rule | Value |
 |---|---|
@@ -110,21 +113,21 @@ Blue is the squad that waited longer, or the guild that challenged. Challenges a
 {guildId, playersPerSide}` by the leader or a vice, open 10 min, at most 5 open per guild and one to the same guild; the
 leader and vices of the other guild get `notify GUILD_CHALLENGE` and decline over REST or accept with `squad.accept` (both squads
 ready). A challenge whose start finds no room is open again. The guild boards are `GET /social/guild-boards?board=rating|week`
-(top 100, read again after 30 s). The tiers and the board `season-points` came with step 5b (§5.1); the scheduled challenges
-come with step 5c.
+(top 100, read again after 30 s). The tiers and the board `season-points` came with step 5b (§5.1); the challenges at a time
+with step 5c (below).
 
 **As built (step 4h part 4, D179)**: the opener queues a squad of 5 for the clash with `squad.queue {mode: GUILD_CLASH}`
 (`lobby.md` §11). The clash queue has its own switch (`mode.GUILD_CLASH.enabled`) and the hours of the ranked queue. Every 4
 squads start in the order of their wait, and the 3 left start when the first of them has waited 60 s; the order of the wait gives
 the teams 1–4. A clash is never rated and has no challenges.
 
-**Phase 5 design (step 5c, D183)**, challenges at a time:
+**As built (step 5c, D183)**, challenges at a time:
 
 | Rule | Value |
 |---|---|
-| Send | `POST /social/guild/challenges {guildId, playersPerSide, ruleSet?, statPolicy?, startsAt?}`: `KILLS` and `NORMAL` by default; `startsAt` on a full minute, 15 min to 7 days ahead. Without `startsAt` as built (immediate, open 10 min). The limits (5 open, one to the same guild) count the agreed ones too |
-| Agree | the other guild's leader or a vice: `POST /social/guild/challenges/{id}/agree` → `AGREED`; an open challenge at a time expires after 24 h or at its time. Both guilds can cancel until the time; a start that finds no room makes it `AGREED` again |
-| Play | from 5 min before the time (`notify GUILD_CHALLENGE_SOON` once, marked in `reminded_at`, to the leaders, vices and open squads of both guilds) until 10 min after it, the challenged guild's opener starts it with `squad.accept` as now; then `EXPIRED`. Still friendly: nothing for the guilds |
+| Send | `POST /social/guild/challenges {guildId, playersPerSide, ruleSet?, statPolicy?, startsAt?}`: `KILLS` and `NORMAL` by default; `startsAt` on a full minute, 15 min (the minute of now + 15 min counts) to 7 days ahead. Without `startsAt` as built (immediate, open 10 min). The limits (5 open, one to the same guild) count the agreed ones too |
+| Agree | the other guild's leader or a vice: `POST /social/guild/challenges/{id}/agree` → `AGREED` (the leaders and vices of who challenged get `notify GUILD_CHALLENGE_AGREED`; a challenge for now: `GUILD_CHALLENGE_NOW`); an open challenge at a time expires after 24 h or at its time. Both guilds can cancel an agreed one until the time (`…/cancel`); as when who challenged takes back an open one, the other's leaders and vices get `notify GUILD_CHALLENGE_CANCELLED`, after the reminder every member of both guilds. A disbanded guild's pending challenges are cancelled so. A start that finds no room makes it `AGREED` again (not when an admin ended the match meanwhile) |
+| Play | from 5 min before the time (`notify GUILD_CHALLENGE_SOON` once, marked in `reminded_at`, to every member of both guilds, so the squads form) until 10 min after it, the challenged guild's opener starts it with `squad.accept` as now (before: `GUILD_CHALLENGE_NOT_YET`); then `EXPIRED`. The job of the challenges (expiry, reminder) runs every minute. Still friendly: nothing for the guilds |
 
 | Tier | Bronze | Silver | Gold | Platinum | Diamond |
 |---|---|---|---|---|---|

@@ -123,8 +123,9 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `GUILD_CHALLENGER_NOT_READY` | 409 | `squad.accept`: the guild that challenged has no full and ready squad of that size now |
 | `GUILD_WAR_TOO_NEW` · `GUILD_WAR_QUEUE_CLOSED` | 409 | a member plays guild wars after `guild.treasury-member-hours` (24 h) in the guild · the guild queues (ranked war and Guild Clash) are closed at this hour (`guild-war.open-hours`) |
 | `GUILD_WAR_NOT_READY` | 409 | in `squad.failed` (D175): `accountIds` of the squad's own starters that can't play now (no socket, a game or ticket, other game data than most starters, banned, a new member; empty: players of another guild); nobody plays |
-| `GUILD_CHALLENGE_SELF` · `GUILD_CHALLENGE_OPEN` · `GUILD_CHALLENGE_LIMIT` | 409 | `POST /social/guild/challenges`: your own guild · your guild has an open challenge to this guild · your guild has 5 open ones, or sent 10 in the last hour |
-| `GUILD_CHALLENGE_GONE` | 409 | the challenge isn't open any more (ran out after 10 min, declined, cancelled, accepted), or it isn't to or from your guild |
+| `GUILD_CHALLENGE_SELF` · `GUILD_CHALLENGE_OPEN` · `GUILD_CHALLENGE_LIMIT` | 409 | `POST /social/guild/challenges`: your own guild · your guild has an open or agreed challenge to this guild · your guild has 5 open or agreed ones, or sent 10 in the last hour |
+| `GUILD_CHALLENGE_GONE` | 409 | the challenge isn't open any more (ran out, declined, cancelled, accepted; an agreed one can't be cancelled from its time on), or it isn't to or from your guild |
+| `GUILD_CHALLENGE_NOW` · `GUILD_CHALLENGE_NOT_YET` | 409 | `…/agree`: a challenge for now isn't agreed, it is started with a ready squad · `squad.accept`: a challenge at a time that isn't agreed yet, or more than 5 min before its time (D183) |
 | `GUILD_MATCH_NOT_FOUND` · `GUILD_MATCH_ENDED` | 404 · 409 | admin endpoints: no such guild match · it ended already. `GUILD_MATCH_ENDED` also in `squad.failed`: an admin ended the match while its room opened |
 | `GUILD_NAME_INVALID` · `GUILD_NAME_NOT_ALLOWED` | 400 | guild name or tag: not the format of `guild.md` §7.1 · a blocked word |
 | `GUILD_NAME_TAKEN` · `GUILD_TAG_TAKEN` | 409 | another guild has this name or tag (without case) |
@@ -287,17 +288,17 @@ Guild War (step 4g, `guild-battles.md` §3–§7, D175). Squads, the ranked queu
 
 | Method & path | Purpose | Step |
 |---|---|---|
-| `GET /social/guild/matches?limit=&cursor=` | any member: my guild's guild matches, newest first: kind, rated, paid, status, end reason, the sides with their guild, kills, place, rating before and after and treasury income | 4g ✔ |
-| `GET /social/guild/challenges` | any member: the open challenges that my guild sent or got, oldest first | 4g ✔ |
-| `POST /social/guild/challenges {guildId, playersPerSide}` | leader or vice: challenge another guild to a friendly match, 5 v 5 or 10 v 10, open 10 min. Its leader and vices get `notify GUILD_CHALLENGE`; its opener accepts with `squad.accept` | 4g ✔ |
-| `POST /social/guild/challenges/{id}/decline` · `…/cancel` | leader or vice of the challenged guild (who challenged gets `notify GUILD_CHALLENGE_DECLINED`) · of the guild that challenged | 4g ✔ |
+| `GET /social/guild/matches?limit=&cursor=` | any member: my guild's guild matches, newest first: kind, rule set, stat policy, rated, paid, status, end reason, the sides with their guild, kills, place, rating before and after and treasury income | 4g ✔, 5c ✔ |
+| `GET /social/guild/challenges` | any member: the pending challenges that my guild sent or got (`OPEN`, or `AGREED` at a time), oldest first: `{challengeId, from, to, playersPerSide, ruleSet, statPolicy, startsAt, status, createdBy, guildMatchId, createdAt, expiresAt}` | 4g ✔, 5c ✔ |
+| `POST /social/guild/challenges {guildId, playersPerSide, ruleSet?, statPolicy?, startsAt?}` | leader or vice: challenge another guild to a friendly match, 5 v 5 or 10 v 10, `KILLS` (default) or `DOMINATION`, `NORMAL` (default) or `EQUAL` stats. For now: open 10 min, its opener accepts with `squad.accept`. At a time (`startsAt` a full minute, 15 min to 7 days ahead; the minute of now + 15 min counts): answered within 24 h and before its time. Its leader and vices get `notify GUILD_CHALLENGE` | 4g ✔, 5c ✔ |
+| `POST /social/guild/challenges/{id}/agree` | leader or vice of the challenged guild: yes to a challenge at a time (`AGREED`, who challenged gets `notify GUILD_CHALLENGE_AGREED`); from 5 min before its time to 10 min after it the opener starts it with `squad.accept` (D183) | 5c ✔ |
+| `POST /social/guild/challenges/{id}/decline` · `…/cancel` | leader or vice of the challenged guild: no to an open challenge (who challenged gets `notify GUILD_CHALLENGE_DECLINED`) · of the guild that challenged: take back an open one; of either guild: call off an agreed one before its time. Both ways the other's leaders and vices get `notify GUILD_CHALLENGE_CANCELLED`, after the reminder every member of both guilds | 4g ✔, 5c ✔ |
 | `GET /social/guild-boards?board=rating\|week\|season-points` | the top 100 guilds by rating (rated wars, the rating of this season) or by guild points of this game week or season, read again after 30 s: `{board, periodKey, entries [{rank, guild, value, rankedWars, tier}], readAt}`; `periodKey` null for the rating and before the first season | 4g ✔, 5b ✔ |
 
 Phase 5 (contests, `guild-battles.md` §5):
 
 | Method & path | Purpose |
 |---|---|
-| `POST /social/guild/challenges {…, ruleSet?, statPolicy?, startsAt?}` · `POST /social/guild/challenges/{id}/agree` | a challenge at a time; the other guild's leader or a vice agrees (step 5c, D183) |
 | `GET /social/contests` · `GET /social/contests/{id}` | running, coming and the last 10 ended · rules, prizes, standings or bracket, my guild's entry (step 5d, D184) |
 | `PUT /social/guild/contests/{id}/entry {accountIds}` · `DELETE …` | tournament, leader or vice: register or change the roster of `playersPerSide` to `playersPerSide` + 3 players · withdraw (step 5f, D186) |
 | `POST /social/guild/contests/{id}/check-in` | tournament, leader or vice: the guild is present, from 20 to 5 min before the start (step 5f, D186) |

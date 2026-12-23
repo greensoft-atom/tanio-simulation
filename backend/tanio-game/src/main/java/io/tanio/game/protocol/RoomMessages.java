@@ -436,7 +436,10 @@ public final class RoomMessages {
          * holds each (0 = neutral); empty in other modes
          */
         List<DominatorState> dominators;
-        /** the score that wins the match: in Guild War the kills of a side; 0 where no score does (Domination) */
+        /**
+         * the score that wins the match: the kills of a side in Guild War by KILLS, the points in Guild Clash; 0 where no score does
+         * (Domination, Guild War by DOMINATION)
+         */
         int goal;
 
         static ModeState read(PacketReader r) {

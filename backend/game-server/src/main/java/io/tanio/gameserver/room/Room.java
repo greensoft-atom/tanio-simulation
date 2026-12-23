@@ -138,7 +138,7 @@ public final class Room {
             }
             int teams = rules.getTeams().count();
             this.goal = (MatchGoal) gameMode;
-            this.match = lineup == null ? new Match(rules.getMatch(), teams, goal.changesTeams())
+            this.match = lineup == null ? new Match(rules.getMatch(), teams, goal.changesTeams(), goal.overtime())
                     : new Match(rules.getMatch(), teams, rules.getGuildMatch().getWarmUpSeconds(), lineup.guildMatchId(), goal.overtime());
         } else {
             this.match = null;

@@ -105,6 +105,11 @@ public final class RoomKit {
         return manager.room(r.getRoomId());
     }
 
+    /** A room of the kit's manager, for example one that the internal API opened. */
+    public Room room(String roomId) {
+        return manager.room(roomId);
+    }
+
     public JoinTicket.JoinTicketBuilder ticket(long account, Room room) {
         Instant now = clock.instant();
         return JoinTicket.builder()

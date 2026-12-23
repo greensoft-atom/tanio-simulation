@@ -5,7 +5,6 @@ import io.tanio.common.error.ApiException;
 import io.tanio.game.data.Mode;
 import io.tanio.lobby.game.application.GameNode;
 import io.tanio.lobby.game.application.GameSwitchSettings;
-import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.guild.application.ChallengeInfo;
 import io.tanio.lobby.guild.application.GuildChallenges;
 import io.tanio.lobby.guild.application.GuildDirectory;
@@ -242,10 +241,13 @@ public class SquadService {
         return book.queue(me, mode, mode == Mode.GUILD_WAR ? matches.ratingOf(squad.getGuildId()) : 0, now);
     }
 
-    /** A challenge to my guild: my squad and the challenger's, both full and ready, start a friendly guild match. */
+    /**
+     * A challenge to my guild that may be started now (for now: open; at a time: agreed, 5 minutes before to 10 after it): my squad
+     * and the challenger's, both full and ready, start a friendly guild match.
+     */
     private SquadBook.Group accept(long me, long challengeId) {
         GuildDirectory.Membership guild = player(me);
-        ChallengeInfo challenge = challenges.openTo(challengeId, guild.getGuildId());
+        ChallengeInfo challenge = challenges.playableTo(challengeId, guild.getGuildId());
         if (!switches.isOpen(Mode.GUILD_WAR)) {
             throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode GUILD_WAR is closed now");
         }
@@ -315,10 +317,10 @@ public class SquadService {
         try {
             room = play.playGuildMatch(mode, starters, versions, new PlayService.GuildMatchStore() {
                 @Override
-                public NodeApi.Lineup store() {
+                public GuildMatches.Created store() {
                     GuildMatches.Created created = matches.create(mode, sides, challengeId);
                     stored[0] = created.getGuildMatchId();
-                    return lineup(created);
+                    return created;
                 }
 
                 @Override
@@ -388,15 +390,6 @@ public class SquadService {
 
     private static List<Long> squadIds(SquadBook.Group group) {
         return group.getSquads().stream().map(SquadBook.Snapshot::getSquadId).collect(Collectors.toList());
-    }
-
-    private static NodeApi.Lineup lineup(GuildMatches.Created created) {
-        List<NodeApi.Side> sides = new ArrayList<>();
-        for (int i = 0; i < created.getSides().size(); i++) {
-            GuildMatches.Side side = created.getSides().get(i);
-            sides.add(new NodeApi.Side(i + 1, side.getGuildId(), side.getAccountIds()));
-        }
-        return new NodeApi.Lineup(created.getGuildMatchId(), created.isFriendly(), sides);
     }
 
     /**

@@ -27,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import lombok.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -97,7 +98,7 @@ public final class InternalApi {
             throw new BadRequest("mode: unknown mode " + request.getMode());
         }
         if (request.getLineup() != null) {
-            Lineup lineup = lineup(mode, request, rooms.rulesOf(mode));
+            Lineup lineup = lineup(mode, request, () -> rooms.rulesOf(mode)); // read only for DOMINATION
             return answer(rooms.reserve(mode, null, lineup.accounts(), null, lineup), requestId);
         }
         if (mode.isClosed() && request.getRoomId() == null) {
@@ -130,7 +131,7 @@ public final class InternalApi {
      * another guild, every account on one side only, at most MAX_ACCOUNTS together. A side larger than the seats of a team is
      * ROOM_FULL (409).
      */
-    private static Lineup lineup(Mode mode, ReservationRequest request, ModeRules rules) {
+    private static Lineup lineup(Mode mode, ReservationRequest request, Supplier<ModeRules> rules) {
         LineupRequest l = request.getLineup();
         if (!mode.isClosed()) {
             throw new BadRequest("lineup: only for a guild mode (GUILD_WAR, GUILD_CLASH)");
@@ -175,7 +176,7 @@ public final class InternalApi {
     }
 
     /** The rule set of a lineup (D183): the mode's own without one; DOMINATION needs the dominators in the file of the mode. */
-    private static RuleSet ruleSet(Mode mode, String name, ModeRules rules) {
+    private static RuleSet ruleSet(Mode mode, String name, Supplier<ModeRules> rules) {
         if (name == null) {
             return RuleSet.defaultOf(mode);
         }
@@ -183,7 +184,7 @@ public final class InternalApi {
         if (ruleSet == null) {
             throw new BadRequest("lineup.ruleSet: " + (mode == Mode.GUILD_CLASH ? "CLASH" : "KILLS or DOMINATION") + " in " + mode);
         }
-        if (ruleSet == RuleSet.DOMINATION && rules.getDomination() == null) {
+        if (ruleSet == RuleSet.DOMINATION && rules.get().getDomination() == null) {
             throw new BadRequest("lineup.ruleSet: DOMINATION needs the dominators in the game data file of " + mode);
         }
         return ruleSet;

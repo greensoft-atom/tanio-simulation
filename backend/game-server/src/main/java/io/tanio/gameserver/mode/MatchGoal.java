@@ -18,15 +18,18 @@ public interface MatchGoal {
     /** At the time limit: the winner, or 0 for a draw. */
     int winnerAtTime();
 
-    /** The score of a team for ModeState: in Domination the dominators it holds, in Guild War its kills, in Guild Clash its points. */
+    /**
+     * The score of a team for ModeState: the dominators it holds in Domination and in the DOMINATION rule set of Guild War (D183), its
+     * kills in Guild War by kills, its points in Guild Clash.
+     */
     int score(int team);
 
-    /** The score that wins the match, for ModeState: in Guild War the kills of the goal, in Guild Clash its points; 0 in Domination. */
+    /** The score that wins the match, for ModeState: the kills of the goal in Guild War by kills, the points in Guild Clash; else 0. */
     default int goal() {
         return 0;
     }
 
-    /** The dominators of Domination, or the centre of Guild Clash, and who holds each; empty in other modes. */
+    /** The dominators of Domination and of Guild War's DOMINATION rule set, or the centre of Guild Clash; empty in other modes. */
     List<RoomMessages.DominatorState> dominators();
 
     /**
@@ -44,7 +47,10 @@ public interface MatchGoal {
     default void sideOut(int team) {
     }
 
-    /** Whether a tie at the time limit goes into the overtime of the mode's file (Guild War by kills, D174). */
+    /**
+     * Whether a tie at the time limit goes into the overtime of the mode's file (D174), in every room of the mode. False: a draw at
+     * once, whatever the file says (Domination, Guild Clash, D183).
+     */
     default boolean overtime() {
         return true;
     }

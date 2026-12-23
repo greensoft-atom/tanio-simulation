@@ -115,7 +115,8 @@ public final class Lineup {
 
     @Override
     public String toString() {
-        StringBuilder text = new StringBuilder("guild match ").append(guildMatchId).append(friendly ? " (friendly)" : "");
+        StringBuilder text = new StringBuilder("guild match ").append(guildMatchId).append(friendly ? " (friendly)" : "").append(", ")
+                .append(ruleSet);
         for (Side side : sides) {
             text.append(", team ").append(side.team).append(": guild ").append(side.guildId).append(' ').append(side.accountIds);
         }

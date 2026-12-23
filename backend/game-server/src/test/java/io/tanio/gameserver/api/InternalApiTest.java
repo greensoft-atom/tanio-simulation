@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.game.protocol.Codes;
+import io.tanio.game.protocol.RoomMessages;
 import io.tanio.game.result.LifeResult;
 import io.tanio.gameserver.config.GameJson;
 import io.tanio.gameserver.result.ResultSender;
@@ -148,6 +149,10 @@ class InternalApiTest {
         CompletableFuture<ApiResponse> byDomination = api.handle("POST", "/internal/reservations", body(domination), "rg5");
         kit.ticks(1);
         assertThat(byDomination.join().getStatus()).as("the rule set of a challenge (D183): %s", json(byDomination.join())).isEqualTo(200);
+        FakeConnection eleven = kit.join(11, kit.room(json(byDomination.join()).get("roomId").asText()));
+        RoomMessages.ModeState state = eleven.all(RoomMessages.ModeState.class).get(0);
+        assertThat(state.getDominators()).as("the room plays DOMINATION").hasSize(3);
+        assertThat(state.getGoal()).as("no kills that win").isZero();
         String[] wrongRules = {domination.replace("DOMINATION", "CLASH"), domination.replace("DOMINATION", "dominate")};
         for (int i = 0; i < wrongRules.length; i++) {
             CompletableFuture<ApiResponse> answer = api.handle("POST", "/internal/reservations", body(wrongRules[i]), "rr" + i);

@@ -159,6 +159,12 @@ public final class GuildClashMode implements GameMode, MatchGoal {
         return rules.getGoal();
     }
 
+    /** A tie at the time limit is a draw, with a shared place (D178). */
+    @Override
+    public boolean overtime() {
+        return false;
+    }
+
     @Override
     public List<RoomMessages.DominatorState> dominators() {
         return centre.states();

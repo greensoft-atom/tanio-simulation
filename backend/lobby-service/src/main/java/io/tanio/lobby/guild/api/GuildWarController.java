@@ -41,26 +41,40 @@ public class GuildWarController {
         return matches.mine(me, page);
     }
 
-    @Operation(summary = "The open challenges that my guild sent or got, oldest first")
+    @Operation(summary = "The pending challenges that my guild sent or got (OPEN, or AGREED at a time), oldest first")
     @GetMapping("/guild/challenges")
     List<ChallengeInfo> challenges(@CurrentAccount Long me) {
         return challenges.mine(me);
     }
 
-    @Operation(summary = "Leader or vice: challenge another guild to a friendly match, 5 v 5 or 10 v 10, open 10 minutes, at most"
-            + " 5 open. Its leader and vices get notify GUILD_CHALLENGE and accept with a ready squad (squad.accept)")
+    @Operation(summary = "Leader or vice: challenge another guild to a friendly match, 5 v 5 or 10 v 10, KILLS (default) or"
+            + " DOMINATION, NORMAL (default) or EQUAL stats; for now (open 10 min) or startsAt a full minute 15 min to 7 days ahead"
+            + " (the minute of now + 15 min counts; answered within 24 h, before its time). At most 5 pending, one to the same"
+            + " guild. Its leader and vices get notify GUILD_CHALLENGE")
     @PostMapping("/guild/challenges")
     ChallengeInfo challenge(@CurrentAccount Long me, @Valid @RequestBody ChallengeRequest request) {
-        return challenges.create(me, request.getGuildId(), request.getPlayersPerSide());
+        return challenges.create(me, request.getGuildId(), request.getPlayersPerSide(), request.getRuleSet(), request.getStatPolicy(),
+                request.getStartsAt());
     }
 
-    @Operation(summary = "Leader or vice of the challenged guild: no. Who challenged gets notify GUILD_CHALLENGE_DECLINED")
+    @Operation(summary = "Leader or vice of the challenged guild: yes to a challenge at a time (AGREED). The leaders and vices of who"
+            + " challenged get notify GUILD_CHALLENGE_AGREED; from 5 min before the time to 10 min after it the opener of the"
+            + " challenged guild's squad starts it with squad.accept")
+    @PostMapping("/guild/challenges/{id}/agree")
+    ChallengeInfo agree(@CurrentAccount Long me, @PathVariable("id") long id) {
+        return challenges.agree(me, id);
+    }
+
+    @Operation(summary = "Leader or vice of the challenged guild: no to an open challenge. Who challenged gets notify"
+            + " GUILD_CHALLENGE_DECLINED")
     @PostMapping("/guild/challenges/{id}/decline")
     ChallengeInfo decline(@CurrentAccount Long me, @PathVariable("id") long id) {
         return challenges.decline(me, id);
     }
 
-    @Operation(summary = "Leader or vice of the guild that challenged: take it back")
+    @Operation(summary = "Leader or vice: who challenged takes back an open challenge, or either guild calls off an agreed one"
+            + " before its time. The other guild's leaders and vices get notify GUILD_CHALLENGE_CANCELLED (after the reminder every"
+            + " member of both guilds)")
     @PostMapping("/guild/challenges/{id}/cancel")
     ChallengeInfo cancel(@CurrentAccount Long me, @PathVariable("id") long id) {
         return challenges.cancel(me, id);

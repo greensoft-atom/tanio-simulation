@@ -202,12 +202,12 @@ A Guild War room is **closed**: the lobby opens it for one guild match with its 
 on its side. It plays one match and closes. Squads, the queue, challenges, the rating and the rewards are the lobby's
 (`guild-battles.md` §3–§7, step 4g part 2).
 
-**Phases**: `WARMUP` (30 s from the opening, nothing takes damage) → `RUNNING` (10 min) → `OVERTIME` (2 min, only after a tie) →
-`INTERMISSION` (the end screen, 15 s) → the room closes and every player gets `Kick` `ROOM_CLOSED`.
+**Phases**: `WARMUP` (30 s from the opening, nothing takes damage) → `RUNNING` (10 min) → `OVERTIME` (2 min, only after a tie
+by `KILLS`) → `INTERMISSION` (the end screen, 15 s) → the room closes and every player gets `Kick` `ROOM_CLOSED`.
 
 | Part | As built |
 |---|---|
-| Mode file | `guild-war.json`: half size 200, 20 seats (10 per team), 380 shapes, 12 gems, bases Blue (−200, −200) to (−150, −150) and Red (150, 150) to (200, 200), no bots. `match`: `timeLimitSeconds` 600, `intermissionSeconds` 15 (the end screen), `minHumans` 1, `minActiveSeconds` 60, `forfeitSeconds` 30, `overtimeSeconds` 120. `guildMatch`: `warmUpSeconds` 30, `startLevel` 15, `respawnDelaySeconds` 5, `showUpPercent` 60. `kills`: `perPlayer` 6 |
+| Mode file | `guild-war.json`: half size 200, 20 seats (10 per team), 380 shapes, 12 gems, bases Blue (−200, −200) to (−150, −150) and Red (150, 150) to (200, 200), no bots. `match`: `timeLimitSeconds` 600, `intermissionSeconds` 15 (the end screen), `minHumans` 1, `minActiveSeconds` 60, `forfeitSeconds` 30, `overtimeSeconds` 120. `guildMatch`: `warmUpSeconds` 30, `startLevel` 15, `respawnDelaySeconds` 5, `showUpPercent` 60. `kills`: `perPlayer` 6. `domination`: for the rule set `DOMINATION` (below) |
 | Opening | `POST /internal/reservations` with a `lineup` (`realtime-and-rooms.md` §10): the guild match id, `friendly`, per side its team, guild and starters. Only a lineup opens a room of a guild mode; `/play` never places anybody there (`PLAY_MODE_CLOSED`) |
 | Who enters | the accounts of the lineup, on their side, at any time until the end screen; also while the node drains or the mode is switched off. The room holds no seats: an empty one stays open while its match is on, and ends it itself (`VOID`); one that nobody entered sends no result. A new ticket (a reservation with `roomId` and the account) answers with the side; anybody else gets `409 NOT_LISTED`, and the join of an account that isn't on it is refused (`ROOM_CLOSED`) |
 | Warm-up | no damage to tanks or shapes, from bodies, bullets, drones or bases; equipment is blocked; gems can't be taken; shots fly; shapes still push. Nobody gets exp before the match. The lives of the warm-up go on into the match (no `MATCH_START`) |

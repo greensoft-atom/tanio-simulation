@@ -1,6 +1,7 @@
 package io.tanio.lobby.game.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.tanio.game.data.RuleSet;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -43,11 +44,12 @@ public interface NodeApi {
         JsonNode raw;
     }
 
-    /** The lineup of a guild match room: the sides in team order. */
+    /** The lineup of a guild match room: the rule set (D183) and the sides in team order. */
     @Value
     class Lineup {
         long guildMatchId;
         boolean friendly;
+        RuleSet ruleSet;
         List<Side> sides;
     }
 
