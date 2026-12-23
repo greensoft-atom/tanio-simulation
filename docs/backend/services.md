@@ -81,7 +81,8 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | `GuildMembershipChanged` (guild id or null, version) | lobby | player: `player.guild_id`, sent on to ranking in `ProfileChanged` (step 4f, D173) |
 | `GuildPayoutIssued` (payoutId, guildId, blue, phraseId). Aggregate = the account | lobby | player: credit blue gems (`GUILD_PAYOUT`, once per payout id) |
 | `GuildRatingChanged` (guildId, rating, tier, points) | lobby | ranking: guild boards |
-| `ContestRewardIssued` (contestId, accountId, reward) | lobby | player: create a reward box (source `CONTEST`) |
+| `ContestRewardIssued` (contestId, reward, expiresAt; the account is the aggregate; 5a, D181) | lobby | player: create a reward box (source `CONTEST`, once per player and contest) |
+| `SystemNewsRequested` (sourceKey, category, title, body, pinned, publishAt?, expireAt?; the aggregate is what it tells about, a contest; 5a, D181) | lobby (later any service) | player: a `SYSTEM` news post, once per `sourceKey` |
 
 Events are JSON: `{eventId (UUID), type, aggregateId, occurredAt, payload}`. The relay
 retries with backoff and keeps the order per aggregate. A consumer handles an event and records

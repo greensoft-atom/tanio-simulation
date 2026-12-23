@@ -14,6 +14,8 @@ public interface NewsRepository extends JpaRepository<News, Long> {
             + " and (n.expireAt is null or n.expireAt > :now) order by n.pinned desc, n.publishAt desc")
     List<News> published(@Param("now") Instant now, Pageable limit);
 
+    boolean existsBySourceKey(String sourceKey);
+
     /** Every item, newest first, for the admin. */
     @Query("select n from News n where n.id < :beforeId order by n.id desc")
     List<News> history(@Param("beforeId") Long beforeId, Pageable limit);

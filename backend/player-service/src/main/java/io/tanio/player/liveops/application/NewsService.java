@@ -3,6 +3,7 @@ package io.tanio.player.liveops.application;
 import io.tanio.common.data.Cached;
 import io.tanio.common.data.Json;
 import io.tanio.common.error.ApiException;
+import io.tanio.common.events.SystemNewsRequested;
 import io.tanio.common.web.PageQuery;
 import io.tanio.common.web.PageResponse;
 import io.tanio.player.liveops.domain.News;
@@ -36,6 +37,7 @@ public class NewsService {
     static final int READ = 200;
     static final int TITLE_LENGTH = 80;
     static final int BODY_LENGTH = 4000;
+    static final int SOURCE_KEY_LENGTH = 60;
     private static final Pattern IMAGE_URL = Pattern.compile("https://[^\\s\"'<>]{1,247}");
     private static final Comparator<News> SHOWN_ORDER = Comparator.comparing(News::getPinned).reversed()
             .thenComparing(News::getPublishAt, Comparator.reverseOrder()).thenComparing(News::getId, Comparator.reverseOrder());
@@ -99,6 +101,33 @@ public class NewsService {
     @Transactional(propagation = Propagation.MANDATORY)
     public NewsInfo change(Long id, NewsChange wanted) {
         return save(find(id), wanted);
+    }
+
+    /**
+     * A post of a service (D181), published at once or at its time, in the transaction of the event inbox: once per source key, so
+     * the same event again (or another one with its key) changes nothing.
+     *
+     * @return false if a post with this key exists already
+     * @throws ApiException NEWS_INVALID for a post that can't be shown: the event is refused
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean fromSystem(SystemNewsRequested wanted) {
+        String key = wanted.getSourceKey();
+        if (key == null || key.trim().isEmpty() || key.length() > SOURCE_KEY_LENGTH) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NEWS_INVALID", "sourceKey: 1 to " + SOURCE_KEY_LENGTH + " characters");
+        }
+        if (news.existsBySourceKey(key)) {
+            return false;
+        }
+        NewsCategory category;
+        try {
+            category = NewsCategory.valueOf(String.valueOf(wanted.getCategory()));
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NEWS_INVALID", "category: one of NOTICE, EVENT, UPDATE, MAINTENANCE");
+        }
+        save(News.bySystem(key, clock.instant()), new NewsChange(category, wanted.getTitle(), wanted.getBody(), null, wanted.isPinned(),
+                NewsStatus.PUBLISHED, wanted.getPublishAt(), wanted.getExpireAt()));
+        return true;
     }
 
     /** Call it after the transaction. The other instances see the change after at most 60 seconds. */

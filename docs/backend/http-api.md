@@ -297,16 +297,18 @@ Phase 5 (contests, `guild-battles.md` §5):
 
 | Method & path | Purpose |
 |---|---|
-| `POST /social/guild/challenges {…, startsAt}` | a scheduled challenge |
-| `GET /social/contests?status=` · `GET /social/contests/{id}` | list · rules, prizes, standings or bracket, my guild's entry |
-| `POST /social/contests/{id}/registration` · `PUT …` · `DELETE …` | tournament, leader/vice: register `{starters, substitutes}` · change · withdraw |
-| `POST /social/contests/{id}/check-in` | confirm the guild is present |
+| `POST /social/guild/challenges {…, ruleSet?, statPolicy?, startsAt?}` · `POST /social/guild/challenges/{id}/agree` | a challenge at a time; the other guild's leader or a vice agrees (step 5c, D183) |
+| `GET /social/guild-boards?board=season-points` | the top 100 guilds by guild points of this season (step 5b, D182) |
+| `GET /social/contests` · `GET /social/contests/{id}` | running, coming and the last 10 ended · rules, prizes, standings or bracket, my guild's entry (step 5d, D184) |
+| `PUT /social/guild/contests/{id}/entry {accountIds}` · `DELETE …` | tournament, leader or vice: register or change the roster of `playersPerSide` to `playersPerSide` + 3 players · withdraw (step 5f, D186) |
+| `POST /social/guild/contests/{id}/check-in` | tournament, leader or vice: the guild is present, from 20 to 5 min before the start (step 5f, D186) |
 
 ## Internal endpoints (`/internal/**`, blocked by nginx, `X-Internal-Token`)
 
-Listed in `services.md` §2: battle profile, reservations, status, switches, sessions, kick, results, presence, news posting by the
-system (`POST /internal/news`, Phase 5), the guild fee (`POST /internal/players/{id}/guild-fee`, step 3e, `guild.md` §7.1) and `/internal/events` for
-outbox delivery. The game-server's endpoints: `realtime-and-rooms.md` §10.
+Listed in `services.md` §2: battle profile, reservations, status, switches, sessions, kick, results, presence, the guild fee
+(`POST /internal/players/{id}/guild-fee`, step 3e, `guild.md` §7.1) and `/internal/events` for outbox delivery. System news
+comes as the event `SystemNewsRequested` (Phase 5, D181), not through an endpoint. The game-server's endpoints:
+`realtime-and-rooms.md` §10.
 
 ## Admin endpoints (`/api/v1/admin/<service>/**`)
 

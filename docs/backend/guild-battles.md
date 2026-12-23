@@ -1,7 +1,7 @@
 # Guild Battles and Contests
 
-Status: **DESIGN v1.4**; Guild War is built (step 4g, D174, D175), Guild Clash too (step 4h, D178, D179): its room, queue and
-rewards by place. The contests come in Phase 5.
+Status: **DESIGN v1.5**; Guild War is built (step 4g, D174, D175), Guild Clash too (step 4h, D178, D179): its room, queue and
+rewards by place. The contests, the rule sets and the challenges at a time are designed for Phase 5 (D180–D186).
 Implements D40–D43, D61 (requirements R8, R12) and D165. Service: `lobby-service`, modules `guild` (matches, rating, boards),
 `live` (squads) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms (`game-modes.md` §9).
 Numbers marked **(default)** are starting values in config/seed data.
@@ -61,6 +61,14 @@ again if it held it, it can't win, and it comes after the sides still in. Every 
 (`match.place`, `match.teamScore`); a tie at the top at 10 min is a draw, and sides with as many points share a place. The
 lobby's clash queue and the rewards by place: step 4h part 4 (§4, §6).
 
+**Phase 5 design (step 5c, D183)**: the lineup carries the match's `ruleSet` and the lobby its `statPolicy`.
+
+| Rule | Value |
+|---|---|
+| `DOMINATION` | a Guild War room with 3 dominators (west, centre, east) and the Domination rules: a side that holds all 3 for 60 s wins (`GOAL`); at 10 min the side holding more, then the one with more dominator-seconds, else a draw; no overtime. The lineup gets `ruleSet` (internal API); `guild-war.json` gets a `domination` block, allowed in Guild War only for this rule set; `ModeState.dominators` in a Guild War room, which the client draws as in Domination (client work). Only for challenges and tournaments; the ranked queue keeps `KILLS` |
+| `EQUAL` | the lobby signs every ticket of such a match (the start and every way back in: `/play`, a reconnect to the own room) without the persistent bonuses, with every class open and without equipment (`bonusPct` 0, the full class mask, no items); the policy comes from the open guild match of the room. The game-server needs nothing new. Only for challenges and tournaments |
+| Schema | `guild_challenge.stat_policy` and `reminded_at` (at the end, `ALGORITHM=INSTANT`) |
+
 ## 3. Guild squad: how members get into a match
 
 A **squad** is the list of members who will fight. It's live lobby state (memory only), like a party
@@ -107,6 +115,14 @@ ready). A challenge whose start finds no room is open again. The guild boards ar
 squads start in the order of their wait, and the 3 left start when the first of them has waited 60 s; the order of the wait gives
 the teams 1–4. A clash is never rated and has no challenges.
 
+**Phase 5 design (step 5c, D183)**, challenges at a time:
+
+| Rule | Value |
+|---|---|
+| Send | `POST /social/guild/challenges {guildId, playersPerSide, ruleSet?, statPolicy?, startsAt?}`: `KILLS` and `NORMAL` by default; `startsAt` on a full minute, 15 min to 7 days ahead. Without `startsAt` as built (immediate, open 10 min). The limits (5 open, one to the same guild) count the agreed ones too |
+| Agree | the other guild's leader or a vice: `POST /social/guild/challenges/{id}/agree` → `AGREED`; an open challenge at a time expires after 24 h or at its time. Both guilds can cancel until the time; a start that finds no room makes it `AGREED` again |
+| Play | from 5 min before the time (`notify GUILD_CHALLENGE_SOON` once, marked in `reminded_at`, to the leaders, vices and open squads of both guilds) until 10 min after it, the challenged guild's opener starts it with `squad.accept` as now; then `EXPIRED`. Still friendly: nothing for the guilds |
+
 | Tier | Bronze | Silver | Gold | Platinum | Diamond |
 |---|---|---|---|---|---|
 | Rating | below 1100 | 1100 | 1250 | 1400 | 1600 |
@@ -123,12 +139,58 @@ DRAFT → REGISTRATION (tournament only) → RUNNING → FINISHED
 Each step is a conditional `UPDATE … WHERE status = ?`, and all contest state is in MySQL. After a lobby
 restart the scheduler continues where it stopped, and no step runs twice.
 
+**Phase 5 design (step 5d, D184)**: the engine is one job in the lobby, `ContestJob`, every 30 s under the job lock `contests` (held at
+most 1 min, so another start of the lobby takes over soon), with a bounded piece of work per run (200 rows); the starts of tournament
+matches run in the squad tick (every second). The states get one more, `CLOSING`, so the end of a contest can stop at any point and
+go on later:
+
+```
+DRAFT → REGISTRATION (tournament) → RUNNING → CLOSING → FINISHED
+   ↘──────────────↘──────────────────↘ CANCELLED
+```
+
+| Step of the close | One transaction each, so a crash repeats nothing |
+|---|---|
+| `RUNNING` → `CLOSING` | the places of the active guilds in `contest_entry.final_place` and one `contest_prize` row per placed guild (its blue gems, 0 or more, and the box), written with the status change |
+| Pay | per `contest_prize` row with `paid_at` empty, at most 200 per run: lock the guild; an active guild gets the treasury income (reason `CONTEST`, not within the daily cap) and one `ContestRewardIssued` per player of the guild who took part (if the contest has a box); a guild that is gone gets nothing; `paid_at` in both cases |
+| `CLOSING` → `FINISHED` | the news post (`SystemNewsRequested`, key `contest-<id>-end`, for a season `season-S3`) with the status change |
+
+| Rule | Value |
+|---|---|
+| Switch | `contest.enabled` (0 at the start): while 0 no contest is made or published (`CONTEST_OFF`); contests already running go on to their end. The seasons in the guild data (§5.1) don't depend on it |
+| Who | the admin makes points events and tournaments (`DRAFT`, then `publish`); the lobby makes the season contest itself |
+| Prizes | `contest.prizes` JSON: blue gems per place (`places`, a list) and per tier (season), and an optional `box` (a reward as in `liveops.md` §3) with `boxDays` (14). Checked when it is saved |
+| News | system posts with the keys `contest-<id>-open` (publish), `-cancel` and `-end`; the aggregate is the contest |
+| Players | `GET /social/contests` (running, coming and the last 10 ended) and `GET /social/contests/{id}` (rules, prizes, standings or bracket, my guild) |
+| Admin | `GET`, `POST /contests` · `PUT /contests/{id}` (a draft: everything; running: name and prizes) · `POST /contests/{id}/publish` · `…/cancel` (no prizes) · `GET /contests/{id}/standings`; tournaments also `POST /contests/{id}/bracket/{round}/{slot}/decide` · `…/replay` (`administration.md` §4.5) |
+| Pushes | `notify` with `CONTEST_*` kinds to the guilds that take part; broad news as system posts |
+| Schema | `contest_entry`: the index `(contest_id, points)`; `contest_bracket`: `status` (`WAITING`, `DUE`, `PLAYING`, `DECIDED`) and `decided_at` (a decided slot without a winner: both out); `contest_prize` stays one row per guild (the season's tier and top-10 prizes added up) |
+
 ### 5.1 Season
 
 Runs for the leaderboard season (4 weeks, D47). Final order = guild rating. A guild needs ≥ 10 ranked
 wars in the season to be placed. At the end, prizes are paid by tier and for the top 10, then ratings
 move halfway back to 1000 for the next season. Each guild row stores the season of its rating, so this step can be repeated
 after a crash without moving a rating twice.
+
+**Phase 5 design: seasons in the guild data (step 5b, D182)**, also while contests are off:
+
+| Rule | Value |
+|---|---|
+| Calendar | `Seasons` in `tanio-common` (taken from ranking's `Periods`): 28 game days from `season.first-day`, keys `S1`, `S2`, …. The lobby gets its own `season.first-day` with ranking's value and rules (a Monday, fixed once it has season data); the admin page sets both in one form. Before the first day there is no season |
+| Season points | every guild point (wars, clashes, tournament wins) goes to the week row and to the season row of the result's end; the board `season-points` (`GET /social/guild-boards?board=season-points[&season=S3]`) |
+| Wars that count | a rated war adds a ranked war to the week and season rows only when it didn't end by forfeit; `guild_stats.ranked_wars` (the rating board) counts every rated war |
+| Season rating | the season row of `guild_points` gets `rating`: the guild's rating after its last rated war that ended in the season. The season contest's order reads it, so it doesn't depend on when the close runs |
+| Halfway back | one rule (`GuildRatings.effective`): a stored rating of an earlier season (`guild_stats.rating_season`) counts as `1000 + (rating − 1000) / 2` once per season passed. The matcher, the start rating, the boards and the seeds use it; a rated war writes it, under the guild's lock, with the war's season (never an earlier one). `rating_season` 0 (rows from before 5b and new rows) means no season yet: the first war gives it its season without moving. No batch |
+| Tiers | by the effective rating: Bronze below 1100, Silver 1100, Gold 1250, Platinum 1400, Diamond 1600; on the guild page and the boards |
+| Schema | `guild_points.rating` (at the end, `ALGORITHM=INSTANT`); the setting `season.first-day` in the lobby |
+
+**Phase 5 design: the season contest (step 5d, D184)**:
+
+| Rule | Value |
+|---|---|
+| The contest | while contests are on, `ContestJob` makes the `SEASON` contest of the running season (`season_key` unique) with the default prizes of §6; made during a season, it still places by the whole season. An admin may change its prizes while it runs |
+| The close | when the season is over and no guild match that started before its end is open any more (at the latest 30 min after the end, `contest.close-after-minutes`): placed = the active guilds with ≥ 10 ranked wars in the season row (`contest.season-min-wars`), by the season rating, then more ranked wars, then the guild id; tier prizes plus the top 10, added up per guild; a box only if the contest has one (for the players of the guild who played a rated war in the season); the news post `season-S3` with the first three |
 
 ### 5.2 Points event
 
@@ -139,6 +201,17 @@ Example: "Domination weekend: most kills by guild members, Friday to Sunday".
 - A guild's total = its **10 best members (default)**, so a guild of 50 doesn't win by size alone.
 - Results count if the match ended inside the window. The contest closes 10 min after the window, so
   results that were delayed still arrive.
+
+**Phase 5 design (step 5e, D185)**:
+
+| Rule | Value |
+|---|---|
+| Rules | `contest.rules`: `modes` (of the modes that give guild exp: `TEAMS2`, `TEAMS4`, `TAG`, `DOMINATION`, so guild mates can't feed each other kills in FFA, and the guild modes don't count), `perKill`, `perWin`, `perThousandScore`, `topMembers` (10); `min_guild_level`; a window of at most 14 days |
+| A result | `ResultRecorded` with a `guildId` (ranking sends only those to the lobby), not `friendly`, its mode in `modes`, its end in the window, while the contest is `RUNNING`: `kills × perKill + (qualified win ? perWin : 0) + score / 1000 × perThousandScore`. Only for a member of that guild for `guild.treasury-member-hours` (24 h) who still is one, of a guild of `min_guild_level` |
+| Member points | `contest_member_score`: one row per player and contest, with the guild of its first points; results for another guild don't count (no carrying points from guild to guild) |
+| Guild points | `contest_entry.points` = the sum of its `topMembers` best members, written again with each result of the guild under the lock of its `contest_entry` row |
+| The close | 10 min after the window: the active guilds placed by points, then the guild id; prizes by place (§6: 5,000 · 3,000 · 2,000 · 1,000 for 4th–10th); a box for every member with points of a placed guild |
+| Publish | `DRAFT` → `RUNNING` (counting only inside the window) with the news post `contest-<id>-open`; cancel: no prizes |
 
 ### 5.3 Tournament
 
@@ -153,6 +226,20 @@ Example: "Domination weekend: most kills by guild members, Friday to Sunday".
   roster. Players who are in another game must leave it themselves.
 - **Tie after overtime**: the higher total score wins, then the better seed.
 - If neither side shows up, both are out and the next opponent advances.
+
+**Phase 5 design (step 5f, D186)**, in two parts (1: up to the bracket; 2: the matches and the end):
+
+| Rule | Value |
+|---|---|
+| Make | `max_guilds` 8, 16 or 32; `rules`: `playersPerSide` 5 or 10, `ruleSet` `KILLS` (default) or `DOMINATION`, `statPolicy` `EQUAL` (default) or `NORMAL`; `min_guild_level`; registration from `registration_opens_at` to `registration_closes_at`, at least 30 min before `starts_at`; prizes of §6. Publish: `REGISTRATION` with a news post |
+| Register | `PUT /social/guild/contests/{id}/entry {accountIds}` by the leader or a vice: a roster of `playersPerSide` to `playersPerSide` + 3 players (any of them may play), each a member for 24 h, one roster per player and tournament (`CONTEST_ROSTER_TAKEN`); `DELETE` withdraws. Changes until registration closes, then it is locked. Beyond `max_guilds` an entry is `WAITING`, in the order of registration |
+| Check-in | `POST …/check-in` by the leader or a vice from 20 to 5 min before the start. 5 min before the start the checked-in entries take the places (registered first, then the waiting list, each in the order of registration), the others are `OUT`; fewer than 4 cancels it (news `-cancel`). From its check-in until it is out, a guild can't queue, challenge or accept a challenge |
+| Bracket | made 5 min before the start: seeds by the effective rating; the size is the next power of 2 (at most `max_guilds`), the top seeds get a bye; the usual seed positions (1 v 16, 8 v 9, …). A slot is due at its round's time (`starts_at + (r − 1) × 20 min`; the final's games 20 min apart, the 3rd only at 1–1), or 3 min after the slots before it are decided if that is later |
+| Squads | 3 min before a slot is due the lobby opens a tournament squad for each guild. It belongs to the lobby: no opener, members only leave themselves; a squad of the guild that forms or waits in a queue closes (`squad.gone CONTEST`). Roster players join until it is full; `notify CONTEST_MATCH_SOON` to the roster. After a lobby restart the squads of the due slots open again |
+| Start | in the squad tick: both squads full and ready start the guild match (`CONTEST`, the contest's rule set, stat policy and size; never rated, no treasury); from 2 min after the slot was due, both with 60 % ready. A start that fails (no room) tries again. 3 min after it was due (or after the lobby's start, if later): a side with 60 % ready wins without a match; none: both are out and the next opponent gets a bye; ready but still no room: the better seed advances |
+| Result | the winner advances; a draw goes to the better seed (instead of "the higher total score": a draw in `KILLS` has equal kills). `VOID`, `DRAIN` or `TIMEOUT`: the better seed advances; an admin may decide a slot or play it again (`replay`: due in 3 min). A guild that is gone loses its slot. A win gives 30 guild points (week and season) and 2 × guild exp as a war |
+| The end | places 1, 2, 3 (both semi-final losers), 5 (the quarter-final losers), …; prizes; a box for the roster players who played; the news post |
+| Not built | the room reserve for tournaments (the matcher holding rooms free) |
 
 ## 6. Rewards
 
@@ -237,10 +324,10 @@ CREATED → RESERVED (room held) → PLAYING → FINISHED
 
 | Failure | Handling |
 |---|---|
-| The game-server crashes during a match | no result ever arrives. The lobby sees the restarted node in its status poll, waits 2 min for a spooled result, then sets VOID. No rating or rewards. Tournament matches are replayed at once |
+| The game-server crashes during a match | no result ever arrives. The lobby sees the restarted node in its status poll, waits 2 min for a spooled result, then sets VOID. No rating or rewards. Tournament matches are replayed at once (Phase 5 design, D186: the better seed advances, an admin may replay) |
 | The result is late (ranking was down) | it's spooled and arrives later. After 10 min past the match deadline the match is VOID; a later result doesn't change rating, treasury or bracket, but players keep their personal rewards |
 | The lobby restarts | queues and open squads are lost and reopened by the leader. Running matches go on, and scheduled matches and brackets continue from MySQL |
-| No room capacity at tournament time | avoided: the matcher stops opening new rooms in other modes when the free rooms equal the number of scheduled matches in the next 10 min |
+| No room capacity at tournament time | avoided: the matcher stops opening new rooms in other modes when the free rooms equal the number of scheduled matches in the next 10 min (not in Phase 5, D186: a start without a room tries again) |
 
 A contest prize has a unique key `(contest_id, guild_id)`, so it's paid once.
 
@@ -280,7 +367,7 @@ All columns: `database-schema.md` §6.2 and §6.3.
 
 Events published: `ContestRewardIssued` (→ player: reward box); the guild boards come from the lobby's own tables (D165), so
 there is no `GuildRatingChanged`. Events consumed: `MatchRecorded`, `ResultRecorded`. Contest announcements and results are posted
-as news through `POST /internal/news`.
+as news through `POST /internal/news` (Phase 5: the event `SystemNewsRequested`, D181).
 
 ## 10. Not in v1
 

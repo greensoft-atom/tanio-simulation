@@ -116,6 +116,24 @@ public class RewardBoxService {
         return info(box, Collections.emptyMap());
     }
 
+    /**
+     * The box of a guild contest for a player who took part (D181), in the transaction of the event inbox: once per player and
+     * contest (the unique key), also for a banned player.
+     *
+     * @return false if the player has it already
+     * @throws IllegalArgumentException for a reward that isn't a gift (checkGift): the event is refused
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean giveContest(long accountId, long contestId, Reward reward, Instant expiresAt) {
+        String ref = Long.toString(contestId);
+        if (boxes.existsByAccountIdAndSourceAndSourceRef(accountId, BoxSource.CONTEST, ref)) {
+            return false;
+        }
+        rewards.checkGift(reward);
+        boxes.save(RewardBox.of(accountId, BoxSource.CONTEST, ref, json.write(reward.toJson()), expiresAt, clock.instant()));
+        return true;
+    }
+
     private Reward reward(RewardBox box) {
         return Reward.read(json.tree(box.getReward()));
     }

@@ -58,6 +58,17 @@ Phase 4, LiveOps and the other modes, is designed (D158–D166; steps and target
 | 4g ✔ | Guild War: closed rooms for two guilds, squads in the lobby, the ranked queue by rating, challenges, rating, guild points, treasury income and guild exp from the result, guild boards, back into the room ([game-modes.md](docs/backend/game-modes.md) §9, [lobby.md](docs/backend/lobby.md) §11, [guild-battles.md](docs/backend/guild-battles.md); D165, D174, D175) |
 | 4h ✔ | Tag, Maze, Guild Clash. Part 1 ✔: Tag, where a killed tank plays on for the killer's team ([game-modes.md](docs/backend/game-modes.md) §10; D176). Part 2 ✔: Maze, free for all among walls (§11; D177). Part 3 ✔: the Guild Clash room, 3 or 4 guilds, points for kills and the centre, places (§12; D178). Part 4 ✔: the clash queue of the squads and the rewards by place ([guild-battles.md](docs/backend/guild-battles.md) §4, §6; D179) |
 
+Phase 5, guild contests, is designed (D180–D186; steps and targets in `docs/backend/architecture.md` §7); ✔ = built:
+
+| Step | What |
+|---|---|
+| 5a ✔ | system news and contest reward boxes, as events into player-service ([liveops.md](docs/backend/liveops.md) §3, §4; D181) |
+| 5b | seasons in the guild data: season points and board, the season rating, ratings halfway back, tiers ([guild-battles.md](docs/backend/guild-battles.md) §5.1; D182) |
+| 5c | the `DOMINATION` rule set and equal stats for guild matches, challenges at a time (§2, §4; D183) |
+| 5d | the contest engine and the season contest with its prizes (§5, §5.1; D184) |
+| 5e | points events: the 10 best members of each guild count, prizes by place (§5.2; D185) |
+| 5f | tournaments: registration, check-in, bracket, the matches started by the lobby, the best-of-3 final, prizes (§5.3; D186) |
+
 ## Dev quick start on the dev server (fully offline)
 
 ```bash

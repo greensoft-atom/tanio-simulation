@@ -67,7 +67,7 @@ to claim.
 | **Daily login** | a 7-day cycle calendar (`daily_login_rule(day 1..7, reward)`). One claim per game day. Blue gems per day: **100, 50, 50, 100, 50, 100, 200** = 650 per cycle. The 100 on day 1 pay the first cannon upgrade. After day 7 the cycle restarts. Missing a day doesn't reset the cycle; the player just continues. VIP multiplier on gem amounts |
 | **Birthday** | needs the player's birth **month and day** (set once on the profile, then locked; the year isn't stored). Claimable from the birthday through 6 days after, once per year. 29 February counts as 28 February in normal years. Only for an account older than 30 days; 300 blue (`reward.birthday-blue`) |
 | **Holiday** | admin-created campaigns `reward_campaign(name, starts_at, ends_at, reward, min_level, enabled)`, e.g. New Year, at most 60 days. Claimable once per account while the campaign is active; switched off, its unclaimed boxes stop too |
-| **Contest** | guild contests can give a box to every player who took part (`guild-battles.md` §6). Created from the `ContestRewardIssued` event (Phase 5) |
+| **Contest** | guild contests can give a box to every player who took part (`guild-battles.md` §6). Created from the `ContestRewardIssued` event (Phase 5). Built in step 5a (D181): `ContestRewardIssued {contestId, reward, expiresAt}`, the account as the aggregate, makes the box `CONTEST` with ref = the contest id, once per player and contest by the unique key; the lobby checks the reward when the contest is saved, player-service again (a bad one is refused and the event goes `DEAD`) |
 | **Admin grant / compensation** | one account: the admin creates a box, with an optional expiry. All accounts (e.g. after downtime): a campaign of the kind `COMPENSATION`, optionally only for accounts registered before a date |
 | **Gem gifts for new grades, guild payouts** | credited directly (no box). They show up in the wallet history |
 
@@ -95,6 +95,12 @@ the recent order."
   `publish_at`.
 - System posts (Phase 5): services create news through `POST /internal/news`, for example season results from ranking-service
   or contest announcements. Until then admins write every item.
+- **Built in step 5a (D181)**: a system post is the event `SystemNewsRequested {sourceKey, category, title, body, pinned,
+  publishAt?, expireAt?}` (title and body in English and Korean), not an HTTP call: the sender writes it in the transaction of
+  the change it tells about, and the outbox delivers it when player-service is back. player-service writes it `PUBLISHED` with
+  `author_type` `SYSTEM` and its `source_key`; a second event with the same key changes nothing. An admin edits or hides it like
+  any post. The lobby is the first sender (the contests); the aggregate of the event is the contest, so a post that can't be shown
+  (refused until it is `DEAD`) holds back only the later posts of its contest.
 
 ## 5. Admin tooling
 

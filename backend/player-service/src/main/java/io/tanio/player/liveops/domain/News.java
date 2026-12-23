@@ -37,8 +37,9 @@ public class News {
     private Instant publishAt;
     /** Empty = never. */
     private Instant expireAt;
-    /** ADMIN, or SYSTEM for posts of the services (Phase 5). */
+    /** ADMIN, or SYSTEM for posts of the services (D181). */
     private String authorType;
+    /** Only for a post of the system: its key, unique. */
     private String sourceKey;
     private Long createdBy;
     private Instant createdAt;
@@ -48,6 +49,15 @@ public class News {
         News news = new News();
         news.authorType = "ADMIN";
         news.createdBy = adminId;
+        news.createdAt = now;
+        return news;
+    }
+
+    /** A post of a service (SystemNewsRequested): no admin, and the sender's key. */
+    public static News bySystem(String sourceKey, Instant now) {
+        News news = new News();
+        news.authorType = "SYSTEM";
+        news.sourceKey = sourceKey;
         news.createdAt = now;
         return news;
     }
