@@ -656,7 +656,10 @@ public final class PacketBuilder {
         }
     }
 
-    /** Quick chat to everyone, or only to the speaker's team (its own included); emotes to everyone (game-protocol.md §5.1). */
+    /**
+     * Quick chat to everyone, or only to the speaker's team (its own included); emotes to everyone; battle commands to the guild mates
+     * of the sender on its team, the sender too (game-protocol.md §5.1).
+     */
     private void chats(PacketWriter w, Tank own) {
         WorldEvents e = world.events;
         for (int i = 0; i < e.chatTank.size(); i++) {
@@ -666,6 +669,13 @@ public final class PacketBuilder {
         }
         for (int i = 0; i < e.emoteTank.size(); i++) {
             w.begin(MessageType.TANK_EMOTE).u8(e.emoteTank.get(i)).u16(e.emoteId.get(i)).end();
+        }
+        Long guild = own.profile.getGuildId();
+        for (int i = 0; guild != null && i < e.orderTank.size(); i++) {
+            if (e.orderTeam.get(i) == own.team && guild.equals(e.orderGuild.get(i))) {
+                w.begin(MessageType.GUILD_ORDER).u8(e.orderTank.get(i)).u8(e.orderCommand.get(i)).u8(e.orderFlags.get(i))
+                        .i16(e.orderX.get(i)).i16(e.orderZ.get(i)).end();
+            }
         }
     }
 

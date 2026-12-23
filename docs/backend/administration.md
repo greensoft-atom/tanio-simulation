@@ -1,10 +1,10 @@
 # Administration: Admin API, Database, Server
 
-Status: **v2.6** (2026-12-23, R24–R35, D93–D172). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+Status: **v2.7** (2026-12-23, R24–R35, D93–D173). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
 §8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
 ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136), v2.2 boxes, campaigns and news (§4.3, step 4a,
 D159), v2.3 quests (§4.3, step 4b, D160), v2.4 the web page (§7, step 4c, D161), v2.5 matches (§4.4, §5, §7, step 4e, D171),
-v2.6 the guild treasury (§4.5, §5, §7, step 4f, D172).
+v2.6 the guild treasury (§4.5, §5, §7, step 4f, D172), v2.7 battle commands and guild cards (§4.5, §5, §7, step 4f, D173).
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -212,7 +212,7 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 | `POST /notices` ✔ | `{text, reason}`: a message to everybody with a socket (`notify NOTICE`); answer `{receivers}`; audit `NOTICE` |
 | `GET /sockets` · `POST /sockets/{accountId}/close` ✔ | sockets online, the oldest first (account, since, IP, client and game data version, last message, presence) · `{reason}`: close it with 4410, answer `{closed}`; audit `SOCKET_CLOSE`. To keep a player out: ban |
 | `GET /players/{id}/friends` · `POST /players/{id}/friends/{friendId}/remove` ✔ | a player's friends, open requests and blocks, also hidden players, and how many blocked the player · `{reason}`: end a friendship, both get `friend.removed`; audit `FRIEND_REMOVE` |
-| `PUT /catalog/{phrases\|emotes}/{id}` ✔ | `{enabled, reason}`: switch an entry on or off; the lobby uses it at once, phones after their next `hello` (a new `catalogVersion`). Answer `{found}`; audit `CATALOG_CHANGE` (target `CHAT_PHRASE` or `EMOTICON`). Texts change with an SQL file; guild commands come in Phase 4 |
+| `PUT /catalog/{phrases\|emotes\|commands}/{id}` ✔ | `{enabled, reason}`: switch an entry on or off (`commands`: the guild battle commands, step 4f); the lobby uses it at once, phones after their next `hello` (a new `catalogVersion`). Answer `{found}`; audit `CATALOG_CHANGE` (target `CHAT_PHRASE`, `EMOTICON` or `GUILD_COMMAND`). Texts change with an SQL file |
 | `GET /parties` · `POST /parties/{id}/break` ✔ | parties in memory, the oldest first (leader, members with card and presence, created) · `{reason}`: end a party, every member gets `party.gone BROKEN`; answer `{broken}` (false: no such party, and no audit row); audit `PARTY_BREAK` |
 | `GET /guilds?query=` · `GET /guilds/{id}` ✔ | search by id, name or tag prefix, every status, the newest first, at most 50 · the guild with status, exp, leader, created and disbanded time, members (account, role, joined), open requests and invites |
 | `POST /guilds/{id}/rename` ✔ | `{name?, tag?, reason}` for a bad name: the format rules and taken names are checked, not the blocked words (an admin chooses the new one). A new tag reaches the tanks with their next ticket; audit `GUILD_RENAME` with the old and new values |
@@ -220,6 +220,7 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 | `POST /guilds/{id}/treasury` ✔ | `{amount, reason}` with an `Idempotency-Key`: + or − (at most 1,000,000), never below 0 (`GUILD_TREASURY_TOO_LOW`), only an active guild; a ledger row `ADMIN` with the audit id; audit `GUILD_TREASURY`. Answer: the treasury as `GET` |
 | `POST /guilds/{id}/leader` ✔ | `{accountId, reason}`: a new leader from the members, for example when the leader is gone and nobody claims it; the old leader becomes a member; audit `GUILD_LEADER` |
 | `POST /guilds/{id}/disband` ✔ | `{reason}`: every member leaves at once, without the 24 h wait; name and tag are free again; what is left in the treasury is written off (`DISBAND`); audit `GUILD_DISBAND`. A guild that waits for its fee (`CREATING`) is removed; check the leader's wallet history first (§5) |
+| `POST /guilds/send-cards` ✔ | `{reason, leavers?}`: sends every active and disbanded guild and the members of the active ones to player-service and ranking again (`GuildChanged`, `GuildMembershipChanged`, `guild.md` §9), one transaction per guild; `leavers: true` also sends "in no guild" for every player who left a guild since step 4f (many events: after a rollback of the lobby or a restored database). Answer `{guilds, members, leavers}`; audit `GUILD_CARDS`. **Once after deploying step 4f**; harmless to repeat |
 | Contests (Phase 5): `GET`, `POST` `/contests` · `PUT /contests/{id}` · `POST /contests/{id}/publish` · `…/cancel` · `POST /contest-matches/{id}/decide` · `…/replay` | create and run contests (`guild-battles.md` §5) |
 
 ### 4.6 game-server: commands on the server ✔ (step 2b)
@@ -256,6 +257,7 @@ wait in `spool/` and are sent after the next start.
 | A guild says its match paid nothing | `GET /ranking/matches/{matchId}`: `counted`, and each member's `won` and `qualified`. No income when a member was on the losing team, fewer than 2 members won and qualified, one of them joined less than 24 h before the end, or the daily cap was reached (`todayIncome` of the treasury). No `MATCH` row at all for a counted match: a final life is missing, see the next row |
 | The nightly check reports a match | `match …: 2 of 3 final lives`: ranking never told the lobby. `GET /lobby/rooms` shows `refused` for the node: read ranking's log, fix the cause and move the file from `spool/refused/` back ("Ranking refused results"); the match then completes by itself. A life that is lost for good: the guild got no income for it; give it with `POST /lobby/guilds/{id}/treasury` if the guild asks |
 | A player says a guild payout is missing | `GET /lobby/guilds/{id}/treasury`: the `PAYOUT` row names the payout id in `refId`; `GET /player/players/{id}/wallet-history` has `GUILD_PAYOUT` with the same id. Missing there: `GET /lobby/events?status=DEAD` (the event `GuildPayoutIssued`), repair the cause, `POST /lobby/events/{id}/retry`. Never give it again with `POST …/gems`: the event would still come |
+| A guild tag is missing or old on the boards or a profile card | `GET /lobby/status` and the outbox of the lobby: events to `player` or `ranking` that wait or are `DEAD` (send them again, §4.1). Then `POST /lobby/guilds/send-cards {reason}`: the copies take the same versions again; a player still shown in a guild it left: with `leavers: true`. Right after deploying step 4f, the guilds of earlier steps have no copies until this runs |
 | Update a game-server | a new release: `sudo tanio deploy <file>` drains and restarts every node, one after the other (`operations.md` §4). Only a restart: `sudo tanio restart game` |
 | Close a mode | `PUT /lobby/settings/mode.FFA.enabled` with `{value: 0, reason}`: no new players; running rooms play on |
 | Open 2 Teams | when the client has the mode: `PUT /lobby/settings/mode.TEAMS2.enabled` with `{value: 1, reason}`. `GET /lobby/rooms` then shows its rooms with `teams` (D150) |
@@ -334,7 +336,7 @@ A current Chrome, Edge or Firefox; nothing is loaded from the internet, so it wo
 | Payments | orders by status or account → one order with its details: accept (with a key) or refuse |
 | Offers, Quests, Campaigns, News | the list with an Edit button: the JSON of one thing, changed and sent back complete with `PUT`; New: a template for `POST` |
 | Switches | every setting of each service; change one with its value (a number, or a text like `1.2.0`) |
-| Guilds | search → one guild: the treasury with its ledger; rename, a new leader, a correction of the treasury, disband |
+| Guilds | search → one guild: the treasury with its ledger; rename, a new leader, a correction of the treasury, disband; send all guild cards again |
 | Lobby | a notice to everybody online; open sockets (close one); parties (break one) |
 | Events | the dead events of each service; send one again |
 | History | the admin history of each service, filtered by target or admin |

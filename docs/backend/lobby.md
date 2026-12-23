@@ -181,7 +181,8 @@ time the seat is held. The class `JoinTicket` in `tanio-game` signs and checks i
 | `look` | avatar, cannon shape, skin |
 | `items` | equipment for the visit: item code → uses, at most the per-match limit (step 3d, D143). Missing in tickets of an older lobby = none |
 | `guild`, `gtag` | guild id and tag (step 3e, D155); missing without a guild or from an older lobby |
-| — | no team: the game-server chooses it at the reservation (`game-modes.md` §6); no guild role until the battle commands (Phase 4) |
+| `grole` | the role in the guild: `LEADER`, `VICE` or `MEMBER` (step 4f, D173); leader and vice may give battle commands (`guild.md` §4). Missing without a guild or from an older lobby: no commands |
+| — | no team: the game-server chooses it at the reservation (`game-modes.md` §6) |
 
 A ticket is about 600 bytes.
 
@@ -292,12 +293,14 @@ by re-inviting.
   friend, `party` without a party, `guild` without a guild.
 - **Rate**: 5 messages per 5 s per account (a new socket doesn't start again), chat and emotes together; more → `error
   CHAT_TOO_OFTEN`. A refused message doesn't count.
-- **Catalog**: `GET /social/catalog` → `{version, phrases [{id, code, text {en, ko}}], emotes [{id, code, sprite}]}`, only enabled
-  entries, with an ETag. `hello` carries the version (the first 16 hex characters of the SHA-256 of the catalog), so the client
-  loads it again only after a change. The lobby reads the tables again every 60 s and at once after an admin change. Ids are fixed
-  by hand and never used again. An admin switches entries on and off; texts change with an SQL file. Start (`db/seed.sql`): 20
-  phrases (English and Korean) and 12 emotes (`sprite` = the client's sprite name). The guild battle commands (`guild_command`)
-  come with the guild matches in Phase 4.
+- **Catalog**: `GET /social/catalog` → `{version, phrases [{id, code, text {en, ko}}], emotes [{id, code, sprite}], commands [{id,
+  code, text {en, ko}, needsPing}]}`, only enabled entries, with an ETag. `hello` carries the version (the first 16 hex characters of
+  the SHA-256 of the catalog), so the client loads it again only after a change. The lobby reads the tables again every 60 s and at
+  once after an admin change. Ids are fixed by hand and never used again. An admin switches entries on and off; texts change with an
+  SQL file. Start (`db/seed.sql`): 20 phrases (English and Korean) and 12 emotes (`sprite` = the client's sprite name).
+- **Battle commands** (step 4f, D173): the third list, `guild_command`, with the same version and admin switch. Ids 1–255 (one byte
+  in the game protocol). `needsPing` = the client asks for a point on the map before it sends the command (`GuildCommand`,
+  `game-protocol.md` §4). Start: 10 commands (Attack, Defend, Look here with a point; Follow me, Regroup, Retreat, Capture A–D).
 
 ## 10. Party and playing together (Phase 3, D141)
 

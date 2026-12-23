@@ -11,7 +11,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * The copy of what others see of a player (lobby.md §8), filled only by ProfileChanged of player-service (D139). A hidden card
- * (banned or deleted) is never shown to others, except in the block list of the one who blocked it.
+ * (banned or deleted) is never shown to others, except in the block list of the one who blocked it. The row also has the lobby's own
+ * guild_version (D173), which only {@link PlayerCardRepository} changes.
  */
 @Entity
 @Table(name = "player_card")

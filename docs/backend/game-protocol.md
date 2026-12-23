@@ -1,10 +1,10 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.7** (2026-12-23, R31–R35, D113–D115, D120, D125, D128, D130, D135, D170, D171), protocol version **1**, built in `tanio-game`
-(step 2a) and served by the game-server (step 2b). This is the contract between the game-server and the client: the client team
-builds against this page. How the server works inside:
-`realtime-and-rooms.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`.
-The old SFS2X protocol (`client-protocol.md`) is only a reference for game rules.
+Status: **v1.8** (2026-12-23, R31–R35, D113–D115, D120, D125, D128, D130, D135, D170, D171, D173), protocol version **1**, built in
+`tanio-game` (step 2a) and served by the game-server (step 2b). This is the contract between the game-server and the client: the
+client team builds against this page. How the server works inside: `realtime-and-rooms.md`. Game rules: `tank-classes.md`,
+`movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`. The old SFS2X protocol (`client-protocol.md`) is only a
+reference for game rules.
 
 ## 1. Overview
 
@@ -144,7 +144,8 @@ Every kind of thing has its own ids, valid inside one room:
 | `0x11` | **QuickChat** | `u8 channel` (0 room, 1 team), `u16 phraseId` | a phrase of the catalog to everyone in the room, or only to the own team (only in a team mode; else dropped). Phrase 0 is dropped |
 | `0x12` | **Emote** | `u16 emoteId` | an emote of the catalog over the own tank, to everyone in the room. Emote 0 is dropped |
 | `0x10` | **UseItem** | `u8 item` | one use of a piece of equipment of the ticket (§6.2 bit 8, `economy-and-shop.md` §4.1): only alive, with a use left, after the cooldown and when its own rule allows it |
-| `0x13`–`0x1F` | reserved | | later: GuildCommand (`realtime-and-rooms.md` §2) |
+| `0x13` | **GuildCommand** | `u8 commandId`, `u8 flags` (bit 0 = with a point), `pos point` (0, 0 without one) | a battle command of the catalog (`commands`, `lobby.md` §9) to the members of the own guild on the own team (`guild.md` §4, D173). Only in a team mode and only from a guild's leader or vice (the role of the ticket); else dropped. Command 0 is dropped; a point outside the map is moved to its edge |
+| `0x14`–`0x1F` | reserved | | |
 
 A command that isn't allowed at this moment (class not offered, no point left, dead, …) is ignored. The client learns the real state
 from `SelfState`.
@@ -169,12 +170,13 @@ from `SelfState`.
 | `0x4B` | **TankDeath** | `u8 victimId`, `u8 killerKind` (0 none, 1 tank, 2 shape, 3 base, 4 mine), `u8 killerTankId` | everyone in the room (kill feed) |
 | `0x74` | **Chat** | `u8 tankId`, `u8 channel` (0 room, 1 team), `u16 phraseId` | a `QuickChat`: room channel to everyone, team channel only to the speaker's team (the speaker too) |
 | `0x75` | **TankEmote** | `u8 tankId`, `u16 emoteId` | an `Emote`, to everyone in the room (the sender too) |
+| `0x76` | **GuildOrder** | `u8 tankId`, `u8 commandId`, `u8 flags` (bit 0 = with a point), `pos point` | a `GuildCommand`, to the players of the sender's guild on the sender's team (the sender too). The client shows the command's text over the tank, and with a point a mark on the map and the minimap |
 
 The roster goes to everyone, because the leaderboard shows names of tanks that you don't see. **The kill** belongs to the tank
 whose bullet, drone or body did the damage that killed; it gets the kill exp and counts the kill. A tank killed by a shape or by an
 enemy base (killerKind 3, 2 Teams) has no killer. A mine's kill (killerKind 4) names the mine's owner; like a bullet, it gives the
 kill exp only if the owner is still alive in the life that dropped the mine. The game-server knows no blocks: the client hides
-`Chat` and `TankEmote` of players it blocked (`lobby.md` §9).
+`Chat`, `TankEmote` and `GuildOrder` of players it blocked (`lobby.md` §9).
 
 ### 5.2 Your own tank
 
@@ -209,7 +211,7 @@ with your own tank id: with positions at `LifeStart`, then on every change.
 | `0x70` | **MineEnter** | `vu n`, n × {`u16 id`, `u8 ownerTankId`, `pos`, `u8 armIn` (ticks until armed, 0 = armed)} | a mine comes into view or is dropped there: only your own, a teammate's, or an enemy's within the range of your Detection Scope (§9) |
 | `0x71` | **MineLeave** | `vu n`, n × `u16 id` | out of view, ran out, exploded, or no longer seen |
 | `0x72` | **MineBlast** | `u8 ownerTankId`, `pos` | a mine exploded there; also when you never saw the mine. Its damage comes in `TankUpdate` and `SelfState` |
-| `0x76`–`0x7F` | reserved | | later: GuildCommand (`0x73`–`0x75` are in §5.1) |
+| `0x77`–`0x7F` | reserved | | (`0x73`–`0x76` are in §5.1) |
 
 ## 6. Field masks
 
@@ -263,7 +265,7 @@ The server writes the messages in this order, so a client can handle them one by
 | 4 | `TankLeave`, `ShapeLeave`, `GemLeave`, `MineLeave`. A leave always comes before an enter that reuses the id |
 | 5 | `TankEnter`, `Drones` (with positions), `ShapeEnter`, `GemEnter`, `MineEnter` |
 | 6 | `TankUpdate`, `ShapeHealth`, `Drones` (changes) |
-| 7 | `Volley`, `BulletEnd`, `MineBlast`, `TankDeath`, then `Chat`, `TankEmote` |
+| 7 | `Volley`, `BulletEnd`, `MineBlast`, `TankDeath`, then `Chat`, `TankEmote`, `GuildOrder` |
 | 8 | `SelfMotion`, `SelfState`, `SelfVolley`, `LifeEnd`, `LifeStart` |
 | 9 | `Leaderboard`, `ModeState` (after the roster: its dominators are known) |
 | 10 | `RosterRemove`: last, so a bot that dies and leaves in the same tick still has its name in `TankDeath` |
@@ -359,7 +361,7 @@ The server's own send buffer isn't a good measure: the operating system and ngin
 | Size of the first packet / of later packets from the client | 4 KB / 1 KB | a frame above 4 KB: close with the WebSocket status 1009; a later packet above 1 KB: `Kick PROTOCOL_ERROR` |
 | Frames | one whole binary frame per packet | a text frame or a fragment → `Kick PROTOCOL_ERROR` |
 | `Input` | 30 per second | extra ones are dropped; more than 40 per second for 5 s → `Kick PROTOCOL_ERROR` |
-| Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Resync`, `UseItem`, `QuickChat`, `Emote`) | 10 per second, `Resync` also at most 1 per 5 s, `QuickChat` and `Emote` together at most 5 per 5 s per connection (as in the lobby) | extra ones are dropped. `Leave` is never dropped |
+| Commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `Resync`, `UseItem`, `QuickChat`, `Emote`, `GuildCommand`) | 10 per second, `Resync` also at most 1 per 5 s, `QuickChat` and `Emote` together at most 5 per 5 s per connection (as in the lobby), `GuildCommand` at most 1 per 3 s | extra ones are dropped. `Leave` is never dropped |
 | `Ping` | 2 per second | extra ones are dropped |
 
 | `Refused` code | Name | Meaning |

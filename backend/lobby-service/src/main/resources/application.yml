@@ -29,9 +29,11 @@ tanio.game:
 # tanio.player.url=http://127.0.0.1:8120,http://127.0.0.1:8121 (the first that answers is used)
 tanio.player.url: http://127.0.0.1:8120
 
-# Events of the lobby (docs/backend/database.md, section 6): guild payouts to player-service (guild.md, section 3).
+# Events of the lobby (docs/backend/database.md, section 6): guild payouts to player-service (guild.md, section 3); guild cards and
+# memberships to player-service, guild cards to ranking (guild.md, section 9).
 tanio.events.receivers:
   player: ${tanio.player.url:http://127.0.0.1:8120}
+  ranking: ${tanio.ranking.url:http://127.0.0.1:8130}
 
 # The lobby socket and presence (docs/backend/lobby.md, sections 2 and 7). Limits of a socket: 4 KB per message (4400), 20 messages per
 # second (4429), 256 KB or 10 s of data a phone didn't take (1008).

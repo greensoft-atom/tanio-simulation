@@ -35,10 +35,12 @@ public interface BoardEntryRepository extends JpaRepository<BoardEntry, BoardEnt
 
     /**
      * The top of a board, visible players only. The index gives the order, so MySQL stops after :limit rows. STRAIGHT_JOIN keeps
-     * that order: on its own MySQL read every card first and sorted (0.4 s with 100,000 players instead of 1 ms).
+     * that order: on its own MySQL read every card first and sorted (0.4 s with 100,000 players instead of 1 ms). The tag of the guild
+     * comes from a subquery per row: with a join MySQL took a hash join over the few guild cards, and then sorted all entries again.
      */
     @Query(nativeQuery = true, value = "SELECT e.subject_id AS accountId, e.value AS value, c.nickname AS nickname, c.tag AS tag,"
-            + " c.avatar AS avatar, c.level AS level FROM leaderboard_entry e STRAIGHT_JOIN player_card c ON c.account_id = e.subject_id"
+            + " c.avatar AS avatar, c.level AS level, (SELECT g.tag FROM guild_card g WHERE g.guild_id = c.guild_id) AS guildTag"
+            + " FROM leaderboard_entry e STRAIGHT_JOIN player_card c ON c.account_id = e.subject_id"
             + " WHERE e.board = :board AND e.mode = :mode AND e.period_key = :periodKey AND c.hidden = FALSE"
             + " ORDER BY e.value DESC, e.reached_at, e.subject_id LIMIT :limit")
     List<BoardRow> top(@Param("board") String board, @Param("mode") String mode, @Param("periodKey") String periodKey,

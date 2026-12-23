@@ -96,7 +96,7 @@ rules:   player_level_rule · feature_rule · vip_rule · item_def ─ n shop_of
 | `player_tank_class` | the classes a player chose or bought |
 | `player_level_rule` · `feature_rule` | rules: 100 player levels, 8 × 10 feature levels |
 | `blocked_word` | words that a nickname must not contain (D108). Changed with SQL |
-| `guild_card` | copy of guild names, filled by events |
+| `guild_card` | copy of name, tag and level of the guilds, filled by `GuildChanged` (the profile card, D173) |
 
 **Not stored, because it's always calculated** (D78). So a change of a rule table is right for old and new players at once:
 
@@ -172,7 +172,7 @@ player_card · guild_card                copies of names, filled by events
 | `match_result` · `match_participant` | one match with its players (Tag, Domination, Guild War, Guild Clash) |
 | `player_stats` | sums per player and mode |
 | `leaderboard_entry` | the boards per day, week, season and all-time |
-| `player_card` · `guild_card` | copies of the visible profile and of guild names, filled by events |
+| `player_card` · `guild_card` | copies of the visible profile (with the guild) and of name, tag and level of the guilds, filled by events (the tags on the boards, D173) |
 
 ## 6. `tanio_social` (lobby-service)
 
@@ -193,7 +193,7 @@ rules:  chat_phrase · emoticon · guild_command · guild_level_rule
 
 | Table | What it is |
 |---|---|
-| `player_card` | copy of the visible profile, plus the time when the player was last seen |
+| `player_card` | copy of the visible profile, plus the time when the player was last seen and the count of its guild joins and leaves (`guild_version`, D173) |
 | `friendship` · `friend_request` · `block` | friends (two rows per friendship), open requests, blocked players |
 | `presence_session` | one online period of a player |
 | `ccu_history` | players online per node and minute |
@@ -233,5 +233,5 @@ rules:  chat_phrase · emoticon · guild_command · guild_level_rule
 | `quest_def` | about 30 | not yet, to be written in Phase 4 |
 | `daily_login_rule` | 7 | `liveops.md` §3 |
 | `guild_level_rule` | 20 | `guild.md` §1–3. Exp to the next level: 1,000 × level |
-| `chat_phrase`, `emoticon` · `guild_command` | 20, 12 · about 8 | `lobby.md` §9 (step 3b) · not yet, with the guild matches in Phase 4 |
+| `chat_phrase`, `emoticon` · `guild_command` | 20, 12 · 10 | `lobby.md` §9 (step 3b) · the battle commands (step 4f, `guild.md` §9) |
 | `setting` | 13 | §2 |

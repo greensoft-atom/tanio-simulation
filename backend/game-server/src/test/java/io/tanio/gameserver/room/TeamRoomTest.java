@@ -124,6 +124,62 @@ class TeamRoomTest {
     }
 
     @Test
+    void aGuildLeaderOrViceCommandsOnlyTheGuildMatesOfItsTeam() {
+        Room room = kit.newRoom(1L);
+        for (long account = 2; account <= 5; account++) {
+            kit.reserve(room.id(), account);
+        }
+        FakeConnection leader = joinGuild(room, 1, 7L, "LEADER");
+        FakeConnection enemyMate = joinGuild(room, 2, 7L, "MEMBER");
+        FakeConnection mate = joinGuild(room, 3, 7L, "MEMBER");
+        FakeConnection vice = joinGuild(room, 4, 7L, "VICE");
+        FakeConnection stranger = joinGuild(room, 5, 8L, "LEADER");
+        assertThat(kit.tankOf(room, 1).team).isEqualTo(BLUE);
+        assertThat(kit.tankOf(room, 2).team).isEqualTo(RED);
+        assertThat(kit.tankOf(room, 3).team).isEqualTo(BLUE);
+        assertThat(kit.tankOf(room, 4).team).isEqualTo(RED);
+        assertThat(kit.tankOf(room, 5).team).isEqualTo(BLUE);
+        int point = ClientMessage.GuildCommand.FLAG_POINT;
+
+        room.command(leader, 1, new ClientMessage.GuildCommand(1, point, Values.pos(-12.5), Values.pos(40)));
+        room.command(mate, 3, new ClientMessage.GuildCommand(4, 0, 0, 0));
+        room.command(vice, 4, new ClientMessage.GuildCommand(6, 0, Values.pos(30), Values.pos(30)));
+        room.command(stranger, 5, new ClientMessage.GuildCommand(5, point, Values.pos(400), Values.pos(-400)));
+        room.command(leader, 1, new ClientMessage.GuildCommand(0, 0, 0, 0));
+        kit.ticks(1);
+
+        RoomMessages.GuildOrder attack = new RoomMessages.GuildOrder(kit.tankOf(room, 1).id, 1, point, Values.pos(-12.5), Values.pos(40));
+        RoomMessages.GuildOrder retreat = new RoomMessages.GuildOrder(kit.tankOf(room, 4).id, 6, 0, 0, 0);
+        int edge = Values.pos(SimKit.DATA.mode(Mode.TEAMS2).getMapHalfSize());
+        assertThat(leader.all(RoomMessages.GuildOrder.class)).as("the sender sees its own").containsExactly(attack);
+        assertThat(mate.all(RoomMessages.GuildOrder.class)).as("a member can't command").containsExactly(attack);
+        assertThat(enemyMate.all(RoomMessages.GuildOrder.class)).as("the same guild on the other team: only its own team's")
+                .containsExactly(retreat);
+        assertThat(vice.all(RoomMessages.GuildOrder.class)).as("without the flag no point").containsExactly(retreat);
+        assertThat(stranger.all(RoomMessages.GuildOrder.class)).as("another guild; a point outside the map is at its edge")
+                .containsExactly(new RoomMessages.GuildOrder(kit.tankOf(room, 5).id, 5, point, edge, -edge));
+
+        FakeConnection demoted = joinGuild(room, 1, 7L, "MEMBER");
+        FakeConnection promoted = joinGuild(room, 3, 7L, "VICE");
+        FakeConnection otherGuild = joinGuild(room, 5, 9L, "LEADER");
+        room.command(demoted, 1, new ClientMessage.GuildCommand(2, 0, 0, 0));
+        room.command(promoted, 3, new ClientMessage.GuildCommand(3, 0, 0, 0));
+        room.command(otherGuild, 5, new ClientMessage.GuildCommand(4, 0, 0, 0));
+        kit.ticks(1);
+        assertThat(demoted.all(RoomMessages.GuildOrder.class)).as("a takeover: the role of the new ticket counts, the guild stays")
+                .containsExactly(new RoomMessages.GuildOrder(kit.tankOf(room, 3).id, 3, 0, 0, 0));
+        assertThat(otherGuild.all(RoomMessages.GuildOrder.class)).as("a leader of another guild than the tank shows").isEmpty();
+    }
+
+    private FakeConnection joinGuild(Room room, long account, long guildId, String role) {
+        FakeConnection connection = new FakeConnection("account " + account);
+        assertThat(kit.hello(connection, kit.ticket(account, room).guildId(guildId).guildTag("G" + guildId).guildRole(role).build())
+                .isTaken()).isTrue();
+        kit.ticks(1);
+        return connection;
+    }
+
+    @Test
     void theTankGetsTheTeamOfItsSeatAndTheClientsSeeTeamsAndBases() {
         Room room = kit.newRoom(1L);
         kit.reserve(room.id(), 2L);

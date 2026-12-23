@@ -8,6 +8,7 @@ import io.tanio.lobby.social.domain.PlayerCardRepository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,47 @@ public class CardService {
                 change.getStatus() != AccountStatus.ACTIVE, change.getProfileVersion())) {
             cards.save(card);
         }
+    }
+
+    /**
+     * The next count of the joins and leaves of a player, for GuildMembershipChanged (D173). Called with the guild locked; for several
+     * players the lower id first, as {@link FriendService} locks cards. The row is locked before an insert, for the reason there.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long nextGuildVersion(long accountId) {
+        Long version = cards.lockGuildVersion(accountId).orElse(null);
+        if (version == null) {
+            cards.insertIfMissing(accountId);
+            version = cards.lockGuildVersion(accountId).orElseThrow(IllegalStateException::new);
+        }
+        cards.setGuildVersion(accountId, version + 1);
+        return version + 1;
+    }
+
+    /**
+     * Locks the cards with a count above 0 after this account, the lower id first, at most :limit (an admin sends the memberships
+     * again, D173).
+     *
+     * @return account id → count, in the order of the ids
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<Long, Long> lockGuildVersionsAfter(long afterAccountId, int limit) {
+        Map<Long, Long> versions = new LinkedHashMap<>();
+        for (PlayerCardRepository.GuildVersion v : cards.lockGuildVersionsAfter(afterAccountId, limit)) {
+            versions.put(v.getAccountId(), v.getVersion());
+        }
+        return versions;
+    }
+
+    /** The current counts, for sending the memberships again; 0 for a player without a card. */
+    public Map<Long, Long> guildVersions(Collection<Long> accountIds) {
+        Map<Long, Long> versions = new HashMap<>();
+        if (!accountIds.isEmpty()) {
+            for (PlayerCardRepository.GuildVersion v : cards.guildVersions(accountIds)) {
+                versions.put(v.getAccountId(), v.getVersion());
+            }
+        }
+        return versions;
     }
 
     /** The card others may see: empty if it hasn't arrived yet, or the player is banned or deleted. */

@@ -38,6 +38,7 @@ class Guilds {
     final GuildCooldownRepository cooldowns;
     final GuildLevels levels;
     final CardService cards;
+    final GuildCardEvents cardEvents;
     private final ApplicationEventPublisher news;
     private final Clock clock;
 
@@ -108,6 +109,7 @@ class Guilds {
         guild.memberJoined();
         requests.deleteOf(accountId);
         invites.deleteOf(accountId);
+        cardEvents.membershipChanged(Collections.singletonList(accountId), guild.getId());
         updated(guild, accountId);
     }
 
@@ -124,6 +126,7 @@ class Guilds {
                 row.extend(until);
             }
         }
+        cardEvents.membershipChanged(Collections.singletonList(member.getAccountId()), null);
         updated(guild, member.getAccountId());
     }
 

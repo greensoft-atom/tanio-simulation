@@ -21,6 +21,7 @@ public final class MessageType {
     public static final int USE_ITEM = 0x10;
     public static final int QUICK_CHAT = 0x11;
     public static final int EMOTE = 0x12;
+    public static final int GUILD_COMMAND = 0x13;
 
     // server → client: connection and room
     public static final int WELCOME = 0x40;
@@ -60,6 +61,7 @@ public final class MessageType {
     public static final int MODE_STATE = 0x73;
     public static final int CHAT = 0x74;
     public static final int TANK_EMOTE = 0x75;
+    public static final int GUILD_ORDER = 0x76;
 
     private static final Map<Integer, String> NAMES = new HashMap<>();
 

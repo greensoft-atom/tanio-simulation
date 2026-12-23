@@ -291,13 +291,16 @@ class RoomTest {
     void theGuildOfTheTicketIsInTheRosterAndInEveryResultOfTheVisit() {
         Room room = kit.newRoom(42L, 43L);
         FakeConnection a = new FakeConnection("account 42");
-        assertThat(kit.hello(a, kit.ticket(42, room).guildId(7L).guildTag("ACE").build()).isTaken()).isTrue();
+        assertThat(kit.hello(a, kit.ticket(42, room).guildId(7L).guildTag("ACE").guildRole("LEADER").build()).isTaken()).isTrue();
         kit.ticks(1);
         FakeConnection b = kit.join(43, room);
         Tank member = kit.tankOf(room, 42);
 
         assertThat(b.model.guildTags).containsEntry(member.id, "ACE").containsEntry(kit.tankOf(room, 43).id, "");
         assertThat(a.model.guildTags).as("the own tank in the Welcome roster").containsEntry(member.id, "ACE");
+        room.command(a, 42, new ClientMessage.GuildCommand(1, 0, 0, 0));
+        kit.ticks(1);
+        assertThat(a.all(RoomMessages.GuildOrder.class)).as("no battle commands without teams").isEmpty();
 
         room.command(a, 42, new ClientMessage.Leave());
         kit.ticks(1);

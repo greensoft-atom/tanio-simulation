@@ -161,10 +161,14 @@ public class BoardService {
     private static List<BoardPage.Entry> entries(List<BoardRow> rows) {
         List<BoardPage.Entry> list = new ArrayList<>(rows.size());
         for (BoardRow r : rows) {
-            list.add(new BoardPage.Entry(list.size() + 1, r.getAccountId(), r.getNickname(), r.getTag(),
-                    r.getAvatar() == null ? "" : r.getAvatar(), r.getLevel(), r.getValue()));
+            list.add(new BoardPage.Entry(list.size() + 1, r.getAccountId(), r.getNickname(), r.getTag(), emptyIfNull(r.getAvatar()),
+                    r.getLevel(), emptyIfNull(r.getGuildTag()), r.getValue()));
         }
         return list;
+    }
+
+    private static String emptyIfNull(String text) {
+        return text == null ? "" : text;
     }
 
     @Value

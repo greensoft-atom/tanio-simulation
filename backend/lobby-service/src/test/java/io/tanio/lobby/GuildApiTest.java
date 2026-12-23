@@ -337,11 +337,16 @@ class GuildApiTest extends ApiTest {
         JoinTicket ticket = codec.read(play(leader).text("ticket"), clock.instant());
         assertThat(ticket.getGuildId()).isEqualTo(guildId);
         assertThat(ticket.getGuildTag()).isEqualTo(tag);
+        assertThat(ticket.getGuildRole()).as("battle commands (step 4f)").isEqualTo("LEADER");
+        assertThat(ticket.isGuildCommander()).isTrue();
+        long member = joined(guildId);
+        assertThat(codec.read(play(member).text("ticket"), clock.instant()).getGuildRole()).isEqualTo("MEMBER");
 
         long loner = player(1);
         JoinTicket without = codec.read(play(loner).text("ticket"), clock.instant());
         assertThat(without.getGuildId()).isNull();
         assertThat(without.getGuildTag()).isNull();
+        assertThat(without.getGuildRole()).isNull();
     }
 
     @Test
@@ -393,6 +398,73 @@ class GuildApiTest extends ApiTest {
                 .as("no wait after an admin's disband").isTrue();
         assertThat(count("admin_audit WHERE target_type = 'GUILD' AND target_id = ?", String.valueOf(guildId))).isEqualTo(3);
         assertThat(post(player(1), "/admin/lobby/guilds/{id}/disband", "{'reason': 'ticket 9'}", guildId).getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    void theGuildAndItsMembersGoToTheProfileCardsAndTheBoards() throws Exception {
+        long leader = player(10);
+        String tag = tag();
+        long guildId = guild(leader, "OPEN", tag);
+        assertThat(guildCards(guildId)).as("shown from the fee on").containsExactly("player 1 1 " + tag, "ranking 1 1 " + tag);
+        assertThat(memberships(leader)).containsExactly("1 " + guildId);
+        long member = joined(guildId);
+        long kicked = joined(guildId);
+        long left = joined(guildId);
+        post(leader, "/social/guild/members/{id}/kick", null, kicked);
+        post(left, "/social/guild/leave", null);
+        assertThat(memberships(member)).containsExactly("1 " + guildId);
+        assertThat(memberships(kicked)).containsExactly("1 " + guildId, "2 null");
+        assertThat(memberships(left)).containsExactly("1 " + guildId, "2 null");
+
+        db.update("UPDATE guild SET exp = 998 WHERE id = ?", guildId);
+        assertDone(events(result(leader, "TEAMS2", 5, guildId)));
+        String newTag = tag();
+        post(ADMIN, "/admin/lobby/guilds/{id}/rename", "{'tag': '" + newTag + "', 'reason': 'ticket 7'}", guildId);
+        assertThat(guildCards(guildId)).as("a level up, a new tag").endsWith("player 2 2 " + tag, "ranking 2 2 " + tag,
+                "player 3 2 " + newTag, "ranking 3 2 " + newTag);
+
+        db.update("UPDATE player_card SET guild_version = 5 WHERE account_id = ?", member);
+        Answer sent = post(ADMIN, "/admin/lobby/guilds/send-cards", "{'reason': 'after the deploy of step 4f'}");
+        assertThat(sent.at("guilds").asInt()).isPositive();
+        assertThat(sent.at("members").asLong()).isGreaterThanOrEqualTo(2);
+        assertThat(sent.at("leavers").asLong()).isZero();
+        assertThat(memberships(member)).as("the same versions again").containsExactly("1 " + guildId, "5 " + guildId);
+        assertThat(memberships(leader)).containsExactly("1 " + guildId, "1 " + guildId);
+        assertThat(guildCards(guildId)).endsWith("player 3 2 " + newTag, "ranking 3 2 " + newTag, "player 3 2 " + newTag,
+                "ranking 3 2 " + newTag);
+        assertThat(memberships(kicked)).as("not a member").hasSize(2);
+        assertThat(count("admin_audit WHERE action = 'GUILD_CARDS'")).isPositive();
+        assertThat(post(leader, "/admin/lobby/guilds/send-cards", "{'reason': 'x'}").getStatus()).isEqualTo(403);
+        Answer all = post(ADMIN, "/admin/lobby/guilds/send-cards", "{'reason': 'a rollback of the lobby', 'leavers': true}");
+        assertThat(all.at("leavers").asLong()).isGreaterThanOrEqualTo(2);
+        assertThat(memberships(kicked)).as("in no guild: sent again with its version").containsExactly("1 " + guildId, "2 null",
+                "2 null");
+        assertThat(memberships(member)).as("a member: only with its guild").containsExactly("1 " + guildId, "5 " + guildId,
+                "5 " + guildId);
+
+        post(ADMIN, "/admin/lobby/guilds/{id}/disband", "{'reason': 'ticket 9'}", guildId);
+        assertThat(memberships(member)).endsWith("6 null");
+        assertThat(memberships(leader)).endsWith("2 null");
+        assertThat(guildCards(guildId)).endsWith("player 4 2 null", "ranking 4 2 null");
+        post(ADMIN, "/admin/lobby/guilds/send-cards", "{'reason': 'again'}");
+        assertThat(guildCards(guildId)).as("a disbanded guild is sent again too").endsWith("player 4 2 null", "ranking 4 2 null",
+                "player 4 2 null", "ranking 4 2 null");
+        assertThat(memberships(member)).as("players in no guild only with leavers").endsWith("5 " + guildId, "6 null");
+        assertThat(db.queryForList("SELECT DISTINCT destination FROM outbox WHERE type = 'GuildMembershipChanged'", String.class))
+                .as("ranking gets the guild with ProfileChanged of player-service").containsExactly("player");
+    }
+
+    /** GuildChanged in the outbox, oldest first: "destination version level tag". */
+    private List<String> guildCards(long guildId) {
+        return db.queryForList("SELECT CONCAT(destination, ' ', JSON_EXTRACT(payload, '$.version'), ' ', JSON_EXTRACT(payload, '$.level'),"
+                + " ' ', JSON_UNQUOTE(JSON_EXTRACT(payload, '$.tag'))) FROM outbox WHERE type = 'GuildChanged' AND aggregate_id = ?"
+                + " ORDER BY id", String.class, guildId);
+    }
+
+    /** GuildMembershipChanged in the outbox, oldest first: "version guildId". */
+    private List<String> memberships(long accountId) {
+        return db.queryForList("SELECT CONCAT(JSON_EXTRACT(payload, '$.version'), ' ', JSON_EXTRACT(payload, '$.guildId')) FROM outbox"
+                + " WHERE type = 'GuildMembershipChanged' AND aggregate_id = ? ORDER BY id", String.class, accountId);
     }
 
     @Test

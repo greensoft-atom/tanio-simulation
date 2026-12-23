@@ -31,6 +31,7 @@ import io.tanio.gameserver.world.EndedLife;
 import io.tanio.gameserver.world.Profile;
 import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
+import io.tanio.gameserver.world.WorldEvents;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,6 +41,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -787,7 +789,7 @@ public final class Room {
         }
         Player p = players.get(account);
         if (p != null) {
-            takeOver(p, connection);
+            takeOver(p, connection, ticket);
             return;
         }
         Hold hold = held.remove(account);
@@ -810,6 +812,7 @@ public final class Room {
         world.addTank(tank);
         sim.lives().start(tank, 1);
         p = new Player(tank, new ViewState(world.shapes.count(), world.gems.count()), connection, world.tick);
+        p.guildCommander = commands(ticket, tank);
         players.put(account, p);
         departed.remove(account);
         byTank[tankId] = p;
@@ -850,8 +853,13 @@ public final class Room {
                 .withGuild(ticket.getGuildId(), ticket.getGuildTag());
     }
 
-    /** A new connection of the same account takes the tank over, alive or dead (D115). */
-    private void takeOver(Player p, Connection connection) {
+    /** The ticket's role allows battle commands, for the guild that the tank shows. */
+    private static boolean commands(JoinTicket ticket, Tank tank) {
+        return ticket.isGuildCommander() && Objects.equals(ticket.getGuildId(), tank.profile.getGuildId());
+    }
+
+    /** A new connection of the same account takes the tank over, alive or dead (D115); the new ticket's role counts from now on. */
+    private void takeOver(Player p, Connection connection, JoinTicket ticket) {
         if (p.connection != null && p.connection != connection) {
             sendKick(p.connection, Codes.Kick.DUPLICATE, "the account connected again");
         }
@@ -860,6 +868,7 @@ public final class Room {
         p.leavingInFight = false;
         p.tank.connected = true;
         p.tank.inputs.clear();
+        p.guildCommander = commands(ticket, p.tank);
         p.view.restart();
         held.remove(p.accountId());
         log.info("Room {}: account {} took its tank {} over ({})", id, p.accountId(), p.tank.id, connection.describe());
@@ -930,9 +939,35 @@ public final class Room {
                 }
                 break;
             }
+            case MessageType.GUILD_COMMAND:
+                if (p.guildCommander) {
+                    guildCommand(tank, (ClientMessage.GuildCommand) message);
+                }
+                break;
             default:
                 break;
         }
+    }
+
+    /**
+     * A battle command (guild.md §4, D173): only in a team mode, only from a leader or vice of a guild (the role of the newest ticket,
+     * {@link Player#guildCommander}, checked by the caller), to the guild mates on the same team. The client knows the commands from the
+     * catalog, as the phrases; a point outside the map is moved to its edge. The rate limit (1 per 3 s) is the connection's.
+     */
+    private void guildCommand(Tank tank, ClientMessage.GuildCommand order) {
+        if (tank.team == 0 || order.getCommandId() == 0) {
+            return;
+        }
+        boolean point = (order.getFlags() & ClientMessage.GuildCommand.FLAG_POINT) != 0;
+        int edge = Values.pos(rules.getMapHalfSize());
+        WorldEvents e = world.events;
+        e.orderTank.add(tank.id);
+        e.orderTeam.add(tank.team);
+        e.orderGuild.add(tank.profile.getGuildId());
+        e.orderCommand.add(order.getCommandId());
+        e.orderFlags.add(point ? ClientMessage.GuildCommand.FLAG_POINT : 0);
+        e.orderX.add(point ? Math.max(-edge, Math.min(edge, order.getX())) : 0);
+        e.orderZ.add(point ? Math.max(-edge, Math.min(edge, order.getZ())) : 0);
     }
 
     /** Leave: the connection closes at once; in a fight the tank stays until 10 s after the last damage (game-protocol.md §2). */

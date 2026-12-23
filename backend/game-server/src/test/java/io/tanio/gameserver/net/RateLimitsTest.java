@@ -82,4 +82,12 @@ class RateLimitsTest {
         assertThat(limits.check(MessageType.EMOTE, 6001)).as("the second one was at 1300").isEqualTo(RateLimits.Verdict.DROP);
         assertThat(limits.check(MessageType.EMOTE, 6300)).isEqualTo(RateLimits.Verdict.TAKE);
     }
+
+    @Test
+    void aGuildCommandEveryThreeSeconds() {
+        assertThat(limits.check(MessageType.GUILD_COMMAND, 1000)).isEqualTo(RateLimits.Verdict.TAKE);
+        assertThat(limits.check(MessageType.GUILD_COMMAND, 3999)).isEqualTo(RateLimits.Verdict.DROP);
+        assertThat(limits.check(MessageType.QUICK_CHAT, 3999)).as("its own limit").isEqualTo(RateLimits.Verdict.TAKE);
+        assertThat(limits.check(MessageType.GUILD_COMMAND, 4000)).isEqualTo(RateLimits.Verdict.TAKE);
+    }
 }

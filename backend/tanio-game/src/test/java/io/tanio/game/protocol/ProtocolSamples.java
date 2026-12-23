@@ -8,6 +8,7 @@ import io.tanio.game.protocol.ClientMessage.AddStat;
 import io.tanio.game.protocol.ClientMessage.ChooseBuff;
 import io.tanio.game.protocol.ClientMessage.ChooseClass;
 import io.tanio.game.protocol.ClientMessage.Emote;
+import io.tanio.game.protocol.ClientMessage.GuildCommand;
 import io.tanio.game.protocol.ClientMessage.Hello;
 import io.tanio.game.protocol.ClientMessage.Input;
 import io.tanio.game.protocol.ClientMessage.Leave;
@@ -18,6 +19,7 @@ import io.tanio.game.protocol.ClientMessage.Resync;
 import io.tanio.game.protocol.ClientMessage.UseItem;
 import io.tanio.game.protocol.RoomMessages.Chat;
 import io.tanio.game.protocol.RoomMessages.DominatorState;
+import io.tanio.game.protocol.RoomMessages.GuildOrder;
 import io.tanio.game.protocol.RoomMessages.Kick;
 import io.tanio.game.protocol.RoomMessages.Leaderboard;
 import io.tanio.game.protocol.RoomMessages.LeaderboardRow;
@@ -101,6 +103,8 @@ final class ProtocolSamples {
         samples.put("Resync", new Resync());
         samples.put("QuickChat", new QuickChat(Codes.CHANNEL_TEAM, 12));
         samples.put("Emote", new Emote(3));
+        samples.put("GuildCommand", new GuildCommand(4, 0, 0, 0));
+        samples.put("GuildCommand with a point", new GuildCommand(1, GuildCommand.FLAG_POINT, Values.pos(-12.5), Values.pos(40)));
         samples.put("UseItem", new UseItem(Codes.ITEM_MINE));
         return samples;
     }
@@ -157,6 +161,7 @@ final class ProtocolSamples {
                         ""))));
         samples.put("Chat", new Chat(3, Codes.CHANNEL_TEAM, 12));
         samples.put("TankEmote", new TankEmote(3, 3));
+        samples.put("GuildOrder", new GuildOrder(3, 1, GuildCommand.FLAG_POINT, Values.pos(-12.5), Values.pos(40)));
         samples.put("SelfMotion", new SelfMotion(12.5f, -3.25f, 4.0f, 0.5f, 120));
         samples.put("SelfState", new SelfState(new Health(171, 350), new Exp(5040, 30),
                 new SkillPoints(2, asList(4, 2, 4, 4, 4, 4, 4, 2)), 1, new BuffState(Protocol.NO_BUFF, 0), asList(2, 6),

@@ -1,6 +1,6 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v4.5** (the treasury, step 4f). Implements D3, D21, D66–D73, D92, D95, D96 and D105.
+Status: **DESIGN v4.6** (the treasury and the guild copies, step 4f). Implements D3, D21, D66–D73, D92, D95, D96 and D105.
 Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
 
 | Doc | Content |
@@ -183,9 +183,10 @@ each user may log in only from the app host, and the connection uses TLS. The st
    the lock is simple: read, check, write. Different players never wait for each other. Read the rows to change **after** the
    lock: Hibernate gives a row that the transaction read before again, without the changes committed meanwhile (D156).
 3. **Always the same order**, so that two transactions can't block each other: contest → guilds by ascending id →
-   everything else. Never lock two players in one transaction, with one exception: a change between two players in lobby (a friend
-   request, accept, removal, block) locks both `player_card` rows, the lower account id first (D139). It locks nothing else, so the
-   order stays fixed.
+   everything else. Never lock two players in one transaction, with two exceptions in lobby: a change between two players (a friend
+   request, accept, removal, block) locks both `player_card` rows, the lower account id first (D139), and locks nothing else; a
+   change of guild membership locks the guild, then the `player_card` rows whose `guild_version` rises (a disband: all members),
+   also the lower account id first (D173). Friend changes never lock a guild, so the order stays fixed.
 
 If MySQL still reports a deadlock or a lock timeout (errors 1213 and 1205), the class `Transactions` in `tanio-common` repeats
 the whole transaction up to 3 times. Every transaction starts there (`code-guide.md` §7). No HTTP call is made inside a transaction.

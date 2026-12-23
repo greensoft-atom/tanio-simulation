@@ -409,6 +409,7 @@ public class PlayService {
                 .items(items(profile.getEquipment()))
                 .guildId(guild == null ? null : guild.getGuildId())
                 .guildTag(guild == null ? null : guild.getTag())
+                .guildRole(guild == null ? null : guild.getRole().name())
                 .build();
         String signed = tickets.sign(ticket);
         nodes.ticketSigned(profile.getAccountId(), node, roomId, mode.name());

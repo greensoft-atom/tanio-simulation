@@ -73,11 +73,22 @@ public class AdminSocialService {
             if (!catalog.setEnabled(kind, id, enabled)) {
                 return false;
             }
-            audit.write(by, "CATALOG_CHANGE", kind.equals("phrases") ? "CHAT_PHRASE" : "EMOTICON", id, "enabled", enabled);
+            audit.write(by, "CATALOG_CHANGE", targetType(kind), id, "enabled", enabled);
             return true;
         });
         catalog.changed();
         return found;
+    }
+
+    private static String targetType(String kind) {
+        switch (kind) {
+            case "phrases":
+                return "CHAT_PHRASE";
+            case "emotes":
+                return "EMOTICON";
+            default:
+                return "GUILD_COMMAND";
+        }
     }
 
     public List<PartyService.PartyInfo> parties() {

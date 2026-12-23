@@ -107,6 +107,32 @@ class BoardsApiTest extends ApiTest {
     }
 
     @Test
+    void theTagOfTheGuildIsShownOnTheBoards() throws Exception {
+        long a = newAccount();
+        long b = newAccount();
+        cardOf(b);
+        assertThat(events(cardInGuild(a, 77, 1), guild(77, "WOLF", 1)).at("done").size()).isEqualTo(2);
+        played(life(a, minutesAgo(1)).score(200L).build(), life(b, minutesAgo(1)).score(100L).build());
+        Answer board = get(a, "/leaderboards/score?mode=FFA&period=all");
+        assertThat(board.text("entries.0.guildTag")).isEqualTo("WOLF");
+        assertThat(board.text("entries.1.guildTag")).as("in no guild").isEmpty();
+        assertThat(get(a, "/leaderboards/level").text("entries.0.guildTag")).isEqualTo("WOLF");
+
+        events(guild(77, "PACK", 2));
+        events(guild(77, "OLD", 0));
+        clock.goForward(Duration.ofSeconds(31));
+        assertThat(get(a, "/leaderboards/score?mode=FFA&period=all").text("entries.0.guildTag")).as("an older version is ignored")
+                .isEqualTo("PACK");
+        events(guild(77, null, 3));
+        clock.goForward(Duration.ofSeconds(31));
+        assertThat(get(a, "/leaderboards/score?mode=FFA&period=all").text("entries.0.guildTag")).as("disbanded").isEmpty();
+        assertThat(db.queryForObject("SELECT guild_id FROM player_card WHERE account_id = ?", Long.class, a)).isEqualTo(77L);
+        events(card(a, "Hero" + a, 10, "ACTIVE", 2, clock.instant()));
+        assertThat(db.queryForObject("SELECT guild_id FROM player_card WHERE account_id = ?", Long.class, a))
+                .as("a ProfileChanged without the guild (player-service before step 4f): none").isNull();
+    }
+
+    @Test
     void aDeletedPlayerLeavesTheBoardsForGood() throws Exception {
         long a = newAccount();
         long d = newAccount();

@@ -44,6 +44,8 @@ public interface ClientMessage {
                 return new QuickChat(r.u8(), r.u16());
             case MessageType.EMOTE:
                 return new Emote(r.u16());
+            case MessageType.GUILD_COMMAND:
+                return new GuildCommand(r.u8(), r.u8(), r.i16(), r.i16());
             default:
                 return null;
         }
@@ -235,6 +237,31 @@ public interface ClientMessage {
         @Override
         public void write(PacketWriter w) {
             w.begin(type()).u16(emoteId).end();
+        }
+    }
+
+    /**
+     * A battle command of a guild leader or vice (guild.md §4, D173): a command of the catalog, and a point on the map if flag bit 0 is
+     * set (else x and z are 0). The server shows it to the guild mates on the sender's team.
+     */
+    @Value
+    class GuildCommand implements ClientMessage {
+        public static final int FLAG_POINT = 1;
+
+        int commandId;
+        int flags;
+        /** pos, in 1/64 u (Values.pos) */
+        int x;
+        int z;
+
+        @Override
+        public int type() {
+            return MessageType.GUILD_COMMAND;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(commandId).u8(flags).i16(x).i16(z).end();
         }
     }
 

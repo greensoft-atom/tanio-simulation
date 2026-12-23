@@ -10,7 +10,7 @@
 -- Players, friends, presence
 -- ====================================================================================================
 
--- The copy of the public card, filled by ProfileChanged (lobby.md §8). Like the one in ranking, plus last_seen_at.
+-- The copy of the public card, filled by ProfileChanged (lobby.md §8). Like the one in ranking, plus last_seen_at and guild_version.
 CREATE TABLE player_card (
   account_id      BIGINT NOT NULL,
   nickname        VARCHAR(32) NOT NULL,
@@ -22,6 +22,7 @@ CREATE TABLE player_card (
   hidden          BOOLEAN NOT NULL DEFAULT FALSE,      -- banned or deleted: never shown to others
   profile_version BIGINT NOT NULL DEFAULT 0,           -- an older ProfileChanged is ignored
   last_seen_at    DATETIME(3) NULL,                    -- written when the player goes offline
+  guild_version   BIGINT NOT NULL DEFAULT 0,           -- +1 for every join and leave: GuildMembershipChanged carries it (D173)
   PRIMARY KEY (account_id),
   KEY ix_nickname_tag (nickname, tag)                  -- search: Name#0042 exactly, or a name prefix
 );

@@ -113,6 +113,19 @@ public class ProfileService {
     }
 
     /**
+     * The player joined or left a guild in lobby (GuildMembershipChanged, D173). It raises the profile version, so the boards get the
+     * guild with ProfileChanged.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void changeGuild(Long accountId, Long guildId, long version) {
+        Player player = lock(accountId);
+        if (!player.changeGuild(guildId, version, clock.instant())) {
+            log.info("Player {}: guild {} of version {} is older than version {}; ignored", accountId, guildId, version,
+                    player.getGuildVersion());
+        }
+    }
+
+    /**
      * The player row with a random name like Tank48213 (D73). Part of the transaction that creates a player.
      * If the player exists already or the name is in use, the database refuses it (DataIntegrityViolationException).
      */

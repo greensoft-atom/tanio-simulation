@@ -1,7 +1,7 @@
 # Realtime: Game Server and Rooms
 
-Status: **v5.8** (2026-12-23, R31–R35, D111–D135, D171, D172): the game-server of Phase 2, match rooms in step 4e. Built: the library
-`tanio-game` (step 2a), the game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), the bots
+Status: **v5.9** (2026-12-23, R31–R35, D111–D135, D171–D173): the game-server of Phase 2, match rooms in step 4e, battle
+commands in 4f. Built: the library `tanio-game` (step 2a), the game-server with rooms, the tick, FFA, the internal API and the spool (step 2b, D121–D128), the bots
 (step 2c, D129, D130), and the lobby that places players (step 2d, D131, D132). Load-tested with 2,000 players in step 2f
 (`load-test.md`, D135). The wire protocol is in `game-protocol.md`. Game rules: `tank-classes.md`, `movement-and-physics.md`,
 `progression.md` §2, `game-modes.md`. Every number here is a starting value in a settings file or in game data; the load test and
@@ -149,7 +149,7 @@ seed and the same inputs gives the same result:
 
 | # | Step | What happens |
 |---|---|---|
-| 1 | Inbox | joins, takeovers, lost connections; commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `UseItem`, `Leave`) in arrival order |
+| 1 | Inbox | joins, takeovers, lost connections; commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `UseItem`, `QuickChat`, `Emote`, `GuildCommand`, `Leave`) in arrival order |
 | 2 | Inputs | `BotBrain` sets the input of each bot (right after the inbox); one input per human tank from its buffer (`game-protocol.md` §8.1) |
 | 3 | Weapons | reload clocks with the time left over (D87); volleys with rounded origin, aim and speed (`game-protocol.md` §3.4); recoil into the velocity; drones appear and come back |
 | 4 | Movement | velocity and position of each tank (`movement-and-physics.md` §10, rule 1), border |

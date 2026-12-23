@@ -1,5 +1,6 @@
 package io.tanio.player.me.application;
 
+import io.tanio.player.profile.application.GuildInfo;
 import io.tanio.player.profile.domain.Player;
 import io.tanio.player.progression.application.ProgressionInfo;
 import io.tanio.player.shop.application.LoadoutInfo;
@@ -18,6 +19,8 @@ public class PlayerCard {
     MyProfile.Cannon cannon;
     int vipLevel;
     Look look;
+    /** Null: in no guild, the guild's card hasn't arrived yet, or it was disbanded (D173). */
+    GuildInfo guild;
 
     /** Ids of item_def. Empty = the standard look. */
     @Value
@@ -27,9 +30,10 @@ public class PlayerCard {
         Long skinId;
     }
 
-    static PlayerCard of(Player player, ProgressionInfo progression, LoadoutInfo loadout) {
+    /** @param guild null: none */
+    static PlayerCard of(Player player, ProgressionInfo progression, LoadoutInfo loadout, GuildInfo guild) {
         return new PlayerCard(player.getAccountId(), player.getNickname(), player.tagText(), player.getLevel(), progression.getGrade(),
                 new MyProfile.Cannon(progression.getCannonLevel(), progression.getCannonStars()), player.getVipLevel(),
-                new Look(loadout.getAvatarId(), loadout.getCannonShapeId(), loadout.getSkinId()));
+                new Look(loadout.getAvatarId(), loadout.getCannonShapeId(), loadout.getSkinId()), guild);
     }
 }

@@ -8,9 +8,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface PlayerCardRepository extends JpaRepository<PlayerCard, Long> {
 
-    /** The level board: the index (hidden, level DESC, level_reached_at) plus the primary key gives this order without sorting. */
-    @Query(nativeQuery = true, value = "SELECT account_id AS accountId, level AS value, nickname, tag, avatar, level"
-            + " FROM player_card WHERE hidden = FALSE ORDER BY level DESC, level_reached_at, account_id LIMIT :limit")
+    /**
+     * The level board: the index (hidden, level DESC, level_reached_at) plus the primary key gives this order without sorting. The
+     * tag of the guild comes from a subquery per row, as in {@link BoardEntryRepository#top}.
+     */
+    @Query(nativeQuery = true, value = "SELECT c.account_id AS accountId, c.level AS value, c.nickname AS nickname, c.tag AS tag,"
+            + " c.avatar AS avatar, c.level AS level, (SELECT g.tag FROM guild_card g WHERE g.guild_id = c.guild_id) AS guildTag"
+            + " FROM player_card c WHERE c.hidden = FALSE ORDER BY c.level DESC, c.level_reached_at, c.account_id LIMIT :limit")
     List<BoardRow> topLevels(@Param("limit") int limit);
 
     /** Visible cards before this one on the level board, at most :limit read, all from the same index. */

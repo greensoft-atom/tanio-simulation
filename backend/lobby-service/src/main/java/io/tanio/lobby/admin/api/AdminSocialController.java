@@ -65,8 +65,9 @@ public class AdminSocialController {
         return Collections.singletonMap("done", true);
     }
 
-    @Operation(summary = "Switch a quick-chat phrase or an emote on or off; the lobby uses it at once, phones after their next hello")
-    @PutMapping("/catalog/{kind:phrases|emotes}/{id}")
+    @Operation(summary = "Switch a quick-chat phrase, an emote or a guild battle command on or off; the lobby uses it at once, phones"
+            + " after their next hello")
+    @PutMapping("/catalog/{kind:phrases|emotes|commands}/{id}")
     Map<String, Boolean> catalogEntry(@CurrentAccount Long adminId, @PathVariable("kind") String kind, @PathVariable("id") int id,
             @Valid @RequestBody CatalogEntryRequest request, HttpServletRequest http) {
         return Collections.singletonMap("found", social.setCatalogEntry(AdminCall.of(adminId, http, request), kind, id,

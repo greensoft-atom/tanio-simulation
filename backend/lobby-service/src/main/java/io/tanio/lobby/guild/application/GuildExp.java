@@ -40,6 +40,7 @@ public class GuildExp {
             return; // the first read of the row, after the lock: a kick that was just committed counts
         }
         if (guild.addExp(gained, guilds.levels::expToNext)) {
+            guilds.cardEvents.guildChanged(guild);
             guilds.updated(guild);
         }
     }

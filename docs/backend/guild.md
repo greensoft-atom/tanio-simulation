@@ -1,6 +1,7 @@
 # Guild (persistent team)
 
-Status: **DESIGN v1.5**, §7 as built in step 3e (D154–D156), the win exp in step 4e (D171), the treasury (§3, §8) in step 4f (D172).
+Status: **DESIGN v1.6**, §7 as built in step 3e (D154–D156), the win exp in step 4e (D171), the treasury (§3, §8) in step 4f (D172),
+battle commands and the tags on cards and boards (§4, §9) in step 4f, part 2 (D173).
 Implements D27, D52, D57 and D144
 (requirements R7, R12). Service: `lobby-service`, module `guild`, schema `tanio_social`. Numbers marked **(default)** are starting
 values in config/seed data. Phase 3 builds the part in §7 (step 3e).
@@ -82,12 +83,12 @@ Built in step 4f (D164, D172; §8). The numbers are settings that an admin may c
 
 | Where | What | How |
 |---|---|---|
-| In a battle room | **battle commands**: Attack, Defend, Retreat, Follow me, Regroup, Capture dominator A–D, plus an optional map ping (x, z) | client → game-server `GuildCommand {commandId, x?, z?}`. The server checks role ≥ vice from the ticket, rate-limits (1 per 3 s), and relays to members of the **same guild on the same team in that room** |
+| In a battle room (team modes) | **battle commands** of the catalog: Attack, Defend, Look here (with a point on the map), Follow me, Regroup, Retreat, Capture dominator A–D | client → game-server `GuildCommand {commandId, flags, point}` (`game-protocol.md` §4). The server checks the role (leader or vice) from the ticket, allows 1 per 3 s, and relays `GuildOrder` to the members of the **same guild on the same team in that room**, the sender too (§9) |
 | Anywhere (lobby) | **broadcast** of a predefined phrase or emote to all online members | `/ws/lobby` `guild.broadcast {phraseId \| emoteId}`, leader/vice, 1 per 10 s |
 | Guild channel | every member: predefined quick chat and emotes (no free text, D22) | `chat.quick {to: "guild", phraseId}` |
 
-The join ticket carries `guildId` and `guildRole`, so the game-server needs no lookup. The `[TAG]` is
-shown next to the nickname in rooms and leaderboards.
+The join ticket carries the guild id, tag and role (`guild`, `gtag`, `grole`, `lobby.md` §4), so the game-server needs no lookup.
+The `[TAG]` is shown next to the nickname in rooms, on the profile card and on the player boards (§9).
 
 ## 5. Matchmaking with guilds
 
@@ -104,8 +105,8 @@ and game day). All columns: `database-schema.md` §6.2.
 Every change locks the `guild` row first (`database.md` §5). If a leader deletes the account, the longest-serving vice becomes leader,
 or the longest-serving member if there's no vice.
 
-Events published: `GuildChanged` (name, tag, level → ranking, player caches),
-`GuildMembershipChanged` (→ player and ranking, for profile card and boards), `GuildPayoutIssued` (→ player).
+Events published: `GuildChanged` (name, tag, level → player and ranking), `GuildMembershipChanged` (→ player, which sends the
+guild on to ranking in `ProfileChanged`, §9), `GuildPayoutIssued` (→ player).
 Events consumed: `ResultRecorded` (→ guild exp) and `MatchRecorded` (→ stats, treasury income) from ranking.
 
 ## 7. What Phase 3 builds (step 3e, D144; as built: D154–D156)
@@ -115,9 +116,9 @@ Events consumed: `ResultRecorded` (→ guild exp) and `MatchRecorded` (→ stats
 | Membership (§1) | everything: create (level 10, 500 blue through player-service, the steps of `database.md` §5), join policy and lowest level, requests and invites, roles, leave and kick with the 24 h wait, transfer, the claim after 14 inactive days, disband, member cap by level, one guild per player | |
 | Level and exp (§2) | guild exp from 2 Teams: +1 per kill of a player's tank by a member (`ResultRecorded` to lobby, with the guild id from the ticket); bots don't count | +10 per qualified win of a member in a match mode (built in step 4e); stats and boards (`guild`, `guild_rating`) with guild battles, Phase 4 |
 | Treasury (§3) | none: without income from matches there's nothing to pay out | balance, ledger, payouts by the leader (`GuildPayoutIssued` → player), admin corrections, income from the match modes (Domination first, `game-modes.md` §4): built in step 4f (§8) |
-| Commands and broadcasts (§4) | broadcasts (leader and vices, 1 per 10 s) and the guild channel for quick chat and emotes, both over the lobby socket | battle commands in rooms, with the guild matches, Phase 4 |
+| Commands and broadcasts (§4) | broadcasts (leader and vices, 1 per 10 s) and the guild channel for quick chat and emotes, both over the lobby socket | battle commands in the rooms of team modes: built in step 4f (§9) |
 | Matchmaking (§5) | a guild party plays together like any party (`lobby.md` §10); guild mates can invite each other to a party and join each other in a room | squads (`guild-battles.md`), Phase 4 |
-| Ticket and roster | guild id and tag in the ticket (`guild`, `gtag`); `[TAG]` in the roster | the role in the ticket (battle commands); tag on the boards (`GuildChanged`, `GuildMembershipChanged` → ranking), Phase 4 |
+| Ticket and roster | guild id and tag in the ticket (`guild`, `gtag`); `[TAG]` in the roster | the role in the ticket (`grole`), the tag on the profile card and the boards: built in step 4f (§9) |
 
 ### 7.1 As built
 
@@ -155,3 +156,18 @@ arrives. Without battle commands the game-server needs no news about guilds.
 | Admin | `GET /admin/lobby/guilds/{id}/treasury` (also of a disbanded guild) and `POST /admin/lobby/guilds/{id}/treasury {amount, reason}` with an `Idempotency-Key` (`GUILD_TREASURY` in the audit); the guild screen of the admin page shows the balance and the ledger, with a form for the correction (`administration.md` §4.5) |
 | Settings | `guild.treasury-blue-per-member` (20), `guild.treasury-blue-per-kill` (1), `guild.treasury-min-members` (2), `guild.treasury-daily-cap` (1,000), `guild.treasury-member-hours` (24, also for payouts), `guild.payout-daily-cap` (1,000) |
 | Nightly check | `guilds`: a balance that isn't the balance after of its newest ledger row (somebody changed a table by hand), with the admin path of the ledger. The ledger is kept 13 months, the `ADMIN` rows for ever |
+
+## 9. Battle commands and tags as built (step 4f, part 2, D173)
+
+| Topic | How it works |
+|---|---|
+| Catalog | `guild_command` (id 1–255, code, text `{en, ko}`, `needsPing`, sort, enabled) is the third list of `GET /social/catalog` (`commands`), with the same version and the same admin switch (`PUT /admin/lobby/catalog/commands/{id}`). Start: 10 commands; 1–3 need a point |
+| Who | the ticket's `grole`: `LEADER` or `VICE` of a guild. A member, a player without a guild, a ticket of an older lobby: the command is dropped. The newest ticket counts: a takeover (a reconnect) brings the new role, if its guild is still the tank's; the guild and the tag of the tank stay for the visit (D155) |
+| Where | only in team modes (2 Teams, 4 Teams, Domination); in FFA it is dropped. The receivers are the tanks of the same guild **and** the same team in that room, the sender too. Bots never get or give one |
+| Message | client `0x13 GuildCommand {u8 commandId, u8 flags, pos point}`, server `0x76 GuildOrder {u8 tankId, u8 commandId, u8 flags, pos point}` in the chat group of the packet (`game-protocol.md` §4, §5.1, §7). Bit 0 of `flags` = with a point; a point outside the map is moved to its edge; without it the point is 0, 0. The server doesn't check the id against the catalog (as with phrases); command 0 is dropped |
+| Rate | 1 per 3 s per connection, and it counts in the 10 commands per second |
+| Copies | lobby sends `GuildChanged {name, tag, level, version}` (aggregate = the guild) to player-service and ranking when a guild becomes active (the fee is paid), is renamed, goes up a level, or is disbanded (tag null). They keep it in `guild_card` |
+| Membership | lobby sends `GuildMembershipChanged {guildId or null, version}` (aggregate = the account) to player-service at a join, a leave, a kick, the leader of a guild that becomes active, every member at a disband, and a deleted account. `version` is `player_card.guild_version` of the lobby, +1 each time (the row is locked first, the lower account id first). player-service keeps it in `player.guild_id` / `guild_version`; every change it takes raises `profile_version`, so `ProfileChanged` brings `guildId` to ranking (one version for the whole card there) |
+| Versions | a receiver ignores a lower version than the one it has. The same version again is taken (it has the same values), so sending everything again repairs copies, in ranking too. Guild ids and account ids are both aggregate ids of the lobby's events to player-service: an event that player-service refuses for guild 42 holds back the events of account 42 until it is sent or `DEAD` (a delay, never a wrong order) |
+| Shown | `GET /players/{id}` (player-service) has `guild {id, name, tag, level}` or null: in no guild, the card not there yet, or disbanded. The boards of ranking (`GET /leaderboards/...`) have `guildTag` per entry (empty = none), read by a subquery per row so the index order of the board stays |
+| Admin | `POST /admin/lobby/guilds/send-cards {reason, leavers?}` sends every active and disbanded guild and the members of the active ones again (one transaction per guild); with `leavers: true` also "in no guild" for every player who joined or left a guild since step 4f (their cards locked, 200 per transaction; many events, for a rollback of the lobby or a restored database). `GUILD_CARDS` in the audit; answer `{guilds, members, leavers}`. **Run it once after deploying step 4f**: guilds of earlier steps have no copies yet. Harmless to repeat. It runs inside the request: with very many guilds nginx may end the call after 60 s while the work goes on; the audit row and the outbox show it |

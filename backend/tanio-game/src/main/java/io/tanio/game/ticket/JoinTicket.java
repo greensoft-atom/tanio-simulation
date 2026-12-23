@@ -59,9 +59,19 @@ public class JoinTicket {
      */
     Long guildId;
     String guildTag;
+    /**
+     * Claim grole (step 4f, guild.md §4): the role in that guild, LEADER, VICE or MEMBER; null without a guild, and from a lobby
+     * older than step 4f. A role this version doesn't know is kept and gives nothing.
+     */
+    String guildRole;
 
     public boolean hasClass(int classIndex) {
         return classIndex >= 0 && classIndex < 32 && (classMask & (1L << classIndex)) != 0;
+    }
+
+    /** A leader or a vice of a guild may give battle commands to its guild mates on its team (guild.md §4). */
+    public boolean isGuildCommander() {
+        return guildId != null && ("LEADER".equals(guildRole) || "VICE".equals(guildRole));
     }
 
     /** The cosmetic items in use. An empty text means the default look. */

@@ -33,8 +33,8 @@ abstract class ApiTest extends ServiceTest {
 
     @BeforeEach
     void emptyTables() {
-        for (String table : new String[] {"life_result", "match_result", "player_stats", "leaderboard_entry", "player_card", "outbox",
-                "processed_event"}) {
+        for (String table : new String[] {"life_result", "match_result", "player_stats", "leaderboard_entry", "player_card", "guild_card",
+                "outbox", "processed_event"}) {
             db.update("DELETE FROM " + table);
         }
         db.update("UPDATE setting SET value = '\"2026-12-21\"' WHERE name = 'season.first-day'");
@@ -80,6 +80,20 @@ abstract class ApiTest extends ServiceTest {
         return "{'eventId': '" + UUID.randomUUID() + "', 'type': 'ProfileChanged', 'aggregateId': " + account + ", 'occurredAt': '" + at
                 + "', 'payload': {'nickname': '" + nickname + "', 'tag': 1234, 'avatar': '', 'level': " + level + ", 'vipLevel': 0,"
                 + " 'status': '" + status + "', 'profileVersion': " + version + "}}";
+    }
+
+    /** ProfileChanged of a player in a guild (from step 4f). */
+    static String cardInGuild(long account, long guildId, long version) {
+        return "{'eventId': '" + UUID.randomUUID() + "', 'type': 'ProfileChanged', 'aggregateId': " + account + ", 'occurredAt':"
+                + " '2026-12-21T12:00:00Z', 'payload': {'nickname': 'Hero" + account + "', 'tag': 1234, 'avatar': '', 'level': 10,"
+                + " 'vipLevel': 0, 'status': 'ACTIVE', 'profileVersion': " + version + ", 'guildId': " + guildId + "}}";
+    }
+
+    /** GuildChanged as lobby sends it; tag null = disbanded. */
+    static String guild(long guildId, String tag, long version) {
+        return "{'eventId': '" + UUID.randomUUID() + "', 'type': 'GuildChanged', 'aggregateId': " + guildId + ", 'occurredAt':"
+                + " '2026-12-21T12:00:00Z', 'payload': {'name': 'The " + tag + "', 'tag': " + (tag == null ? "null" : "'" + tag + "'")
+                + ", 'level': 2, 'version': " + version + "}}";
     }
 
     /** A visible card at level 10. */

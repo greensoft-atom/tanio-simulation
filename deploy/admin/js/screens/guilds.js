@@ -1,5 +1,5 @@
 // Guilds of lobby-service (administration.md §4.5): search, one guild, its treasury, rename, a new leader, a correction of the
-// treasury, disband.
+// treasury, disband, and sending all guild cards again.
 
 import * as api from '../api.js';
 import {REST, actionForm, card, details, el, errorBox, go, link, pagedTable, showAgain, table} from '../ui.js';
@@ -13,7 +13,15 @@ export async function list(main, args, query) {
     go('#/guilds?' + new URLSearchParams({query: text.value.trim()}).toString());
   });
   const box = card('Guilds');
-  main.append(card(null, form), box);
+  const sent = el('div');
+  main.append(card(null, form), box, card('All guilds',
+    actionForm({title: 'Send every guild and the members of the active ones to player-service and ranking again, for the tags on'
+        + ' profile cards and boards: once after deploying step 4f, or when tags are wrong. "leavers": also every player who left'
+        + ' a guild (many events; after a rollback of the lobby or a restored database). Harmless to repeat', button: 'Send the cards',
+      fields: [{name: 'leavers', type: 'checkbox'}],
+      confirm: values => 'Send the cards of all guilds again' + (values.leavers ? ', with every player who left a guild?' : '?'),
+      send: values => api.change('POST', '/admin/lobby/guilds/send-cards', values),
+      done: answer => sent.replaceChildren(details(answer))}), sent));
   try {
     box.append(table(await api.get('/admin/lobby/guilds', {query: query.query}), [
       {key: 'guildId', cell: row => link(String(row.guildId), '#/guild/' + row.guildId)}, REST]));

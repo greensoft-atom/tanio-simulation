@@ -14,4 +14,7 @@ public interface BoardRow {
     String getAvatar();
 
     Integer getLevel();
+
+    /** Null: in no guild, or its card hasn't arrived yet, or it was disbanded (D173). */
+    String getGuildTag();
 }

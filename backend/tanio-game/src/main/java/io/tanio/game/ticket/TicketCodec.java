@@ -52,6 +52,8 @@ public final class TicketCodec {
     private static final String GUILD_TAG = "gtag";
     /** A guild tag has 2 to 4 characters (guild.md §1); a little room for later. */
     private static final int MAX_GUILD_TAG = 8;
+    private static final String GUILD_ROLE = "grole";
+    private static final int MAX_GUILD_ROLE = 16;
     /** At most so many kinds of equipment, each code at most so long, each count at most 255 (a u8 on the wire). */
     private static final int MAX_ITEM_KINDS = 8;
     private static final int MAX_ITEM_CODE = 40;
@@ -105,6 +107,7 @@ public final class TicketCodec {
                 .claim(ITEMS, new LinkedHashMap<>(ticket.getItems()))
                 .claim(GUILD, ticket.getGuildId())
                 .claim(GUILD_TAG, ticket.getGuildTag())
+                .claim(GUILD_ROLE, ticket.getGuildRole())
                 .build();
         SignedJWT jwt = new SignedJWT(HEADER, claims);
         try {
@@ -174,6 +177,7 @@ public final class TicketCodec {
                     .items(items(claims))
                     .guildId(guildId(claims))
                     .guildTag(guildTag(claims))
+                    .guildRole(guildRole(claims))
                     .build();
         } catch (ParseException | NumberFormatException | ClassCastException e) {
             throw invalid("wrong claims: " + e.getMessage());
@@ -242,6 +246,15 @@ public final class TicketCodec {
             throw invalid(GUILD_TAG + ": 1 to " + MAX_GUILD_TAG + " characters");
         }
         return tag;
+    }
+
+    /** @return null without a guild */
+    private static String guildRole(JWTClaimsSet claims) throws ParseException, TicketException {
+        String role = claims.getStringClaim(GUILD_ROLE);
+        if (role != null && (role.isEmpty() || role.length() > MAX_GUILD_ROLE)) {
+            throw invalid(GUILD_ROLE + ": 1 to " + MAX_GUILD_ROLE + " characters");
+        }
+        return role;
     }
 
     private static String string(JWTClaimsSet claims, String name) throws ParseException, TicketException {

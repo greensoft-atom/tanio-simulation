@@ -2,6 +2,7 @@ package io.tanio.player;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.tanio.test.Answer;
 import java.time.Instant;
 import java.util.List;
@@ -120,6 +121,58 @@ class EventsTest extends ApiTest {
         long fresh = newAccount();
         assertThat(events(payout(fresh, 9002, 25)).getBody().get("done")).as("no player row yet").hasSize(1);
         assertThat(wallet(fresh)).isEqualTo("[25, 0]");
+    }
+
+    @Test
+    void theGuildComesFromLobbyAndGoesOnToTheBoards() throws Exception {
+        long account = newPlayer(1, 0, 0);
+        long viewer = newPlayer(1, 0, 0);
+        long guild = 7_000_001;
+        assertThat(events(guildCard(guild, "Wolves", "'WOLF'", 1), membership(account, guild, 1)).getBody().get("done")).hasSize(2);
+        assertThat(player("guild_id", account)).isEqualTo(guild);
+        assertThat(player("profile_version", account)).as("others see it").isEqualTo(2);
+        assertThat(lastCard(account)).as("ProfileChanged to ranking").contains("\"guildId\":" + guild).contains("\"profileVersion\":2");
+        JsonNode card = get(viewer, "/players/" + account).getBody().get("guild");
+        assertThat(card.toString()).isEqualTo("{\"id\":" + guild + ",\"name\":\"Wolves\",\"tag\":\"WOLF\",\"level\":1}");
+
+        events(membership(account, null, 0));
+        events(guildCard(guild, "Old", "'OLD'", 0));
+        assertThat(player("guild_id", account)).as("older versions are ignored").isEqualTo(guild);
+        assertThat(player("profile_version", account)).isEqualTo(2);
+        assertThat(get(viewer, "/players/" + account).text("guild.tag")).isEqualTo("WOLF");
+        events(membership(account, guild, 1));
+        assertThat(lastCard(account)).as("the same version again (an admin sends all cards): ranking gets it again too")
+                .contains("\"guildId\":" + guild).contains("\"profileVersion\":3");
+
+        events(guildCard(guild, "Wolf Pack", "'WOLF'", 2));
+        assertThat(get(viewer, "/players/" + account).text("guild.name")).isEqualTo("Wolf Pack");
+        events(membership(account, null, 2));
+        assertThat(db.queryForObject("SELECT guild_id FROM player WHERE account_id = ?", Long.class, account)).as("left").isNull();
+        assertThat(lastCard(account)).contains("\"guildId\":null").contains("\"profileVersion\":4");
+        assertThat(get(viewer, "/players/" + account).getBody().get("guild").isNull()).isTrue();
+        db.update("UPDATE player SET guild_id = 555 WHERE account_id = ?", account);
+        events(membership(account, null, 2));
+        assertThat(db.queryForObject("SELECT guild_id FROM player WHERE account_id = ?", Long.class, account))
+                .as("the same version repairs a wrong copy").isNull();
+
+        events(membership(account, guild, 3), guildCard(guild, "~" + guild, "null", 3));
+        assertThat(get(viewer, "/players/" + account).getBody().get("guild").isNull()).as("disbanded: not shown").isTrue();
+        long fresh = newAccount();
+        assertThat(events(membership(fresh, guild, 1)).getBody().get("done")).as("no player row yet").hasSize(1);
+        assertThat(player("guild_id", fresh)).isEqualTo(guild);
+    }
+
+    private String lastCard(long account) {
+        return db.queryForObject("SELECT payload FROM outbox WHERE aggregate_id = ? AND type = 'ProfileChanged' AND destination = 'ranking'"
+                + " ORDER BY id DESC LIMIT 1", String.class, account).replace(" ", "");
+    }
+
+    private static String guildCard(long guild, String name, String tag, long version) {
+        return event(guild, "GuildChanged", "{'name': '" + name + "', 'tag': " + tag + ", 'level': 1, 'version': " + version + "}", NOON);
+    }
+
+    private static String membership(long account, Long guild, long version) {
+        return event(account, "GuildMembershipChanged", "{'guildId': " + guild + ", 'version': " + version + "}", NOON);
     }
 
     private static String payout(long account, long payoutId, long blue) {

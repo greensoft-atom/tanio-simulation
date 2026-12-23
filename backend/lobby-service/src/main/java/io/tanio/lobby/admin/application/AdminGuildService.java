@@ -10,12 +10,18 @@ import io.tanio.lobby.guild.application.GuildTreasury;
 import io.tanio.lobby.guild.application.TreasuryInfo;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.springframework.stereotype.Service;
 
-/** Admin endpoints of the guilds (administration.md §4.5, step 3e): search, details, rename, a new leader, disband. */
+/**
+ * Admin endpoints of the guilds (administration.md §4.5, step 3e): search, details, rename, a new leader, disband, the treasury, the
+ * cards.
+ */
 @Service
 @RequiredArgsConstructor
 public class AdminGuildService {
+
+    private static final int PAGE = 200;
 
     private final GuildService guilds;
     private final GuildTreasury treasury;
@@ -61,6 +67,46 @@ public class AdminGuildService {
             treasury.correct(guildId, amount, auditId);
         });
         return treasury.of(guildId, new PageQuery());
+    }
+
+    /**
+     * Sends the guilds to player-service and ranking again (D173): every active and disbanded guild, the members of the active ones,
+     * and with leavers every player who left a guild since step 4f (one page of players per transaction). Once after the deploy of
+     * step 4f, and when copies are wrong: a lost event, a rollback of the lobby, a restored database. Harmless: the receivers take
+     * the same versions again. One transaction per guild.
+     */
+    public CardsSent sendCards(AdminCall by, boolean leavers) {
+        transactions.run(() -> audit.write(by, "GUILD_CARDS", "GUILD", "all", "leavers", leavers));
+        int guildCount = 0;
+        long memberCount = 0;
+        long afterId = 0;
+        for (List<Long> ids = guilds.cardIdsAfter(afterId, PAGE); !ids.isEmpty(); ids = guilds.cardIdsAfter(afterId, PAGE)) {
+            for (long id : ids) {
+                int members = transactions.run(() -> guilds.adminSendCards(id));
+                guildCount++;
+                memberCount += Math.max(0, members);
+                afterId = id;
+            }
+        }
+        long leaverCount = 0;
+        if (leavers) {
+            Long after = 0L;
+            while (after != null) {
+                long from = after;
+                GuildService.LeaversSent page = transactions.run(() -> guilds.adminSendLeavers(from, PAGE));
+                leaverCount += page.getSent();
+                after = page.getLastAccountId();
+            }
+        }
+        return new CardsSent(guildCount, memberCount, leaverCount);
+    }
+
+    /** The answer of {@link #sendCards}: guilds (active and disbanded), members of the active ones, players in no active guild. */
+    @Value
+    public static class CardsSent {
+        int guilds;
+        long members;
+        long leavers;
     }
 
     /** @return the guild after it; a guild that waited for its fee is removed, then the answer shows it as it was */

@@ -10,7 +10,8 @@
 -- Results, statistics and boards
 -- ====================================================================================================
 
--- Copy of guild names, filled by GuildChanged.
+-- Copy of name, tag and level of the guilds, filled only by GuildChanged of lobby (D173). A disbanded guild keeps its row
+-- without a tag. Kept: forever (one short row per guild).
 CREATE TABLE guild_card (
   guild_id BIGINT NOT NULL,
   name     VARCHAR(32) NOT NULL,
@@ -109,7 +110,7 @@ CREATE TABLE leaderboard_entry (
   KEY ix_board_mode_period_key_value_reached_at (board, mode, period_key, value DESC, reached_at)
 );
 
--- Copy of the visible profile, filled by ProfileChanged (and GuildMembershipChanged in Phase 4), hidden included.
+-- Copy of the visible profile, filled by ProfileChanged, hidden included. The guild comes with it (D173).
 CREATE TABLE player_card (
   account_id       BIGINT NOT NULL,
   nickname         VARCHAR(32) NOT NULL,

@@ -1,5 +1,6 @@
 package io.tanio.player.me.application;
 
+import io.tanio.player.profile.application.GuildCards;
 import io.tanio.player.profile.application.NameService;
 import io.tanio.player.profile.application.ProfileService;
 import io.tanio.player.profile.domain.Player;
@@ -20,6 +21,7 @@ public class MeService {
     private final ProgressionService progression;
     private final WalletService wallets;
     private final LoadoutService loadouts;
+    private final GuildCards guilds;
 
     /** For events: a new player normally exists before the first request. */
     public void createIfMissing(Long accountId) {
@@ -38,6 +40,6 @@ public class MeService {
     /** What every player can see of another one (D109). Not for deleted accounts. */
     public PlayerCard card(Long accountId) {
         Player player = profiles.getShown(accountId);
-        return PlayerCard.of(player, progression.info(player), loadouts.info(player));
+        return PlayerCard.of(player, progression.info(player), loadouts.info(player), guilds.shown(player.getGuildId()).orElse(null));
     }
 }

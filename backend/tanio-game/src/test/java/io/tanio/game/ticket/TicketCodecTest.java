@@ -51,6 +51,7 @@ class TicketCodecTest {
                 .items(items("MINE", 5, "SCOPE", 2))
                 .guildId(77L)
                 .guildTag("탱크")
+                .guildRole("VICE")
                 .build();
     }
 
@@ -138,17 +139,25 @@ class TicketCodecTest {
 
     @Test
     void aTicketWithoutAGuildHasNoGuildClaimsAndBadGuildClaimsAreInvalid() throws Exception {
-        String token = codec.sign(ticket().toBuilder().guildId(null).guildTag(null).build());
+        assertThat(codec.read(codec.sign(ticket()), NOW).isGuildCommander()).as("a vice").isTrue();
+        assertThat(ticket().toBuilder().guildRole("MEMBER").build().isGuildCommander()).isFalse();
+        assertThat(ticket().toBuilder().guildRole("CAPTAIN").build().isGuildCommander()).as("a role of a newer lobby").isFalse();
+
+        String token = codec.sign(ticket().toBuilder().guildId(null).guildTag(null).guildRole(null).build());
         JWTClaimsSet claims = SignedJWT.parse(token).getJWTClaimsSet();
-        assertThat(claims.getClaims()).as("no guild: nothing in the token").doesNotContainKeys("guild", "gtag");
+        assertThat(claims.getClaims()).as("no guild: nothing in the token").doesNotContainKeys("guild", "gtag", "grole");
         JoinTicket read = codec.read(token, NOW);
         assertThat(read.getGuildId()).isNull();
         assertThat(read.getGuildTag()).isNull();
+        assertThat(read.getGuildRole()).isNull();
+        assertThat(read.isGuildCommander()).isFalse();
 
         assertThatThrownBy(() -> codec.read(sign(new JWTClaimsSet.Builder(claims).claim("guild", 0).build()), NOW))
                 .isInstanceOf(TicketException.class).hasMessageContaining("guild: a guild id above 0");
         assertThatThrownBy(() -> codec.read(sign(new JWTClaimsSet.Builder(claims).claim("gtag", "TOOLONGTAG").build()), NOW))
                 .isInstanceOf(TicketException.class).hasMessageContaining("gtag: 1 to 8 characters");
+        assertThatThrownBy(() -> codec.read(sign(new JWTClaimsSet.Builder(claims).claim("grole", "").build()), NOW))
+                .isInstanceOf(TicketException.class).hasMessageContaining("grole: 1 to 16 characters");
     }
 
     private static String sign(JWTClaimsSet claims) throws JOSEException {

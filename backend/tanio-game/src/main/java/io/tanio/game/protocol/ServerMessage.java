@@ -89,6 +89,8 @@ public interface ServerMessage {
                 return RoomMessages.Chat.read(r);
             case MessageType.TANK_EMOTE:
                 return RoomMessages.TankEmote.read(r);
+            case MessageType.GUILD_ORDER:
+                return RoomMessages.GuildOrder.read(r);
             default:
                 return new Unknown(type);
         }

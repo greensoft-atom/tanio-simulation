@@ -25,6 +25,8 @@ public class BoardPage {
         /** Item code; empty = the standard look. */
         String avatar;
         int level;
+        /** The tag of the player's guild (D173); empty = none. */
+        String guildTag;
         long value;
     }
 

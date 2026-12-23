@@ -64,6 +64,10 @@ public interface GuildRepository extends JpaRepository<Guild, Long> {
         Long getNamedLeaders();
     }
 
+    /** The ids of the guilds that have copies (active and disbanded, not CREATING) after this one, in the order of the primary key. */
+    @Query("select g.id from Guild g where g.status <> io.tanio.lobby.guild.domain.GuildStatus.CREATING and g.id > :afterId order by g.id")
+    List<Long> cardIdsAfter(@Param("afterId") long afterId, Pageable limit);
+
     /** For admins: every status, the newest first. */
     @Query("select g from Guild g where g.name like :prefix escape '!' or g.tag like :prefix escape '!' order by g.id desc")
     List<Guild> searchAll(@Param("prefix") String prefix, Pageable limit);

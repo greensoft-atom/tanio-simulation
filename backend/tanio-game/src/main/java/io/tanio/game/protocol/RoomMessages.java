@@ -445,4 +445,32 @@ public final class RoomMessages {
             w.begin(type()).u8(tankId).u16(emoteId).end();
         }
     }
+
+    /**
+     * A battle command of a guild leader or vice (guild.md §4, D173), to the members of the sender's guild on its team, the sender
+     * too. Flag bit 0: x and z are a point on the map.
+     */
+    @Value
+    public static class GuildOrder implements ServerMessage {
+        int tankId;
+        int commandId;
+        int flags;
+        /** pos, in 1/64 u */
+        int x;
+        int z;
+
+        static GuildOrder read(PacketReader r) {
+            return new GuildOrder(r.u8(), r.u8(), r.u8(), r.i16(), r.i16());
+        }
+
+        @Override
+        public int type() {
+            return MessageType.GUILD_ORDER;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(tankId).u8(commandId).u8(flags).i16(x).i16(z).end();
+        }
+    }
 }

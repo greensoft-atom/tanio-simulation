@@ -65,6 +65,17 @@ public final class WorldEvents {
     /** Emotes of players (TankEmote). */
     public final IntList emoteTank = new IntList(4);
     public final IntList emoteId = new IntList(4);
+    /**
+     * Battle commands of guild leaders and vices (GuildOrder, guild.md §4): the tank, its team and guild when it spoke, the command,
+     * the flags and the point in wire units. Few: one per commander and 3 s.
+     */
+    public final IntList orderTank = new IntList(2);
+    public final IntList orderTeam = new IntList(2);
+    public final List<Long> orderGuild = new ArrayList<>(2);
+    public final IntList orderCommand = new IntList(2);
+    public final IntList orderFlags = new IntList(2);
+    public final IntList orderX = new IntList(2);
+    public final IntList orderZ = new IntList(2);
 
     public void clear() {
         blastOwner.clear();
@@ -76,6 +87,13 @@ public final class WorldEvents {
         chatPhrase.clear();
         emoteTank.clear();
         emoteId.clear();
+        orderTank.clear();
+        orderTeam.clear();
+        orderGuild.clear();
+        orderCommand.clear();
+        orderFlags.clear();
+        orderX.clear();
+        orderZ.clear();
         volleyTank.clear();
         volleyClass.clear();
         volleyLevel.clear();

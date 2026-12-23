@@ -29,7 +29,8 @@ public class CardService {
         PlayerCard card = cards.findById(accountId).orElseGet(() -> PlayerCard.create(accountId));
         boolean wasDeleted = card.isDeleted();
         boolean newer = card.change(change.getNickname(), change.getTag(), change.getAvatar(), change.getLevel(), change.getVipLevel(),
-                change.getStatus() != AccountStatus.ACTIVE, change.getStatus() == AccountStatus.DELETED, change.getProfileVersion(), at);
+                change.getGuildId(), change.getStatus() != AccountStatus.ACTIVE, change.getStatus() == AccountStatus.DELETED,
+                change.getProfileVersion(), at);
         if (newer) {
             cards.save(card);
             if (card.isDeleted() && !wasDeleted) {

@@ -74,6 +74,15 @@ public class AdminGuildController {
                 () -> guilds.correctTreasury(AdminCall.of(adminId, http, request), id, request.getAmount()));
     }
 
+    @Operation(summary = "Send every active and disbanded guild and the members of the active ones to player-service and ranking"
+            + " again: once after the deploy of step 4f, or when tags are wrong; with leavers also every player who left a guild."
+            + " Harmless to repeat")
+    @PostMapping("/send-cards")
+    AdminGuildService.CardsSent sendCards(@CurrentAccount Long adminId, @Valid @RequestBody SendCardsRequest request,
+            HttpServletRequest http) {
+        return guilds.sendCards(AdminCall.of(adminId, http, request), request.isLeavers());
+    }
+
     @Operation(summary = "End a guild: all members leave without the 24 h wait; the treasury is written off; name and tag are free again")
     @PostMapping("/{id}/disband")
     GuildAdminInfo disband(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ReasonRequest request,

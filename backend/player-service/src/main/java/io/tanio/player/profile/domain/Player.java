@@ -41,7 +41,10 @@ public class Player extends AssignedIdEntity<Long> {
     private Integer vipLevel;
     private Integer birthMonth;
     private Integer birthDay;
+    /** From lobby (GuildMembershipChanged, D173): shown on the profile card and, through ProfileChanged, on the boards. */
     private Long guildId;
+    /** Lobby's count of the joins and leaves of this account: an older GuildMembershipChanged is ignored. */
+    private Long guildVersion;
     private Long profileVersion;
     private Instant createdAt;
     private Instant updatedAt;
@@ -57,6 +60,7 @@ public class Player extends AssignedIdEntity<Long> {
         player.totalExp = 0L;
         player.vipPoints = 0L;
         player.vipLevel = 0;
+        player.guildVersion = 0L;
         player.profileVersion = 1L;
         player.createdAt = now;
         player.updatedAt = now;
@@ -161,6 +165,25 @@ public class Player extends AssignedIdEntity<Long> {
             level = newLevel;
             profileVersion++; // others see the level
         }
+    }
+
+    /**
+     * The guild from lobby (D173), also for a banned player: its copy is right again after an unban. Every change that is taken
+     * raises the profile version, so the boards get the guild: also the same version again (an admin sends all cards), which
+     * repairs the copy in ranking too.
+     *
+     * @param version lobby's count of the joins and leaves of this account
+     * @return false if a newer change is known already; then nothing changes
+     */
+    public boolean changeGuild(Long newGuildId, long version, Instant now) {
+        if (version < guildVersion) {
+            return false;
+        }
+        guildVersion = version;
+        guildId = newGuildId;
+        profileVersion++;
+        updatedAt = now;
+        return true;
     }
 
     /** Another avatar, cannon shape or skin: others see it. */

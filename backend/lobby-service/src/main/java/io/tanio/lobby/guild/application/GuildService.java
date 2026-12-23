@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -241,8 +242,62 @@ public class GuildService {
         }
         guild.rename(newName, newTag);
         guilds.guilds.saveAndFlush(guild);
+        guilds.cardEvents.guildChanged(guild);
         guilds.updated(guild);
         return before;
+    }
+
+    /**
+     * Sends a guild to player-service and ranking again (D173), an active one with its members; its own transaction per guild.
+     *
+     * @return the number of members; 0 for a disbanded guild, −1 for one that is gone or CREATING
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int adminSendCards(long guildId) {
+        Guild guild = guilds.guilds.lockById(guildId).filter(g -> !g.isCreating()).orElse(null);
+        if (guild == null) {
+            return -1;
+        }
+        List<Long> members = guild.isActive()
+                ? guilds.membersOf(guildId).stream().map(GuildMember::getAccountId).collect(Collectors.toList())
+                : Collections.emptyList();
+        guilds.cardEvents.sendAgain(guild, members);
+        return members.size();
+    }
+
+    /** The ids of the guilds with copies (active and disbanded) after this one, at most :limit. */
+    public List<Long> cardIdsAfter(long afterId, int limit) {
+        return guilds.guilds.cardIdsAfter(afterId, PageRequest.of(0, limit));
+    }
+
+    /**
+     * Sends "in no guild" again for the next players after this account who joined or left a guild since step 4f and are in no active
+     * guild now (D173). Their cards are locked, the lower id first, so no join can come in between; a member of an active guild is
+     * left to {@link #adminSendCards}.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LeaversSent adminSendLeavers(long afterAccountId, int limit) {
+        Map<Long, Long> versions = guilds.cards.lockGuildVersionsAfter(afterAccountId, limit);
+        int sent = 0;
+        Long last = null;
+        for (Map.Entry<Long, Long> e : versions.entrySet()) {
+            last = e.getKey();
+            boolean inActiveGuild = guilds.members.guildIdOf(e.getKey()).flatMap(guilds.guilds::findById).filter(Guild::isActive)
+                    .isPresent();
+            if (!inActiveGuild) {
+                guilds.cardEvents.leftAgain(e.getKey(), e.getValue());
+                sent++;
+            }
+        }
+        return new LeaversSent(versions.size() < limit ? null : last, sent);
+    }
+
+    /** One page of {@link #adminSendLeavers}. */
+    @Value
+    public static class LeaversSent {
+        /** Null: no more players. */
+        Long lastAccountId;
+        int sent;
     }
 
     /** An admin makes a member the leader; the old leader becomes a vice or a member, as with a transfer. */
@@ -337,7 +392,10 @@ public class GuildService {
         guilds.invites.deleteOfGuild(guild.getId());
         guild.disband(guilds.now());
         guilds.guilds.saveAndFlush(guild);
-        guilds.updated(guild, all.stream().map(GuildMember::getAccountId).toArray(Long[]::new));
+        List<Long> accounts = all.stream().map(GuildMember::getAccountId).collect(Collectors.toList());
+        guilds.cardEvents.membershipChanged(accounts, null);
+        guilds.cardEvents.guildChanged(guild);
+        guilds.updated(guild, accounts.toArray(new Long[0]));
     }
 
     /** The leader's own end of the guild: the gems of the treasury must be paid out first (the leader may pay itself, D164). */

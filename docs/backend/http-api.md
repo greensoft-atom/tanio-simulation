@@ -200,7 +200,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | Profile | `GET /me` | nickname#tag, `nextNicknameChange` (empty = now), `birthday` (empty until set), level, grade, exp / exp to next, free feature points, class choices left, cannon level and stars, wallet (blue, red), VIP level, loadout. Later: guild summary |
 | | `PUT /me/nickname` | `{nickname}` → `{nickname, tag, nextNicknameChange}`. Rules: D108. The first change at once, then every 30 days. The tag stays if it's free for the new name. The same name again changes nothing |
 | | `PUT /me/birthday` | `{month, day}` → `{month, day}`. Once; the same date again changes nothing. 29 February is possible |
-| | `GET /players/{id}` | public card: `{accountId, nickname, tag, level, grade, cannon: {level, stars}, vipLevel, look: {avatarId, cannonShapeId, skinId}}`. Deleted accounts: 404. Later: guild tag |
+| | `GET /players/{id}` | public card: `{accountId, nickname, tag, level, grade, cannon: {level, stars}, vipLevel, look: {avatarId, cannonShapeId, skinId}, guild}`; `guild` = `{id, name, tag, level}` or null (step 4f, `guild.md` §9). Deleted accounts: 404 |
 | Progression | `GET /progression/rules` | `{levels: [{level, grade, expToNext, featurePoints, classChoices, giftBlue, giftRed}], features: [{feature, level, requiredGrade, priceBlue, priceRed, bonusPct}], tankClasses: [{id, name, tier, parent, free}], arenaGem: {bluePerGem, dailyCapBlue}}`, with ETag |
 | | `GET /me/features` | `{level, stars, grade, freeFeaturePoints, features: [{feature, level, bonusPct, next: {level, requiredGrade, priceBlue, priceRed, bonusPct}}]}`. `next` is empty at level 10 |
 | | `POST /me/features/{feature}/upgrade` | `{currency: BLUE\|RED, expectedPrice}` → check grade, feature point, price, gems → debit + VIP points + level +1 in one transaction → `{cannon, wallet, vipLevel}` |
@@ -229,7 +229,7 @@ Built in Phase 2 (`ranking.md`). Unknown board, mode or period: 400 `VALIDATION_
 
 | Method & path | Purpose |
 |---|---|
-| `GET /leaderboards/{board}?mode=&period=day\|week\|season\|all&limit=` | top N (50, at most 100) + my entry and rank (`ranking.md` §5.4). Boards: `score`, `kills`, `wins` (per mode; `wins` in match modes, step 4e), `level`; later `guild`, `guild_rating` |
+| `GET /leaderboards/{board}?mode=&period=day\|week\|season\|all&limit=` | top N (50, at most 100) + my entry and rank (`ranking.md` §5.4). Boards: `score`, `kills`, `wins` (per mode; `wins` in match modes, step 4e), `level`; later `guild`, `guild_rating`. Each entry has `guildTag` (step 4f; empty = none) |
 | `GET /me/matches?cursor=&limit=` | own lives of the last 35 days, newest first (without the empty final lives of matches) |
 | `GET /me/match-results?cursor=&limit=` | own matches of the last 35 days, newest first: outcome `WON`/`LOST`/`DRAW`, `qualified`, team, score, kills, seconds (`ranking.md` §11, step 4e) |
 | `GET /me/stats` · `GET /players/{id}/stats` (nginx sends both to ranking-service) | totals per mode and in all: games, wins, kills, deaths, best score, play time |
@@ -253,7 +253,7 @@ everything stored is here:
 | `DELETE /social/friends/{accountId}` | remove a friend | 3a ✔ |
 | `GET /social/blocks` · `PUT /social/blocks/{accountId}` · `DELETE /social/blocks/{accountId}` | blocked players · block · unblock | 3a ✔ |
 | `GET /social/players/search?q=` | `Name#0042` or a nickname prefix (3+ characters), at most 20 | 3a ✔ |
-| `GET /social/catalog` | quick-chat phrases and emotes, with a version and an ETag (`lobby.md` §9) | 3b ✔ |
+| `GET /social/catalog` | quick-chat phrases, emotes and guild battle commands (`commands`, step 4f), with a version and an ETag (`lobby.md` §9) | 3b ✔ |
 | `GET /social/guilds?query=` · `GET /social/guilds/{id}` | search active guilds by a name or tag prefix (2+ characters; none: the biggest), at most 20 · guild card | 3e ✔ |
 | `POST /social/guilds` | create `{name, tag, joinPolicy?}` (`REQUEST` if empty); level and gems checked; the gems through player-service (`guild.md` §7.1) | 3e ✔ |
 | `GET /social/guild` · `PATCH /social/guild` | my guild: card, exp, my role, members with role, join time and presence, open requests and invites · settings `{joinPolicy?, minLevelToJoin?}` (leader) | 3e ✔ |

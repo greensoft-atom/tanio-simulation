@@ -26,10 +26,11 @@ CREATE TABLE player (
   vip_level           INT NOT NULL DEFAULT 0,                                   -- stored, so a later change of vip_rule never takes a VIP level away
   birth_month         INT NULL,                                                 -- set once
   birth_day           INT NULL,
-  guild_id            BIGINT NULL,                                              -- copy from lobby, for the profile card
+  guild_id            BIGINT NULL,                                              -- copy from lobby (GuildMembershipChanged), for the cards
   profile_version     BIGINT NOT NULL DEFAULT 1,                                -- +1 for every change that others can see. Receivers ignore older versions
   created_at          DATETIME(3) NOT NULL,
   updated_at          DATETIME(3) NOT NULL,
+  guild_version       BIGINT NOT NULL DEFAULT 0,                                -- lobby's count of joins and leaves. An older event is ignored
   PRIMARY KEY (account_id),
   UNIQUE KEY uq_nickname_tag (nickname, tag)
 );
@@ -94,7 +95,8 @@ CREATE TABLE player_tank_class (
   PRIMARY KEY (account_id, class_code)
 );
 
--- Copy of guild names, filled by GuildChanged.
+-- Copy of name, tag and level of the guilds, filled only by GuildChanged of lobby (D173). A disbanded guild keeps its row
+-- without a tag. Kept: forever (one short row per guild).
 CREATE TABLE guild_card (
   guild_id BIGINT NOT NULL,
   name     VARCHAR(32) NOT NULL,

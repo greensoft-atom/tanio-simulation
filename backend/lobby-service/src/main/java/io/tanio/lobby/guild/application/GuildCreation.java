@@ -10,6 +10,7 @@ import io.tanio.lobby.guild.domain.GuildStatus;
 import io.tanio.lobby.guild.domain.JoinPolicy;
 import io.tanio.lobby.social.application.CardInfo;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -132,6 +133,8 @@ public class GuildCreation {
                 guilds.updated(locked, locked.getLeaderId()); // the creator's client loads its guild again
                 if (answer.getResult() == GuildFees.FeeAnswer.Result.PAID) {
                     locked.activate();
+                    guilds.cardEvents.guildChanged(locked); // shown from now on (D173)
+                    guilds.cardEvents.membershipChanged(Collections.singletonList(locked.getLeaderId()), locked.getId());
                     return false;
                 }
                 guilds.members.findById(locked.getLeaderId()).filter(m -> m.getGuildId() == locked.getId()).ifPresent(guilds.members::delete);

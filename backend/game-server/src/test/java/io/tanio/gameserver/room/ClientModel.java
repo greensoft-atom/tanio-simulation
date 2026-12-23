@@ -32,7 +32,7 @@ public final class ClientModel {
             {MessageType.TANK_ENTER, MessageType.SHAPE_ENTER, MessageType.GEM_ENTER, MessageType.MINE_ENTER},
             {MessageType.TANK_UPDATE, MessageType.SHAPE_HEALTH},
             {MessageType.VOLLEY, MessageType.BULLET_END, MessageType.MINE_BLAST, MessageType.TANK_DEATH},
-            {MessageType.CHAT, MessageType.TANK_EMOTE},
+            {MessageType.CHAT, MessageType.TANK_EMOTE, MessageType.GUILD_ORDER},
             {MessageType.SELF_MOTION, MessageType.SELF_STATE, MessageType.SELF_VOLLEY, MessageType.LIFE_END, MessageType.LIFE_START},
             {MessageType.LEADERBOARD, MessageType.MODE_STATE},
             {MessageType.ROSTER_REMOVE},

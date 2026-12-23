@@ -1,7 +1,7 @@
 # Results, Statistics and Leaderboards
 
-Status: **v1.4** (2026-12-23, R31, R33, R35, D117, D118, D133, D134, D171, D172), **built in step 2e** of Phase 2, matches in step 4e,
-`MatchRecorded` in step 4f. Service `ranking-service`, port 8130, database `tanio_ranking`.
+Status: **v1.5** (2026-12-23, R31, R33, R35, D117, D118, D133, D134, D171–D173), **built in step 2e** of Phase 2, matches in step 4e,
+`MatchRecorded` and the guild tags (§6) in step 4f. Service `ranking-service`, port 8130, database `tanio_ranking`.
 Where results come from: `realtime-and-rooms.md` §9. Columns: `backend/ranking-service/db/schema.sql`.
 
 **In one sentence**: ranking-service keeps every life that was played, counts statistics and boards from it, and tells
@@ -11,11 +11,11 @@ player-service what each player gets.
 
 | Module (top first, like D91) | Topic | Tables |
 |---|---|---|
-| `events` | handles `ProfileChanged` | |
+| `events` | handles `ProfileChanged` and `GuildChanged` | |
 | `admin` | results of a player, clear boards; status, settings, dead events (`administration.md` §4.4) | |
 | `results` | takes the results of the game-servers, stores them, publishes `ResultRecorded` | `life_result`, `match_result`, `match_participant` (§11) |
 | `stats` | totals per player and mode | `player_stats` |
-| `boards` | leaderboards and the copy of the public card | `leaderboard_entry`, `player_card` (`guild_card` later) |
+| `boards` | leaderboards, the copy of the public card and of the guilds | `leaderboard_entry`, `player_card`, `guild_card` |
 
 A module calls only modules below it, as in player-service (`code-guide.md` §3). `results` calls `stats` and `boards`; `stats` asks
 `boards` whether a card is deleted (§4).
@@ -127,13 +127,15 @@ new.reached_at)`: the sum was reached with the newest result, also when an older
 
 ```json
 {"board":"score","mode":"FFA","period":"week","periodKey":"2026-W52",
- "entries":[{"rank":1,"accountId":42,"nickname":"Hero","tag":1234,"avatar":"","level":31,"value":51200}],
+ "entries":[{"rank":1,"accountId":42,"nickname":"Hero","tag":1234,"avatar":"","level":31,"guildTag":"WOLF","value":51200}],
  "me":{"rank":318,"value":5120}}
 ```
 
 - **Top N**: entries joined with `player_card` where `hidden = FALSE`, ordered by `value DESC, reached_at`, using the index of the
   table. `STRAIGHT_JOIN` makes MySQL read the entries first: on its own it read every card and sorted (0.4 s with 100,000 players
-  instead of 1 ms, D134). Cached 30 s per board, mode and period in each instance, the `level` board too. So a ban, an unban or
+  instead of 1 ms, D134). `guildTag` (empty = none) comes from `guild_card` by a subquery per row: a join made MySQL use a hash
+  join over the few guild cards and sort all entries again (D173). Cached 30 s per board, mode and period in each instance, the
+  `level` board too. So a ban, an unban or
   clearing the boards shows in the tops within 30 s; clearing shows at once in the instance that did it (D134).
 - **My rank**: the number of visible entries before mine, at most 10,000. Above that, `rank` is empty and the client shows
   "10,000+". `me` is empty without an entry. Two counts (D134): the entries of banned players before mine (few: from the index
@@ -155,12 +157,15 @@ so the hidden entries are only those of banned players, which keeps the ranks qu
 
 | Event | From | Effect |
 |---|---|---|
-| `ProfileChanged` {nickname, tag, avatar, level, vipLevel, status, profileVersion}; the account id is the aggregate id | player | insert or update, only if `profileVersion` is newer. If the level rose (or the card is new): `level_reached_at` = the time of the event. `hidden` = status `BANNED` or `DELETED`; `deleted` = `DELETED` (statistics answer 404, board entries deleted) |
+| `ProfileChanged` {nickname, tag, avatar, level, vipLevel, status, profileVersion, guildId}; the account id is the aggregate id | player | insert or update, only if `profileVersion` is newer. If the level rose (or the card is new): `level_reached_at` = the time of the event. `hidden` = status `BANNED` or `DELETED`; `deleted` = `DELETED` (statistics answer 404, board entries deleted). `guildId` (step 4f): the player's guild, null = none; missing from an older player-service = none |
+| `GuildChanged` {name, tag, level, version}; the guild id is the aggregate id | lobby | into `guild_card`, unless `version` is lower than the stored one (the same version is written again: an admin sends all cards, `guild.md` §9). A disbanded guild has no tag, so it isn't shown |
 
 **When player-service sends `ProfileChanged`** (D118): whenever `player.profile_version` rises. That happens for every change that
 others can see: nickname, look, level, VIP level, and a change of the account status (ban, unban, deletion). It's done in **one
 place**: `ProfileService` remembers the version when it locks the player, and just before the commit it writes `ProfileChanged` into
-the outbox if the version rose. So no code path can forget it. A new player sends its first card when it's created. The same event
+the outbox if the version rose. So no code path can forget it. A new player sends its first card when it's created. The guild
+comes the same way (D173): lobby tells player-service (`GuildMembershipChanged`), whose new `guild_id` raises the version, so the
+card in ranking has one version for all its fields. The same event
 goes to lobby later (`services.md` §2). Players created before step 2e have no card until their next visible change; on a dev
 database `db reset` fixes that (there is no production data yet).
 
@@ -239,6 +244,7 @@ rows are read. Sizes: `database.md` §7.
 | A result has a value ranking doesn't know (a new mode) | refused and kept in the game-server's `spool/refused/`; sent again after ranking is updated |
 | The card of a new player is missing | its entries are shown when the card arrives |
 | An old `ProfileChanged` arrives after a newer one | ignored by `profileVersion` |
+| A guild's card hasn't arrived, or a tag is wrong | the entry has no tag until it comes; an admin sends all guild cards again (`administration.md` §4.5, `send-cards`) |
 | The final lives of a match arrive from several spool files, or one twice | the first stores `match_result`, the others only add their `match_participant` row; a duplicate life skips all (§3) |
 | A player's final life never arrives (refused) | the match has one player less in `match_participant`; the others are not affected, but the lobby never gets `MatchRecorded`: the nightly check `matches` names a counted match of the last 2 days that has fewer final lives than `players` an hour after its end (`administration.md` §5) |
 

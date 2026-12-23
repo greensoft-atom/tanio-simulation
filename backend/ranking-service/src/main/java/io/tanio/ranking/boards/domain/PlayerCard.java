@@ -25,6 +25,7 @@ public class PlayerCard extends AssignedIdEntity<Long> {
     /** At the same level, who reached it first is higher on the level board. */
     private Instant levelReachedAt;
     private int vipLevel;
+    /** The guild from player-service (D173); its tag is in guild_card. */
     private Long guildId;
     /** Banned or deleted: not shown on boards; the entries stay, so an unban shows them again. */
     private boolean hidden;
@@ -44,8 +45,8 @@ public class PlayerCard extends AssignedIdEntity<Long> {
      * @param at when player-service made the change: the level board orders equal levels by it
      * @return false if this version is known already (an old event that arrived late); then nothing changes
      */
-    public boolean change(String nickname, int tag, String avatar, int level, int vipLevel, boolean hidden, boolean deleted,
-            long version, Instant at) {
+    public boolean change(String nickname, int tag, String avatar, int level, int vipLevel, Long guildId, boolean hidden,
+            boolean deleted, long version, Instant at) {
         if (version <= profileVersion) {
             return false;
         }
@@ -57,6 +58,7 @@ public class PlayerCard extends AssignedIdEntity<Long> {
         this.avatar = avatar == null || avatar.isEmpty() ? null : avatar;
         this.level = level;
         this.vipLevel = vipLevel;
+        this.guildId = guildId;
         this.hidden = hidden;
         this.deleted = deleted;
         this.profileVersion = version;
