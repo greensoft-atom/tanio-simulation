@@ -99,7 +99,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PAYMENT_WRONG_STATUS` | 409 | only admin endpoints: only an order in `REVIEW` can be accepted or refused |
 | `ITEM_CANT_BE_TAKEN`, `CLASS_HAS_CHILDREN` | 409 | only admin endpoints: an exp box was opened already; another unlocked class needs this one |
 | `PLAY_GAME_DATA_MISMATCH` | 409 | `POST /play`: no game-server has the game data version of this client. An old client must be updated |
-| `PLAY_MODE_CLOSED` | 409 | `POST /play`: an admin switched this mode off |
+| `PLAY_MODE_CLOSED` | 409 | `POST /play`: an admin switched this mode off, or a guild mode: played only in guild matches (D174) |
 | `PLAY_TOO_OFTEN` | 429 | `POST /play`: at most one call per 2 s |
 | `PLAY_NO_ROOM` | 503 | `POST /play`: no game-server takes players at the moment. Try again in a few seconds |
 | `PLAY_UNAVAILABLE` | 503 | `POST /play`: a service that the lobby needs doesn't answer. Try again in a few seconds |

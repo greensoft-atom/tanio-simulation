@@ -134,6 +134,37 @@ class BrokenGameDataTest {
     }
 
     @Test
+    void brokenGuildMatch() throws IOException {
+        ObjectNode file = (ObjectNode) read(Mode.GUILD_WAR.file());
+        ObjectNode guildMatch = (ObjectNode) file.get("guildMatch");
+        guildMatch.put("warmUpSeconds", 1).put("startLevel", 99).put("respawnDelaySeconds", 60).put("showUpPercent", 0);
+        ((ObjectNode) file.get("match")).put("overtimeSeconds", -1);
+        file.remove("kills");
+        file.put("respawn", false);
+        EnumMap<Mode, ModeRules> modes = new EnumMap<>(DATA.getModes());
+        modes.put(Mode.GUILD_WAR, JSON.treeToValue(file, ModeRules.class));
+        ObjectNode domination = (ObjectNode) read(Mode.DOMINATION.file());
+        domination.set("guildMatch", guildMatch);
+        domination.set("kills", JSON.createObjectNode().put("perPlayer", 6));
+        modes.put(Mode.DOMINATION, JSON.treeToValue(domination, ModeRules.class));
+        GameData data = new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames());
+
+        assertThatThrownBy(data::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/guild-war.json: guildMatch.warmUpSeconds: 5 to 120")
+                .hasMessageContaining("modes/guild-war.json: guildMatch: startLevel at least 1 (and up to levels.max of battle.json),"
+                        + " respawnDelaySeconds 0 to 30")
+                .hasMessageContaining("modes/guild-war.json: guildMatch.showUpPercent: 1 to 100")
+                .hasMessageContaining("modes/guild-war.json: guildMatch: a guild mode has respawns")
+                .hasMessageContaining("modes/guild-war.json: guildMatch.startLevel: up to levels.max of battle.json")
+                .hasMessageContaining("modes/guild-war.json: match.overtimeSeconds: 0 to 600")
+                .hasMessageContaining("modes/guild-war.json: kills: only and always in Guild War")
+                .hasMessageContaining("modes/domination.json: guildMatch: only and always in the guild modes")
+                .hasMessageContaining("modes/domination.json: kills: only and always in Guild War");
+    }
+
+    @Test
     void aTypingMistakeInAFileIsAnError() {
         assertThatThrownBy(() -> GameFiles.read("test/unknown-field.json", GameData.VersionFile.class))
                 .isInstanceOf(GameDataException.class)

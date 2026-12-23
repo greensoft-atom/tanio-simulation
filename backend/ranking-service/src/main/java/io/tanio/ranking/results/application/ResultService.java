@@ -81,7 +81,7 @@ public class ResultService {
         return new TakeAnswer(stored, duplicates, refused);
     }
 
-    /** The last final life of a counted match: the lobby gets the whole match, once (guild.md §3, D172). */
+    /** The last final life of a counted match or a guild match: the lobby gets the whole match, once (guild.md §3, D172, D174). */
     private void publishMatch(LifeResult last, MatchPart match) {
         List<MatchRecorded.Participant> players = new ArrayList<>();
         for (MatchParticipant p : participants.findByMatchIdOrderByTeamAscScoreDescAccountIdAsc(match.getMatchId())) {
@@ -89,7 +89,7 @@ public class ResultService {
                     p.getKills(), p.getSeconds()));
         }
         MatchRecorded recorded = new MatchRecorded(match.getMatchId(), last.getMode(), match.getEndedAt(), match.getEndReason(),
-                match.getWinner(), players);
+                match.getWinner(), players, match.getGuildMatchId());
         outbox.publish(match.getMatchId(), match.getMatchId().getMostSignificantBits(), recorded, LOBBY);
     }
 
@@ -127,22 +127,26 @@ public class ResultService {
         lives.saveAndFlush(LifeRecord.of(r, now, itemsJson(r))); // the primary key is checked here, before the sums
         MatchPart match = r.getMatch();
         if (match != null) {
-            matches.insertOnce(TimeUuid.toBytes(match.getMatchId()), r.getMode(), r.getNode(), r.getRoomId(),
+            matches.insertOnce(TimeUuid.toBytes(match.getMatchId()), r.getMode(), match.getGuildMatchId(), r.getNode(), r.getRoomId(),
                     Date.from(match.getStartedAt()), Date.from(match.getEndedAt()), match.getWinner() == 0 ? null : match.getWinner(),
                     match.getEndReason(), match.getCounted(), match.getPlayers(), Date.from(now));
             participants.saveAndFlush(MatchParticipant.of(r));
             // insertOnce holds the match's row lock: the final life that completes the match sees all the others. Without players
-            // (a game-server before step 4f) the lobby gets nothing.
+            // (a game-server before step 4f) the lobby gets nothing. A guild match goes to the lobby also when it didn't count
+            // (VOID, a drain, friendly): the lobby ends its guild match with it (D174).
             Integer players = match.getPlayers();
-            if (match.getCounted() && players != null && participants.countByMatchId(match.getMatchId()) == players) {
+            boolean wanted = match.getCounted() || match.getGuildMatchId() != null;
+            if (wanted && players != null && participants.countByMatchId(match.getMatchId()) == players) {
                 publishMatch(r, match);
             }
         }
         stats.addResult(r);
-        boards.record(r);
+        if (!r.friendlyMatch()) {
+            boards.record(r); // a challenge is played for fun (D165)
+        }
         ResultRecorded recorded = new ResultRecorded(r.getMode(), r.getEndedAt(), r.getScore(), r.getEarned(), r.getActiveSeconds(),
                 r.getKills(), r.getBotKills(), r.getShapes(), r.getGems(), r.getMaxLevel(), r.getEndReason(), r.getItemsUsed(),
-                r.getGuildId(), match == null ? null : match.getQualified(), match == null ? null : match.getWon());
+                r.getGuildId(), match == null ? null : match.getQualified(), match == null ? null : match.getWon(), r.getFriendly());
         if (r.getGuildId() == null) {
             outbox.publish(r.getLifeId(), r.getAccountId(), recorded, PLAYER);
         } else {

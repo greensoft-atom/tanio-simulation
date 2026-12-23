@@ -14,7 +14,8 @@ public final class LifeResults {
     private LifeResults() {
     }
 
-    public static LifeResult of(EndedLife life, int node, String roomId, Mode mode) {
+    /** @param friendly a life in a friendly guild match (D174) */
+    public static LifeResult of(EndedLife life, int node, String roomId, Mode mode, boolean friendly) {
         return LifeResult.builder()
                 .lifeId(LifeIds.create(life.getEndedAt()))
                 .accountId(life.getTank().accountId())
@@ -37,6 +38,7 @@ public final class LifeResults {
                 .itemsUsed(itemsUsed(life.getItemsUsed()))
                 .guildId(life.getTank().profile.getGuildId())
                 .match(life.getMatch())
+                .friendly(friendly ? Boolean.TRUE : null)
                 .build();
     }
 

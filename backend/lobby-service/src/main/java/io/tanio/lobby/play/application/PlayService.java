@@ -266,10 +266,14 @@ public class PlayService {
         }
     }
 
+    /** The mode of a /play: a guild mode is played only in guild matches, in closed rooms (D174); a way back to one is still open. */
     private static Mode mode(String modeName) {
         Mode mode = Mode.ofName(modeName);
         if (mode == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "mode: there's no mode " + modeName);
+        }
+        if (mode.isClosed()) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is played only in guild matches");
         }
         return mode;
     }

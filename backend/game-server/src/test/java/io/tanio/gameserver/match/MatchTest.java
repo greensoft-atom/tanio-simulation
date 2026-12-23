@@ -17,7 +17,7 @@ class MatchTest {
     private static final Instant START = Instant.parse("2026-12-23T10:00:00Z");
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
-    private final Match match = new Match(new ModeRules.Match(60, 15, 2, 20, 10), 2);
+    private final Match match = new Match(new ModeRules.Match(60, 15, 2, 20, 10, 0), 2);
 
     @Test
     void itWaitsRunsAndRestsAndCountsTheSeconds() {
@@ -46,6 +46,40 @@ class MatchTest {
         match.waitForPlayers(1600);
         assertThat(match.phase()).isEqualTo(Match.Phase.WAITING);
         assertThat(match.lastWinner()).as("shown until the next match ends").isEqualTo(2);
+    }
+
+    @Test
+    void aGuildMatchWarmsUpThenRunsWithTheSameIdAndATieGoesIntoOvertime() {
+        Match guild = new Match(new ModeRules.Match(60, 15, 1, 20, 10, 30), 2, 30, 77L);
+        guild.warmUp(0, START, ID);
+        assertThat(guild.phase()).isEqualTo(Match.Phase.WARMUP);
+        assertThat(guild.isOn() && !guild.isRunning()).as("no goal, no books yet; a stop ends it").isTrue();
+        assertThat(guild.secondsLeft(0)).isEqualTo(30);
+        assertThat(guild.warmUpIsOver(30 * T - 1)).isFalse();
+        assertThat(guild.warmUpIsOver(30 * T)).isTrue();
+
+        guild.play(30 * T);
+        assertThat(guild.isRunning()).isTrue();
+        assertThat(guild.matchId()).isEqualTo(ID);
+        assertThat(guild.secondsLeft(30 * T)).isEqualTo(60);
+        guild.lifeEnded(1, 1, 2, 100);
+        run(guild, 30 * T, 60 * T, 1, 1);
+        assertThat(guild.timeIsUp()).isTrue();
+        assertThat(guild.goesOnInOvertime(90 * T)).isTrue();
+        assertThat(guild.phase()).isEqualTo(Match.Phase.OVERTIME);
+        assertThat(guild.isRunning()).isTrue();
+        assertThat(guild.secondsLeft(90 * T)).isEqualTo(30);
+        run(guild, 90 * T, 30 * T - 1, 1, 1);
+        assertThat(guild.goesOnInOvertime(120 * T - 1)).isTrue();
+        run(guild, 120 * T - 1, 1, 1, 1);
+        assertThat(guild.goesOnInOvertime(120 * T)).as("over: a draw").isFalse();
+
+        MatchPart part = guild.partOf(1, 1, START.plusSeconds(120), MatchEnd.TIME, 0, true, 2);
+        assertThat(part.getGuildMatchId()).isEqualTo(77L);
+        assertThat(part.getStartedAt()).as("the start of the warm-up").isEqualTo(START);
+        assertThat(part.getKills()).isEqualTo(2);
+        assertThat(part.problem()).isNull();
+        assertThat(match.goesOnInOvertime(0)).as("no overtime in the rules").isFalse();
     }
 
     @Test
@@ -154,6 +188,10 @@ class MatchTest {
 
     /** `count` ticks from `first` with these connected humans per team. */
     private void run(long first, int count, int blue, int red) {
+        run(match, first, count, blue, red);
+    }
+
+    private static void run(Match match, long first, int count, int blue, int red) {
         for (int i = 0; i < count; i++) {
             match.tick(first + i, new int[] {0, blue, red});
         }

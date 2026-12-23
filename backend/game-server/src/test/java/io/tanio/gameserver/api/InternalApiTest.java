@@ -103,6 +103,47 @@ class InternalApiTest {
     }
 
     @Test
+    void aGuildMatchRoomIsOpenedWithItsLineupAndTakesOnlyItsAccounts() throws IOException {
+        String lineup = "\"lineup\":{\"guildMatchId\":77,\"friendly\":false,\"sides\":[{\"team\":2,\"guildId\":9,\"accountIds\":[3,4]},"
+                + "{\"team\":1,\"guildId\":8,\"accountIds\":[1,2]}]}";
+        CompletableFuture<ApiResponse> opened = api.handle("POST", "/internal/reservations",
+                body("{\"mode\":\"GUILD_WAR\"," + lineup + "}"), "rg1");
+        kit.ticks(1);
+
+        assertThat(opened.join().getStatus()).isEqualTo(200);
+        JsonNode json = json(opened.join());
+        String roomId = json.get("roomId").asText();
+        assertThat(json.has("team")).as("both sides").isFalse();
+        CompletableFuture<ApiResponse> again = api.handle("POST", "/internal/reservations",
+                body("{\"mode\":\"GUILD_WAR\",\"roomId\":\"" + roomId + "\",\"accountIds\":[4]}"), "rg2");
+        CompletableFuture<ApiResponse> stranger = api.handle("POST", "/internal/reservations",
+                body("{\"mode\":\"GUILD_WAR\",\"roomId\":\"" + roomId + "\",\"accountIds\":[2,5]}"), "rg3");
+        kit.ticks(1);
+        assertThat(json(again.join()).get("team").asInt()).as("a new ticket for a starter: its side").isEqualTo(2);
+        assertError(stranger, 409, "NOT_LISTED");
+
+        String[] wrong = {
+            "{\"mode\":\"GUILD_WAR\",\"accountIds\":[1]}",
+            "{\"mode\":\"TEAMS2\"," + lineup + "}",
+            "{\"mode\":\"GUILD_WAR\",\"roomId\":\"" + roomId + "\"," + lineup + "}",
+            "{\"mode\":\"GUILD_WAR\",\"accountIds\":[1]," + lineup + "}",
+            "{\"mode\":\"GUILD_WAR\",\"lineup\":{\"guildMatchId\":77,\"sides\":[]}}",
+            "{\"mode\":\"GUILD_WAR\",\"lineup\":{\"guildMatchId\":77,\"friendly\":true,\"sides\":[{\"team\":1,\"guildId\":8,"
+                + "\"accountIds\":[1]}]}}",
+            lineup.replace("\"guildId\":9", "\"guildId\":8").replace("\"lineup\"", "{\"mode\":\"GUILD_WAR\",\"lineup\"") + "}",
+            lineup.replace("[3,4]", "[3,1]").replace("\"lineup\"", "{\"mode\":\"GUILD_WAR\",\"lineup\"") + "}",
+            lineup.replace("\"team\":2", "\"team\":1").replace("\"lineup\"", "{\"mode\":\"GUILD_WAR\",\"lineup\"") + "}",
+            lineup.replace("\"team\":2", "\"team\":3").replace("\"lineup\"", "{\"mode\":\"GUILD_WAR\",\"lineup\"") + "}",
+        };
+        for (int i = 0; i < wrong.length; i++) {
+            assertError(api.handle("POST", "/internal/reservations", body(wrong[i]), "rw" + i), 400, "VALIDATION_FAILED");
+        }
+        CompletableFuture<ApiResponse> tooMany = api.handle("POST", "/internal/reservations", body("{\"mode\":\"GUILD_WAR\","
+                + lineup.replace("[3,4]", "[3,4,5,6,7,8,9,10,11,12,13]") + "}"), "rg4");
+        assertError(tooMany, 409, "ROOM_FULL");
+    }
+
+    @Test
     void aFullRoomAnswers409WithTheProblem() throws IOException {
         Long[] twenty = new Long[20];
         for (int i = 0; i < 20; i++) {
@@ -127,7 +168,7 @@ class InternalApiTest {
         assertThat(status.at("/switches/modes")).isEmpty();
         assertThat(status.at("/switches/botsEnabled").asBoolean()).isFalse();
         assertThat(status.at("/playable").toString()).as("what the node can run, also while the switch is off")
-                .isEqualTo("[\"FFA\",\"TEAMS2\",\"TEAMS4\",\"DOMINATION\"]");
+                .isEqualTo("[\"FFA\",\"TEAMS2\",\"TEAMS4\",\"DOMINATION\",\"GUILD_WAR\"]");
         assertThat(status.at("/maxRooms").asInt()).as("tanio.game.max-rooms of the kit: the lobby opens no room on a node that has them all")
                 .isEqualTo(4);
         assertThat(status.at("/ioDelayMs").isNumber()).as("the lobby places no new players on a node whose I/O is behind").isTrue();

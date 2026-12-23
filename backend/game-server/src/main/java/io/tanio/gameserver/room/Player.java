@@ -19,6 +19,8 @@ final class Player {
      * changes it; the guild and the tag of the tank stay for the whole visit (D155).
      */
     boolean guildCommander;
+    /** Respawn came before the respawn delay of a guild mode (D174): the next life starts when the delay is over. */
+    boolean respawnWanted;
 
     Player(Tank tank, ViewState view, Connection connection, long joinedAtTick) {
         this.tank = tank;

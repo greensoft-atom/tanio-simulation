@@ -13,15 +13,18 @@ import java.util.UUID;
 
 /**
  * The phases and the books of a match room (game-modes.md §8, D163, D171): WAITING (free play) until every team has enough
- * connected humans, RUNNING up to the end, INTERMISSION, then the next match. Plain state; only its room changes it, on the worker
- * thread, and the room decides when (this class only counts and answers).
+ * connected humans, RUNNING up to the end, perhaps OVERTIME after a tie, INTERMISSION, then the next match. A guild match room
+ * (D174) has one match: WARMUP from its opening, RUNNING, perhaps OVERTIME, INTERMISSION (the end screen), then the room closes.
+ * Plain state; only its room changes it, on the worker thread, and the room decides when (this class only counts and answers).
  */
 public final class Match {
 
     public enum Phase {
         WAITING(RoomMessages.ModeState.WAITING),
         RUNNING(RoomMessages.ModeState.RUNNING),
-        INTERMISSION(RoomMessages.ModeState.INTERMISSION);
+        INTERMISSION(RoomMessages.ModeState.INTERMISSION),
+        WARMUP(RoomMessages.ModeState.WARMUP),
+        OVERTIME(RoomMessages.ModeState.OVERTIME);
 
         private final int code;
 
@@ -49,6 +52,11 @@ public final class Match {
     private final long intermissionTicks;
     private final long forfeitTicks;
     private final long minActiveTicks;
+    private final long overtimeTicks;
+    /** 0 outside guild matches */
+    private final long warmUpTicks;
+    /** null outside guild matches */
+    private final Long guildMatchId;
 
     private Phase phase = Phase.WAITING;
     private long phaseStartTick;
@@ -63,12 +71,20 @@ public final class Match {
     private int lastWinner;
 
     public Match(ModeRules.Match rules, int teams) {
+        this(rules, teams, 0, null);
+    }
+
+    /** A guild match (D174): its warm-up and the id of the lobby, which every final life carries. */
+    public Match(ModeRules.Match rules, int teams, int warmUpSeconds, Long guildMatchId) {
         this.rules = rules;
         this.teams = teams;
         this.timeLimitTicks = (long) rules.getTimeLimitSeconds() * Protocol.TICK_RATE;
         this.intermissionTicks = (long) rules.getIntermissionSeconds() * Protocol.TICK_RATE;
         this.forfeitTicks = (long) rules.getForfeitSeconds() * Protocol.TICK_RATE;
         this.minActiveTicks = (long) rules.getMinActiveSeconds() * Protocol.TICK_RATE;
+        this.overtimeTicks = (long) rules.getOvertimeSeconds() * Protocol.TICK_RATE;
+        this.warmUpTicks = (long) warmUpSeconds * Protocol.TICK_RATE;
+        this.guildMatchId = guildMatchId;
         this.enoughTicks = new long[teams + 1];
         this.lastHumanTick = new long[teams + 1];
     }
@@ -77,8 +93,14 @@ public final class Match {
         return phase;
     }
 
+    /** RUNNING or OVERTIME: the goal and the books count. */
     public boolean isRunning() {
-        return phase == Phase.RUNNING;
+        return phase == Phase.RUNNING || phase == Phase.OVERTIME;
+    }
+
+    /** WARMUP, RUNNING or OVERTIME: a match that isn't over, so a stop of the room ends it (DRAIN). */
+    public boolean isOn() {
+        return phase == Phase.WARMUP || isRunning();
     }
 
     public long phaseStartTick() {
@@ -99,11 +121,15 @@ public final class Match {
         return lastWinner;
     }
 
-    /** RUNNING: to the time limit; INTERMISSION: to the next match; WAITING: 0. */
+    /** RUNNING: to the time limit; OVERTIME: to its end; WARMUP: to the start; INTERMISSION: to the next match; WAITING: 0. */
     public int secondsLeft(long tick) {
         long left;
         if (phase == Phase.RUNNING) {
             left = timeLimitTicks - runningTicks;
+        } else if (phase == Phase.OVERTIME) {
+            left = timeLimitTicks + overtimeTicks - runningTicks;
+        } else if (phase == Phase.WARMUP) {
+            left = phaseStartTick + warmUpTicks - tick;
         } else if (phase == Phase.INTERMISSION) {
             left = phaseStartTick + intermissionTicks - tick;
         } else {
@@ -123,7 +149,29 @@ public final class Match {
     }
 
     public void start(long tick, Instant now, UUID id) {
+        begin(Phase.RUNNING, tick, now, id);
+    }
+
+    /** A guild match (D174): the warm-up begins. The id and the start of the match are those of now, so its result has them. */
+    public void warmUp(long tick, Instant now, UUID id) {
+        begin(Phase.WARMUP, tick, now, id);
+    }
+
+    public boolean warmUpIsOver(long tick) {
+        return phase == Phase.WARMUP && tick - phaseStartTick >= warmUpTicks;
+    }
+
+    /** The warm-up is over: the match runs, with the id and the start of its warm-up; its clock starts now. */
+    public void play(long tick) {
         phase = Phase.RUNNING;
+        phaseStartTick = tick;
+        runningTicks = 0;
+        Arrays.fill(enoughTicks, 0);
+        Arrays.fill(lastHumanTick, tick);
+    }
+
+    private void begin(Phase first, long tick, Instant now, UUID id) {
+        phase = first;
         phaseStartTick = tick;
         matchId = id;
         startedAt = now;
@@ -160,6 +208,21 @@ public final class Match {
 
     public boolean timeIsUp() {
         return runningTicks >= timeLimitTicks;
+    }
+
+    /**
+     * The time is up with a tie: whether the match goes on in overtime, where the next lead wins (D174). The overtime begins now if
+     * it hasn't; false without one (overtimeSeconds 0) or when it is over: then the match is a draw.
+     */
+    public boolean goesOnInOvertime(long tick) {
+        if (overtimeTicks == 0 || runningTicks >= timeLimitTicks + overtimeTicks) {
+            return false;
+        }
+        if (phase == Phase.RUNNING) {
+            phase = Phase.OVERTIME;
+            phaseStartTick = tick;
+        }
+        return true;
     }
 
     /**
@@ -220,6 +283,7 @@ public final class Match {
                 .qualified(qualified)
                 .won(winner == 0 ? null : winner == team)
                 .players(players)
+                .guildMatchId(guildMatchId)
                 .build();
     }
 

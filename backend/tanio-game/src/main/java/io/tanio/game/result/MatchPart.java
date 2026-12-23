@@ -42,6 +42,11 @@ public class MatchPart {
      * before step 4f: the life counts, the match gives the lobby nothing.
      */
     Integer players;
+    /**
+     * the guild match of the lobby that the room played (D165, D174): ranking passes it on in MatchRecorded, also for a match that
+     * didn't count. Null outside guild matches, and from a game-server before step 4g
+     */
+    Long guildMatchId;
 
     /** @return what is wrong with this part, or null */
     public String problem() {
@@ -67,6 +72,9 @@ public class MatchPart {
         }
         if (players != null && (players < 1 || players > MAX_PLAYERS)) {
             return "players 1 to " + MAX_PLAYERS;
+        }
+        if (guildMatchId != null && guildMatchId <= 0) {
+            return "guildMatchId above 0";
         }
         if (qualified && !counted) {
             return "qualified, but the match didn't count";

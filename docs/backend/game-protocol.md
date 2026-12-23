@@ -1,7 +1,7 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.8** (2026-12-23, R31–R35, D113–D115, D120, D125, D128, D130, D135, D170, D171, D173), protocol version **1**, built in
-`tanio-game` (step 2a) and served by the game-server (step 2b). This is the contract between the game-server and the client: the
+Status: **v1.9** (2026-12-23, R31–R35, D113–D115, D120, D125, D128, D130, D135, D170, D171, D173, D174), protocol version **1**, built
+in `tanio-game` (step 2a) and served by the game-server (step 2b). This is the contract between the game-server and the client: the
 client team builds against this page. How the server works inside: `realtime-and-rooms.md`. Game rules: `tank-classes.md`,
 `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`. The old SFS2X protocol (`client-protocol.md`) is only a
 reference for game rules.
@@ -137,7 +137,7 @@ Every kind of thing has its own ids, valid inside one room:
 | `0x04` | **AddStat** | `u8 stat`, `u8 count` | spend up to `count` skill points (1–60) on one stat, as many as are free and fit |
 | `0x05` | **ChooseClass** | `u8 classId` | only a class from `SelfState.classChoice` |
 | `0x06` | **ChooseBuff** | `u8 buffId` | only when `SelfState.canChooseBuff` = 1 |
-| `0x07` | **Respawn** | — | only while dead. A new life starts at the respawn level |
+| `0x07` | **Respawn** | — | only while dead. A new life starts at the respawn level; sooner than `LifeEnd.respawnSeconds` after the death (Guild War: 5 s) it waits until then |
 | `0x08` | **Leave** | — | ends the life (reason `LEFT`, exp and gems are saved; during a fight a bit later, §2), then the server closes |
 | `0x09` | **Ping** | `u32 clientTime` | any client clock in ms; at most 2 per second |
 | `0x0A` | **Resync** | — | the client found a tank, shape or gem id that it doesn't know (a bug). The server sends `ViewReset`, the whole roster and the full view. At most 1 per 5 s. An unknown bullet id isn't a bug (§9) |
@@ -166,7 +166,7 @@ from `SelfState`.
 | `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot, bit 1 = dominator: flags 3, `game-modes.md` §8), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`, `str guildTag`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look. `guildTag` (step 3e, D155): shown as `[TAG]`, empty without a guild and for bots; it stays until the tank leaves |
 | `0x49` | **RosterRemove** | `vu n`, n × `u8 tankId` | everyone, when a tank leaves the room. Always last in the packet (§7) |
 | `0x4A` | **Leaderboard** | `u8 n` (≤ 10), n × {`u8 tankId`, `vu score`}, `u8 myRank` (0 = dead), `vu myScore` | everyone, once per second. Bots are included |
-| `0x73` | **ModeState** | `u8 phase` (0 `WAITING`, 1 `RUNNING`, 2 `INTERMISSION`), `u16 secondsLeft` (to the time limit; in the intermission to the next match; 0 while waiting), `u8 minHumans`, `u8 lastWinner` (team of the last match; 0 = a draw, no winner, no match yet), `u8 n`, n × {`u8 team`, `u8 humans` (connected), `u16 score` (Domination: dominators held)}, `u8 m`, m × {`u8 tankId`, `u8 team`} (the dominators and who holds each, 0 = neutral; m = 0 in other modes) | match rooms only (Domination, D171), everyone: in the Welcome packet and in every tick in which it changed, so every second while a clock runs |
+| `0x73` | **ModeState** | `u8 phase` (0 `WAITING`, 1 `RUNNING`, 2 `INTERMISSION`, 3 `WARMUP`, 4 `OVERTIME`), `u16 secondsLeft` (to the time limit; in overtime to its end; in the warm-up to the start; in the intermission to the next match or, in a guild match, to the end of the room; 0 while waiting), `u8 minHumans`, `u8 lastWinner` (team of the last match; 0 = a draw, no winner, no match yet), `u8 n`, n × {`u8 team`, `u8 humans` (connected), `u16 score` (Domination: dominators held; Guild War: kills)}, `u8 m`, m × {`u8 tankId`, `u8 team`} (the dominators and who holds each, 0 = neutral; m = 0 in other modes), `u16 goal` (the score that wins: Guild War the kills, 5 v 5: 30; 0 in Domination) | match rooms only (Domination, D171; Guild War, D174), everyone: in the Welcome packet and in every tick in which it changed, so every second while a clock runs |
 | `0x4B` | **TankDeath** | `u8 victimId`, `u8 killerKind` (0 none, 1 tank, 2 shape, 3 base, 4 mine), `u8 killerTankId` | everyone in the room (kill feed) |
 | `0x74` | **Chat** | `u8 tankId`, `u8 channel` (0 room, 1 team), `u16 phraseId` | a `QuickChat`: room channel to everyone, team channel only to the speaker's team (the speaker too) |
 | `0x75` | **TankEmote** | `u8 tankId`, `u16 emoteId` | an `Emote`, to everyone in the room (the sender too) |
@@ -185,7 +185,7 @@ kill exp only if the owner is still alive in the life that dropped the mine. The
 | `0x50` | **SelfMotion** | `f32 x`, `f32 z`, `f32 vx`, `f32 vz`, `u16 fireClock` | every tick while alive: the state after the input `ackSeq` (§8). `fireClock` = ms collected toward the next volley (or drone), rounded down. It stops at the reload time while the tank doesn't fire, so the first shot comes at once |
 | `0x51` | **SelfState** | `u16 mask`, then the fields of §6.2 | on every change |
 | `0x52` | **LifeStart** | `u8 startLevel` | your tank is alive: after `Respawn`, and in the `Welcome` packet if the tank is alive |
-| `0x53` | **LifeEnd** | `u8 reason`, `u8 killerKind`, `u8 killerTankId`, `vu score`, `vu earned`, `u16 kills`, `u16 botKills`, `u16 shapes`, `u16 gems`, `u32 activeSeconds`, `u8 maxLevel`, `u8 respawnLevel` | your life ended. The numbers are those of the result (`realtime-and-rooms.md` §9) |
+| `0x53` | **LifeEnd** | `u8 reason`, `u8 killerKind`, `u8 killerTankId`, `vu score`, `vu earned`, `u16 kills`, `u16 botKills`, `u16 shapes`, `u16 gems`, `u32 activeSeconds`, `u8 maxLevel`, `u8 respawnLevel`, `u8 respawnSeconds` (after so many seconds `Respawn` starts the next life: what is left of the delay, also in the Welcome after a reconnect; Guild War up to 5, else 0; 0 at a match end) | your life ended. The numbers are those of the result (`realtime-and-rooms.md` §9) |
 | `0x54` | **SelfVolley** | `u16 seq`, `u16 firstBulletId`, `pos origin`, `ang16 aim`, `speed16 speed` | your tank fired in the step of input `seq`. Like `Volley` (§5.3) |
 
 `score` = battle exp at the end of the life, as shown on the screen. `earned` = exp gained in this life (score minus the start exp).
@@ -380,7 +380,7 @@ The server's own send buffer isn't a good measure: the operating system and ngin
 | 2 | `IDLE` | 5 min idle, or 2 min dead without respawn | ends with `KICKED` (a dead player only leaves the room) |
 | 3 | `PROTOCOL_ERROR` | broken message, wrong order, flooding | as after a lost connection: the tank stays 30 s |
 | 4 | `SLOW` | the connection can't take the data (§9) | as after a lost connection: the tank stays 30 s |
-| 5 | `ROOM_CLOSED` | the room stopped after an error | ends with `ROOM_ERROR` |
+| 5 | `ROOM_CLOSED` | the room stopped after an error; or the end screen of a guild match is over (D174) | ends with `ROOM_ERROR`; after a guild match it has ended already (`MATCH_END`) |
 | 6 | `SERVER_STOP` | deploy or restart | ends with `DRAIN` |
 | 7 | `ADMIN` | an admin removed the player | ends with `KICKED` |
 | 8 | `BANNED` | the account was banned | ends with `KICKED` |
@@ -399,6 +399,11 @@ the way don't make the server's system answer with a TCP reset, which could dele
 **Match rooms** (D171): when a match starts, every tank gets a `LifeStart` at level 1 in its base; a tank that was dead, started in that tick
 or waited in the intermission gets only the `LifeStart` (no `LifeEnd`). In the intermission nothing moves and the server ignores
 `Respawn`, `AddStat`, `ChooseClass`, `ChooseBuff` and `UseItem`; `Input` is taken but has no effect.
+
+**Guild War rooms** (D174, `game-modes.md` §9): closed, for one guild match. In `WARMUP` (30 s) nothing takes damage and equipment
+is blocked (`ItemState` flag); the lives of the warm-up go on into the match. Every life starts at level 15. After the end screen
+(`INTERMISSION`) every player gets `Kick` 5 `ROOM_CLOSED` and goes back to the lobby; its life has already ended with `MATCH_END`.
+A join of an account that isn't on the lineup gets `Refused` 6 `ROOM_CLOSED`.
 
 ## 11. Traffic
 

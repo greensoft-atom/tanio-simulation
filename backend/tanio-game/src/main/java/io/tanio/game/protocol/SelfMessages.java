@@ -272,9 +272,12 @@ public final class SelfMessages {
         long activeSeconds;
         int maxLevel;
         int respawnLevel;
+        /** seconds left before Respawn starts the next life (Guild War: up to 5, D174); an earlier Respawn waits. 0: at once */
+        int respawnSeconds;
 
         static LifeEnd read(PacketReader r) {
-            return new LifeEnd(r.u8(), r.u8(), r.u8(), r.vu(), r.vu(), r.u16(), r.u16(), r.u16(), r.u16(), r.u32(), r.u8(), r.u8());
+            return new LifeEnd(r.u8(), r.u8(), r.u8(), r.vu(), r.vu(), r.u16(), r.u16(), r.u16(), r.u16(), r.u32(), r.u8(), r.u8(),
+                    r.u8());
         }
 
         @Override
@@ -285,7 +288,7 @@ public final class SelfMessages {
         @Override
         public void write(PacketWriter w) {
             w.begin(type()).u8(reason).u8(killerKind).u8(killerTankId).vu(score).vu(earned).u16(kills).u16(botKills).u16(shapes)
-                    .u16(gems).u32(activeSeconds).u8(maxLevel).u8(respawnLevel).end();
+                    .u16(gems).u32(activeSeconds).u8(maxLevel).u8(respawnLevel).u8(respawnSeconds).end();
         }
     }
 

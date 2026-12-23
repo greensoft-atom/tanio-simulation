@@ -46,7 +46,10 @@ public interface NodeApi {
         /** Null if refused. */
         String roomId;
         Instant expiresAt;
-        /** ROOM_FULL, ROOM_GONE, NODE_DRAINING, ROOM_LIMIT, MODE_CLOSED, FRIEND_GONE or ROOM_BUSY; NODE_FAILED; null if held. */
+        /**
+         * ROOM_FULL, ROOM_GONE, NODE_DRAINING, ROOM_LIMIT, MODE_CLOSED, FRIEND_GONE, NOT_LISTED (a guild match room) or ROOM_BUSY;
+         * NODE_FAILED; null if held.
+         */
         String refusal;
 
         public static Reservation held(String roomId, Instant expiresAt) {

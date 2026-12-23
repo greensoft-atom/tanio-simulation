@@ -23,9 +23,9 @@ public class RoomStatus {
 
     @Value
     public static class MatchState {
-        /** WAITING, RUNNING or INTERMISSION */
+        /** WAITING, RUNNING or INTERMISSION; a guild match room also WARMUP and OVERTIME (D174) */
         String phase;
-        /** RUNNING: to the time limit; INTERMISSION: to the next match; WAITING: 0 */
+        /** RUNNING: to the time limit; OVERTIME: to its end; WARMUP: to the match; INTERMISSION: to the next match; WAITING: 0 */
         int secondsLeft;
         /** The running or the last match (its id in ranking), null before the first */
         String matchId;

@@ -117,6 +117,8 @@ public final class GameData {
             ModeRules.Domination d = rules.getDomination();
             problems.check(d == null || d.getTankClass() == null || classes.find(d.getTankClass()).isPresent(), mode.file(),
                     "domination.tankClass: a class of classes.json");
+            problems.check(battle.getLevels() == null || rules.startLevel() <= battle.getLevels().getMax(), mode.file(),
+                    "guildMatch.startLevel: up to levels.max of battle.json");
         });
         checkBotNames(problems);
         int mostDrones = classes.all().stream().filter(c -> c.getDrones() != null).mapToInt(c -> c.getDrones().getCount()).max().orElse(0);

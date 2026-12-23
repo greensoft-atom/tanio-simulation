@@ -87,10 +87,13 @@ public final class ItemSystem {
     }
 
     /**
-     * Not usable now for another reason than the cooldown: Level Up used in this life or at its level cap; all mines out, or the
-     * tank stands in a base.
+     * Not usable now for another reason than the cooldown: the warm-up of a guild match; Level Up used in this life or at its level
+     * cap; all mines out, or the tank stands in a base.
      */
     public boolean blocked(Tank tank, int item) {
+        if (world.peaceful) {
+            return true; // the warm-up of a guild match: everything waits for the match (D174)
+        }
         if (item == Codes.ITEM_LEVEL_UP) {
             return tank.levelUpUsedInLife || tank.level >= rules.getLevelUpMaxLevel();
         }

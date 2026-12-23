@@ -36,6 +36,8 @@ public class ResultRecorded {
     Boolean qualified;
     /** Only in the final life of a match: true for the winner's team, false for the others; null for a draw and outside matches. */
     Boolean won;
+    /** True for a life in a friendly guild match (a challenge): no quest counts it (D165, D174); null otherwise and in older events. */
+    Boolean friendly;
 
     /** The final life of a counted match that the player played long enough: PLAY_MATCHES counts it. Not a getter: not in the JSON. */
     public boolean qualifiedMatch() {

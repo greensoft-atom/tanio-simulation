@@ -155,6 +155,32 @@ class MatchResultsApiTest extends ApiTest {
     }
 
     @Test
+    void aGuildMatchGoesToTheLobbyWithItsIdAlsoWhenItDidntCount() throws Exception {
+        UUID match = UUID.randomUUID();
+        long blue = newAccount();
+        played(finalLife(blue, part(match, minutesAgo(2), 0, BLUE).endReason("VOID").counted(false).qualified(false)
+                        .guildMatchId(44L).build()).mode("GUILD_WAR").build(),
+                finalLife(newAccount(), part(match, minutesAgo(2), 0, RED).endReason("VOID").counted(false).qualified(false)
+                        .guildMatchId(44L).build()).mode("GUILD_WAR").build());
+        assertThat(get(blue, "/me/match-results").text("items.0.outcome")).as("not played: no draw").isEqualTo("NONE");
+
+        assertThat(count("match_result WHERE match_id = UUID_TO_BIN(?) AND guild_match_id = 44 AND end_reason = 'VOID' AND NOT counted",
+                match.toString())).isEqualTo(1);
+        JsonNode recorded = json.readTree(db.queryForObject("SELECT payload FROM outbox WHERE type = 'MatchRecorded'"
+                + " AND event_id = UUID_TO_BIN(?)", String.class, match.toString()));
+        assertThat(recorded.get("guildMatchId").asLong()).as("the lobby ends its guild match with it (D174)").isEqualTo(44);
+        assertThat(recorded.get("endReason").asText()).isEqualTo("VOID");
+        assertThat(recorded.get("mode").asText()).isEqualTo("GUILD_WAR");
+        assertThat(recorded.get("participants")).hasSize(2);
+
+        long friend = newAccount();
+        LifeResult challenge = life(friend, minutesAgo(1)).mode("GUILD_WAR").score(900L).kills(4).friendly(true).build();
+        played(challenge);
+        assertThat(count("leaderboard_entry WHERE subject_id = ?", friend)).as("a challenge is on no board (D165)").isZero();
+        assertThat(payload(challenge).get("friendly").asBoolean()).as("and counts for no quest").isTrue();
+    }
+
+    @Test
     void twoFinalLivesStoredAtTheSameMomentTellTheLobbyOnce() throws Exception {
         for (int round = 0; round < 10; round++) {
             long a = newAccount();

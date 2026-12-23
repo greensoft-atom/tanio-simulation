@@ -22,6 +22,7 @@ public final class Lives {
     private final TankStats stats;
     private final SpawnSystem spawner;
     private final Levels levels;
+    private final int startLevel;
     private final double droneSquareRadius;
     private final double droneTriangleRadius;
 
@@ -30,6 +31,7 @@ public final class Lives {
         this.stats = stats;
         this.spawner = spawner;
         this.levels = world.battle.getLevels();
+        this.startLevel = world.rules.startLevel();
         // a square drone hits like a circle of the same area (chosen by the assistant, D121)
         this.droneSquareRadius = world.battle.getDrones().getSquareSide() / Math.sqrt(Math.PI);
         this.droneTriangleRadius = world.battle.getDrones().getTriangleRadius();
@@ -86,9 +88,14 @@ public final class Lives {
         world.events.lifeStarted.add(tank.id);
     }
 
-    /** The next life after a death: max(1, ⌊(level − 1) × 0.5⌋). */
+    /** The battle level of a new life in the room: 1, in the guild modes 15 (D165). */
+    public int startLevel() {
+        return startLevel;
+    }
+
+    /** The next life after a death: max(1, ⌊(level − 1) × 0.5⌋), but at least the start level. */
     public int respawnLevel(Tank tank) {
-        return levels.respawnLevel(tank.deathLevel);
+        return Math.max(startLevel, levels.respawnLevel(tank.deathLevel));
     }
 
     /**
@@ -111,13 +118,13 @@ public final class Lives {
         long killerAccount = killer == null || killer.isBot() ? 0 : killer.accountId();
         EndedLife ended = new EndedLife(tank, reason, killerKind, killer == null ? 0 : killer.id, killerAccount, tank.startedAt, world.now,
                 score, earned, tank.maxLevel, tank.kills, tank.botKills, tank.shapes, tank.gems, tank.activeTicks / Protocol.TICK_RATE,
-                startsAgainAtLevel1(reason) ? 1 : levels.respawnLevel(tank.level), tank.itemsUsed.clone(), null);
+                startsAgain(reason) ? startLevel : Math.max(startLevel, levels.respawnLevel(tank.level)), tank.itemsUsed.clone(), null);
         world.events.endedLives.add(ended);
         return ended;
     }
 
-    /** A match starts or ended: the next life starts with the next match, at level 1 (game-modes.md §8). */
-    private static boolean startsAgainAtLevel1(EndReason reason) {
+    /** A match starts or ended: the next life starts with the next match, at the start level (game-modes.md §8). */
+    private static boolean startsAgain(EndReason reason) {
         return reason == EndReason.MATCH_END || reason == EndReason.MATCH_START;
     }
 

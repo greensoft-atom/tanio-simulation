@@ -19,8 +19,11 @@ class MatchRecordedHandler implements EventHandler<MatchRecorded> {
         return MatchRecorded.class;
     }
 
+    /** A guild match pays by its own rules, not with the income of the team modes (guild-battles.md §6; step 4g, part 2). */
     @Override
     public void handle(Event event, MatchRecorded data) {
-        treasury.matchRecorded(data);
+        if (data.getGuildMatchId() == null) {
+            treasury.matchRecorded(data);
+        }
     }
 }

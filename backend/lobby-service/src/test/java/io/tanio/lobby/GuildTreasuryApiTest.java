@@ -97,6 +97,12 @@ class GuildTreasuryApiTest extends ApiTest {
         assertDone(events(match(UUID.randomUUID(), 0, part(leader, BLUE, null, true, 3, 300), part(member, BLUE, null, true, 2, 200))));
         assertThat(treasury(guildId)).as("a draw").isZero();
         assertThat(stats(guildId)).as("wins: the 2nd and 3rd match").isEqualTo("4 2 17 1700");
+
+        String guildMatch = match(UUID.randomUUID(), BLUE, won(leader, BLUE, 3, 300), won(member, BLUE, 2, 200))
+                .replace("'participants'", "'guildMatchId': 7, 'participants'");
+        assertDone(events(guildMatch));
+        assertThat(treasury(guildId)).as("a guild match pays by its own rules (D174)").isZero();
+        assertThat(stats(guildId)).isEqualTo("4 2 17 1700");
     }
 
     @Test

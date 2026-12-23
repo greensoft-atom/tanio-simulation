@@ -11,6 +11,7 @@ import io.tanio.game.ticket.JoinTicket;
 import io.tanio.game.ticket.TicketCodec;
 import io.tanio.game.ticket.TicketException;
 import io.tanio.gameserver.lobby.GameSwitches;
+import io.tanio.gameserver.match.Lineup;
 import io.tanio.gameserver.mode.GameMode;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,8 +27,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.LongSupplier;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -146,13 +147,23 @@ public final class RoomManager {
         return reserve(mode, roomId, accountIds, null);
     }
 
+    public CompletableFuture<Reservation> reserve(Mode mode, String roomId, List<Long> accountIds, Long withAccount) {
+        return reserve(mode, roomId, accountIds, withAccount, null);
+    }
+
     /**
      * Holds seats for the accounts: in the room, or in a new room without a room id. The answer comes from the room's worker within
      * a tick; the caller should give up after a few seconds.
      *
      * @param withAccount joining a friend (lobby.md §10): the friend must have a tank in the room; null for an ordinary placement
+     * @param lineup      a new guild match room (D174): no roomId or withAccount, accountIds those of the lineup. A guild mode has no
+     *                    other new rooms; into its room come only the accounts of its lineup. Null for every other reservation
+     * @throws IllegalArgumentException for a lineup without a guild mode or a new room, or a new room of a guild mode without one
      */
-    public CompletableFuture<Reservation> reserve(Mode mode, String roomId, List<Long> accountIds, Long withAccount) {
+    public CompletableFuture<Reservation> reserve(Mode mode, String roomId, List<Long> accountIds, Long withAccount, Lineup lineup) {
+        if (lineup != null ? !mode.isClosed() || roomId != null || withAccount != null : mode.isClosed() && roomId == null) {
+            throw new IllegalArgumentException("A lineup opens a new room of a guild mode, and only a lineup does (" + mode + ")");
+        }
         State now = state;
         if (now == State.STOPPED) {
             return done(Reservation.Problem.NODE_DRAINING);
@@ -166,6 +177,10 @@ public final class RoomManager {
             if (onlyReturning != null) {
                 return done(onlyReturning);
             }
+            if (lineup != null && (lineup.sides().size() != mode.teams()
+                    || lineup.largestSide() > data.mode(mode).getTeams().getSeatsPerTeam())) {
+                return done(Reservation.Problem.ROOM_FULL);
+            }
             synchronized (roomCreation) {
                 if (state != State.OPEN) { // the stop may have come since the check above
                     return done(Reservation.Problem.NODE_DRAINING);
@@ -173,7 +188,7 @@ public final class RoomManager {
                 if (rooms.size() >= settings.getMaxRooms()) {
                     return done(Reservation.Problem.ROOM_LIMIT);
                 }
-                room = new Room(settings.getNode() + "-" + roomNumbers.incrementAndGet(), mode, seeds.getAsLong(), this, clock);
+                room = new Room(settings.getNode() + "-" + roomNumbers.incrementAndGet(), mode, seeds.getAsLong(), this, clock, lineup);
                 rooms.put(room.id(), room);
                 RoomWorker worker = chooseWorker();
                 worker.add(room);

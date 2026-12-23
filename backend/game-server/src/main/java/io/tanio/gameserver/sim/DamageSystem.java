@@ -232,7 +232,8 @@ public final class DamageSystem {
                 if (enemy == null || !enemy.alive || tank.protectedNow || enemy.protectedNow) {
                     return;
                 }
-                if (!mode.enemies(tank.id, enemy.id)) { // teammates push each other, without damage (game-modes.md §6)
+                // teammates push each other, without damage (game-modes.md §6); so does everybody in a warm-up
+                if (!mode.enemies(tank.id, enemy.id) || world.peaceful) {
                     push(tank, enemy.x, enemy.z, contactRules.getRamPush());
                     push(enemy, tank.x, tank.z, contactRules.getRamPush());
                     break;
@@ -260,6 +261,10 @@ public final class DamageSystem {
                 }
                 double shapeX = shapes.x[index];
                 double shapeZ = shapes.z[index];
+                if (world.peaceful) {
+                    push(tank, shapeX, shapeZ, contactRules.getShapePush()); // a warm-up: no damage, but no way through
+                    return;
+                }
                 hurtShape(index, tank.stat(Stat.BODY_DAMAGE), tank, true);
                 damage(tank, contactRules.getShapeDamage(), false);
                 push(tank, shapeX, shapeZ, contactRules.getShapePush());
@@ -278,9 +283,9 @@ public final class DamageSystem {
 
     // ---------------------------------------------------------------- effects
 
-    /** A bullet or drone hit: damage and push away from the hitter, unless the tank is protected. */
+    /** A bullet or drone hit: damage and push away from the hitter, unless the tank is protected or it is a warm-up. */
     private void hurtTank(Tank victim, double amount, double fromX, double fromZ, double pushSpeed, Tank attacker, boolean credited) {
-        if (victim.protectedNow) {
+        if (victim.protectedNow || world.peaceful) {
             return;
         }
         damage(victim, amount, true);
@@ -342,7 +347,11 @@ public final class DamageSystem {
         world.events.deathKiller.add(killer == null ? 0 : killer.id);
     }
 
+    /** In a warm-up a shape takes no damage, so nobody gets exp before the match. */
     private void hurtShape(int slot, double amount, Tank attacker, boolean credited) {
+        if (world.peaceful) {
+            return;
+        }
         Shapes shapes = world.shapes;
         shapes.health[slot] -= amount;
         reveal(attacker);
@@ -365,8 +374,8 @@ public final class DamageSystem {
 
     /** Bots take no gems: gems are a reward for players, and a bot would take them away from the players (D130). */
     private void takeGem(int slot, Tank tank) {
-        if (!world.gems.isThere(slot) || tank == null || !tank.alive || tank.isBot()) {
-            return;
+        if (!world.gems.isThere(slot) || tank == null || !tank.alive || tank.isBot() || world.peaceful) {
+            return; // in a warm-up the gems wait for the match
         }
         world.gems.serial[slot] = 0;
         world.gems.backAtTick[slot] = spawner.gemBackTick();

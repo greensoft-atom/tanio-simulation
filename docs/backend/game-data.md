@@ -1,6 +1,7 @@
 # Game data files
 
-Status: **v1.0**, built in step 2a (D112, D120). The rules of a battle as numbers: classes, levels, movement, bullets, drones, buffs,
+Status: **v1.1**, built in step 2a (D112, D120); the parts of the team, match and guild modes in steps 3c–4g (D150, D170, D171,
+D174). The rules of a battle as numbers: classes, levels, movement, bullets, drones, buffs,
 shapes and modes. The formulas that use them are code (`movement-and-physics.md` §10); this page says what each number means.
 
 ## 1. Where they are and who reads them
@@ -107,7 +108,8 @@ One object per class, in the order of the protocol class id, every parent before
 
 ### 3.5 `modes/<mode>.json`
 
-A mode can be played only if its file exists. Phase 2 has `modes/ffa.json`.
+A mode can be played only if its file exists and the game-server has its code: `ffa.json`, `teams2.json`, `teams4.json`,
+`domination.json` and `guild-war.json` (the name of the mode in lower case, `_` as `-`).
 
 | Field | Meaning |
 |---|---|
@@ -119,6 +121,11 @@ A mode can be played only if its file exists. Phase 2 has `modes/ffa.json`.
 | `gems`, `gemRespawnSeconds` | gems on the map; a taken gem comes back after `min` to `max` seconds |
 | `tankSpawn` | a free place: nothing within `freeDistance`, no tank within `tankDistance`; after `tries` tries `tankDistanceLater` |
 | `bots` | `allowed` in this mode, and a new bot every `joinSeconds` (`min` to `max`). How many: the switch `bots.fill-to` |
+| `teams` | team modes only: seats and soft cap per team, a base per team (`team` 1, 2, … in order, a rectangle), base damage and heal per second (`game-modes.md` §6) |
+| `match` | match modes only: `timeLimitSeconds`, `intermissionSeconds`, `minHumans`, `minActiveSeconds`, `forfeitSeconds`, `overtimeSeconds` (0: a tie at the limit is a draw at once; Guild War 120) (`game-modes.md` §8, §9) |
+| `domination` | Domination only: the dominators and how they change hands (`game-modes.md` §8) |
+| `guildMatch` | the guild modes only (closed rooms, D174): `warmUpSeconds`, `startLevel` (every life; a respawn keeps half the level, but at least this), `respawnDelaySeconds`, `showUpPercent` (the share of a side that must be connected at the end of the warm-up) (`game-modes.md` §9) |
+| `kills` | Guild War only: `perPlayer`, the kills that win per starter of the larger side (6: 5 v 5 → 30) |
 
 ### 3.6 `bot-names.json`
 
@@ -136,7 +143,7 @@ all, for example `battle.json: drones.offsets needs one offset per place on the 
 | `battle.json` | every part present; `max` 2–255; bands growing, the last one ends at `max` − 1; one skill-point number per level, none at level 1, not more points than the stats can take; 3 rising class-choice levels and the buff level within 2–max; respawn factor 0 to under 1; sizes and times above 0, nothing negative; shares 0–1; drone offsets −1 to 1, at least one per place of the largest drone count |
 | `buffs.json` | 1–254 buffs, index = position, bonuses not negative and at least one above 0 |
 | `shapes.json` | 1–255 types, index = position, health and size above 0, shares add up to 1 |
-| `modes/*.json` | `mode` matches the file; border inside the map, half size at most 500; 1–200 seats, soft cap ≤ seats; up to 65,535 shapes and 255 gems; `tankDistanceLater` ≤ `tankDistance`, at least one try; ranges with 0 ≤ min ≤ max. `modes/ffa.json` must exist |
+| `modes/*.json` | `mode` matches the file; border inside the map, half size at most 500; 1–200 seats, soft cap ≤ seats; up to 65,535 shapes and 255 gems; `tankDistanceLater` ≤ `tankDistance`, at least one try; ranges with 0 ≤ min ≤ max. `modes/ffa.json` must exist. Each part only and always in its modes (`teams` in the team modes, `match` in the match modes, `domination`, `guildMatch`, `kills`); a match mode has teams and no bots; `overtimeSeconds` 0–600; `warmUpSeconds` 5–120, `startLevel` 1 to `levels.max`, `respawnDelaySeconds` 0–30, `showUpPercent` 1–100, `kills.perPlayer` 1–100; a guild mode has respawns |
 | `bot-names.json` | §3.6 |
 | `version.json` | 1 or more |
 

@@ -113,6 +113,11 @@ class QuestApiTest extends ApiTest {
         assertThat(progress(list, level)).isEqualTo(20);
         assertThat(progress(list, equipment)).isEqualTo(2);
 
+        events(life(account, "GUILD_WAR", 9, 0, 600, 30, null).replace("'endReason'", "'friendly': true, 'endReason'"));
+        list = get(account, "/me/quests").getBody();
+        assertThat(progress(list, minutes)).as("a challenge counts for no quest").isEqualTo(1);
+        assertThat(progress(list, level)).isEqualTo(20);
+
         events(life(account, "TEAMS2", 9, 0, 60, 30, null));
         list = get(account, "/me/quests").getBody();
         assertThat(progress(list, kills)).as("another mode").isEqualTo(3);
@@ -315,11 +320,12 @@ class QuestApiTest extends ApiTest {
         assertThat(invalid(code, "DAILY", "WIN_MATCHES", "FFA", 3, "{'blue': 30}", "")).contains("only in match modes");
         Answer mode = create(code, "DAILY", "KILL_PLAYERS", "TAG", 3, "{'blue': 30}", "");
         assertThat(mode.errorCode()).isEqualTo("QUEST_MODE_NOT_READY");
-        assertThat(mode.text("error.message")).contains("[FFA, TEAMS2, TEAMS4, DOMINATION]");
+        assertThat(mode.text("error.message")).contains("[FFA, TEAMS2, TEAMS4, DOMINATION, GUILD_WAR]");
         assertThat(create(code, "DAILY", "KILL_PLAYERS", "NOPE", 3, "{'blue': 30}", "").errorCode()).isEqualTo("QUEST_MODE_NOT_READY");
         assertThat(invalid(code, "DAILY", "LOGIN_DAYS", null, 3, "{'blue': 30}", "")).contains("only for overall quests");
         assertThat(invalid(code, "OVERALL", "REACH_PLAYER_LEVEL", "FFA", 3, "{'blue': 30}", "")).contains("only for overall quests");
         assertThat(invalid(code, "DAILY", "REACH_BATTLE_LEVEL", null, 71, "{'blue': 30}", "")).contains("highest battle level is 70");
+        assertThat(invalid(code, "DAILY", "REACH_BATTLE_LEVEL", "GUILD_WAR", 20, "{'blue': 30}", "")).contains("starts every life");
         assertThat(invalid(code, "OVERALL", "REACH_PLAYER_LEVEL", null, 101, "{'blue': 30}", "")).contains("highest player level is 100");
         assertThat(invalid(code, "DAILY", "KILL_PLAYERS", null, 0, "{'blue': 30}", "")).contains("target");
         assertThat(invalid(code, "DAILY", "KILL_PLAYERS", null, 3, "{}", "")).contains("gives nothing");

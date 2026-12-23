@@ -1,7 +1,8 @@
 # Guild Battles and Contests
 
-Status: **DESIGN v1.1**. Implements D40–D43 and D61 (requirements R8, R12). Service: `lobby-service`, modules `guild`
-(matches, rating) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms.
+Status: **DESIGN v1.2**. Implements D40–D43, D61 (requirements R8, R12) and D165. Service: `lobby-service`, modules `guild`
+(matches, rating) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms: the Guild War room is built
+(step 4g part 1, D174, `game-modes.md` §9).
 Numbers marked **(default)** are starting values in config/seed data.
 
 ## 1. Overview
@@ -46,6 +47,10 @@ Two new modes in game-server, `GUILD_WAR` and `GUILD_CLASH` (`game-modes.md`). A
 - **Equal stats**: with `stat_policy = EQUAL` there are no persistent bonuses and no equipment, and all 31 classes are open to
   everyone. This is the **default for tournaments**, so the better team wins, not the richer one. The admin can change it per
   contest.
+
+**As built (step 4g part 1, D174)**: the Guild War room with the `KILLS` rule set, `game-modes.md` §9. A forfeit counts, so the
+lobby can take rating from the side that didn't come; a challenge (`friendly`) never counts. The `DOMINATION` rule set and equal
+stats come with the contests (Phase 5), Guild Clash in step 4h.
 
 ## 3. Guild squad: how members get into a match
 
@@ -168,10 +173,12 @@ CREATED → RESERVED (room held) → PLAYING → FINISHED
                                          ↘ VOID
 ```
 
-1. The lobby inserts `guild_match` and calls `POST /internal/rooms/reserve` with the closed-room data:
-   guildMatchId, rule set, squads, start level, stat policy.
-2. At the end the game-server posts the match result to ranking-service with its `guildMatchId`.
-   ranking-service stores it and publishes `MatchRecorded`.
+1. The lobby inserts `guild_match` and calls `POST /internal/reservations` with a `lineup`: guildMatchId, `friendly`, and per
+   side its team, guild and starters (`realtime-and-rooms.md` §10). The rule set and the start level are those of the mode file.
+2. At the end every final life carries the `guildMatchId` to ranking-service. ranking-service stores the match and publishes
+   `MatchRecorded` with it, also for a match that didn't count (`VOID`, `DRAIN`, friendly). A room that nobody entered has no
+   final life and sends nothing: the lobby's timeout ends that match as `VOID` (D165(5)). Each life of a friendly match has
+   `friendly`: no quest and no board counts it.
 3. The lobby consumes the event. In **one transaction** it sets FINISHED, updates rating, guild exp, points
    and treasury, advances the bracket or points table, and writes its own events.
 
@@ -202,8 +209,8 @@ All columns: `database-schema.md` §6.2 and §6.3.
 | `contest_bracket` | tournament tree, with the won games per side for the best-of-3 final |
 | `contest_member_score`, `contest_prize` | points event per player; prizes, paid once |
 
-Events published: `GuildRatingChanged` (→ ranking: guild boards), `ContestRewardIssued` (→ player: reward
-box). Events consumed: `MatchRecorded`, `ResultRecorded`. Contest announcements and results are posted
+Events published: `ContestRewardIssued` (→ player: reward box); the guild boards come from the lobby's own tables (D165), so
+there is no `GuildRatingChanged`. Events consumed: `MatchRecorded`, `ResultRecorded`. Contest announcements and results are posted
 as news through `POST /internal/news`.
 
 ## 10. Not in v1

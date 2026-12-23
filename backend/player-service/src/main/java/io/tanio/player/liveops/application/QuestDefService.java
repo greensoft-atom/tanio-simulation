@@ -171,6 +171,10 @@ public class QuestDefService {
         if (objective != null && objective.ofMatches() && mode != null && !Mode.ofName(mode).isMatch()) {
             throw new IllegalArgumentException("mode: " + objective + " counts only in match modes like DOMINATION; empty = all of them");
         }
+        if (objective == QuestObjective.REACH_BATTLE_LEVEL && mode != null && Mode.ofName(mode).isClosed()) {
+            throw new IllegalArgumentException("mode: " + mode + " starts every life at a high level; " + objective + " counts only"
+                    + " in the other modes");
+        }
         if (objective == QuestObjective.REACH_BATTLE_LEVEL && target > gameData.getBattle().getLevels().getMax()) {
             throw new IllegalArgumentException("target: the highest battle level is " + gameData.getBattle().getLevels().getMax());
         }

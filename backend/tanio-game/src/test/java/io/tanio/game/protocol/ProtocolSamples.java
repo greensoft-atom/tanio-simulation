@@ -151,11 +151,14 @@ final class ProtocolSamples {
         samples.put("TankDeath by a mine", new TankDeath(4, Codes.KILLER_MINE, 9));
         // a match room waiting for players: Blue has 2 of 3, Red 3 (game-modes.md §8)
         samples.put("ModeState waiting", new ModeState(ModeState.WAITING, 0, 3, 0, asList(new TeamState(Codes.TEAM_BLUE, 2, 0),
-                new TeamState(Codes.TEAM_RED, 3, 0)), emptyList()));
+                new TeamState(Codes.TEAM_RED, 3, 0)), emptyList(), 0));
         // Domination, 8:20 left: Blue holds A and C, Red holds B, D is neutral; the last match was won by Red
         samples.put("ModeState Domination", new ModeState(ModeState.RUNNING, 500, 3, Codes.TEAM_RED, asList(
                 new TeamState(Codes.TEAM_BLUE, 6, 2), new TeamState(Codes.TEAM_RED, 5, 1)), asList(new DominatorState(1, Codes.TEAM_BLUE),
-                new DominatorState(2, Codes.TEAM_RED), new DominatorState(3, Codes.TEAM_BLUE), new DominatorState(4, Codes.TEAM_NONE))));
+                new DominatorState(2, Codes.TEAM_RED), new DominatorState(3, Codes.TEAM_BLUE), new DominatorState(4, Codes.TEAM_NONE)), 0));
+        // Guild War 5 v 5 in overtime, 1:30 left: 24 kills each, the next kill wins; 30 kills would have won
+        samples.put("ModeState Guild War", new ModeState(ModeState.OVERTIME, 90, 1, 0, asList(new TeamState(Codes.TEAM_BLUE, 5, 24),
+                new TeamState(Codes.TEAM_RED, 4, 24)), emptyList(), 30));
         samples.put("RosterAdd Domination", new RosterAdd(asList(
                 new RosterEntry(1, 0, "Dominator A", 0, RosterEntry.FLAG_BOT | RosterEntry.FLAG_DOMINATOR, Codes.TEAM_NONE, 0, "", "", "",
                         ""))));
@@ -174,7 +177,10 @@ final class ProtocolSamples {
                 asList(new ItemState(Codes.ITEM_LEVEL_UP, 2, ItemState.FLAG_BLOCKED, 0, 0),
                         new ItemState(Codes.ITEM_CAMOUFLAGE, 2, 0, 1200, 400))));
         samples.put("LifeStart", new LifeStart(14));
-        samples.put("LifeEnd", new LifeEnd(EndReason.KILLED.code(), Codes.KILLER_TANK, 12, 5040, 4880, 3, 1, 125, 4, 245, 30, 14));
+        samples.put("LifeEnd", new LifeEnd(EndReason.KILLED.code(), Codes.KILLER_TANK, 12, 5040, 4880, 3, 1, 125, 4, 245, 30, 14, 0));
+        // Guild War: killed at level 22, the next life at 15 (half of it, but the start level), Respawn after 5 s
+        samples.put("LifeEnd Guild War", new LifeEnd(EndReason.KILLED.code(), Codes.KILLER_TANK, 7, 26000, 4200, 2, 0, 40, 1, 180, 22,
+                15, 5));
         samples.put("SelfVolley", new SelfVolley(258, 500, Values.pos(12.5), Values.pos(-3.25), 16384, Values.speed16(23)));
         samples.put("TankEnter", new TankEnter(asList(
                 new TankEntry(9, Values.pos(20), Values.pos(-10), 64, 9, 15, 255, ViewMessages.TANK_FLAG_PROTECTED),

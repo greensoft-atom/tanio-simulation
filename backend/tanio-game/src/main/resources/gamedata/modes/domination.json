@@ -27,7 +27,8 @@
     "intermissionSeconds": 15,
     "minHumans": 3,
     "minActiveSeconds": 60,
-    "forfeitSeconds": 30
+    "forfeitSeconds": 30,
+    "overtimeSeconds": 0
   },
   "domination": {
     "dominators": [

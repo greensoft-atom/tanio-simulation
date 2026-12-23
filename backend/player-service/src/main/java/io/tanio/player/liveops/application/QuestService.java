@@ -6,6 +6,7 @@ import io.tanio.common.data.Transactions;
 import io.tanio.common.error.ApiException;
 import io.tanio.common.events.ResultRecorded;
 import io.tanio.common.gamedata.Reward;
+import io.tanio.game.data.Mode;
 import io.tanio.player.liveops.domain.PlayerLoginCalendar;
 import io.tanio.player.liveops.domain.PlayerQuest;
 import io.tanio.player.liveops.domain.PlayerQuestRepository;
@@ -184,7 +185,7 @@ public class QuestService {
             case USE_EQUIPMENT:
                 return life.getItemsUsed() == null ? 0 : life.getItemsUsed().values().stream().mapToLong(uses -> Math.max(0, uses)).sum();
             case REACH_BATTLE_LEVEL:
-                return Math.max(0, life.getMaxLevel());
+                return startsHigh(life.getMode()) ? 0 : Math.max(0, life.getMaxLevel());
             case PLAY_MATCHES:
                 return life.qualifiedMatch() ? 1 : 0;
             case WIN_MATCHES:
@@ -192,6 +193,12 @@ public class QuestService {
             default:
                 return 0;
         }
+    }
+
+    /** A guild mode starts every life at a high level (15, D174): a level there was no climb. */
+    private static boolean startsHigh(String mode) {
+        Mode m = Mode.ofName(mode);
+        return m != null && m.isClosed();
     }
 
     // ---------------------------------------------------------------- the rows of a player

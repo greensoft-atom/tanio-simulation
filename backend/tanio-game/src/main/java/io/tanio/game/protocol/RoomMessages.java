@@ -360,10 +360,17 @@ public final class RoomMessages {
         public static final int WAITING = 0;
         public static final int RUNNING = 1;
         public static final int INTERMISSION = 2;
+        /** a guild match before its start (D174): nothing takes damage */
+        public static final int WARMUP = 3;
+        /** a tie at the time limit (D174): the next lead wins */
+        public static final int OVERTIME = 4;
 
-        /** WAITING (free play until every team has minHumans humans), RUNNING or INTERMISSION */
+        /**
+         * WAITING (free play until every team has minHumans humans), RUNNING, INTERMISSION (in a guild match the end screen, then the
+         * room closes), WARMUP or OVERTIME
+         */
         int phase;
-        /** RUNNING: to the time limit; INTERMISSION: to the next match; WAITING: 0 */
+        /** RUNNING: to the time limit; OVERTIME: to its end; WARMUP: to the start; INTERMISSION: to the next match; WAITING: 0 */
         int secondsLeft;
         int minHumans;
         /** the winner of the last match (shown in the intermission); 0 for a draw, no winner or no match yet */
@@ -371,6 +378,8 @@ public final class RoomMessages {
         List<TeamState> teams;
         /** the dominators of Domination and the team that holds each (0 = neutral); empty in other modes */
         List<DominatorState> dominators;
+        /** the score that wins the match: in Guild War the kills of a side; 0 where no score does (Domination) */
+        int goal;
 
         static ModeState read(PacketReader r) {
             int phase = r.u8();
@@ -387,8 +396,9 @@ public final class RoomMessages {
             for (int i = 0; i < m; i++) {
                 dominators.add(new DominatorState(r.u8(), r.u8()));
             }
+            int goal = r.u16();
             return new ModeState(phase, secondsLeft, minHumans, lastWinner, Collections.unmodifiableList(teams),
-                    Collections.unmodifiableList(dominators));
+                    Collections.unmodifiableList(dominators), goal);
         }
 
         @Override
@@ -406,7 +416,7 @@ public final class RoomMessages {
             for (DominatorState d : dominators) {
                 w.u8(d.tankId).u8(d.team);
             }
-            w.end();
+            w.u16(goal).end();
         }
     }
 

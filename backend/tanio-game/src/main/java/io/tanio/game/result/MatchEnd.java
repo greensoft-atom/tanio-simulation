@@ -9,7 +9,12 @@ public enum MatchEnd {
     /** a team had no connected human for too long; the others win */
     FORFEIT,
     /** the game-server stopped (a drain, a stop, an error): nobody wins */
-    DRAIN;
+    DRAIN,
+    /**
+     * a guild match that wasn't played (D165, D174): no side had enough players at the end of the warm-up, or every side left;
+     * nobody wins
+     */
+    VOID;
 
     /** @return the reason, or null for an unknown name */
     public static MatchEnd ofName(String name) {

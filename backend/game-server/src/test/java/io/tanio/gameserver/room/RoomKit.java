@@ -10,6 +10,7 @@ import io.tanio.game.result.LifeResult;
 import io.tanio.game.ticket.JoinTicket;
 import io.tanio.game.ticket.TicketCodec;
 import io.tanio.gameserver.lobby.GameSwitches;
+import io.tanio.gameserver.match.Lineup;
 import io.tanio.gameserver.sim.SimKit;
 import io.tanio.gameserver.world.Tank;
 import java.time.Duration;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -54,7 +56,8 @@ public final class RoomKit {
 
     /** The switches bots.enabled and bots.fill-to, as the lobby sets them. */
     public void bots(boolean enabled, int fillTo) {
-        manager.setSwitches(new GameSwitches(EnumSet.of(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.DOMINATION), enabled, fillTo));
+        Set<Mode> modes = EnumSet.of(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.DOMINATION, Mode.GUILD_WAR);
+        manager.setSwitches(new GameSwitches(modes, enabled, fillTo));
     }
 
     /** One round per tick, the clock 50 ms ahead each time. */
@@ -86,6 +89,17 @@ public final class RoomKit {
     /** A new room with seats for the accounts. */
     public Room newRoom(Long... accounts) {
         Reservation r = reserve(null, accounts);
+        assertThat(r.isHeld()).as("reservation: %s", r.getProblem()).isTrue();
+        return manager.room(r.getRoomId());
+    }
+
+    /** A new guild match room (D174) with the lineup, of the kit's mode. */
+    public Room newGuildMatch(Lineup lineup) {
+        CompletableFuture<Reservation> answer = manager.reserve(mode, null, lineup.accounts(), null, lineup);
+        if (!answer.isDone()) {
+            ticks(1);
+        }
+        Reservation r = answer.join();
         assertThat(r.isHeld()).as("reservation: %s", r.getProblem()).isTrue();
         return manager.room(r.getRoomId());
     }

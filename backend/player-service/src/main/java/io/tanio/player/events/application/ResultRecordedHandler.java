@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * ranking → player: a life was stored; its equipment uses leave the inventory (D143), the player gets its exp and gems (ranking.md
- * §7), and it counts for the quests (D160). The event id is the life id, so the inbox keeps a life from counting twice.
+ * §7), and it counts for the quests (D160), unless it was in a friendly guild match (D165). The event id is the life id, so the
+ * inbox keeps a life from counting twice.
  */
 @Component
 @RequiredArgsConstructor
@@ -32,7 +33,8 @@ class ResultRecordedHandler implements EventHandler<ResultRecorded> {
     public void handle(Event event, ResultRecorded data) {
         me.createIfMissing(event.getAggregateId()); // /play creates the player, but an event may be first after a db reset
         battleUses.take(event.getAggregateId(), event.getEventId().toString(), data.getItemsUsed());
-        if (rewards.give(event.getAggregateId(), event.getEventId().toString(), data)) {
+        boolean given = rewards.give(event.getAggregateId(), event.getEventId().toString(), data);
+        if (given && !Boolean.TRUE.equals(data.getFriendly())) { // a challenge counts for no quest (D165)
             quests.record(event.getAggregateId(), data);
         }
     }

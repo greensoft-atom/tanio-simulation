@@ -41,6 +41,8 @@ public final class World {
     /** Shapes and gems: built again only when one of them changed. */
     public final SpatialGrid staticGrid;
     public boolean staticGridChanged = true;
+    /** The warm-up of a guild match (D174): nothing takes damage (tanks, shapes, from bases), and no equipment is used. */
+    public boolean peaceful;
     /** Tanks, bullets and drones: built again every tick. */
     public final SpatialGrid movingGrid;
     public final WorldEvents events = new WorldEvents();

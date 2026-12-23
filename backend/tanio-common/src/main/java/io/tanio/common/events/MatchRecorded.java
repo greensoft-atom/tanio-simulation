@@ -6,7 +6,8 @@ import java.util.UUID;
 import lombok.Value;
 
 /**
- * ranking → lobby: every final life of a counted match is stored (ranking.md §11, guild.md §3, D164, D172). One event per match;
+ * ranking → lobby: every final life of a counted match, or of a guild match, is stored (ranking.md §11, guild.md §3, D164, D172,
+ * D174). One event per match;
  * the event id is the match id, so a match pays a guild only once. The aggregate id is the high half of the match id: every match
  * is its own, so a refused one holds back no other.
  */
@@ -15,12 +16,17 @@ public class MatchRecorded {
     UUID matchId;
     String mode;
     Instant endedAt;
-    /** GOAL, TIME or FORFEIT (a drain never counts) */
+    /** GOAL, TIME or FORFEIT; in a guild match also VOID or DRAIN (neither counts) */
     String endReason;
     /** The team that won; 0 for a draw. */
     int winner;
     /** Every player in the room at the end, with the guild of its join ticket. */
     List<Participant> participants;
+    /**
+     * The guild match of the lobby (D174); null outside guild matches. Only such an event can come for a match that didn't count:
+     * endReason VOID or DRAIN (void), or a friendly one (a challenge: the lobby knows it, nobody wins anything).
+     */
+    Long guildMatchId;
 
     @Value
     public static class Participant {

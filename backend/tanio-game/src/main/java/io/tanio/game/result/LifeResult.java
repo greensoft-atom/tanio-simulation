@@ -71,6 +71,11 @@ public class LifeResult {
     Long guildId;
     /** the match of a final life ({@code MATCH_END}, D171); null for every other life and from older game-servers */
     MatchPart match;
+    /**
+     * true for every life in a friendly guild match (a challenge): it counts for no quest and no board (D165, D174); else null. Not
+     * needed to store a result
+     */
+    Boolean friendly;
 
     /** @return what is wrong with this result, or null if it can be stored */
     public String problem(Instant now) {
@@ -129,7 +134,7 @@ public class LifeResult {
 
     /**
      * The final life of a player who was dead or waited for the next match when it ended (D171): no life was played, only its match
-     * part counts. A played life always has a level of at least 1. (This and the next one aren't getters: they aren't in the JSON.)
+     * part counts. A played life always has a level of at least 1. (This and the next ones aren't getters: they aren't in the JSON.)
      */
     public boolean emptyFinal() {
         return match != null && maxLevel != null && maxLevel == 0;
@@ -138,6 +143,11 @@ public class LifeResult {
     /** A final life that pays a win: in a counted match, active long enough, on the winning team. */
     public boolean qualifiedWin() {
         return match != null && Boolean.TRUE.equals(match.getQualified()) && Boolean.TRUE.equals(match.getWon());
+    }
+
+    /** A life in a friendly guild match. */
+    public boolean friendlyMatch() {
+        return Boolean.TRUE.equals(friendly);
     }
 
     private String missingField() {

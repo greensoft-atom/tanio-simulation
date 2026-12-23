@@ -18,7 +18,9 @@ public class Reservation {
         /** The mode is switched off, or has no game data. */
         MODE_CLOSED,
         /** Joining a friend (withAccount): the friend has no tank in this room any more. */
-        FRIEND_GONE
+        FRIEND_GONE,
+        /** A guild match room (D174): an account isn't on its lineup. */
+        NOT_LISTED
     }
 
     String roomId;

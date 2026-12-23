@@ -13,9 +13,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * A counted match whose final lives didn't all arrive within an hour never told the lobby (MatchRecorded, ranking.md §11, D172): no
- * guild stats and no treasury income. A life is missing: refused (spool/refused/ on its node) or lost. The last two days, so each
- * match is in two nights at most.
+ * A counted match or a guild match whose final lives didn't all arrive within an hour never told the lobby (MatchRecorded, ranking.md
+ * §11, D172, D174): no guild stats and no treasury income; a guild match waits for the lobby's timeout. A life is missing: refused
+ * (spool/refused/ on its node) or lost. The last two days, so each match is in two nights at most.
  */
 @Component
 @RequiredArgsConstructor

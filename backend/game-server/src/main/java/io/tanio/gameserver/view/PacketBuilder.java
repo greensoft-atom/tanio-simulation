@@ -26,6 +26,7 @@ import io.tanio.game.protocol.ViewMessages.TankEnter;
 import io.tanio.game.protocol.ViewMessages.TankLeave;
 import io.tanio.game.protocol.ViewMessages.TankUpdate;
 import io.tanio.game.protocol.ViewMessages.Volley;
+import io.tanio.game.result.EndReason;
 import io.tanio.gameserver.sim.ItemSystem;
 import io.tanio.gameserver.sim.ProgressionSystem;
 import io.tanio.gameserver.world.DroneSwarm;
@@ -59,6 +60,8 @@ public final class PacketBuilder {
     private final ItemSystem items;
     private final Leaderboard leaderboard;
     private final RoomInfo room;
+    /** the respawn delay of the mode after a death, 0 without one */
+    private final long respawnDelayTicks;
 
     private final IntList tankLeave = new IntList(32);
     private final IntList tankEnter = new IntList(32);
@@ -84,6 +87,7 @@ public final class PacketBuilder {
         this.items = items;
         this.leaderboard = leaderboard;
         this.room = room;
+        this.respawnDelayTicks = world.rules.isRespawn() ? (long) world.rules.respawnDelaySeconds() * Protocol.TICK_RATE : 0;
     }
 
     /**
@@ -182,7 +186,7 @@ public final class PacketBuilder {
                 selfMotion(w, own);
                 w.begin(MessageType.LIFE_START).u8(own.startLevel).end();
             } else if (v.lastLifeEnd != null) {
-                lifeEnd(w, v.lastLifeEnd);
+                lifeEnd(w, v.lastLifeEnd, respawnSeconds(v.lastLifeEnd, own));
             }
             v.lifeEnd = null;
             // 9 ModeState: after the roster, so every dominator it names is known
@@ -196,7 +200,7 @@ public final class PacketBuilder {
             selfState(w, v, own);
             selfVolleys(w, own);
             if (v.lifeEnd != null) {
-                lifeEnd(w, v.lifeEnd);
+                lifeEnd(w, v.lifeEnd, respawnSeconds(v.lifeEnd, own));
                 v.lifeEnd = null;
             }
             if (own.alive && world.events.lifeStarted.contains(own.id)) {
@@ -837,12 +841,24 @@ public final class PacketBuilder {
         }
     }
 
-    private static void lifeEnd(PacketWriter w, EndedLife life) {
+    /**
+     * LifeEnd.respawnSeconds: what is left of the delay before a Respawn works, also in the Welcome after a reconnect. 0 for a life
+     * that the match ended or started: the next one needs no Respawn.
+     */
+    private int respawnSeconds(EndedLife life, Tank own) {
+        if (respawnDelayTicks == 0 || life.getReason() == EndReason.MATCH_END || life.getReason() == EndReason.MATCH_START) {
+            return 0;
+        }
+        long left = Math.max(0, own.deathTick + respawnDelayTicks - world.tick);
+        return (int) ((left + Protocol.TICK_RATE - 1) / Protocol.TICK_RATE);
+    }
+
+    private static void lifeEnd(PacketWriter w, EndedLife life, int respawnSeconds) {
         w.begin(MessageType.LIFE_END).u8(life.getReason().code()).u8(life.getKillerKind()).u8(life.getKillerTankId())
                 .vu(Math.min(0xFFFFFFFFL, life.getScore())).vu(Math.min(0xFFFFFFFFL, life.getEarned()))
                 .u16(Math.min(0xFFFF, life.getKills())).u16(Math.min(0xFFFF, life.getBotKills())).u16(Math.min(0xFFFF, life.getShapes()))
                 .u16(Math.min(0xFFFF, life.getGems())).u32(Math.min(0xFFFFFFFFL, life.getActiveSeconds())).u8(life.getMaxLevel())
-                .u8(life.getRespawnLevel()).end();
+                .u8(life.getRespawnLevel()).u8(respawnSeconds).end();
     }
 
     private void leaderboard(PacketWriter w, Tank own) {

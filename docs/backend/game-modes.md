@@ -1,7 +1,8 @@
 # Game Modes
 
-Status: **DESIGN v3.6**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
-D162 (4 Teams, §7; built in step 4d, D170) and D163 (match rooms and Domination, §8; built in step 4e, D171).
+Status: **DESIGN v3.7**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
+D162 (4 Teams, §7; built in step 4d, D170), D163 (match rooms and Domination, §8; built in step 4e, D171) and D165 (Guild War
+rooms, §9; built in step 4g, D174).
 Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
 tuned by playtests.
 
@@ -15,7 +16,7 @@ tuned by playtests.
 | **Tag** | 2 | 20 | 400 × 400 | a match: ends when one team holds all players, or after 10 min (larger team wins) | a killed player respawns **in the killer's team** | yes, plus a win bonus |
 | **Maze** | none | 16 | 320 × 320, wall grid from a layout file | endless | yes | yes |
 | **Domination** | 2 | 20 | 480 × 480, 4 dominators | a match: a team controlling all 4 dominators for 60 s, or holding the most at 15 min | yes, in the team base | yes, plus a win bonus |
-| **Guild War** | 2 guilds | 10 (5 + 5), up to 20 (10 + 10) in challenges and tournaments | 400 × 400, a base per guild | a match: first to 30 kills (10 v 10: 60), or Domination rules; 10 min limit | yes, in the guild's base | yes, plus guild rewards |
+| **Guild War** | 2 guilds | 10 (5 + 5), up to 20 (10 + 10) in challenges and tournaments | 400 × 400, a base per guild | a match: first to 30 kills (10 v 10: 60), or the most kills at 10 min, then 2 min overtime (§9; the Domination rule set comes later) | yes, after 5 s, in the guild's base | yes, plus guild rewards |
 | **Guild Clash** | 4 guilds | 20 (4 × 5) | 480 × 480, a base per guild, 1 dominator in the centre | a match: first to 100 points or 10 min | yes, in the guild's base | yes, plus guild rewards |
 
 Guild War and Guild Clash are **closed** matches: each side is one guild's squad. Ranked wars, challenges,
@@ -194,3 +195,31 @@ lives of the tick.
 | Protocol | `ModeState` (0x73) after the roster, with the leaderboard: in the Welcome packet and in every tick in which it changed, so every second while a clock runs; `RosterEntry.flags` 3 = bot + dominator; `LifeEnd.reason` 7 and 8 (`game-protocol.md` §10) |
 | Tests | `MatchTest`, `DominationModeTest`, `DominationRoomTest` (free play and the start, goal, intermission and the next match, empty final lives, forfeit, a join in the intermission, drain, the time limit), ranking `MatchResultsApiTest` |
 | To open it | an admin sets `mode.DOMINATION.enabled` to 1 (the web page: Switches → lobby), at a peak time: a room needs 6 humans to start |
+
+## 9. Guild War rooms (Phase 4, step 4g, D165; as built: D174)
+
+A Guild War room is **closed**: the lobby opens it for one guild match with its lineup, and only the accounts on it may enter, each
+on its side. It plays one match and closes. Squads, the queue, challenges, the rating and the rewards are the lobby's
+(`guild-battles.md` §3–§7, step 4g part 2).
+
+**Phases**: `WARMUP` (30 s from the opening, nothing takes damage) → `RUNNING` (10 min) → `OVERTIME` (2 min, only after a tie) →
+`INTERMISSION` (the end screen, 15 s) → the room closes and every player gets `Kick` `ROOM_CLOSED`.
+
+| Part | As built |
+|---|---|
+| Mode file | `guild-war.json`: half size 200, 20 seats (10 per team), 380 shapes, 12 gems, bases Blue (−200, −200) to (−150, −150) and Red (150, 150) to (200, 200), no bots. `match`: `timeLimitSeconds` 600, `intermissionSeconds` 15 (the end screen), `minHumans` 1, `minActiveSeconds` 60, `forfeitSeconds` 30, `overtimeSeconds` 120. `guildMatch`: `warmUpSeconds` 30, `startLevel` 15, `respawnDelaySeconds` 5, `showUpPercent` 60. `kills`: `perPlayer` 6 |
+| Opening | `POST /internal/reservations` with a `lineup` (`realtime-and-rooms.md` §10): the guild match id, `friendly`, per side its team, guild and starters. Only a lineup opens a room of a guild mode; `/play` never places anybody there (`PLAY_MODE_CLOSED`) |
+| Who enters | the accounts of the lineup, on their side, at any time until the end screen; also while the node drains or the mode is switched off. The room holds no seats: an empty one stays open while its match is on, and ends it itself (`VOID`); one that nobody entered sends no result. A new ticket (a reservation with `roomId` and the account) answers with the side; anybody else gets `409 NOT_LISTED`, and the join of an account that isn't on it is refused (`ROOM_CLOSED`) |
+| Warm-up | no damage to tanks or shapes, from bodies, bullets, drones or bases; equipment is blocked; gems can't be taken; shots fly; shapes still push. Nobody gets exp before the match. The lives of the warm-up go on into the match (no `MATCH_START`) |
+| Start level | every life starts at battle level 15, with its skill points and a class choice; `LifeEnd.respawnLevel` is half the level, never below 15 |
+| Respawn | `Respawn` within 5 s of the death waits: the life starts when the 5 s are over (if the player is connected). `LifeEnd.respawnSeconds` tells the client what is left (also in the Welcome after a reconnect; 0 at the match end) |
+| End of the warm-up | a side needs 60 % of its starters connected, rounded up (5: 3, 10: 6). Both sides: the match runs. One side: it wins by `FORFEIT`. None: `VOID` |
+| Goal (`KILLS`) | a kill is a death by a tank of the other side (its bullets, drones, body or mine); a base, a shape or a tank that left gives none. The first side to 6 × the starters of the larger side (5 v 5: 30) wins (`GOAL`). At 10 min the side with more kills (`TIME`); a tie goes into 2 min overtime, where the next kill wins (`TIME`); still a tie: a draw |
+| Forfeit in the match | a side without a connected player for 30 s loses (`FORFEIT`); no side left: `VOID` |
+| Counted | a played match counts (`GOAL`, `TIME`, `FORFEIT`, also a forfeit at the end of the warm-up), unless it is friendly (a challenge: nobody wins anything). `VOID` and `DRAIN` never count. Every life of a challenge has `friendly` (`realtime-and-rooms.md` §9): no quest and no board counts it; exp and gems as usual |
+| Final lives | as in §8, with the match part's `guildMatchId`; its start is the start of the warm-up. After a forfeit at the end of the warm-up nobody has active seconds, so nobody is qualified: no personal win bonus; the lobby pays the guild by its own rules |
+| Result | ranking passes every guild match on to the lobby in `MatchRecorded` with `guildMatchId`, also one that didn't count (`ranking.md` §11). The lobby's team income (`guild.md` §3) skips guild matches |
+| Protocol | `ModeState.phase` 3 `WARMUP` and 4 `OVERTIME`, `ModeState.goal` (the kills that win), `TeamState.score` = kills; `LifeEnd.respawnSeconds` (`game-protocol.md` §5) |
+| Code | `match/Lineup`, `match/Match` (the phases `WARMUP` and `OVERTIME`), `mode/GuildWarMode` (the goal), `World.peaceful` (the warm-up), `Room` (the closed seats, the warm-up, the respawn delay, the end screen) |
+| Tests | `GuildWarRoomTest` (the lineup only, the warm-up, the goal and the end of the room, forfeit, `VOID`, friendly, overtime and a draw, a rejoin, everybody gone, a drain in the warm-up, an empty room while the node drains), `MatchTest`, `InternalApiTest`, `BrokenGameDataTest`, ranking `MatchResultsApiTest`, player `QuestApiTest` |
+| Switch | `mode.GUILD_WAR.enabled` (starts at 0): the lobby opens guild matches only while it is on (step 4g part 2) |

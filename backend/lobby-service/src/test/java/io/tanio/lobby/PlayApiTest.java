@@ -348,6 +348,10 @@ class PlayApiTest extends ApiTest {
         assertThat(closed.getStatus()).isEqualTo(409);
         assertThat(closed.errorCode()).isEqualTo("PLAY_MODE_CLOSED");
         assertThat(roomOf(play(playing))).isEqualTo("1-5");
+
+        setting("mode.GUILD_WAR.enabled", 1);
+        Answer guildWar = play(newAccount(), "GUILD_WAR", 1);
+        assertThat(guildWar.errorCode()).as("only in guild matches (D174)").isEqualTo("PLAY_MODE_CLOSED");
     }
 
     @Test

@@ -8,7 +8,8 @@ import java.util.List;
 
 /**
  * The rules that differ between modes (game-modes.md): who is an enemy, and what the mode does in step 11 of the tick. FFA,
- * 2 Teams and 4 Teams are built (one class for the team modes), and Domination; Tag and Maze add their own class.
+ * 2 Teams and 4 Teams are built (one class for the team modes), Domination and Guild War; Tag, Maze and Guild Clash add their own
+ * class.
  */
 public interface GameMode {
 
@@ -37,12 +38,24 @@ public interface GameMode {
         return false;
     }
 
-    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams, Domination). */
+    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams, Domination, Guild War). */
     static boolean isBuilt(Mode mode) {
-        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4 || mode == Mode.DOMINATION;
+        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4 || mode == Mode.DOMINATION || mode == Mode.GUILD_WAR;
     }
 
+    /** An open mode (every mode but the guild modes). */
     static GameMode of(Mode mode, World world) {
+        return of(mode, world, 0);
+    }
+
+    /** @param starters a guild mode (D174): the starters of the larger side of its lineup; 0 for every other mode */
+    static GameMode of(Mode mode, World world, int starters) {
+        if (mode.isClosed() != (starters > 0)) {
+            throw new IllegalArgumentException("A room of " + mode + (mode.isClosed() ? " needs a lineup" : " has no lineup"));
+        }
+        if (mode == Mode.GUILD_WAR) {
+            return new GuildWarMode(world, starters);
+        }
         if (mode == Mode.FFA) {
             return new FfaMode();
         }

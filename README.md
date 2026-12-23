@@ -55,7 +55,7 @@ Phase 4, LiveOps and the other modes, is designed (D158–D166; steps and target
 | 4d ✔ | 4 Teams: Blue, Red, Green and Purple, a base in each corner, with the code of 2 Teams ([game-modes.md](docs/backend/game-modes.md) §7; D162, D170) |
 | 4e ✔ | match rooms and Domination: free play, matches with an intermission, dominators, the win bonus, wins, the match results ([game-modes.md](docs/backend/game-modes.md) §8, [ranking.md](docs/backend/ranking.md) §11; D163, D171) |
 | 4f ✔ | guild treasury and payouts by the leader, battle commands in team modes, guild tags on profile cards and boards ([guild.md](docs/backend/guild.md) §3, §4, §8, §9; D164, D172, D173) |
-| 4g | Guild War: squads, ranked queue, rating, challenges |
+| 4g | Guild War: squads, ranked queue, rating, challenges. Part 1 ✔: the closed Guild War room ([game-modes.md](docs/backend/game-modes.md) §9; D165, D174) |
 | 4h | Tag, Maze, Guild Clash |
 
 ## Dev quick start on the dev server (fully offline)

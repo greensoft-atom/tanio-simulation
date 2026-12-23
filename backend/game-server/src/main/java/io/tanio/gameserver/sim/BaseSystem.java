@@ -109,7 +109,7 @@ public final class BaseSystem {
             }
             if (base.getTeam() == tank.team) {
                 tank.health = Math.min(tank.maxHealth, tank.health + tank.maxHealth * healPerTick);
-            } else if (!tank.protectedNow) {
+            } else if (!tank.protectedNow && !world.peaceful) {
                 damage.damage(tank, tank.maxHealth * damagePerTick, false);
                 if (tank.health <= 0) {
                     damage.kill(tank, Codes.KILLER_BASE, null, false);

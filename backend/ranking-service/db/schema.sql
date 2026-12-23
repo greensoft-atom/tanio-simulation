@@ -53,13 +53,13 @@ CREATE TABLE life_result (
 CREATE TABLE match_result (
   match_id       BINARY(16) NOT NULL,                     -- made by the game-server
   mode           VARCHAR(16) COLLATE ascii_bin NOT NULL,
-  guild_match_id BIGINT NULL,                             -- id in tanio_social.guild_match (Guild War, later)
+  guild_match_id BIGINT NULL,                             -- id in tanio_social.guild_match: a Guild War room (step 4g)
   node           INT NOT NULL,
   room_id        VARCHAR(24) COLLATE ascii_bin NOT NULL,
   started_at     DATETIME(3) NOT NULL,
   ended_at       DATETIME(3) NOT NULL,
   winner_team    INT NULL,                                -- empty = a draw, or no winner (DRAIN)
-  end_reason     VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- GOAL, TIME, FORFEIT, DRAIN
+  end_reason     VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- GOAL, TIME, FORFEIT, DRAIN, VOID (a guild match)
   counted        BOOLEAN NOT NULL,                        -- every team had enough humans for half of it; never after a drain
   players        INT NULL,                                -- how many final lives it has (step 4f); empty from an older game-server
   data           JSON NULL,                               -- team scores (not filled yet)

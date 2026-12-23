@@ -33,6 +33,10 @@ public class ModeRules {
     Match match;
     /** Domination (game-modes.md §8): the dominators; null in every other mode. */
     Domination domination;
+    /** The guild modes (guild-battles.md §2, D165): closed rooms with a warm-up and a start level; null in every other mode. */
+    GuildMatch guildMatch;
+    /** Guild War (D165): the KILLS goal; null in every other mode. */
+    Kills kills;
 
     public boolean hasTeams() {
         return teams != null;
@@ -40,6 +44,16 @@ public class ModeRules {
 
     public boolean isMatch() {
         return match != null;
+    }
+
+    /** The battle level of every new life in a room of the mode: 1, in the guild modes guildMatch.startLevel. */
+    public int startLevel() {
+        return guildMatch == null ? 1 : guildMatch.startLevel;
+    }
+
+    /** How long a dead tank waits before Respawn starts its next life: 0, in the guild modes guildMatch.respawnDelaySeconds. */
+    public int respawnDelaySeconds() {
+        return guildMatch == null ? 0 : guildMatch.respawnDelaySeconds;
     }
 
     /** A free place for a tank: no shape or gem within freeDistance, no tank within tankDistance (after `tries` tries: later). */
@@ -96,6 +110,29 @@ public class ModeRules {
         int minActiveSeconds;
         /** A team without a connected human for this long gives the match up (FORFEIT). */
         int forfeitSeconds;
+        /** A tie at the time limit: so much more time, in which the next lead wins; then a draw. 0: a draw at once. */
+        int overtimeSeconds;
+    }
+
+    /**
+     * A guild match room (guild-battles.md §2, D165, D174): closed, for one match of the lobby with its lineup. A warm-up without
+     * damage, then one match, its end screen (match.intermissionSeconds), and the room closes.
+     */
+    @Value
+    public static class GuildMatch {
+        /** From the opening of the room: nothing takes damage, the players come in. */
+        int warmUpSeconds;
+        /** The battle level of every life, with its skill points and a class choice; a respawn keeps half the level, but this many. */
+        int startLevel;
+        int respawnDelaySeconds;
+        /** At the end of the warm-up a side needs this share of its lineup connected (rounded up), else it loses by forfeit. */
+        int showUpPercent;
+    }
+
+    /** The KILLS goal of Guild War: the first side to perPlayer × the players of a side (the larger side) wins. */
+    @Value
+    public static class Kills {
+        int perPlayer;
     }
 
     /** Domination (game-modes.md §8): the dominators and how they change hands. */
@@ -166,6 +203,23 @@ public class ModeRules {
         if (domination != null) {
             checkDomination(file, problems);
         }
+        problems.check((guildMatch != null) == expected.isClosed(), file, "guildMatch: only and always in the guild modes");
+        if (guildMatch != null) {
+            checkGuildMatch(file, problems);
+        }
+        problems.check((kills != null) == (expected == Mode.GUILD_WAR), file, "kills: only and always in Guild War");
+        if (kills != null) {
+            problems.check(kills.perPlayer >= 1 && kills.perPlayer <= 100, file, "kills.perPlayer: 1 to 100");
+        }
+    }
+
+    private void checkGuildMatch(String file, Problems problems) {
+        GuildMatch g = guildMatch;
+        problems.check(g.warmUpSeconds >= 5 && g.warmUpSeconds <= 120, file, "guildMatch.warmUpSeconds: 5 to 120");
+        problems.check(g.startLevel >= 1 && g.respawnDelaySeconds >= 0 && g.respawnDelaySeconds <= 30, file,
+                "guildMatch: startLevel at least 1 (and up to levels.max of battle.json), respawnDelaySeconds 0 to 30");
+        problems.check(g.showUpPercent >= 1 && g.showUpPercent <= 100, file, "guildMatch.showUpPercent: 1 to 100");
+        problems.check(respawn, file, "guildMatch: a guild mode has respawns");
     }
 
     private void checkMatch(String file, Problems problems) {
@@ -175,6 +229,7 @@ public class ModeRules {
                 "match.minHumans: 1 to the soft cap of a team");
         problems.check(match.minActiveSeconds >= 0 && match.minActiveSeconds <= match.timeLimitSeconds && match.forfeitSeconds >= 5,
                 file, "match: minActiveSeconds 0 to the time limit, forfeitSeconds at least 5");
+        problems.check(match.overtimeSeconds >= 0 && match.overtimeSeconds <= 600, file, "match.overtimeSeconds: 0 to 600");
         problems.check(bots == null || !bots.allowed, file, "match modes have no bots (D47)");
         problems.check(teams != null, file, "a match mode has teams");
     }

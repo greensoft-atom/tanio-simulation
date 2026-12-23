@@ -48,6 +48,14 @@ public enum Mode {
         return this == TAG || this == DOMINATION || this == GUILD_WAR || this == GUILD_CLASH;
     }
 
+    /**
+     * A guild mode (guild-battles.md §2, D165): closed rooms, opened by the lobby for one guild match with its lineup; only the
+     * accounts on it may enter, and ordinary play never places anybody there.
+     */
+    public boolean isClosed() {
+        return this == GUILD_WAR || this == GUILD_CLASH;
+    }
+
     String file() {
         return "modes/" + name().toLowerCase(Locale.ROOT).replace("_", "-") + ".json";
     }

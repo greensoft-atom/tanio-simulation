@@ -6,6 +6,7 @@ import io.tanio.game.data.Mode;
 import io.tanio.game.protocol.Codes;
 import io.tanio.game.result.LifeResult;
 import io.tanio.gameserver.lobby.GameSwitches;
+import io.tanio.gameserver.match.Lineup;
 import io.tanio.gameserver.result.ResultSpool;
 import io.tanio.gameserver.room.Reservation;
 import io.tanio.gameserver.room.RoomManager;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -91,6 +93,13 @@ public final class InternalApi {
         if (mode == null) {
             throw new BadRequest("mode: unknown mode " + request.getMode());
         }
+        if (request.getLineup() != null) {
+            Lineup lineup = lineup(mode, request);
+            return answer(rooms.reserve(mode, null, lineup.accounts(), null, lineup), requestId);
+        }
+        if (mode.isClosed() && request.getRoomId() == null) {
+            throw new BadRequest("lineup: a new room of " + mode + " needs the lineup of its guild match");
+        }
         List<Long> accounts = request.getAccountIds();
         if (accounts == null || accounts.isEmpty() || accounts.size() > MAX_ACCOUNTS) {
             throw new BadRequest("accountIds: 1 to " + MAX_ACCOUNTS + " accounts");
@@ -110,7 +119,60 @@ public final class InternalApi {
         if (withAccount != null && (withAccount <= 0 || roomId == null)) {
             throw new BadRequest("withAccount: an account id above 0, and only with a roomId");
         }
-        CompletableFuture<Reservation> answer = rooms.reserve(mode, roomId, new ArrayList<>(unique), withAccount);
+        return answer(rooms.reserve(mode, roomId, new ArrayList<>(unique), withAccount), requestId);
+    }
+
+    /**
+     * A new guild match room (guild-battles.md §2, D174): one side per team of the mode, each of another guild, every account on one
+     * side only, at most MAX_ACCOUNTS together. A side larger than the seats of a team is ROOM_FULL (409).
+     */
+    private static Lineup lineup(Mode mode, ReservationRequest request) {
+        LineupRequest l = request.getLineup();
+        if (!mode.isClosed()) {
+            throw new BadRequest("lineup: only for a guild mode (GUILD_WAR)");
+        }
+        if (request.getRoomId() != null || request.getWithAccount() != null || request.getAccountIds() != null) {
+            throw new BadRequest("lineup: it opens a new room, without roomId, withAccount and accountIds (the lineup has the accounts)");
+        }
+        if (l.getGuildMatchId() == null || l.getGuildMatchId() <= 0 || l.getFriendly() == null) {
+            throw new BadRequest("lineup: guildMatchId above 0 and friendly are needed");
+        }
+        if (l.getSides() == null || l.getSides().size() != mode.teams()) {
+            throw new BadRequest("lineup.sides: one per team of " + mode + " (" + mode.teams() + ")");
+        }
+        Set<Integer> teams = new HashSet<>();
+        Set<Long> guilds = new HashSet<>();
+        Set<Long> accounts = new HashSet<>();
+        List<Lineup.Side> sides = new ArrayList<>();
+        for (SideRequest side : l.getSides()) {
+            Integer team = side == null ? null : side.getTeam();
+            if (team == null || team < 1 || team > mode.teams() || !teams.add(team)) {
+                throw new BadRequest("lineup.sides: the teams 1 to " + mode.teams() + ", each once");
+            }
+            if (side.getGuildId() == null || side.getGuildId() <= 0 || !guilds.add(side.getGuildId())) {
+                throw new BadRequest("lineup.sides: a guildId above 0, another guild on each side");
+            }
+            if (side.getAccountIds() == null || side.getAccountIds().isEmpty()) {
+                throw new BadRequest("lineup.sides: at least one account on each side");
+            }
+            for (Long id : side.getAccountIds()) {
+                if (id == null || id <= 0 || !accounts.add(id)) {
+                    throw new BadRequest("lineup.sides: account ids above 0, each account on one side only, once");
+                }
+            }
+            sides.add(new Lineup.Side(side.getTeam(), side.getGuildId(), new ArrayList<>(side.getAccountIds())));
+        }
+        if (accounts.size() > MAX_ACCOUNTS) {
+            throw new BadRequest("lineup: at most " + MAX_ACCOUNTS + " accounts");
+        }
+        return new Lineup(l.getGuildMatchId(), l.getFriendly(), sides);
+    }
+
+    /**
+     * The reservation's answer, or ROOM_BUSY after 3 s. A guild match room may still open after that: nobody comes, it ends VOID and
+     * closes by itself; the lobby's retry opens another room for the same guild match, as it gets no tickets for the first one.
+     */
+    private CompletableFuture<ApiResponse> answer(CompletableFuture<Reservation> answer, String requestId) {
         timer.schedule(() -> answer.complete(null), RESERVATION_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         return answer.thenApply(r -> {
             if (r == null) {
@@ -135,6 +197,8 @@ public final class InternalApi {
                 return "This game-server has its maximum of rooms";
             case FRIEND_GONE:
                 return "The friend has no tank in this room any more";
+            case NOT_LISTED:
+                return "An account isn't on the lineup of this guild match";
             default:
                 return "The mode is switched off on this game-server";
         }
@@ -298,6 +362,25 @@ public final class InternalApi {
         List<Long> accountIds;
         /** Joining a friend: the friend's tank must be in the room (409 FRIEND_GONE). */
         Long withAccount;
+        /** A new guild match room (D174), instead of roomId, accountIds and withAccount. */
+        LineupRequest lineup;
+    }
+
+    @Value
+    public static class LineupRequest {
+        Long guildMatchId;
+        /** A challenge: the match doesn't count, nobody wins anything (D165). */
+        Boolean friendly;
+        List<SideRequest> sides;
+    }
+
+    @Value
+    public static class SideRequest {
+        /** 1 Blue, 2 Red */
+        Integer team;
+        Long guildId;
+        /** the starters; only they may enter the room, on this side */
+        List<Long> accountIds;
     }
 
     @Value

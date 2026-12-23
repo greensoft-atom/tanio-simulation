@@ -18,6 +18,7 @@ import io.tanio.game.result.MatchPart;
 import io.tanio.game.ticket.JoinTicket;
 import io.tanio.gameserver.bot.Bots;
 import io.tanio.gameserver.lobby.GameSwitches;
+import io.tanio.gameserver.match.Lineup;
 import io.tanio.gameserver.match.Match;
 import io.tanio.gameserver.mode.GameMode;
 import io.tanio.gameserver.mode.MatchGoal;
@@ -92,6 +93,15 @@ public final class Room {
     private final Match match;
     private final MatchGoal goal;
     /**
+     * A guild match room (guild-battles.md §2, D165, D174): the lineup of the lobby. Only its accounts enter, each on its side; one
+     * match after a warm-up, then the room closes. Null in open rooms.
+     */
+    private final Lineup lineup;
+    /** A friendly guild match (a challenge): its lives say so, and count for no quest and no board (D165, D174). */
+    private final boolean friendly;
+    /** A dead tank waits so long before Respawn starts its next life (the guild modes, D174); 0 elsewhere. */
+    private final long respawnDelayTicks;
+    /**
      * Accounts that left the room during the running match (left, lost the connection, were kicked), with their tank: each gets an
      * empty final life at the end of the match, so a guild member who left the losing team still lost (guild.md §3, D172).
      */
@@ -108,21 +118,27 @@ public final class Room {
     private long lastSlowTickLog = Long.MIN_VALUE / 2;
     private int noticeSeconds = -1;
 
-    Room(String id, Mode mode, long seed, RoomManager manager, Clock clock) {
+    /** @param lineup the lineup of a guild match room; null for an open room */
+    Room(String id, Mode mode, long seed, RoomManager manager, Clock clock, Lineup lineup) {
         this.id = id;
         this.mode = mode;
         this.manager = manager;
         this.clock = clock;
+        this.lineup = lineup;
+        this.friendly = lineup != null && lineup.isFriendly();
         GameData data = manager.gameData();
         this.rules = data.mode(mode);
+        this.respawnDelayTicks = (long) rules.respawnDelaySeconds() * Protocol.TICK_RATE;
         this.world = new World(data, rules, seed);
-        GameMode gameMode = GameMode.of(mode, world);
+        GameMode gameMode = GameMode.of(mode, world, lineup == null ? 0 : lineup.largestSide());
         this.sim = new Simulation(world, gameMode);
         if (rules.isMatch()) {
             if (!(gameMode instanceof MatchGoal)) {
                 throw new IllegalStateException(mode + " is a match mode without a goal");
             }
-            this.match = new Match(rules.getMatch(), rules.getTeams().count());
+            int teams = rules.getTeams().count();
+            this.match = lineup == null ? new Match(rules.getMatch(), teams)
+                    : new Match(rules.getMatch(), teams, rules.getGuildMatch().getWarmUpSeconds(), lineup.guildMatchId());
             this.goal = (MatchGoal) gameMode;
         } else {
             this.match = null;
@@ -134,6 +150,12 @@ public final class Room {
         this.slowTickNanos = manager.settings().getSlowTickNanos();
         world.now = clock.instant();
         sim.fillNewWorld();
+        if (lineup != null) {
+            match.warmUp(world.tick, world.now, LifeIds.create(world.now));
+            goal.matchStarted();
+            world.peaceful = true;
+            log.info("Room {}: {}, warm-up of {} s", id, lineup, rules.getGuildMatch().getWarmUpSeconds());
+        }
         publishStatus();
     }
 
@@ -255,6 +277,9 @@ public final class Room {
         world.now = clock.instant();
         world.events.clear();
         runInbox();
+        if (respawnDelayTicks > 0 && !closed) {
+            respawnsDue();
+        }
         if (match != null && !closed) {
             matchBefore();
         }
@@ -345,7 +370,7 @@ public final class Room {
                     if (match != null && match.isRunning() && life.getMatch() == null) {
                         match.lifeEnded(tank.accountId(), tank.team, life.getKills(), life.getEarned());
                     }
-                    manager.result(LifeResults.of(life, manager.settings().getNode(), id, mode));
+                    manager.result(LifeResults.of(life, manager.settings().getNode(), id, mode, friendly));
                 }
                 Player p = byTank[tank.id];
                 if (p != null && p.tank == tank) {
@@ -395,7 +420,8 @@ public final class Room {
 
     private void everySecond() {
         held.values().removeIf(hold -> hold.until <= world.tick);
-        if (!players.isEmpty() || !held.isEmpty()) {
+        if (!players.isEmpty() || !held.isEmpty() || lineup != null && match.isOn()) {
+            // a guild match room holds no seats: an empty one waits for its starters and ends its match itself (VOID, D174)
             lastHumanTick = world.tick;
         } else if (manager.isDraining() || world.tick - lastHumanTick >= EMPTY_CLOSE_TICKS) {
             close("no player");
@@ -459,10 +485,15 @@ public final class Room {
     /**
      * Before the simulation. WAITING: a match starts when every team has enough connected humans; the free-play lives end with
      * MATCH_START first (results without a match part). INTERMISSION over: the next match, or WAITING without enough humans; while
-     * the node drains, the room stops instead, so its players go to another node at a natural break.
+     * the node drains, the room stops instead, so its players go to another node at a natural break. A guild match room: the end
+     * of the warm-up, and after the end screen the room closes.
      */
     private void matchBefore() {
-        if (match.phase() == Match.Phase.WAITING) {
+        if (match.phase() == Match.Phase.WARMUP) {
+            if (match.warmUpIsOver(world.tick)) {
+                endWarmUp();
+            }
+        } else if (match.phase() == Match.Phase.WAITING) {
             if (!manager.isDraining() && match.enoughHumans(connectedHumans())) {
                 for (Player p : players.values()) {
                     if (p.tank.startTick < world.tick) { // a life of a join in this tick just starts again
@@ -473,7 +504,9 @@ public final class Room {
                 startMatch();
             }
         } else if (match.intermissionIsOver(world.tick)) {
-            if (manager.isDraining()) {
+            if (lineup != null) {
+                finish();
+            } else if (manager.isDraining()) {
                 stopAll(EndReason.DRAIN, Codes.Kick.SERVER_STOP);
             } else if (match.enoughHumans(connectedHumans())) {
                 startMatch();
@@ -503,12 +536,75 @@ public final class Room {
     private void newLives() {
         for (Player p : players.values()) {
             if (!p.leavingInFight) {
-                sim.lives().start(p.tank, 1);
+                sim.lives().start(p.tank, sim.lives().startLevel());
             }
         }
     }
 
-    /** After the lives of the tick, while a match runs: its books, then whether it ended (the goal, a forfeit, the time limit). */
+    /**
+     * The warm-up of a guild match is over (D165, D174). A side needs showUpPercent of its starters connected (5: 3, 10: 6). If two
+     * sides have them, the match runs with the lives of the warm-up and its clock starts; one side alone wins by forfeit; none: VOID.
+     */
+    private void endWarmUp() {
+        int[] connected = connectedHumans();
+        int there = 0;
+        int winner = Codes.TEAM_NONE;
+        for (Lineup.Side side : lineup.sides()) {
+            if (connected[side.getTeam()] >= lineup.needed(side.getTeam(), rules.getGuildMatch().getShowUpPercent())) {
+                there++;
+                winner = side.getTeam();
+            }
+        }
+        world.peaceful = false;
+        match.play(world.tick);
+        goal.setRunning(true);
+        if (there >= 2) {
+            log.info("Room {}: guild match {} started with {} players", id, lineup.guildMatchId(), players.size());
+        } else if (there == 1) {
+            endMatch(MatchEnd.FORFEIT, winner);
+        } else {
+            endMatch(MatchEnd.VOID, Codes.TEAM_NONE);
+        }
+    }
+
+    /** The end screen of a guild match is over: every player goes back to the lobby, and the room closes (D174). */
+    private void finish() {
+        held.clear();
+        scratch.clear();
+        scratch.addAll(players.values());
+        for (Player p : scratch) {
+            safely(() -> sim.lives().end(p.tank, EndReason.LEFT, Codes.KILLER_NONE, null)); // none: the final lives ended them
+            if (p.connection != null) {
+                Connection connection = p.connection;
+                safely(() -> sendKick(connection, Codes.Kick.ROOM_CLOSED, "the guild match is over"));
+            }
+            safely(() -> remove(p, "the guild match is over"));
+        }
+        safely(this::handleEndedLives);
+        close("the guild match is over");
+    }
+
+    /** A Respawn that came before the delay: the next life starts when it is over, if the player is connected. Not at the end screen. */
+    private void respawnsDue() {
+        for (Player p : players.values()) {
+            if (!p.respawnWanted) {
+                continue;
+            }
+            Tank tank = p.tank;
+            if (tank.alive || frozen()) {
+                p.respawnWanted = false;
+            } else if (p.connection != null && world.tick - tank.deathTick >= respawnDelayTicks) {
+                p.respawnWanted = false;
+                sim.lives().start(tank, sim.lives().respawnLevel(tank));
+            }
+        }
+    }
+
+    /**
+     * After the lives of the tick, while a match runs: its books, then whether it ended (the goal, a forfeit, the time limit). A tie
+     * at the time limit goes into overtime if the mode has one, where the next lead wins; in a guild match a forfeit of every side is
+     * VOID.
+     */
     private void matchAfter() {
         match.tick(world.tick, connectedHumans());
         for (Player p : players.values()) {
@@ -524,19 +620,22 @@ public final class Room {
         }
         int forfeit = match.forfeitWinner(world.tick);
         if (forfeit >= 0) {
-            endMatch(MatchEnd.FORFEIT, forfeit);
+            endMatch(forfeit == Codes.TEAM_NONE && lineup != null ? MatchEnd.VOID : MatchEnd.FORFEIT, forfeit);
         } else if (match.timeIsUp()) {
-            endMatch(MatchEnd.TIME, goal.winnerAtTime());
+            int atTime = goal.winnerAtTime();
+            if (atTime > 0 || !match.goesOnInOvertime(world.tick)) {
+                endMatch(MatchEnd.TIME, atTime);
+            }
         }
     }
 
     /**
      * The match ends (D163, D171). Every player in the room gets a final life with the match part of the result: an alive tank a
      * real one (MATCH_END, also on the screen), a dead tank or a waiting one an empty one, only for ranking. The lives that ended
-     * earlier in this tick count first. A drain never counts. Then the intermission.
+     * earlier in this tick count first. Then the intermission.
      */
     private void endMatch(MatchEnd reason, int winner) {
-        boolean counted = reason != MatchEnd.DRAIN && match.counted();
+        boolean counted = counts(reason);
         try {
             handleEndedLives();
             Instant now = world.now;
@@ -572,6 +671,18 @@ public final class Room {
         log.info("Room {}: match {} ended ({}, winner {}, {})", id, match.matchId(), reason, winner, counted ? "counted" : "not counted");
     }
 
+    /**
+     * Whether nobody or the winners win something. Never after a drain or VOID. An open room: every team had enough humans for half of
+     * the match (D171). A guild match counts when it was played (also a forfeit at the end of the warm-up), unless it is friendly: a
+     * challenge gives nobody anything (D165, D174).
+     */
+    private boolean counts(MatchEnd reason) {
+        if (reason == MatchEnd.DRAIN || reason == MatchEnd.VOID) {
+            return false;
+        }
+        return lineup != null ? !lineup.isFriendly() : match.counted();
+    }
+
     /** The final life of a player in the room at the end; an empty one for a dead or waiting player. */
     private void finalLife(Player p, MatchEnd reason, int winner, boolean counted, int finals, Instant now, List<EndedLife> ended) {
         Tank tank = p.tank;
@@ -584,7 +695,7 @@ public final class Room {
                 ended.set(ended.size() - 1, life.withMatch(match.partOf(account, tank.team, now, reason, winner, counted, finals)));
             } else {
                 MatchPart part = match.partOf(account, tank.team, now, reason, winner, counted, finals);
-                manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode));
+                manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode, friendly));
             }
         } catch (RuntimeException e) {
             log.error("Room {}: the final life of account {} in match {} failed", id, account, match.matchId(), e);
@@ -616,7 +727,7 @@ public final class Room {
         try {
             MatchPart part = match.partOf(tank.accountId(), tank.team, now, reason, winner, counted, finals).toBuilder()
                     .qualified(false).build();
-            manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode));
+            manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode, friendly));
         } catch (RuntimeException e) {
             log.error("Room {}: the final life of account {}, who left match {}, failed", id, tank.accountId(), match.matchId(), e);
         }
@@ -640,7 +751,7 @@ public final class Room {
             teams.add(new RoomMessages.TeamState(team, humans[team], goal.score(team)));
         }
         return new RoomMessages.ModeState(match.phase().code(), match.secondsLeft(world.tick), match.minHumans(), match.lastWinner(),
-                Collections.unmodifiableList(teams), goal.dominators());
+                Collections.unmodifiableList(teams), goal.dominators(), goal.goal());
     }
 
     // ---------------------------------------------------------------- inbox handlers (worker thread)
@@ -648,6 +759,9 @@ public final class Room {
     private Reservation handleReserve(List<Long> accounts, Reservation.Problem onlyReturning, Long withAccount) {
         if (closed) {
             return Reservation.refused(Reservation.Problem.ROOM_GONE);
+        }
+        if (lineup != null) {
+            return reserveListed(accounts);
         }
         if (withAccount != null && !players.containsKey(withAccount)) {
             return Reservation.refused(Reservation.Problem.FRIEND_GONE);
@@ -680,6 +794,28 @@ public final class Room {
         }
         lastHumanTick = world.tick;
         return Reservation.held(id, clock.instant().plus(JoinTicket.LIFETIME), team);
+    }
+
+    /**
+     * A guild match room (D174): every account must be on the lineup; its side is its seat for the whole match, also while the node
+     * drains or the mode is switched off, so nothing is held. At the end screen the room is as good as gone.
+     *
+     * @return the team if all accounts are on one side, else 0
+     */
+    private Reservation reserveListed(List<Long> accounts) {
+        if (frozen()) {
+            return Reservation.refused(Reservation.Problem.ROOM_GONE);
+        }
+        int team = -1;
+        for (Long account : accounts) {
+            int side = lineup.teamOf(account);
+            if (side == 0) {
+                return Reservation.refused(Reservation.Problem.NOT_LISTED);
+            }
+            team = team < 0 || team == side ? side : 0;
+        }
+        lastHumanTick = world.tick;
+        return Reservation.held(id, clock.instant().plus(JoinTicket.LIFETIME), Math.max(0, team));
     }
 
     /**
@@ -793,11 +929,22 @@ public final class Room {
             return;
         }
         Hold hold = held.remove(account);
-        int team = hold != null ? hold.team : rules.hasTeams() ? teamWithASeat() : 0;
-        if (hold == null && (draining || players.size() + held.size() >= rules.getSeats() || team < 0)) {
-            manager.accountLeft(account, this);
-            refuse(connection, draining ? Codes.Refuse.SERVER_STOPPING : Codes.Refuse.ROOM_CLOSED, "no seat in this room");
-            return;
+        int team;
+        if (lineup != null) { // a seat on its side for the whole match, also while the node drains (D174)
+            team = lineup.teamOf(account);
+            if (team == 0 || frozen()) {
+                manager.accountLeft(account, this);
+                refuse(connection, Codes.Refuse.ROOM_CLOSED, team == 0 ? "not on the lineup of this guild match"
+                        : "the guild match is over");
+                return;
+            }
+        } else {
+            team = hold != null ? hold.team : rules.hasTeams() ? teamWithASeat() : 0;
+            if (hold == null && (draining || players.size() + held.size() >= rules.getSeats() || team < 0)) {
+                manager.accountLeft(account, this);
+                refuse(connection, draining ? Codes.Refuse.SERVER_STOPPING : Codes.Refuse.ROOM_CLOSED, "no seat in this room");
+                return;
+            }
         }
         int tankId = world.freeTankId();
         if (tankId == 0) {
@@ -810,7 +957,7 @@ public final class Room {
         giveItems(tank, ticket.getItems());
         tank.connected = true;
         world.addTank(tank);
-        sim.lives().start(tank, 1);
+        sim.lives().start(tank, sim.lives().startLevel());
         p = new Player(tank, new ViewState(world.shapes.count(), world.gems.count()), connection, world.tick);
         p.guildCommander = commands(ticket, tank);
         players.put(account, p);
@@ -905,7 +1052,11 @@ public final class Room {
                 break;
             case MessageType.RESPAWN:
                 if (!tank.alive && rules.isRespawn()) {
-                    sim.lives().start(tank, sim.lives().respawnLevel(tank));
+                    if (world.tick - tank.deathTick >= respawnDelayTicks) {
+                        sim.lives().start(tank, sim.lives().respawnLevel(tank));
+                    } else {
+                        p.respawnWanted = true; // the delay of a guild mode: respawnsDue starts the life when it is over
+                    }
                 }
                 break;
             case MessageType.LEAVE:
@@ -1035,7 +1186,7 @@ public final class Room {
         if (closed) {
             return;
         }
-        if (match != null && match.isRunning()) {
+        if (match != null && match.isOn()) {
             safely(() -> endMatch(MatchEnd.DRAIN, Codes.TEAM_NONE));
         }
         held.clear();

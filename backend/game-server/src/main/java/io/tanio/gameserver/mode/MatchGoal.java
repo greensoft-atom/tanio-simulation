@@ -18,8 +18,13 @@ public interface MatchGoal {
     /** At the time limit: the winner, or 0 for a draw. */
     int winnerAtTime();
 
-    /** The score of a team for ModeState: in Domination the dominators it holds. */
+    /** The score of a team for ModeState: in Domination the dominators it holds, in Guild War its kills. */
     int score(int team);
+
+    /** The score that wins the match, for ModeState: in Guild War the kills of the goal; 0 where no score does (Domination). */
+    default int goal() {
+        return 0;
+    }
 
     /** The dominators of Domination and who holds each; empty in other modes. */
     List<RoomMessages.DominatorState> dominators();
