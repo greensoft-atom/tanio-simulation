@@ -123,13 +123,14 @@ public final class InternalApi {
     }
 
     /**
-     * A new guild match room (guild-battles.md §2, D174): one side per team of the mode, each of another guild, every account on one
-     * side only, at most MAX_ACCOUNTS together. A side larger than the seats of a team is ROOM_FULL (409).
+     * A new guild match room (guild-battles.md §2, D174): one side per team of the mode (Guild Clash: 3 or 4 sides, D178), each of
+     * another guild, every account on one side only, at most MAX_ACCOUNTS together. A side larger than the seats of a team is
+     * ROOM_FULL (409).
      */
     private static Lineup lineup(Mode mode, ReservationRequest request) {
         LineupRequest l = request.getLineup();
         if (!mode.isClosed()) {
-            throw new BadRequest("lineup: only for a guild mode (GUILD_WAR)");
+            throw new BadRequest("lineup: only for a guild mode (GUILD_WAR, GUILD_CLASH)");
         }
         if (request.getRoomId() != null || request.getWithAccount() != null || request.getAccountIds() != null) {
             throw new BadRequest("lineup: it opens a new room, without roomId, withAccount and accountIds (the lineup has the accounts)");
@@ -137,8 +138,10 @@ public final class InternalApi {
         if (l.getGuildMatchId() == null || l.getGuildMatchId() <= 0 || l.getFriendly() == null) {
             throw new BadRequest("lineup: guildMatchId above 0 and friendly are needed");
         }
-        if (l.getSides() == null || l.getSides().size() != mode.teams()) {
-            throw new BadRequest("lineup.sides: one per team of " + mode + " (" + mode.teams() + ")");
+        int fewest = mode.fewestSides();
+        if (l.getSides() == null || l.getSides().size() < fewest || l.getSides().size() > mode.teams()) {
+            throw new BadRequest("lineup.sides: one per team of " + mode + " (" + (fewest == mode.teams() ? "" : fewest + " to ")
+                    + mode.teams() + ")");
         }
         Set<Integer> teams = new HashSet<>();
         Set<Long> guilds = new HashSet<>();

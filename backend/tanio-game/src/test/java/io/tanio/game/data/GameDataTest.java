@@ -25,7 +25,7 @@ class GameDataTest {
         assertThat(DATA.getClasses().all()).hasSize(31);
         assertThat(DATA.getClasses().root().getId()).isEqualTo("SimpleCanon");
         assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.TAG, Mode.MAZE, Mode.DOMINATION,
-                Mode.GUILD_WAR);
+                Mode.GUILD_WAR, Mode.GUILD_CLASH);
         assertThat(DATA.mode(Mode.FFA).hasTeams()).isFalse();
         ModeRules.Teams teams = DATA.mode(Mode.TEAMS2).getTeams();
         assertThat(teams.count()).isEqualTo(2);
@@ -75,6 +75,21 @@ class GameDataTest {
         assertThat(war.getKills().getPerPlayer() * 5).as("5 v 5: first to 30 kills").isEqualTo(30);
         assertThat(war.getTeams().getSeatsPerTeam()).as("10 v 10").isEqualTo(10);
         assertThat(war.getBots().isAllowed()).isFalse();
+        assertThat(war.getClash()).isNull();
+        ModeRules clash = DATA.mode(Mode.GUILD_CLASH);
+        assertThat(Mode.GUILD_CLASH.isClosed() && clash.isMatch() && !clash.getBots().isAllowed()).isTrue();
+        assertThat(clash.getTeams().count()).as("up to 4 guilds").isEqualTo(4);
+        assertThat(clash.getTeams().getSeatsPerTeam()).as("5 a guild").isEqualTo(5);
+        assertThat(clash.getDomination().getDominators()).as("one in the centre").extracting(ModeRules.Dominator::getName)
+                .containsExactly("C");
+        assertThat(clash.getDomination().getHoldAllSeconds()).as("holding gives points, it doesn't end the match").isZero();
+        assertThat(clash.getClash().getGoal()).isEqualTo(100);
+        assertThat(clash.getMatch().getOvertimeSeconds()).isZero();
+        assertThat(clash.getKills()).isNull();
+        assertThat(clash.startLevel()).isEqualTo(15);
+        assertThat(Mode.GUILD_CLASH.fewestSides()).as("3 guilds after a wait").isEqualTo(3);
+        assertThat(Mode.GUILD_WAR.fewestSides()).isEqualTo(2);
+        assertThat(Mode.TEAMS4.fewestSides()).as("no lineup").isZero();
         assertThat(DATA.getBuffs()).extracting(Buff::getId).containsExactly("FRENZY", "AGILITY", "PROTECTION", "MEDICATION");
         assertThat(DATA.getShapes()).extracting(ShapeType::getId).containsExactly("CUBE", "PYRAMID", "ICOSPHERE");
         assertThat(DATA.getBotNames()).hasSizeGreaterThanOrEqualTo(50);

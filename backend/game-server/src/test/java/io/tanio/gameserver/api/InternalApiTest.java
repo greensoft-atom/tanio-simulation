@@ -144,6 +144,33 @@ class InternalApiTest {
     }
 
     @Test
+    void aGuildClashHasThreeOrFourSides() throws IOException {
+        String three = "{\"mode\":\"GUILD_CLASH\",\"lineup\":{\"guildMatchId\":90,\"friendly\":false,\"sides\":["
+                + "{\"team\":1,\"guildId\":8,\"accountIds\":[1]},{\"team\":2,\"guildId\":9,\"accountIds\":[2]},"
+                + "{\"team\":4,\"guildId\":10,\"accountIds\":[3]}]}}";
+        String four = three.replace("\"guildMatchId\":90", "\"guildMatchId\":91").replace("]}]}}",
+                "]},{\"team\":3,\"guildId\":11,\"accountIds\":[4]}]}}").replace("[1]", "[5]").replace("[2]", "[6]")
+                .replace("[3]", "[7]");
+        CompletableFuture<ApiResponse> threeSides = api.handle("POST", "/internal/reservations", body(three), "rc1");
+        CompletableFuture<ApiResponse> fourSides = api.handle("POST", "/internal/reservations", body(four), "rc2");
+        kit.ticks(1);
+
+        assertThat(threeSides.join().getStatus()).as("3 guilds after the wait, with team 3 left empty (D178): %s",
+                json(threeSides.join())).isEqualTo(200);
+        assertThat(fourSides.join().getStatus()).as("%s", json(fourSides.join())).isEqualTo(200);
+        String[] wrong = {
+            three.replace(",{\"team\":4,\"guildId\":10,\"accountIds\":[3]}", ""),
+            three.replace("\"team\":4", "\"team\":5"),
+            four.replace("\"team\":3", "\"team\":1"),
+        };
+        for (int i = 0; i < wrong.length; i++) {
+            CompletableFuture<ApiResponse> answer = api.handle("POST", "/internal/reservations", body(wrong[i]), "rcw" + i);
+            assertThat(json(answer.join()).at("/error/message").asText()).as(wrong[i]).contains("lineup.sides");
+            assertError(answer, 400, "VALIDATION_FAILED");
+        }
+    }
+
+    @Test
     void aFullRoomAnswers409WithTheProblem() throws IOException {
         Long[] twenty = new Long[20];
         for (int i = 0; i < 20; i++) {
@@ -168,7 +195,8 @@ class InternalApiTest {
         assertThat(status.at("/switches/modes")).isEmpty();
         assertThat(status.at("/switches/botsEnabled").asBoolean()).isFalse();
         assertThat(status.at("/playable").toString()).as("what the node can run, also while the switch is off")
-                .isEqualTo("[\"FFA\",\"TEAMS2\",\"TEAMS4\",\"TAG\",\"MAZE\",\"DOMINATION\",\"GUILD_WAR\"]");
+                .isEqualTo("[\"FFA\",\"TEAMS2\",\"TEAMS4\",\"TAG\",\"MAZE\",\"DOMINATION\",\"GUILD_WAR\","
+                        + "\"GUILD_CLASH\"]");
         assertThat(status.at("/maxRooms").asInt()).as("tanio.game.max-rooms of the kit: the lobby opens no room on a node that has them all")
                 .isEqualTo(4);
         assertThat(status.at("/ioDelayMs").isNumber()).as("the lobby places no new players on a node whose I/O is behind").isTrue();

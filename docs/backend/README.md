@@ -21,7 +21,7 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | [client-assets.md](client-assets.md) | extracted | Screens, 50 skins, colours, effects, sounds, saved data, store products, work list for our client |
 | [economy-and-shop.md](economy-and-shop.md) | design v1.6, started | Blue/red gems, wallet, payment orders, shop catalog, equipment, VIP |
 | [guild.md](guild.md) | design v1.5, built up to the treasury (4f) | Guild roles, membership, level/stats/board, treasury and payouts, leader commands; what Phase 3 builds; the treasury as built |
-| [guild-battles.md](guild-battles.md) | design v1 | Guild vs guild: ranked wars, challenges, 4-guild clash, contests (season, points event, tournament), rewards, failure handling |
+| [guild-battles.md](guild-battles.md) | design v1.3 | Guild vs guild: ranked wars, challenges, 4-guild clash, contests (season, points event, tournament), rewards, failure handling |
 | [liveops.md](liveops.md) | v1.5, built up to 4e | Daily/overall quests, reward boxes (daily login, birthday, holiday), news |
 | [lobby.md](lobby.md) | design v4.0, `/play` built | Socket, presence, login activity, friends, blocks, party, playing together, quick chat/emotes, matchmaking |
 | [realtime-and-rooms.md](realtime-and-rooms.md) | v5.8, built | **The game-server** (Phase 2): rooms, threads, the tick, view, bots, results and spool, internal API, operations, tests, load test |
@@ -30,7 +30,7 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | [protocol-vectors.json](protocol-vectors.json) | made by the code | Every message and two packets as fields and bytes, for the client's tests (`game-protocol.md` §12) |
 | [game-data.md](game-data.md) | v1.0, built | **The game data files**: every field of classes, levels, movement, bullets, drones, buffs, shapes, modes; checks; how to change a value |
 | [ranking.md](ranking.md) | v1.4, built | Results, matches, statistics, leaderboards (periods, seasons), copy of the card, rewards per life in player-service |
-| [game-modes.md](game-modes.md) | v3.9, built up to Maze | FFA, 2/4 Teams, Tag, Maze, Domination, Guild War, Guild Clash; capacity mix |
+| [game-modes.md](game-modes.md) | v4.0, built up to the Guild Clash room | FFA, 2/4 Teams, Tag, Maze, Domination, Guild War, Guild Clash; capacity mix |
 | [http-api.md](http-api.md) | draft v4.0, started | REST API per service, JWT auth |
 | [database.md](database.md) | design v4.5 | Database rules: schemas, changing tables by hand, transactions, events, sizes, settings, backup |
 | [database-schema.md](database-schema.md) | in SQL files | All 94 tables on one page and how they belong together. The columns are in `backend/<service>/db/schema.sql` |

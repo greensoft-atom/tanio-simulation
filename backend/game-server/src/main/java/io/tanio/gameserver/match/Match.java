@@ -71,6 +71,8 @@ public final class Match {
     private final long[] enoughTicks;
     /** per team id: the last tick of the match with a connected human */
     private final long[] lastHumanTick;
+    /** per team id: it gave up in this match (no connected human for forfeitSeconds), for good */
+    private final boolean[] out;
     private final Map<Long, Entry> entries = new HashMap<>();
     private int lastWinner;
 
@@ -101,6 +103,7 @@ public final class Match {
         this.changingTeams = changingTeams;
         this.enoughTicks = new long[teams + 1];
         this.lastHumanTick = new long[teams + 1];
+        this.out = new boolean[teams + 1];
     }
 
     public Phase phase() {
@@ -185,6 +188,7 @@ public final class Match {
         runningTicks = 0;
         Arrays.fill(enoughTicks, 0);
         Arrays.fill(lastHumanTick, tick);
+        Arrays.fill(out, false);
     }
 
     private void begin(Phase first, long tick, Instant now, UUID id) {
@@ -195,6 +199,7 @@ public final class Match {
         runningTicks = 0;
         Arrays.fill(enoughTicks, 0);
         Arrays.fill(lastHumanTick, tick);
+        Arrays.fill(out, false);
         entries.clear();
     }
 
@@ -246,7 +251,9 @@ public final class Match {
     }
 
     /**
-     * Teams that give up: no connected human for forfeitSeconds. The match ends when all teams but one (or all) give up.
+     * Teams that give up: no connected human for forfeitSeconds; a team that gave up stays out of this match, also if its players
+     * come back (in Guild Clash it gets no more points, D178). The match ends when all teams but one (or all) are out. The empty team
+     * of a Guild Clash of 3 guilds has no human from the start, so it is out first and never wins by forfeit.
      *
      * @return −1 if the match goes on, else the winner: the one team left, or 0 if none is
      */
@@ -254,12 +261,18 @@ public final class Match {
         int left = 0;
         int winner = 0;
         for (int team = 1; team <= teams; team++) {
-            if (tick - lastHumanTick[team] < forfeitTicks) {
+            out[team] |= tick - lastHumanTick[team] >= forfeitTicks;
+            if (!out[team]) {
                 left++;
                 winner = team;
             }
         }
         return left <= 1 ? (left == 1 ? winner : 0) : -1;
+    }
+
+    /** Whether the team gave up in this match ({@link #forfeitWinner}). */
+    public boolean isOut(int team) {
+        return team >= 1 && team <= teams && out[team];
     }
 
     /** Every team had at least minHumans connected humans for at least half of the match; in Tag the room had teams × minHumans. */

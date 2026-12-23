@@ -56,7 +56,8 @@ public final class RoomKit {
 
     /** The switches bots.enabled and bots.fill-to, as the lobby sets them. */
     public void bots(boolean enabled, int fillTo) {
-        Set<Mode> modes = EnumSet.of(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.TAG, Mode.MAZE, Mode.DOMINATION, Mode.GUILD_WAR);
+        Set<Mode> modes = EnumSet.of(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.TAG, Mode.MAZE, Mode.DOMINATION, Mode.GUILD_WAR,
+                Mode.GUILD_CLASH);
         manager.setSwitches(new GameSwitches(modes, enabled, fillTo));
     }
 

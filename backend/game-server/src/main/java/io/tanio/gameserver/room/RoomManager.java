@@ -177,7 +177,7 @@ public final class RoomManager {
             if (onlyReturning != null) {
                 return done(onlyReturning);
             }
-            if (lineup != null && (lineup.sides().size() != mode.teams()
+            if (lineup != null && (lineup.sides().size() < mode.fewestSides() || lineup.sides().size() > mode.teams()
                     || lineup.largestSide() > data.mode(mode).getTeams().getSeatsPerTeam())) {
                 return done(Reservation.Problem.ROOM_FULL);
             }

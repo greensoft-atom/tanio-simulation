@@ -1,8 +1,8 @@
 # Game Modes
 
-Status: **DESIGN v3.9**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
+Status: **DESIGN v4.0**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
 D162 (4 Teams, §7; built in step 4d, D170), D163 (match rooms and Domination, §8; built in step 4e, D171), D165 (Guild War
-rooms, §9; built in step 4g, D174) and D166 (Tag, §10; built in step 4h, D176; Maze, §11, D177).
+rooms, §9; built in step 4g, D174) and D166 (Tag, §10; built in step 4h, D176; Maze, §11, D177; Guild Clash rooms, §12, D178).
 Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
 tuned by playtests.
 
@@ -276,3 +276,35 @@ open cell, the message), `World.walls` (`Walls.NONE` in the other modes), `Motio
 Tests: `WallsTest` (also the exact sides), `MazeTest` (sliding, the joins of a wall in four directions, a centre inside a wall
 and inside a block, a bullet and a muzzle at a wall, drones, places), `MazeRoomTest` (the Welcome packet, lives away from walls,
 life results), `GameDataTest`, `BrokenGameDataTest`, `ProtocolVectorsTest`.
+
+## 12. Guild Clash rooms (Phase 4, step 4h, D166; as built: D178)
+
+A closed room (§9) of **3 or 4 guilds** on the map of 4 Teams, with one dominator (§8) in the centre. Points come from kills and
+from holding the centre; the first guild to 100 points wins, and every guild gets a place. Squads, the clash queue and the rewards
+by place are the lobby's (`guild-battles.md` §2–§6, step 4h part 4).
+
+| Rule | As built, in `modes/guild-clash.json` |
+|---|---|
+| Room | 480 × 480 (`mapHalfSize` 240), 20 seats (5 per team), 550 shapes, 17 gems, the 4 bases of 4 Teams, no bots. `match`: `timeLimitSeconds` 600, `intermissionSeconds` 15 (the end screen), `minHumans` 1, `minActiveSeconds` 60, `forfeitSeconds` 30, `overtimeSeconds` 0. `guildMatch`: as Guild War (30 s warm-up, level 15, respawn after 5 s, 60 % to show up) |
+| Sides | one guild per team, 3 or 4 (`Mode.fewestSides`): the lobby opens it with 4 squads, or with 3 after a wait. With 3, one team stays empty: it isn't in `ModeState.teams` and gets no place |
+| Centre | one dominator, `C` at (0, 0), as in Domination (`BigDefender`, level 45, health × 8, range 40, capture window 10 s): it changes hands at 0 health and never dies. `holdAllSeconds` is 0: holding gives points, it doesn't end the match |
+| Points (`clash`) | `pointsPerKill` 1 for a kill of a tank of another side (its bullets, drones, body or mine, or the centre while the side holds it; a base or a shape gives none); 1 point per `secondsPerPoint` 5 s of holding the centre. The seconds add up over the match: 3 s, lost, then 2 s more is a point |
+| Goal | the first side to `goal` 100 points wins (`GOAL`); two sides at it in the same tick: the one with more, as many: on. At 10 min the side with the most points (`TIME`); a tie at the top is a draw. No overtime |
+| End of the warm-up | as in §9: a side needs 60 % of its starters connected. Two or more sides: the match runs, and a side that didn't come plays with 0 points (its starters may still come). One side: it wins by `FORFEIT`. None: `VOID` |
+| Forfeit in the match | a side without a connected player for 30 s is **out** for the rest of the match, also if its players come back: no more points, the centre is neutral again if it held it, it can't win. The last side still in wins (`FORFEIT`); none: `VOID`. The empty team has no player from the start, so it is out first and never wins |
+| Places | every final life (also an empty one and that of a player who left) has `match.place` and `match.teamScore`, the points of its side: the winner is 1st; every other side comes after the winner and the sides ahead of it, a side still in ahead of a side that is out, else more points ahead, so sides alike share a place (1, 2, 2, 4). After `VOID` or `DRAIN`: no place |
+| Counted | as in §9: a played match that isn't friendly |
+| Protocol | mode 8; `ModeState.teams`: the sides of the lineup, `score` = points; `ModeState.goal` = 100; `ModeState.dominators`: the centre. No new message, the game data version stays |
+| Switch | `mode.GUILD_CLASH.enabled` (starts at 0): the lobby opens clashes only from part 4 on, and only while it is on |
+
+**As built (step 4h part 3, D178)**: `ModeRules.Clash` and its checks (also `domination.holdAllSeconds` 0 only in Guild Clash),
+`mode/Dominators` (the dominators of Domination and of the centre, taken out of `DominationMode`; `release` for a side that is
+out), `mode/GuildClashMode` (the points, the goal, `MatchGoal.place` and `sideOut`), `Match.isOut` (a team that gave up stays
+out), `Mode.fewestSides` (the internal API and `RoomManager` take 3 or 4 sides), `Lineup.hasSide` (`ModeState` lists only the
+sides), `Room.placed` (`MatchPart.place` and `teamScore`; `MatchPart.problem` checks them). A body contact that kills both tanks
+credits each kill to the killer's team before the contact (`DamageSystem`), so a centre that changes hands in it scores for its
+old side. Tests: `GuildClashModeTest` (the centre, kills only in the match, a kill by the centre and by a mine, none by a base,
+the seconds of holding, the goal, two sides at it in one tick, a draw, shared places, a side that is out, a tank and the centre
+killing each other), `GuildClashRoomTest` (3 guilds with an empty team, the goal and the places in the final lives, a forfeit at
+the end of the warm-up, a side that is out, `VOID`, a drain, a draw at the time limit), `MatchTest`, `InternalApiTest`,
+`GameDataTest`, `BrokenGameDataTest`, `LifeResultTest`; `DominationModeTest` and `DominationRoomTest` unchanged.

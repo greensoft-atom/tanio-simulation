@@ -1,0 +1,58 @@
+{
+  "mode": "GUILD_CLASH",
+  "mapHalfSize": 240,
+  "tankBorder": 239,
+  "seats": 20,
+  "softCap": 20,
+  "respawn": true,
+  "shapes": 550,
+  "shapeFreeDistance": 3,
+  "shapeTankDistance": 15,
+  "gems": 17,
+  "gemRespawnSeconds": {"min": 10, "max": 20},
+  "tankSpawn": {"freeDistance": 5, "tankDistance": 10, "tankDistanceLater": 4, "tries": 50},
+  "bots": {"allowed": false, "joinSeconds": {"min": 2, "max": 5}},
+  "teams": {
+    "seatsPerTeam": 5,
+    "softCapPerTeam": 5,
+    "bases": [
+      {"team": 1, "minX": -240, "minZ": -240, "maxX": -180, "maxZ": -180},
+      {"team": 2, "minX": 180, "minZ": 180, "maxX": 240, "maxZ": 240},
+      {"team": 3, "minX": -240, "minZ": 180, "maxX": -180, "maxZ": 240},
+      {"team": 4, "minX": 180, "minZ": -240, "maxX": 240, "maxZ": -180}
+    ],
+    "baseDamagePerSecond": 0.25,
+    "baseHealPerSecond": 0.10,
+    "spawnAreas": false
+  },
+  "match": {
+    "timeLimitSeconds": 600,
+    "intermissionSeconds": 15,
+    "minHumans": 1,
+    "minActiveSeconds": 60,
+    "forfeitSeconds": 30,
+    "overtimeSeconds": 0
+  },
+  "guildMatch": {
+    "warmUpSeconds": 30,
+    "startLevel": 15,
+    "respawnDelaySeconds": 5,
+    "showUpPercent": 60
+  },
+  "domination": {
+    "dominators": [
+      {"name": "C", "x": 0, "z": 0}
+    ],
+    "tankClass": "BigDefender",
+    "level": 45,
+    "healthFactor": 8,
+    "range": 40,
+    "captureWindowSeconds": 10,
+    "holdAllSeconds": 0
+  },
+  "clash": {
+    "pointsPerKill": 1,
+    "secondsPerPoint": 5,
+    "goal": 100
+  }
+}

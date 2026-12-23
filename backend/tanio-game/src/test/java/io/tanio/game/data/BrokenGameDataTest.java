@@ -244,6 +244,33 @@ class BrokenGameDataTest {
     }
 
     @Test
+    void brokenClash() throws IOException {
+        ObjectNode clash = (ObjectNode) read(Mode.GUILD_CLASH.file());
+        ((ObjectNode) clash.get("clash")).put("goal", 5);
+        ((ObjectNode) clash.get("domination")).put("holdAllSeconds", 60);
+        ObjectNode domination = (ObjectNode) read(Mode.DOMINATION.file());
+        ((ObjectNode) domination.get("domination")).put("holdAllSeconds", 0);
+        domination.set("clash", clash.get("clash"));
+        ObjectNode teams4 = (ObjectNode) read(Mode.TEAMS4.file());
+        teams4.set("domination", clash.get("domination"));
+        EnumMap<Mode, ModeRules> modes = new EnumMap<>(DATA.getModes());
+        modes.put(Mode.GUILD_CLASH, JSON.treeToValue(clash, ModeRules.class));
+        modes.put(Mode.DOMINATION, JSON.treeToValue(domination, ModeRules.class));
+        modes.put(Mode.TEAMS4, JSON.treeToValue(teams4, ModeRules.class));
+        GameData data = new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames());
+
+        String holdAll = "domination.holdAllSeconds: at least 1 in Domination, 0 in Guild Clash (holding gives points there)";
+        assertThatThrownBy(data::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/guild-clash.json: clash: pointsPerKill 1 to 10, secondsPerPoint 1 to 60, goal 10 to 1000")
+                .hasMessageContaining("modes/guild-clash.json: " + holdAll)
+                .hasMessageContaining("modes/domination.json: " + holdAll)
+                .hasMessageContaining("modes/domination.json: clash: only and always in Guild Clash")
+                .hasMessageContaining("modes/teams4.json: domination: only and always in Domination and Guild Clash");
+    }
+
+    @Test
     void aTypingMistakeInAFileIsAnError() {
         assertThatThrownBy(() -> GameFiles.read("test/unknown-field.json", GameData.VersionFile.class))
                 .isInstanceOf(GameDataException.class)

@@ -43,6 +43,14 @@ public enum Mode {
         }
     }
 
+    /**
+     * The fewest sides of a guild match: one per team, but a Guild Clash also starts with 3 guilds after a wait (D178), the 4th
+     * team stays empty. 0 for the open modes.
+     */
+    public int fewestSides() {
+        return this == GUILD_CLASH ? 3 : isClosed() ? teams() : 0;
+    }
+
     /** A mode of matches (game-modes.md §8, D163): its file has a match part, its rooms play match after match. */
     public boolean isMatch() {
         return this == TAG || this == DOMINATION || this == GUILD_WAR || this == GUILD_CLASH;

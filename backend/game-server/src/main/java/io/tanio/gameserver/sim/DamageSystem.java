@@ -246,11 +246,13 @@ public final class DamageSystem {
                 mode.tankHit(enemy, tank, toEnemy);
                 push(tank, enemy.x, enemy.z, contactRules.getRamPush());
                 push(enemy, tank.x, tank.z, contactRules.getRamPush());
+                int tankTeam = tank.team; // a dominator that changes hands in the first kill made the second for its old team
+                int enemyTeam = enemy.team;
                 if (tank.health <= 0) {
-                    kill(tank, Codes.KILLER_TANK, enemy, enemy.alive);
+                    kill(tank, Codes.KILLER_TANK, enemy, enemy.alive, enemyTeam);
                 }
                 if (enemy.health <= 0) {
-                    kill(enemy, Codes.KILLER_TANK, tank, tank.alive);
+                    kill(enemy, Codes.KILLER_TANK, tank, tank.alive, tankTeam);
                 }
                 break;
             }
@@ -329,6 +331,11 @@ public final class DamageSystem {
 
     /** @param credited the killer's life is the one that fired: it gets the exp and the kill */
     void kill(Tank victim, int killerKind, Tank killer, boolean credited) {
+        kill(victim, killerKind, killer, credited, killer == null ? 0 : killer.team);
+    }
+
+    /** @param killerTeam the killer's team at the kill (WorldEvents.deathKillerTeam) */
+    private void kill(Tank victim, int killerKind, Tank killer, boolean credited, int killerTeam) {
         if (mode.keepsAlive(victim, killer)) {
             return; // a dominator changes hands instead (game-modes.md §8)
         }
@@ -345,7 +352,7 @@ public final class DamageSystem {
         world.events.deathVictim.add(victim.id);
         world.events.deathKillerKind.add(killerKind);
         world.events.deathKiller.add(killer == null ? 0 : killer.id);
-        world.events.deathKillerTeam.add(killer == null ? 0 : killer.team);
+        world.events.deathKillerTeam.add(killerTeam);
     }
 
     /** In a warm-up a shape takes no damage, so nobody gets exp before the match. */

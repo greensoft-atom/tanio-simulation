@@ -620,6 +620,11 @@ public final class Room {
             return;
         }
         int forfeit = match.forfeitWinner(world.tick);
+        for (int team = 1; team <= rules.getTeams().count(); team++) {
+            if (match.isOut(team)) {
+                goal.sideOut(team); // Guild Clash: no more points, and the places put it after the sides still in (D178)
+            }
+        }
         if (forfeit >= 0) {
             endMatch(forfeit == Codes.TEAM_NONE && lineup != null ? MatchEnd.VOID : MatchEnd.FORFEIT, forfeit);
         } else if (match.timeIsUp()) {
@@ -693,9 +698,10 @@ public final class Room {
             if (life != null) {
                 match.lifeEnded(account, tank.team, life.getKills(), life.getEarned());
                 // Lives.end put it last
-                ended.set(ended.size() - 1, life.withMatch(match.partOf(account, tank.team, now, reason, winner, counted, finals)));
+                ended.set(ended.size() - 1,
+                        life.withMatch(placed(match.partOf(account, tank.team, now, reason, winner, counted, finals), reason, winner)));
             } else {
-                MatchPart part = match.partOf(account, tank.team, now, reason, winner, counted, finals);
+                MatchPart part = placed(match.partOf(account, tank.team, now, reason, winner, counted, finals), reason, winner);
                 manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode, friendly));
             }
         } catch (RuntimeException e) {
@@ -726,12 +732,18 @@ public final class Room {
 
     private void departedLife(Tank tank, MatchEnd reason, int winner, boolean counted, int finals, Instant now) {
         try {
-            MatchPart part = match.partOf(tank.accountId(), tank.team, now, reason, winner, counted, finals).toBuilder()
-                    .qualified(false).build();
+            MatchPart part = placed(match.partOf(tank.accountId(), tank.team, now, reason, winner, counted, finals), reason, winner)
+                    .toBuilder().qualified(false).build();
             manager.result(LifeResults.of(EndedLife.empty(tank, now, part), manager.settings().getNode(), id, mode, friendly));
         } catch (RuntimeException e) {
             log.error("Room {}: the final life of account {}, who left match {}, failed", id, tank.accountId(), match.matchId(), e);
         }
+    }
+
+    /** Guild Clash (D178): the place and the points of the part's side; nothing after VOID or DRAIN, nor in modes without places. */
+    private MatchPart placed(MatchPart part, MatchEnd reason, int winner) {
+        int place = reason == MatchEnd.VOID || reason == MatchEnd.DRAIN ? 0 : goal.place(part.getTeam(), winner);
+        return place == 0 ? part : part.toBuilder().place(place).teamScore(goal.score(part.getTeam())).build();
     }
 
     /** Per team id (index 0 unused): the players with a connection. A match room has no bots; dominators aren't players. */
@@ -749,7 +761,9 @@ public final class Room {
         int[] humans = connectedHumans();
         List<RoomMessages.TeamState> teams = new ArrayList<>(humans.length - 1);
         for (int team = 1; team < humans.length; team++) {
-            teams.add(new RoomMessages.TeamState(team, humans[team], goal.score(team)));
+            if (lineup == null || lineup.hasSide(team)) { // a Guild Clash of 3 guilds: the 4th team isn't there
+                teams.add(new RoomMessages.TeamState(team, humans[team], goal.score(team)));
+            }
         }
         return new RoomMessages.ModeState(match.phase().code(), match.secondsLeft(world.tick), match.minHumans(), match.lastWinner(),
                 Collections.unmodifiableList(teams), goal.dominators(), goal.goal());

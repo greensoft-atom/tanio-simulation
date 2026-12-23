@@ -136,6 +136,25 @@ class MatchTest {
     }
 
     @Test
+    void theEmptyTeamOfAClashOfThreeGuildsGivesUpFirstAndATeamThatGaveUpStaysOut() {
+        Match clash = new Match(new ModeRules.Match(60, 15, 1, 20, 10, 0), 4, 30, 90L);
+        clash.warmUp(0, START, ID);
+        clash.play(30 * T);
+        for (long tick = 30 * T; tick < 45 * T; tick++) {
+            clash.tick(tick, new int[] {0, 1, 1, 1, 0}); // Purple has no side
+        }
+        assertThat(clash.forfeitWinner(45 * T)).as("Purple gave up, three sides play on").isEqualTo(-1);
+        assertThat(clash.isOut(4) && !clash.isOut(3)).isTrue();
+        for (long tick = 45 * T; tick < 55 * T; tick++) {
+            clash.tick(tick, new int[] {0, 0, 0, 1, 1}); // a Purple player comes late
+        }
+        assertThat(clash.forfeitWinner(55 * T)).as("Green is the last side left: Purple stays out").isEqualTo(3);
+        assertThat(clash.isOut(1) && clash.isOut(4)).isTrue();
+        clash.play(60 * T);
+        assertThat(clash.isOut(4)).as("a new match").isFalse();
+    }
+
+    @Test
     void thePartOfAFinalLife() {
         match.start(0, START, ID);
         run(0, 30 * T, 2, 2);

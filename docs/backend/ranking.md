@@ -257,6 +257,8 @@ part** (`realtime-and-rooms.md` §9): match id, start, end, end reason (`GOAL`, 
 `VOID`), winner (0 = none), `counted`, the team, and the kills, exp earned and active seconds of all the player's lives of the match,
 `qualified` and `won`, `players`: how many final lives the match has (1–255, step 4f, D172; empty from an older game-server: the
 life counts, the lobby gets nothing for the match), and `guildMatchId` in a guild match (step 4g, D174; `match_result.guild_match_id`).
+A Guild Clash part also has `place` and `teamScore` (step 4h part 3, D178): ranking checks them (`MatchPart.problem`); storing
+them and passing them on comes in part 4.
 `LifeResult.problem` takes a match part only with `MATCH_END`.
 
 | Step | What ranking does, in the transaction of the life (§3) |

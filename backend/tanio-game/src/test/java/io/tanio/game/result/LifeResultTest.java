@@ -109,6 +109,21 @@ class LifeResultTest {
         assertThat(last.match(match().team(5).build()).build().problem(NOW)).isEqualTo("match: winner 0 to 4, team 1 to 4");
         assertThat(last.match(match().players(null).build()).build().problem(NOW)).as("from a game-server before step 4f").isNull();
         assertThat(last.match(match().players(0).build()).build().problem(NOW)).isEqualTo("match: players 1 to 255");
+
+        LifeResult.LifeResultBuilder clash = result().mode("GUILD_CLASH").endReason(EndReason.MATCH_END.name()).killerAccountId(null);
+        MatchPart.MatchPartBuilder placed = match().guildMatchId(90L).place(1).teamScore(100);
+        assertThat(clash.match(placed.build()).build().problem(NOW)).isNull();
+        assertThat(clash.match(placed.team(1).won(false).place(2).teamScore(40).build()).build().problem(NOW)).isNull();
+        assertThat(clash.match(placed.winner(0).won(null).place(1).build()).build().problem(NOW)).as("a draw: two firsts").isNull();
+        String together = "match: place and teamScore together: place 1 to 4, teamScore not negative";
+        assertThat(clash.match(placed.teamScore(null).build()).build().problem(NOW)).isEqualTo(together);
+        assertThat(clash.match(placed.teamScore(0).place(5).build()).build().problem(NOW)).isEqualTo(together);
+        assertThat(clash.match(placed.place(2).teamScore(-1).build()).build().problem(NOW)).isEqualTo(together);
+        assertThat(clash.match(match().guildMatchId(90L).place(2).teamScore(3).build()).build().problem(NOW))
+                .isEqualTo("match: place 1 is the winner's");
+        assertThat(clash.match(match().team(1).won(false).guildMatchId(90L).place(1).teamScore(3).build()).build().problem(NOW))
+                .isEqualTo("match: place 1 is the winner's");
+        assertThat(clash.match(match().place(1).teamScore(3).build()).build().problem(NOW)).isEqualTo("match: place only in a guild match");
     }
 
     @Test

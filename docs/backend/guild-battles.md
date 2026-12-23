@@ -1,6 +1,7 @@
 # Guild Battles and Contests
 
-Status: **DESIGN v1.2**; Guild War is built (step 4g, D174, D175), Guild Clash comes in step 4h and the contests in Phase 5.
+Status: **DESIGN v1.3**; Guild War is built (step 4g, D174, D175), the Guild Clash room too (step 4h part 3, D178); its queue
+and rewards come in step 4h part 4, the contests in Phase 5.
 Implements D40–D43, D61 (requirements R8, R12) and D165. Service: `lobby-service`, modules `guild` (matches, rating, boards),
 `live` (squads) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms (`game-modes.md` §9).
 Numbers marked **(default)** are starting values in config/seed data.
@@ -26,7 +27,7 @@ Two new modes in game-server, `GUILD_WAR` and `GUILD_CLASH` (`game-modes.md`). A
 
 | Rule | Guild War | Guild Clash |
 |---|---|---|
-| Sides | 2 (Blue, Red) | 4 (Blue, Red, Green, Purple) |
+| Sides | 2 (Blue, Red) | 4 (Blue, Red, Green, Purple), or 3 after a wait |
 | Map | 400 × 400, a base per side | 480 × 480, a base per side, 1 dominator in the centre |
 | Rule set | `KILLS`: first side to 30 kills (10 v 10: 60). Or `DOMINATION`: the Domination rules with a 10 min limit | 1 point per kill, 1 point per 5 s holding the centre; first to 100 points |
 | Time limit | 10 min | 10 min |
@@ -40,7 +41,8 @@ Two new modes in game-server, `GUILD_WAR` and `GUILD_CLASH` (`game-modes.md`). A
 - **Reconnect**: a player's seat is kept until the match ends. The lobby issues a new ticket for the
   **same room** if the player drops out.
 - **Forfeit**: a side with fewer than 3 of 5 (6 of 10) players connected when the warm-up ends loses by
-  forfeit. Otherwise it plays with the players it has.
+  forfeit. Otherwise it plays with the players it has. In Guild Clash such a side plays on with 0 points while two
+  or more sides are there; a side without a connected player for 30 s is out (no more points, last places).
 - **Leader commands** (`guild.md` §4) work here as in other team modes.
 - **Persistent bonuses** (cannon features, VIP) and equipment count in Guild War, Guild Clash, challenges and points events.
   The bonuses are capped at +25 % as everywhere.
@@ -50,7 +52,14 @@ Two new modes in game-server, `GUILD_WAR` and `GUILD_CLASH` (`game-modes.md`). A
 
 **As built (step 4g part 1, D174)**: the Guild War room with the `KILLS` rule set, `game-modes.md` §9. A forfeit counts, so the
 lobby can take rating from the side that didn't come; a challenge (`friendly`) never counts. The `DOMINATION` rule set and equal
-stats come with the contests (Phase 5), Guild Clash in step 4h.
+stats come with the contests (Phase 5).
+
+**As built (step 4h part 3, D178)**: the Guild Clash room, `game-modes.md` §12. It opens with 3 or 4 sides; with 3 the 4th team
+stays empty. A side short at the end of the warm-up plays on with 0 points while two or more sides are there (only one: it wins by
+forfeit). A side without a connected player for 30 s is out for the rest of the match: no more points, the centre is neutral
+again if it held it, it can't win, and it comes after the sides still in. Every final life has its side's place and points
+(`match.place`, `match.teamScore`); a tie at the top at 10 min is a draw, and sides with as many points share a place. The
+lobby's clash queue and the rewards by place come in part 4.
 
 ## 3. Guild squad: how members get into a match
 

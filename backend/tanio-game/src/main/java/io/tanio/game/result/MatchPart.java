@@ -47,6 +47,12 @@ public class MatchPart {
      * didn't count. Null outside guild matches, and from a game-server before step 4g
      */
     Long guildMatchId;
+    /**
+     * Guild Clash (D178): the place of this player's side, 1 to 4 (sides with as many points share it; a winner by the goal or a
+     * forfeit is 1), and the points of the side. Null in every other mode, after VOID or DRAIN, and from a game-server before 4h
+     */
+    Integer place;
+    Integer teamScore;
 
     /** @return what is wrong with this part, or null */
     public String problem() {
@@ -81,6 +87,15 @@ public class MatchPart {
         }
         if ((winner == 0) != (won == null) || won != null && won != (winner.equals(team))) {
             return "won must be null without a winner, else whether team is the winner";
+        }
+        if ((place == null) != (teamScore == null) || place != null && (place < 1 || place > 4 || teamScore < 0)) {
+            return "place and teamScore together: place 1 to 4, teamScore not negative";
+        }
+        if (place != null && guildMatchId == null) {
+            return "place only in a guild match";
+        }
+        if (place != null && winner > 0 && (place == 1) != winner.equals(team)) {
+            return "place 1 is the winner's";
         }
         return null;
     }

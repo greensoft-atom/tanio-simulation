@@ -36,7 +36,7 @@ public final class SimKit {
 
     public SimKit(long seed, ModeRules rules) {
         world = new World(DATA, rules, seed);
-        sim = new Simulation(world, GameMode.of(rules.getMode(), world));
+        sim = new Simulation(world, GameMode.of(rules.getMode(), world, rules.getMode().isClosed() ? 5 : 0)); // 5: a guild lineup
         sim.fillNewWorld();
     }
 
@@ -45,7 +45,7 @@ public final class SimKit {
         ModeRules r = DATA.mode(Mode.FFA);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
                 r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(), null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     /** The rules of 2 Teams with this many shapes and gems. */
@@ -63,7 +63,7 @@ public final class SimKit {
         ModeRules r = DATA.mode(Mode.MAZE);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), 0,
                 r.getShapeFreeDistance(), r.getShapeTankDistance(), 0, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(), null,
-                null, null, null, null, new ModeRules.Maze(r.getMaze().getCellSize(), rows));
+                null, null, null, null, new ModeRules.Maze(r.getMaze().getCellSize(), rows), null);
     }
 
     /** The rules of a team mode (2 Teams, 4 Teams, Tag, Domination, Guild War) with this many shapes and gems; every part copied. */
@@ -71,7 +71,16 @@ public final class SimKit {
         ModeRules r = DATA.mode(mode);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
                 r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(),
-                r.getTeams(), r.getMatch(), r.getDomination(), r.getGuildMatch(), r.getKills(), r.getMaze());
+                r.getTeams(), r.getMatch(), r.getDomination(), r.getGuildMatch(), r.getKills(), r.getMaze(), r.getClash());
+    }
+
+    /** The rules of Guild Clash with other points and goal, and no shapes or gems. */
+    public static ModeRules clashOf(int pointsPerKill, int secondsPerPoint, int goal) {
+        ModeRules r = DATA.mode(Mode.GUILD_CLASH);
+        return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), 0,
+                r.getShapeFreeDistance(), r.getShapeTankDistance(), 0, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(),
+                r.getTeams(), r.getMatch(), r.getDomination(), r.getGuildMatch(), r.getKills(), r.getMaze(),
+                new ModeRules.Clash(pointsPerKill, secondsPerPoint, goal));
     }
 
     /** Moves shape `slot` to a place (a new world puts it somewhere at random). */

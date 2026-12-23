@@ -65,6 +65,16 @@ public final class Lineup {
         return sides;
     }
 
+    /** Whether the team has a side (Guild Clash may have 3 of 4). */
+    public boolean hasSide(int team) {
+        for (Side side : sides) {
+            if (side.team == team) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Every account of the lineup, side after side. */
     public List<Long> accounts() {
         return Collections.unmodifiableList(accounts);

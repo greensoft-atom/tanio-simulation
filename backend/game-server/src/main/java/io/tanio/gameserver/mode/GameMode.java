@@ -7,9 +7,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The rules that differ between modes (game-modes.md): who is an enemy, and what the mode does in step 11 of the tick. FFA,
- * 2 Teams and 4 Teams are built (one class for the team modes), Tag, Domination and Guild War; Maze and Guild Clash add their own
- * class.
+ * The rules that differ between modes (game-modes.md): who is an enemy, and what the mode does in step 11 of the tick. Every mode
+ * is built: FFA and Maze in one class (the walls are in the world), 2 Teams and 4 Teams in one, and Tag, Domination, Guild War and
+ * Guild Clash in their own.
  */
 public interface GameMode {
 
@@ -38,10 +38,10 @@ public interface GameMode {
         return false;
     }
 
-    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams, Tag, Maze, Domination, Guild War). */
+    /** Whether this server has the rules of the mode (game-modes.md: every mode of Mode). */
     static boolean isBuilt(Mode mode) {
         return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4 || mode == Mode.TAG || mode == Mode.MAZE
-                || mode == Mode.DOMINATION || mode == Mode.GUILD_WAR;
+                || mode == Mode.DOMINATION || mode == Mode.GUILD_WAR || mode == Mode.GUILD_CLASH;
     }
 
     /** An open mode (every mode but the guild modes). */
@@ -56,6 +56,9 @@ public interface GameMode {
         }
         if (mode == Mode.GUILD_WAR) {
             return new GuildWarMode(world, starters);
+        }
+        if (mode == Mode.GUILD_CLASH) {
+            return new GuildClashMode(world);
         }
         if (mode == Mode.FFA || mode == Mode.MAZE) {
             return new FfaMode(mode); // the walls of Maze are in the world (World.walls)
