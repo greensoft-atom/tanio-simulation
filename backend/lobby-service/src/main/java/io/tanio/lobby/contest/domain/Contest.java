@@ -51,6 +51,8 @@ public class Contest {
     private ContestStatus status;
     private Long createdBy;
     private Instant createdAt;
+    /** Players see the contest from then on; null for a draft, also a cancelled one that nobody saw. */
+    private Instant publishedAt;
 
     /** The contest of a season (§5.1), made by the lobby: RUNNING from the start, by the whole season. */
     public static Contest season(String seasonKey, String name, String prizes, Instant startsAt, Instant endsAt, Instant now) {
@@ -66,6 +68,7 @@ public class Contest {
         c.endsAt = endsAt;
         c.status = ContestStatus.RUNNING;
         c.createdAt = now;
+        c.publishedAt = now;
         return c;
     }
 
@@ -85,6 +88,10 @@ public class Contest {
 
     public void finished() {
         status = ContestStatus.FINISHED;
+    }
+
+    public boolean isPublished() {
+        return publishedAt != null;
     }
 
     public void cancelled() {

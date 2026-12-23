@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -76,6 +77,11 @@ public class GuildsForContests {
     /** The guild's starters who played a rated guild match that FINISHED in [from, to). */
     public List<Long> ratedPlayers(long guildId, Instant from, Instant to) {
         return matches.ratedPlayersOf(guildId, from, to).stream().map(Number::longValue).collect(Collectors.toList());
+    }
+
+    /** The guild of a player, if it is in one. */
+    public Optional<Long> guildOf(long accountId) {
+        return members.guildIdOf(accountId);
     }
 
     /** The members of a guild (none for a guild that is gone). */

@@ -105,7 +105,7 @@ public class Contests {
             Contest c = changeable(contestId);
             ContestInfo before = info(c);
             c.cancelled();
-            if (before.getStatus() != ContestStatus.DRAFT) {
+            if (c.isPublished()) {
                 outbox.publish(-c.getId(), ContestNews.cancelled(c, engine.name(c), clock.instant()), ContestEngine.PLAYER);
             }
             return before;
@@ -125,7 +125,7 @@ public class Contests {
                 return new ArrayList<ContestStanding>();
             }
             if (c.getStatus() == ContestStatus.RUNNING) {
-                return seasonNow(c);
+                return seasonStandings(c, guilds.seasonOrder(c.getSeasonKey(), settings.seasonMinWars(), STANDINGS));
             }
             if (c.getStatus() == ContestStatus.CLOSING || c.getStatus() == ContestStatus.FINISHED) {
                 return placed(c);
@@ -134,9 +134,10 @@ public class Contests {
         });
     }
 
-    private List<ContestStanding> seasonNow(Contest c) {
+    /** A running season: the first {@link #STANDINGS} guilds of this order, with the prize each place would get. */
+    List<ContestStanding> seasonStandings(Contest c, List<SeasonRow> all) {
         ContestPrizes rules = ContestPrizes.read(json.tree(c.getPrizes()), c.getType());
-        List<SeasonRow> order = guilds.seasonOrder(c.getSeasonKey(), settings.seasonMinWars(), STANDINGS);
+        List<SeasonRow> order = all.subList(0, Math.min(all.size(), STANDINGS));
         Map<Long, GuildBadge> found = guilds.badges(order.stream().map(SeasonRow::getGuildId).collect(Collectors.toList()));
         List<ContestStanding> out = new ArrayList<>();
         for (int i = 0; i < order.size(); i++) {
@@ -148,7 +149,8 @@ public class Contests {
         return out;
     }
 
-    private List<ContestStanding> placed(Contest c) {
+    /** From the close on: the first {@link #STANDINGS} places as written, with the prize and when it was paid. */
+    List<ContestStanding> placed(Contest c) {
         List<ContestEntry> top = entries.findByContestIdAndFinalPlaceNotNullOrderByFinalPlace(c.getId(), PageRequest.of(0, STANDINGS));
         List<Long> ids = top.stream().map(ContestEntry::getGuildId).collect(Collectors.toList());
         Map<Long, GuildBadge> found = guilds.badges(ids);
@@ -167,11 +169,11 @@ public class Contests {
         return out;
     }
 
-    private Contest find(long contestId) {
+    Contest find(long contestId) {
         return contests.findById(contestId).orElseThrow(() -> notFound(contestId));
     }
 
-    private static ApiException notFound(long contestId) {
+    static ApiException notFound(long contestId) {
         return new ApiException(HttpStatus.NOT_FOUND, "CONTEST_NOT_FOUND", "No contest " + contestId);
     }
 
@@ -220,6 +222,7 @@ public class Contests {
     private ContestInfo info(Contest c, Long prizeRows, Long prizesPaid) {
         return new ContestInfo(c.getId(), c.getType(), c.getSeasonKey(), engine.name(c), c.getStatus(), c.getStatPolicy(),
                 c.getMinGuildLevel(), c.getMaxGuilds(), c.getRegistrationOpensAt(), c.getRegistrationClosesAt(), c.getStartsAt(),
-                c.getEndsAt(), json.tree(c.getRules()), json.tree(c.getPrizes()), c.getCreatedAt(), prizeRows, prizesPaid);
+                c.getEndsAt(), json.tree(c.getRules()), json.tree(c.getPrizes()), c.getCreatedAt(), c.getPublishedAt(), prizeRows,
+                prizesPaid);
     }
 }

@@ -313,6 +313,7 @@ CREATE TABLE contest (
   status                 VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- DRAFT, REGISTRATION, RUNNING, CLOSING, FINISHED, CANCELLED
   created_by             BIGINT NULL,
   created_at             DATETIME(3) NOT NULL,
+  published_at           DATETIME(3) NULL,                        -- players see it from then on; a season contest at once
   PRIMARY KEY (id),
   UNIQUE KEY uq_season_key (season_key),
   KEY ix_status_starts_at (status, starts_at)

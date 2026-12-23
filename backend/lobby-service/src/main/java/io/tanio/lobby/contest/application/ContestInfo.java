@@ -27,6 +27,8 @@ public class ContestInfo {
     JsonNode rules;
     JsonNode prizes;
     Instant createdAt;
+    /** Null for a draft: players don't see it. */
+    Instant publishedAt;
     /** The admin only: the prize rows (one per placed guild, from CLOSING on), and how many are paid; else null. */
     Long prizeRows;
     Long prizesPaid;

@@ -49,6 +49,7 @@ class ContestTest extends ApiTest {
     void contestsOff() throws Exception {
         setting("contest.enabled", 0);
         setting("contest.close-after-minutes", 30);
+        setting("contest.season-min-wars", 10);
     }
 
     @Test
@@ -132,6 +133,7 @@ class ContestTest extends ApiTest {
         events.clear();
         assertThat(engine.pay(now)).isEqualTo(4);
         assertThat(engine.pay(now)).as("paid once").isZero();
+        assertThat(prizeRows(id)).as("the row of a guild that is gone says it got nothing").endsWith(silverGone.guildId + " 4 0 0");
         assertThat(treasury(diamond) - before).isEqualTo(1300);
         assertThat(treasury(gold)).isEqualTo(600);
         assertThat(treasury(goldFewer)).isEqualTo(100);
@@ -180,6 +182,7 @@ class ContestTest extends ApiTest {
         assertThat(standings.at("0.box").asBoolean()).isTrue();
         assertThat(standings.at("0.paidAt").isNull()).isFalse();
         assertThat(standings.at("3.guild.tag").isNull()).as("disbanded").isTrue();
+        assertThat(standings.at("3.box").asBoolean()).isFalse();
         Answer details = get(ADMIN, "/admin/lobby/contests/{id}", id);
         assertThat(details.at("prizeRows").asLong()).isEqualTo(4);
         assertThat(details.at("prizesPaid").asLong()).isEqualTo(4);
@@ -262,13 +265,117 @@ class ContestTest extends ApiTest {
         assertThat(news.at("/title/en").asText()).isEqualTo("Big season: cancelled");
         assertThat(cancel(id).errorCode()).isEqualTo("CONTEST_ENDED");
         assertThat(get(ADMIN, "/admin/lobby/contests/{id}/standings", id).getBody()).isEmpty();
+        assertThat(get(ADMIN, "/admin/lobby/contests/{id}", draft).at("publishedAt").isNull()).isTrue();
         assertThat(cancel(draft).text("status")).isEqualTo("CANCELLED");
+        long somebody = player();
+        assertThat(get(somebody, "/social/contests/{id}", draft).errorCode()).as("a cancelled draft is still nobody's business")
+                .isEqualTo("CONTEST_NOT_FOUND");
+        assertThat(ids(get(somebody, "/social/contests").at("ended"))).doesNotContain(draft);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM outbox WHERE aggregate_id = ?", Long.class, -draft))
                 .as("a draft nobody saw: no news").isZero();
         Answer none = get(ADMIN, "/admin/lobby/contests/{id}", 999_999_999L);
         assertThat(none.getStatus()).isEqualTo(404);
         assertThat(none.errorCode()).isEqualTo("CONTEST_NOT_FOUND");
         assertThat(get(1L, "/admin/lobby/contests").getStatus()).as("admins only").isEqualTo(403);
+    }
+
+    @Test
+    void playersSeeTheContestsWithoutDraftsAndTheirGuildsPlaceAlsoWithoutEnoughWars() throws Exception {
+        Instant now = clock.instant();
+        Team first = team();
+        Team second = team();
+        Team few = team();
+        long loner = player();
+        seasonRow(first, "S95", 1500, 20);
+        seasonRow(second, "S95", 1450, 12);
+        seasonRow(few, "S95", 1600, 3);
+        seasonRow(first, "S96", 1500, 20);
+        long running = seasonContest("S95", PRIZES, now.minus(Duration.ofDays(5)), now.plus(Duration.ofDays(20)));
+        long ended = seasonContest("S96", PRIZES, now.minus(Duration.ofDays(28)), now.minus(Duration.ofMinutes(31)));
+        long coming = contest("TOURNAMENT", "REGISTRATION", now.plus(Duration.ofDays(2)));
+        long draft = contest("POINTS", "DRAFT", now.plus(Duration.ofDays(1)));
+        long cancelled = contest("POINTS", "CANCELLED", now.minus(Duration.ofDays(1)));
+        long cancelledSeason = seasonContest("S98", PRIZES, now.minus(Duration.ofDays(2)), now.plus(Duration.ofDays(26)));
+        db.update("UPDATE contest SET status = 'CANCELLED' WHERE id = ?", cancelledSeason);
+        engine.run();
+        assertThat(status(ended)).isEqualTo("FINISHED");
+        long closing = contest("POINTS", "CLOSING", now.minus(Duration.ofDays(2)));
+        List<Long> later = new ArrayList<>();
+        for (int i = 0; i < 11; i++) { // ended contests that end after all others of these tests: the list has the last 10
+            later.add(0, contest("POINTS", "CANCELLED", now.plus(Duration.ofDays(400)).plus(Duration.ofHours(i))));
+        }
+
+        Answer list = get(loner, "/social/contests");
+        assertThat(list.getStatus()).as(list.getBody().toString()).isEqualTo(200);
+        assertThat(ids(list.at("running"))).as("also while the prizes are paid").contains(running, closing)
+                .doesNotContain(draft, coming, ended);
+        assertThat(ids(list.at("coming"))).contains(coming).doesNotContain(draft);
+        assertThat(ids(list.at("ended"))).as("the last end first").containsExactlyElementsOf(later.subList(0, 10));
+        assertThat(get(loner, "/social/contests/{id}", cancelled).text("contest.status")).isEqualTo("CANCELLED");
+        assertThat(list.at("running").findValues("name").get(0).has("en")).isTrue();
+
+        Answer view = get(first.members.get(3), "/social/contests/{id}", running);
+        assertThat(view.getStatus()).as(view.getBody().toString()).isEqualTo(200);
+        assertThat(view.text("contest.seasonKey")).isEqualTo("S95");
+        assertThat(view.at("prizes.places.0").asLong()).isEqualTo(1000);
+        assertThat(view.at("standings")).as("10 ranked wars at least").hasSize(2);
+        assertThat(view.at("standings.0.guild.guildId").asLong()).isEqualTo(first.guildId);
+        assertThat(view.at("standings.0.paidAt").isNull()).isTrue();
+        assertThat(view.at("myGuild.place").asInt()).isEqualTo(1);
+        assertThat(view.text("myGuild.tier")).isEqualTo("PLATINUM");
+        assertThat(view.at("myGuild.treasuryBlue").asLong()).as("1st place; no Platinum prize here").isEqualTo(1000);
+        assertThat(view.at("myGuild.box").asBoolean()).isTrue();
+        assertThat(view.at("myGuild.warsNeeded").asInt()).isZero();
+        Answer fewer = get(few.members.get(0), "/social/contests/{id}", running);
+        assertThat(fewer.at("myGuild.place").isNull()).isTrue();
+        assertThat(fewer.at("myGuild.points").asLong()).isEqualTo(1600);
+        assertThat(fewer.at("myGuild.rankedWars").asInt()).isEqualTo(3);
+        assertThat(fewer.at("myGuild.warsNeeded").asInt()).isEqualTo(7);
+        assertThat(get(loner, "/social/contests/{id}", running).at("myGuild").isNull()).as("no guild").isTrue();
+
+        db.update("UPDATE guild_points SET rating = 1700 WHERE guild_id = ? AND period_key = 'S95'", second.guildId);
+        assertThat(get(loner, "/social/contests/{id}", running).at("standings.0.guild.guildId").asLong()).as("read 30 s ago")
+                .isEqualTo(first.guildId);
+        clock.goForward(Duration.ofSeconds(31));
+        Answer fresh = get(first.members.get(0), "/social/contests/{id}", running);
+        assertThat(fresh.at("standings.0.guild.guildId").asLong()).isEqualTo(second.guildId);
+        assertThat(fresh.at("myGuild.place").asInt()).isEqualTo(2);
+        assertThat(fresh.at("myGuild.treasuryBlue").asLong()).isEqualTo(500);
+
+        Answer done = get(first.members.get(1), "/social/contests/{id}", ended);
+        assertThat(done.at("standings")).hasSize(1);
+        assertThat(done.at("myGuild.place").asInt()).isEqualTo(1);
+        assertThat(done.at("myGuild.treasuryBlue").asLong()).isEqualTo(1000);
+        assertThat(done.at("myGuild.paidAt").isNull()).isFalse();
+        assertThat(get(second.members.get(0), "/social/contests/{id}", ended).at("myGuild.place").isNull()).as("not placed").isTrue();
+        assertThat(get(loner, "/social/contests/{id}", cancelled).at("standings")).isEmpty();
+        Answer gone = get(first.members.get(0), "/social/contests/{id}", cancelledSeason);
+        assertThat(gone.at("standings")).isEmpty();
+        assertThat(gone.at("myGuild").isNull()).isTrue();
+
+        setting("contest.season-min-wars", 3);
+        assertThat(get(few.members.get(0), "/social/contests/{id}", running).at("myGuild.place").asInt())
+                .as("a new minimum of wars: read again at once; after the 1700 of the second").isEqualTo(2);
+
+        long far = seasonContest("S97", PRIZES, now.minus(Duration.ofDays(5)), now.plus(Duration.ofDays(20)));
+        for (int i = 0; i < 100; i++) {
+            db.update("INSERT INTO guild (name, tag, status, leader_id, member_count, created_at) VALUES (?, ?, 'ACTIVE', 0, 1, ?)",
+                    "Filler " + i + " " + far, null, utc(now));
+            long filler = db.queryForObject("SELECT MAX(id) FROM guild", Long.class);
+            // a leader row of its own (a made-up account), so the nightly check of the other tests finds nothing wrong
+            db.update("UPDATE guild SET leader_id = ? WHERE id = ?", -filler, filler);
+            db.update("INSERT INTO guild_member (account_id, guild_id, role, joined_at) VALUES (?, ?, 'LEADER', ?)", -filler, filler,
+                    utc(now));
+            db.update("INSERT INTO guild_points (guild_id, period_key, points, ranked_wars, rating) VALUES (?, 'S97', 0, 20, ?)", filler,
+                    1900 + i);
+        }
+        seasonRow(first, "S97", 1500, 20);
+        Answer beyond = get(first.members.get(2), "/social/contests/{id}", far);
+        assertThat(beyond.at("standings")).hasSize(100);
+        assertThat(beyond.at("myGuild.place").asInt()).as("beyond the first 100, from the order in memory").isEqualTo(101);
+        assertThat(beyond.at("myGuild.treasuryBlue").asLong()).as("no place prize, no Platinum prize").isZero();
+        assertThat(get(loner, "/social/contests/{id}", draft).errorCode()).isEqualTo("CONTEST_NOT_FOUND");
+        assertThat(get(loner, "/social/contests/{id}", 999_999_999L).getStatus()).isEqualTo(404);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -314,9 +421,9 @@ class ContestTest extends ApiTest {
     }
 
     private long seasonContest(String key, String prizes, Instant starts, Instant ends) {
-        db.update("INSERT INTO contest (type, season_key, name, rules, prizes, stat_policy, starts_at, ends_at, status, created_at)"
-                + " VALUES ('SEASON', ?, ?, '{}', ?, 'NORMAL', ?, ?, 'RUNNING', ?)", key, "{\"en\": \"Season " + key + "\"}",
-                prizes.replace('\'', '"'), utc(starts), utc(ends), utc(starts));
+        db.update("INSERT INTO contest (type, season_key, name, rules, prizes, stat_policy, starts_at, ends_at, status, created_at,"
+                + " published_at) VALUES ('SEASON', ?, ?, '{}', ?, 'NORMAL', ?, ?, 'RUNNING', ?, ?)", key,
+                "{\"en\": \"Season " + key + "\"}", prizes.replace('\'', '"'), utc(starts), utc(ends), utc(starts), utc(starts));
         return db.queryForObject("SELECT id FROM contest WHERE season_key = ?", Long.class, key);
     }
 
@@ -347,6 +454,21 @@ class ContestTest extends ApiTest {
         for (Long account : starters) {
             db.update("INSERT INTO guild_match_player (guild_match_id, account_id, team, played) VALUES (?, ?, 1, ?)", id, account, played);
         }
+    }
+
+    /** A contest of another type (not a season), made a minute ago and published unless a draft. @return its id */
+    private long contest(String type, String status, Instant starts) {
+        String made = utc(clock.instant().minus(Duration.ofMinutes(1)));
+        db.update("INSERT INTO contest (type, name, rules, prizes, stat_policy, starts_at, ends_at, status, created_at, published_at)"
+                + " VALUES (?, '{\"en\": \"Weekend\"}', '{}', '{\"places\": [5000]}', 'NORMAL', ?, ?, ?, ?, ?)", type, utc(starts),
+                utc(starts.plus(Duration.ofDays(2))), status, made, status.equals("DRAFT") ? null : made);
+        return db.queryForObject("SELECT MAX(id) FROM contest", Long.class);
+    }
+
+    private static List<Long> ids(JsonNode cards) {
+        List<Long> ids = new ArrayList<>();
+        cards.forEach(c -> ids.add(c.get("contestId").asLong()));
+        return ids;
     }
 
     private String status(long contestId) {

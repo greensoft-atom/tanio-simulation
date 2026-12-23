@@ -173,7 +173,7 @@ DRAFT → REGISTRATION (tournament) → RUNNING → CLOSING → FINISHED
 | Schema | `contest_entry`: the index `(contest_id, points)`; `contest_bracket`: `status` (`WAITING`, `DUE`, `PLAYING`, `DECIDED`) and `decided_at` (a decided slot without a winner: both out); `contest_prize` stays one row per guild (the season's tier and top-10 prizes added up) |
 
 **As built (step 5d part 1, D184)**: the engine, the season contest, the admin endpoints and the admin page's Contests screen.
-Part 2 adds the player endpoints.
+Part 2 adds the player endpoints (below).
 
 | Part | As built |
 |---|---|
@@ -183,6 +183,7 @@ Part 2 adds the player endpoints.
 | Admin | `GET /contests?limit=&cursor=` · `GET /contests/{id}` (with `prizeRows`, `prizesPaid`) · `PUT /contests/{id} {name?, prizes?, reason}` · `POST /contests/{id}/cancel {reason}` · `GET /contests/{id}/standings` (the first 100 places) (`administration.md` §4.5). From the close on, a contest can't change (`CONTEST_ENDED`) |
 | Prizes | checked when saved: `places` at most 100, every value 0 to 1,000,000 blue gems, `tiers` only in a season, a `box` that gives something within player-service's limits, `boxDays` 1 to 60; unknown parts are refused with their name |
 | Settings | `contest.enabled` (0/1, 0 at the start), `contest.close-after-minutes` (30, 0–1440), `contest.season-min-wars` (10, 1–1000); change file `2026-12-23_contests.sql` |
+| Players (part 2) | `GET /social/contests`: running (also `CLOSING`), coming (`REGISTRATION`, or not started) and the last 10 ended; `GET /social/contests/{id}`: rules, prizes, the first 100 and my guild (its place, or the ranked wars it still needs). A running season's whole order is read again after 30 s (one copy per season), so a guild sees its place also beyond the first 100. Players see a contest from `published_at` on (a season contest at once): drafts, also cancelled ones, are hidden (`CONTEST_NOT_FOUND`) (`http-api.md`) |
 
 ### 5.1 Season
 

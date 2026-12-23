@@ -1,6 +1,7 @@
 package io.tanio.lobby.contest.domain;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import javax.persistence.LockModeType;
@@ -26,6 +27,12 @@ public interface ContestRepository extends JpaRepository<Contest, Long> {
     boolean existsByType(ContestType type);
 
     List<Contest> findByStatusOrderById(ContestStatus status, Pageable limit);
+
+    /** For the players: the published contests that run or come. */
+    List<Contest> findByStatusInAndPublishedAtIsNotNullOrderByStartsAtAscIdAsc(Collection<ContestStatus> statuses);
+
+    /** For the players: the published contests that ended, the last end first. */
+    List<Contest> findByStatusInAndPublishedAtIsNotNullOrderByEndsAtDescIdDesc(Collection<ContestStatus> statuses, Pageable limit);
 
     /** For the admin: the newest contests below an id. */
     List<Contest> findByIdLessThanOrderByIdDesc(long before, Pageable limit);

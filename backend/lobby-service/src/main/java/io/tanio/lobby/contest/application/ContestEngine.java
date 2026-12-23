@@ -220,9 +220,13 @@ public class ContestEngine {
             PrizeNotice notice = new PrizeNotice(contestId, name(contest), prize.getPlace(), prize.getTreasuryBlue(), boxes > 0);
             events.publishEvent(new GuildNews.Notify(guilds.members(guildId), PRIZE_NOTICE, notice));
         }
-        prize.paid(now);
+        if (active) {
+            prize.paid(now);
+        } else {
+            prize.paidNothing(now);
+        }
         log.info("Contest {}: guild {} ({}place {}): {} blue, {} boxes", contestId, guildId, active ? "" : "gone, nothing; ",
-                prize.getPlace(), active ? prize.getTreasuryBlue() : 0, boxes);
+                prize.getPlace(), prize.getTreasuryBlue(), boxes);
         return true;
     }
 

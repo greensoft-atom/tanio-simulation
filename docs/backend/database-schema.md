@@ -218,7 +218,7 @@ rules:  chat_phrase · emoticon · guild_command · guild_level_rule
 |---|---|
 | `guild_challenge` | one guild challenges another one |
 | `guild_match` · `guild_match_side` · `guild_match_player` | one match with its guilds and players |
-| `contest` · `contest_entry` · `contest_roster` | a season, points contest or tournament, its guilds and their players; `contest.status` `CLOSING` between the places and the last prize paid (D184) |
+| `contest` · `contest_entry` · `contest_roster` | a season, points contest or tournament, its guilds and their players; `contest.status` `CLOSING` between the places and the last prize paid, `published_at` from when players see it (D184) |
 | `contest_bracket` · `contest_member_score` · `contest_prize` | the tournament tree with the `status` of each slot, points per member, one prize row per placed guild with `paid_at` |
 
 ## 7. Seed data (`seed.sql`)

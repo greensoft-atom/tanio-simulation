@@ -50,6 +50,13 @@ public class ContestPrize extends AssignedIdEntity<ContestPrize.Key> {
         paidAt = now;
     }
 
+    /** The guild is gone: it gets nothing, and the row says so. */
+    public void paidNothing(Instant now) {
+        treasuryBlue = 0;
+        boxReward = null;
+        paidAt = now;
+    }
+
     @Override
     public Key getId() {
         return new Key(contestId, guildId);
