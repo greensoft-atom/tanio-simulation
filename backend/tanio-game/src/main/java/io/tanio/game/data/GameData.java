@@ -119,12 +119,25 @@ public final class GameData {
                     "domination.tankClass: a class of classes.json");
             problems.check(battle.getLevels() == null || rules.startLevel() <= battle.getLevels().getMax(), mode.file(),
                     "guildMatch.startLevel: up to levels.max of battle.json");
+            checkMazeCells(mode, rules, problems);
         });
         checkBotNames(problems);
         int mostDrones = classes.all().stream().filter(c -> c.getDrones() != null).mapToInt(c -> c.getDrones().getCount()).max().orElse(0);
         List<Point> offsets = battle.getDrones() == null ? null : battle.getDrones().getOffsets();
         problems.check(offsets == null || offsets.size() >= mostDrones, BattleRules.FILE,
                 "drones.offsets needs one offset per place on the ring: " + mostDrones + " (classes.json)");
+    }
+
+    /** A cell of Maze holds the largest tank with its spawn distance, and the largest shape and gem (D177). */
+    private void checkMazeCells(Mode mode, ModeRules rules, Problems problems) {
+        if (rules.getMaze() == null || battle.getTank() == null || rules.getTankSpawn() == null || battle.getGem() == null) {
+            return;
+        }
+        double largestTank = battle.getTank().getRadius() * battle.getTank().getMaxScale();
+        double largestThing = Math.max(battle.getGem().getSize(), shapes.stream().mapToDouble(ShapeType::getSize).max().orElse(0));
+        int cell = rules.getMaze().getCellSize();
+        problems.check(2 * (largestTank + rules.getTankSpawn().getFreeDistance()) <= cell && 2 * largestThing <= cell, mode.file(),
+                "maze.cellSize: at least 2 × (the largest tank radius + tankSpawn.freeDistance) and 2 × the largest shape or gem");
     }
 
     private void checkBuffs(Problems problems) {

@@ -32,7 +32,7 @@ public final class Simulation {
         this.world = world;
         this.mode = mode;
         this.stats = new TankStats(world.data);
-        this.motion = new Motion(world.battle, world.rules.getTankBorder());
+        this.motion = new Motion(world.battle, world.rules.getTankBorder(), world.walls);
         this.spawner = new SpawnSystem(world);
         this.lives = new Lives(world, stats, spawner);
         this.inputs = new InputSystem(world);

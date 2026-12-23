@@ -318,9 +318,9 @@ class QuestApiTest extends ApiTest {
                 .isEqualTo("QUEST_OBJECTIVE_NOT_READY");
         assertThat(create(code, "DAILY", "GUILD_WINS", null, 3, "{'blue': 30}", "").errorCode()).isEqualTo("QUEST_OBJECTIVE_NOT_READY");
         assertThat(invalid(code, "DAILY", "WIN_MATCHES", "FFA", 3, "{'blue': 30}", "")).contains("only in match modes");
-        Answer mode = create(code, "DAILY", "KILL_PLAYERS", "MAZE", 3, "{'blue': 30}", "");
+        Answer mode = create(code, "DAILY", "KILL_PLAYERS", "GUILD_CLASH", 3, "{'blue': 30}", "");
         assertThat(mode.errorCode()).isEqualTo("QUEST_MODE_NOT_READY");
-        assertThat(mode.text("error.message")).contains("[FFA, TEAMS2, TEAMS4, TAG, DOMINATION, GUILD_WAR]");
+        assertThat(mode.text("error.message")).contains("[FFA, TEAMS2, TEAMS4, TAG, MAZE, DOMINATION, GUILD_WAR]");
         assertThat(create(code, "DAILY", "KILL_PLAYERS", "NOPE", 3, "{'blue': 30}", "").errorCode()).isEqualTo("QUEST_MODE_NOT_READY");
         assertThat(invalid(code, "DAILY", "LOGIN_DAYS", null, 3, "{'blue': 30}", "")).contains("only for overall quests");
         assertThat(invalid(code, "OVERALL", "REACH_PLAYER_LEVEL", "FFA", 3, "{'blue': 30}", "")).contains("only for overall quests");

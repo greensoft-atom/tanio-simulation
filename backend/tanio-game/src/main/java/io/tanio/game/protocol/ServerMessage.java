@@ -25,6 +25,8 @@ public interface ServerMessage {
         switch (type) {
             case MessageType.WELCOME:
                 return RoomMessages.Welcome.read(r);
+            case MessageType.WALLS:
+                return RoomMessages.Walls.read(r);
             case MessageType.REFUSED:
                 return new RoomMessages.Refused(r.u8(), r.str(Protocol.MAX_TEXT));
             case MessageType.KICK:

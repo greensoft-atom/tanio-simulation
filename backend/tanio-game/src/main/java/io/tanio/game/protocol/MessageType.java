@@ -31,6 +31,7 @@ public final class MessageType {
     public static final int PONG = 0x44;
     public static final int NOTICE = 0x45;
     public static final int VIEW_RESET = 0x46;
+    public static final int WALLS = 0x47;
     public static final int ROSTER_ADD = 0x48;
     public static final int ROSTER_REMOVE = 0x49;
     public static final int LEADERBOARD = 0x4A;

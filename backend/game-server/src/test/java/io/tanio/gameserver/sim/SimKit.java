@@ -11,6 +11,7 @@ import io.tanio.gameserver.world.Profile;
 import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** A world for tests: tanks at chosen places, inputs held over many ticks, the tick steps in the order of the room. */
@@ -44,7 +45,7 @@ public final class SimKit {
         ModeRules r = DATA.mode(Mode.FFA);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
                 r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(), null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     /** The rules of 2 Teams with this many shapes and gems. */
@@ -52,12 +53,25 @@ public final class SimKit {
         return teamsWithThings(Mode.TEAMS2, shapes, gems);
     }
 
-    /** The rules of a team mode (2 Teams, 4 Teams, Domination, Guild War) with this many shapes and gems. */
+    /** The rules of Maze, with its walls, with this many shapes and gems. */
+    public static ModeRules mazeWithThings(int shapes, int gems) {
+        return teamsWithThings(Mode.MAZE, shapes, gems);
+    }
+
+    /** The rules of Maze with other walls (rows of '#' and '.', as in the mode file), and no shapes or gems. */
+    public static ModeRules mazeOf(List<String> rows) {
+        ModeRules r = DATA.mode(Mode.MAZE);
+        return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), 0,
+                r.getShapeFreeDistance(), r.getShapeTankDistance(), 0, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(), null,
+                null, null, null, null, new ModeRules.Maze(r.getMaze().getCellSize(), rows));
+    }
+
+    /** The rules of a team mode (2 Teams, 4 Teams, Tag, Domination, Guild War) with this many shapes and gems; every part copied. */
     public static ModeRules teamsWithThings(Mode mode, int shapes, int gems) {
         ModeRules r = DATA.mode(mode);
         return new ModeRules(r.getMode(), r.getMapHalfSize(), r.getTankBorder(), r.getSeats(), r.getSoftCap(), r.isRespawn(), shapes,
                 r.getShapeFreeDistance(), r.getShapeTankDistance(), gems, r.getGemRespawnSeconds(), r.getTankSpawn(), r.getBots(),
-                r.getTeams(), r.getMatch(), r.getDomination(), r.getGuildMatch(), r.getKills());
+                r.getTeams(), r.getMatch(), r.getDomination(), r.getGuildMatch(), r.getKills(), r.getMaze());
     }
 
     /** Moves shape `slot` to a place (a new world puts it somewhere at random). */

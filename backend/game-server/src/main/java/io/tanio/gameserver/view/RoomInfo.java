@@ -16,4 +16,6 @@ public class RoomInfo {
     int graceSeconds;
     /** The bases of a team mode, in wire units; empty without teams. */
     List<RoomMessages.Welcome.Base> bases;
+    /** Maze (D177): the walls, after the Welcome; null in every other mode. */
+    RoomMessages.Walls walls;
 }

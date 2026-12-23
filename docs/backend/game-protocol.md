@@ -108,7 +108,7 @@ Every kind of thing has its own ids, valid inside one room:
 | Tank class | `u8`, 0–30 | the position in `gamedata/classes.json` (`tank-classes.md` §3, column `#`) |
 | Stat | `u8`, 0–7 | Max Health, Health Regen, Body Damage, Bullet Speed, Bullet Damage, Reload, Movement Speed, Penetration |
 | Buff | `u8`, 0–3 | Frenzy, Agility, Protection, Medication (`progression.md` §2.4); 255 = none |
-| Mode | `u8` | 1 FFA, 2 Teams2 (2 Teams), 3 Teams4 (4 Teams), 4 Tag, 6 Domination, 7 Guild War. Kept for later: 5 Maze, 8 Guild Clash |
+| Mode | `u8` | 1 FFA, 2 Teams2 (2 Teams), 3 Teams4 (4 Teams), 4 Tag, 5 Maze, 6 Domination, 7 Guild War. Kept for later: 8 Guild Clash |
 | Team | `u8` | 0 = none (modes without teams), 1 Blue, 2 Red; 4 Teams also 3 Green, 4 Purple. Colours: `client-assets.md` §4 (D65) |
 | Phrase, emote | `u16` | the ids of the lobby's catalog (`lobby.md` §9). The game-server passes on any id above 0; the client ignores an id it doesn't know |
 | Item (equipment) | `u8`, 1–4 | 1 Level Up, 2 Mine, 3 Camouflage Net, 4 Detection Scope: the item codes `LEVEL_UP`, `MINE`, `CAMO_NET`, `SCOPE` of the shop (`economy-and-shop.md` §4.1) |
@@ -163,6 +163,7 @@ from `SelfState`.
 | `0x44` | **Pong** | `u32 clientTime` | answer to `Ping`, in the next tick packet |
 | `0x45` | **Notice** | `u8 kind`, `u16 seconds` | everyone. Kind 1 = the server stops in `seconds`. The client shows its own text |
 | `0x46` | **ViewReset** | — | you: forget the roster and all tanks, shapes, gems, mines, bullets and drones of the view. `RosterAdd` of every tank and the full view follow in the same packet (D128) |
+| `0x47` | **Walls** | `u8 cellSize` (u), `u8 cols`, `u8 rows`, ⌈cols × rows / 8⌉ bytes: bit i % 8 of byte i / 8 is 1 if cell i = row × cols + col is a wall; rows from the top of the map (+z) down, each from the left (−x); the grid covers the whole map | Maze only (mode 5, `game-modes.md` §11, D177): you, in the Welcome packet right after `Welcome`. Walls never change in a room. Tanks are pushed out of them (`movement-and-physics.md` §10, rule 19), shots end at them |
 | `0x48` | **RosterAdd** | `vu n`, n × {`vu size`, `u8 tankId`, `u32 accountId` (0 = bot), `str nickname`, `u16 tag`, `u8 flags` (bit 0 = bot, bit 1 = dominator: flags 3, `game-modes.md` §8), `u8 team` (0 = none), `u8 stars`, `str avatar`, `str cannonShape`, `str skin`, `str guildTag`} | everyone in the room, when a tank joins. Looks are item codes; empty = the standard look. `guildTag` (step 3e, D155): shown as `[TAG]`, empty without a guild and for bots; it stays until the tank leaves |
 | `0x49` | **RosterRemove** | `vu n`, n × `u8 tankId` | everyone, when a tank leaves the room. Always last in the packet (§7) |
 | `0x4A` | **Leaderboard** | `u8 n` (≤ 10), n × {`u8 tankId`, `vu score`}, `u8 myRank` (0 = dead), `vu myScore` | everyone, once per second. Bots are included |
@@ -260,7 +261,7 @@ The server writes the messages in this order, so a client can handle them one by
 
 | # | Messages |
 |---|---|
-| 1 | `Tick` (always first), `Pong`, `Notice` |
+| 1 | `Tick` (always first), `Pong`, `Notice`; in a Welcome packet `Welcome`, then `Walls` (Maze) |
 | 2 | `ViewReset` |
 | 3 | `RosterAdd` |
 | 4 | `TankLeave`, `ShapeLeave`, `GemLeave`, `MineLeave`. A leave always comes before an enter that reuses the id |
@@ -271,11 +272,11 @@ The server writes the messages in this order, so a client can handle them one by
 | 9 | `Leaderboard`, `ModeState` (after the roster: its dominators are known) |
 | 10 | `RosterRemove`: last, so a bot that dies and leaves in the same tick still has its name in `TankDeath` |
 
-**Welcome packet**: `Welcome`, `ViewReset`, `RosterAdd` (all tanks), the full view (enters, `Drones` of your own tank too),
-`SelfState` (all bits), then `SelfMotion` and `LifeStart` if your tank is alive, or `LifeEnd` again if it is dead and waits for
-`Respawn` (a takeover after a death), then `ModeState` in a match room. It replaces the first tick packet. **It can come again on the same connection** after an
-error inside the room (a tick that failed, so its events were lost): the client starts over with it, like after a new connection,
-but keeps the numbers of its `Input` (D128).
+**Welcome packet**: `Welcome`, `Walls` (Maze), `ViewReset`, `RosterAdd` (all tanks), the full view (enters, `Drones` of your own
+tank too), `SelfState` (all bits), then `SelfMotion` and `LifeStart` if your tank is alive, or `LifeEnd` again if it is dead and
+waits for `Respawn` (a takeover after a death), then `ModeState` in a match room. It replaces the first tick packet. **It can come
+again on the same connection** after an error inside the room (a tick that failed, so its events were lost): the client starts
+over with it, like after a new connection, but keeps the numbers of its `Input` (D128).
 
 ## 8. Timing, input and prediction
 

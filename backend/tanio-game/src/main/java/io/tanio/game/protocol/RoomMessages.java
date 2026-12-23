@@ -80,6 +80,61 @@ public final class RoomMessages {
         }
     }
 
+    /**
+     * Maze (game-modes.md §11, D177): the walls of the map, in the Welcome packet right after the Welcome. A grid of cols × rows
+     * square cells of cellSize u over the whole map; cell i = row × cols + col, the rows from the top of the map (+z) down, each
+     * from the left (−x); bit i % 8 of byte i / 8 is 1 for a wall.
+     */
+    @Value
+    public static class Walls implements ServerMessage {
+        int cellSize;
+        int cols;
+        int rows;
+        byte[] bits;
+
+        static Walls read(PacketReader r) {
+            int cellSize = r.u8();
+            int cols = r.u8();
+            int rows = r.u8();
+            return new Walls(cellSize, cols, rows, r.bytes(bytes(cols, rows)));
+        }
+
+        /** The walls of a grid: wall[row][col]. */
+        public static Walls of(int cellSize, boolean[][] wall) {
+            int rows = wall.length;
+            int cols = rows == 0 ? 0 : wall[0].length;
+            byte[] bits = new byte[bytes(cols, rows)];
+            for (int row = 0; row < rows; row++) {
+                for (int col = 0; col < cols; col++) {
+                    if (wall[row][col]) {
+                        int i = row * cols + col;
+                        bits[i / 8] |= (byte) (1 << (i % 8));
+                    }
+                }
+            }
+            return new Walls(cellSize, cols, rows, bits);
+        }
+
+        private static int bytes(int cols, int rows) {
+            return (cols * rows + 7) / 8;
+        }
+
+        public boolean isWall(int col, int row) {
+            int i = row * cols + col;
+            return (bits[i / 8] >> (i % 8) & 1) != 0;
+        }
+
+        @Override
+        public int type() {
+            return MessageType.WALLS;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            w.begin(type()).u8(cellSize).u8(cols).u8(rows).bytes(bits).end();
+        }
+    }
+
     /** The server doesn't take the connection; it closes with 4000 + code. */
     @Value
     public static class Refused implements ServerMessage {

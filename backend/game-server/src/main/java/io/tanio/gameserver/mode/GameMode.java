@@ -38,10 +38,10 @@ public interface GameMode {
         return false;
     }
 
-    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams, Tag, Domination, Guild War). */
+    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams, Tag, Maze, Domination, Guild War). */
     static boolean isBuilt(Mode mode) {
-        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4 || mode == Mode.TAG || mode == Mode.DOMINATION
-                || mode == Mode.GUILD_WAR;
+        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4 || mode == Mode.TAG || mode == Mode.MAZE
+                || mode == Mode.DOMINATION || mode == Mode.GUILD_WAR;
     }
 
     /** An open mode (every mode but the guild modes). */
@@ -57,8 +57,8 @@ public interface GameMode {
         if (mode == Mode.GUILD_WAR) {
             return new GuildWarMode(world, starters);
         }
-        if (mode == Mode.FFA) {
-            return new FfaMode();
+        if (mode == Mode.FFA || mode == Mode.MAZE) {
+            return new FfaMode(mode); // the walls of Maze are in the world (World.walls)
         }
         if (mode == Mode.TEAMS2 || mode == Mode.TEAMS4) {
             return new TeamsMode(mode, world);

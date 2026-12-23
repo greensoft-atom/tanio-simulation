@@ -30,7 +30,7 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | [protocol-vectors.json](protocol-vectors.json) | made by the code | Every message and two packets as fields and bytes, for the client's tests (`game-protocol.md` §12) |
 | [game-data.md](game-data.md) | v1.0, built | **The game data files**: every field of classes, levels, movement, bullets, drones, buffs, shapes, modes; checks; how to change a value |
 | [ranking.md](ranking.md) | v1.4, built | Results, matches, statistics, leaderboards (periods, seasons), copy of the card, rewards per life in player-service |
-| [game-modes.md](game-modes.md) | v3.6, built up to Domination | FFA, 2/4 Teams, Tag, Maze, Domination, Guild War, Guild Clash; capacity mix |
+| [game-modes.md](game-modes.md) | v3.9, built up to Maze | FFA, 2/4 Teams, Tag, Maze, Domination, Guild War, Guild Clash; capacity mix |
 | [http-api.md](http-api.md) | draft v4.0, started | REST API per service, JWT auth |
 | [database.md](database.md) | design v4.5 | Database rules: schemas, changing tables by hand, transactions, events, sizes, settings, backup |
 | [database-schema.md](database-schema.md) | in SQL files | All 94 tables on one page and how they belong together. The columns are in `backend/<service>/db/schema.sql` |

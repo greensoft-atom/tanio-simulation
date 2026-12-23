@@ -25,7 +25,8 @@ public final class ClientModel {
 
     static {
         int[][] groups = {
-            {MessageType.WELCOME, MessageType.TICK, MessageType.PONG, MessageType.NOTICE, MessageType.REFUSED, MessageType.KICK},
+            {MessageType.WELCOME, MessageType.WALLS, MessageType.TICK, MessageType.PONG, MessageType.NOTICE, MessageType.REFUSED,
+                MessageType.KICK},
             {MessageType.VIEW_RESET},
             {MessageType.ROSTER_ADD},
             {MessageType.TANK_LEAVE, MessageType.SHAPE_LEAVE, MessageType.GEM_LEAVE, MessageType.MINE_LEAVE},
@@ -66,11 +67,18 @@ public final class ClientModel {
     public int ownTankId = -1;
     public boolean welcomed;
     public RoomMessages.Welcome welcome;
+    /** The walls of a Maze room, from the Welcome packet; null in other modes. */
+    public RoomMessages.Walls walls;
 
     void apply(List<ServerMessage> packet) {
         int group = 0;
+        int previous = -1;
         for (ServerMessage m : packet) {
             int type = m.type();
+            if (type == MessageType.WALLS) {
+                assertThat(previous).as("Walls come right after the Welcome").isEqualTo(MessageType.WELCOME);
+            }
+            previous = type;
             if (type != MessageType.DRONES) { // Drones follows its TankEnter, or comes with the updates
                 int g = ORDER.get(type);
                 assertThat(g).as("%s comes too late in the packet %s", MessageType.name(type), FakeConnection.types(packet))
@@ -86,9 +94,12 @@ public final class ClientModel {
             welcomed = true;
             welcome = (RoomMessages.Welcome) m;
             ownTankId = welcome.getYourTankId();
+            walls = null;
             roster.clear();
             guildTags.clear();
             teams.clear();
+        } else if (m instanceof RoomMessages.Walls) {
+            walls = (RoomMessages.Walls) m;
         } else if (m instanceof RoomMessages.ModeState) {
             modeState = (RoomMessages.ModeState) m;
             for (RoomMessages.DominatorState d : modeState.getDominators()) {

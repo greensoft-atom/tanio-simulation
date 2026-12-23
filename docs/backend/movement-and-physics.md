@@ -261,6 +261,24 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
     cost, and a body contact with it does nothing to either side. A push goes away from the hitter's centre. When two tanks ram,
     both damages are applied first, then deaths are resolved. Kills, exp and gems go only to the life that fired, so a bullet of
     an ended life gives no credit.
+19. **Walls** (Maze, D177): after the move of rule 1 and before the border clamp, the tank's circle is pushed out of the wall
+    cells it overlaps. The same code in Java and C#; `Motion.pushOutOfWalls` is the reference, line by line:
+
+    ```
+    two passes; each pass: rows rowOf(z + r) … rowOf(z − r), in each the columns colOf(x − r) … colOf(x + r), at the pass start
+    for a wall cell (minX, minZ, maxX, maxZ):
+      skip it if the centre is beyond a side and the cell behind that side is a wall too   (no corners at the joins of a wall)
+      d² = (x − clamp(x, minX, maxX))² + (z − clamp(z, minZ, maxZ))²;  nothing if d² ≥ r²
+      d² > 0:  n = (centre − nearest point) / d,  depth = r − d
+      d² = 0 (the centre in the cell or on its side): n = the nearest side whose cell behind is open, in the order left, right,
+               bottom, top at a tie, depth = its distance + r; no open side: back to the place before the move, velocity 0
+      centre += n × depth;  if velocity · n < 0: velocity −= n × (velocity · n)            (no speed into the wall)
+    ```
+
+    colOf(x) = ⌊(x + half) / cell⌋, rowOf(z) = ⌊(half − z) / cell⌋ (row 0 at the top). A tank slides along a wall in every direction;
+    a tank moves at most about 1.1 u per tick, so its centre never gets into a wall. Bullets and drones are tested as lines: a
+    move that touches a wall cell ends them. The server sends the place after the move in `BulletEnd`, up to one tick of flight
+    inside the wall; the client knows the walls and may end the picture at the wall.
 
 ## 11. Guide to the files
 

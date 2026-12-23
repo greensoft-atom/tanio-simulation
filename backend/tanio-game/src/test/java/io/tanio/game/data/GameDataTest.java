@@ -24,7 +24,8 @@ class GameDataTest {
         assertThat(DATA.getVersion()).isEqualTo(GameData.readVersion()).isPositive();
         assertThat(DATA.getClasses().all()).hasSize(31);
         assertThat(DATA.getClasses().root().getId()).isEqualTo("SimpleCanon");
-        assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.TAG, Mode.DOMINATION, Mode.GUILD_WAR);
+        assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.TAG, Mode.MAZE, Mode.DOMINATION,
+                Mode.GUILD_WAR);
         assertThat(DATA.mode(Mode.FFA).hasTeams()).isFalse();
         ModeRules.Teams teams = DATA.mode(Mode.TEAMS2).getTeams();
         assertThat(teams.count()).isEqualTo(2);
@@ -48,6 +49,13 @@ class GameDataTest {
         assertThat(tag.getMatch().getTimeLimitSeconds()).isEqualTo(600);
         assertThat(tag.getMatch().getOvertimeSeconds()).isZero();
         assertThat(tag.getBots().isAllowed()).isFalse();
+        ModeRules maze = DATA.mode(Mode.MAZE);
+        assertThat(maze.hasTeams() || maze.isMatch() || maze.getBots().isAllowed()).isFalse();
+        assertThat(maze.getMaze().size() * maze.getMaze().getCellSize()).as("16 cells of 20 u: 320 × 320").isEqualTo(320);
+        assertThat(maze.getMaze().isWall(0, 0)).as("the corners are open").isFalse();
+        assertThat(maze.getMaze().isWall(1, 1)).as("2nd column of the 2nd row from the top").isTrue();
+        assertThat(maze.getSeats()).isEqualTo(16);
+        assertThat(DATA.mode(Mode.FFA).getMaze()).isNull();
         ModeRules domination = DATA.mode(Mode.DOMINATION);
         assertThat(domination.isMatch()).isTrue();
         assertThat(DATA.mode(Mode.TEAMS2).isMatch()).isFalse();

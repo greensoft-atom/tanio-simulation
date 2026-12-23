@@ -120,6 +120,71 @@ class BrokenGameDataTest {
     }
 
     @Test
+    void brokenMaze() throws IOException {
+        ObjectNode file = (ObjectNode) read(Mode.MAZE.file());
+        ObjectNode maze = (ObjectNode) file.get("maze");
+        ArrayNode rows = (ArrayNode) maze.get("rows");
+        rows.set(0, JSON.getNodeFactory().textNode("..x............."));
+        ((ObjectNode) file.get("bots")).put("allowed", true);
+        EnumMap<Mode, ModeRules> modes = new EnumMap<>(DATA.getModes());
+        modes.put(Mode.MAZE, JSON.treeToValue(file, ModeRules.class));
+        ObjectNode ffa = (ObjectNode) read(Mode.FFA.file());
+        ffa.set("maze", maze);
+        modes.put(Mode.FFA, JSON.treeToValue(ffa, ModeRules.class));
+        assertThatThrownBy(new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames())::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/maze.json: maze: no bots")
+                .hasMessageContaining("modes/maze.json: maze.rows: as many cells per row as rows, each '#' (a wall) or '.' (open)")
+                .hasMessageContaining("modes/ffa.json: maze: only and always in Maze");
+
+        ObjectNode closed = (ObjectNode) read(Mode.MAZE.file());
+        ArrayNode closedRows = (ArrayNode) closed.get("maze").get("rows");
+        closedRows.set(0, JSON.getNodeFactory().textNode(".#.............."));
+        closedRows.set(1, JSON.getNodeFactory().textNode("##.###..###.##.."));
+        ((ObjectNode) closed.get("maze")).put("cellSize", 25);
+        modes = new EnumMap<>(DATA.getModes());
+        modes.put(Mode.MAZE, JSON.treeToValue(closed, ModeRules.class));
+        assertThatThrownBy(new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames())::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/maze.json: maze.rows: 4 to 64 rows that cover the map")
+                .hasMessageContaining("modes/maze.json: maze.rows: every open cell can be reached from every other");
+
+        ObjectNode small = (ObjectNode) read(Mode.MAZE.file());
+        small.put("mapHalfSize", 160.5).put("tankBorder", 150);
+        ((ObjectNode) small.get("maze")).put("cellSize", 10);
+        ((ArrayNode) small.get("maze").get("rows")).set(3, JSON.getNodeFactory().textNode("...##.#..#.##.."));
+        modes.put(Mode.MAZE, JSON.treeToValue(small, ModeRules.class));
+        assertThatThrownBy(new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames())::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/maze.json: mapHalfSize: a whole number")
+                .hasMessageContaining("modes/maze.json: maze: tankBorder at least mapHalfSize − cellSize / 4")
+                .hasMessageContaining("modes/maze.json: maze.cellSize: at least 2 × (the largest tank radius + tankSpawn.freeDistance)")
+                .hasMessageContaining("modes/maze.json: maze.rows: as many cells per row as rows");
+
+        ObjectNode noMaze = (ObjectNode) read(Mode.MAZE.file());
+        noMaze.remove("maze");
+        modes.put(Mode.MAZE, JSON.treeToValue(noMaze, ModeRules.class));
+        assertThatThrownBy(new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames())::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/maze.json: maze: only and always in Maze");
+        ObjectNode full = (ObjectNode) read(Mode.MAZE.file());
+        ArrayNode fullRows = (ArrayNode) full.get("maze").get("rows");
+        for (int row = 1; row < 15; row++) {
+            fullRows.set(row, JSON.getNodeFactory().textNode("################"));
+        }
+        modes.put(Mode.MAZE, JSON.treeToValue(full, ModeRules.class));
+        assertThatThrownBy(new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames())::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/maze.json: maze.rows: at least half of the cells are open")
+                .hasMessageContaining("modes/maze.json: maze.rows: every open cell can be reached from every other");
+    }
+
+    @Test
     void brokenMatchAndDominators() throws IOException {
         ObjectNode file = (ObjectNode) read(Mode.DOMINATION.file());
         ObjectNode match = (ObjectNode) file.get("match");

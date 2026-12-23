@@ -57,7 +57,7 @@ public final class CollisionSystem {
         buildGrids();
         Bullets bullets = world.bullets;
         for (int slot = 0; slot < bullets.size(); slot++) {
-            if (!bullets.ended[slot]) { // ended at a base border (BaseSystem)
+            if (!bullets.ended[slot]) { // ended at a base border or a wall (BaseSystem)
                 bullet(slot);
             }
         }

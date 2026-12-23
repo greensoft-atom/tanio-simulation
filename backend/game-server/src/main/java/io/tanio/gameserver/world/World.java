@@ -38,6 +38,8 @@ public final class World {
     public final Shapes shapes;
     public final Gems gems;
     public final Mines mines = new Mines();
+    /** The walls of Maze; {@link Walls#NONE} in every other mode. */
+    public final Walls walls;
     /** Shapes and gems: built again only when one of them changed. */
     public final SpatialGrid staticGrid;
     public boolean staticGridChanged = true;
@@ -63,6 +65,7 @@ public final class World {
         this.random = new SplittableRandom(seed);
         this.shapes = new Shapes(rules.getShapes());
         this.gems = new Gems(rules.getGems());
+        this.walls = Walls.of(rules);
         this.staticGrid = new SpatialGrid(rules.getMapHalfSize(), rules.getShapes() + rules.getGems());
         this.movingGrid = new SpatialGrid(rules.getMapHalfSize(), 1024);
         Arrays.fill(idFreedAt, Long.MIN_VALUE / 2);

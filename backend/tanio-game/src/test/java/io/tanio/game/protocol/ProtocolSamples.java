@@ -37,6 +37,7 @@ import io.tanio.game.protocol.RoomMessages.TeamOfTank;
 import io.tanio.game.protocol.RoomMessages.TeamState;
 import io.tanio.game.protocol.RoomMessages.Tick;
 import io.tanio.game.protocol.RoomMessages.ViewReset;
+import io.tanio.game.protocol.RoomMessages.Walls;
 import io.tanio.game.protocol.RoomMessages.Welcome;
 import io.tanio.game.protocol.RoomMessages.Welcome.Base;
 import io.tanio.game.protocol.SelfMessages.BuffState;
@@ -126,6 +127,11 @@ final class ProtocolSamples {
                         new Base(Codes.TEAM_RED, Values.pos(180), Values.pos(180), Values.pos(240), Values.pos(240)),
                         new Base(Codes.TEAM_GREEN, Values.pos(-240), Values.pos(180), Values.pos(-180), Values.pos(240)),
                         new Base(Codes.TEAM_PURPLE, Values.pos(180), Values.pos(-240), Values.pos(240), Values.pos(-180)))));
+        // Maze: a corner of 4 × 3 cells of 20 u (game-modes.md §11); the real map is 16 × 16
+        samples.put("Walls", Walls.of(20, new boolean[][] {
+            {false, false, false, false},
+            {false, true, true, false},
+            {false, true, false, false}}));
         samples.put("Refused", new Refused(Codes.Refuse.TICKET_EXPIRED.code(), "The ticket expired"));
         samples.put("Kick", new Kick(Codes.Kick.IDLE.code(), "Idle for too long"));
         samples.put("Tick", new Tick(1_000_001, 258));

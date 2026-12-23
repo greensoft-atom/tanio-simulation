@@ -152,8 +152,8 @@ seed and the same inputs gives the same result:
 | 1 | Inbox | joins, takeovers, lost connections; commands (`AddStat`, `ChooseClass`, `ChooseBuff`, `Respawn`, `UseItem`, `QuickChat`, `Emote`, `GuildCommand`, `Leave`) in arrival order |
 | 2 | Inputs | `BotBrain` sets the input of each bot (right after the inbox); one input per human tank from its buffer (`game-protocol.md` §8.1) |
 | 3 | Weapons | reload clocks with the time left over (D87); volleys with rounded origin, aim and speed (`game-protocol.md` §3.4); recoil into the velocity; drones appear and come back |
-| 4 | Movement | velocity and position of each tank (`movement-and-physics.md` §10, rule 1), border |
-| 5 | Projectiles | bullet positions from their start tick (formula of `movement-and-physics.md` §3); drones (rule 12); bullets end by lifetime and range, and enemy shots at the border of a base (2 Teams) |
+| 4 | Movement | velocity and position of each tank (`movement-and-physics.md` §10, rule 1), out of the walls (Maze, rule 19), border |
+| 5 | Projectiles | bullet positions from their start tick (formula of `movement-and-physics.md` §3); drones (rule 12); bullets end by lifetime and range, and enemy shots at the border of a base (2 Teams) or at a wall (Maze) |
 | 6 | Collisions | grid of 16 u cells; bullets as moving circles, tested over the whole path of the tick (rule 3); pairs that start to touch (rule 4) |
 | 7 | Damage | contacts in a fixed order: bullets by id, then drones, then bodies. Penetration, push, kill credit, exp for kills and shapes |
 | 8 | Health | regeneration after 5 s without damage; end of the spawn protection; the bases hurt enemies and heal their team (2 Teams) |

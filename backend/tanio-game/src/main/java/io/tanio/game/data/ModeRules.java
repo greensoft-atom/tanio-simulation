@@ -37,6 +37,8 @@ public class ModeRules {
     GuildMatch guildMatch;
     /** Guild War (D165): the KILLS goal; null in every other mode. */
     Kills kills;
+    /** Maze (game-modes.md §11, D177): the walls; null in every other mode. */
+    Maze maze;
 
     public boolean hasTeams() {
         return teams != null;
@@ -139,6 +141,31 @@ public class ModeRules {
         int showUpPercent;
     }
 
+    /**
+     * The walls of Maze (D177): a square grid of square cells over the whole map, static for the life of a room. The game-server
+     * sends it in the Welcome packet (message Walls), so a new layout needs no new client.
+     */
+    @Value
+    public static class Maze {
+        static final char WALL = '#';
+        static final char OPEN = '.';
+
+        /** The side of a cell in u: a cell holds the largest tank and shape. */
+        int cellSize;
+        /** The rows of the grid from the top of the map (+z) down, each from the left (−x): '#' a wall, '.' open. */
+        List<String> rows;
+
+        /** Cells per side. */
+        public int size() {
+            return rows.size();
+        }
+
+        /** @param row from the top (+z); col from the left (−x) */
+        public boolean isWall(int col, int row) {
+            return rows.get(row).charAt(col) == WALL;
+        }
+    }
+
     /** The KILLS goal of Guild War: the first side to perPlayer × the players of a side (the larger side) wins. */
     @Value
     public static class Kills {
@@ -188,6 +215,7 @@ public class ModeRules {
         problems.check(mode == expected, file, "mode must be " + expected);
         problems.check(mapHalfSize > 0 && mapHalfSize <= 500 && tankBorder > 0 && tankBorder < mapHalfSize, file,
                 "mapHalfSize up to 500 (positions are sent as ±511 u), tankBorder inside the map");
+        problems.check(mapHalfSize == Math.rint(mapHalfSize), file, "mapHalfSize: a whole number (the Welcome sends it as one)");
         problems.check(seats >= 1 && seats <= 200 && softCap >= 1 && softCap <= seats, file,
                 "seats 1 to 200 (tank ids are one byte, with room for bots), softCap 1 to seats");
         problems.check(shapes >= 0 && shapes <= 65535 && gems >= 0 && gems <= 255, file,
@@ -222,6 +250,62 @@ public class ModeRules {
         if (kills != null) {
             problems.check(kills.perPlayer >= 1 && kills.perPlayer <= 100, file, "kills.perPlayer: 1 to 100");
         }
+        problems.check((maze != null) == (expected == Mode.MAZE), file, "maze: only and always in Maze");
+        if (maze != null) {
+            checkMaze(file, problems);
+        }
+    }
+
+    private void checkMaze(String file, Problems problems) {
+        problems.check(bots == null || !bots.allowed, file, "maze: no bots (they would need ways around the walls)");
+        problems.check(maze.cellSize >= 10 && maze.cellSize <= 40, file, "maze.cellSize: 10 to 40 u");
+        problems.check(tankBorder >= mapHalfSize - maze.cellSize / 4.0, file,
+                "maze: tankBorder at least mapHalfSize − cellSize / 4, so a tank reaches the middle of every cell at the edge");
+        int n = maze.rows == null ? 0 : maze.rows.size();
+        problems.check(n >= 4 && n <= 64 && n * maze.cellSize == 2 * mapHalfSize, file,
+                "maze.rows: 4 to 64 rows that cover the map: rows × cellSize = 2 × mapHalfSize");
+        if (n == 0) {
+            return;
+        }
+        boolean square = true;
+        int open = 0;
+        for (String row : maze.rows) {
+            square &= row != null && row.length() == n && row.chars().allMatch(c -> c == Maze.WALL || c == Maze.OPEN);
+            open += row == null ? 0 : (int) row.chars().filter(c -> c == Maze.OPEN).count();
+        }
+        problems.check(square, file, "maze.rows: as many cells per row as rows, each '#' (a wall) or '.' (open)");
+        if (!square) {
+            return;
+        }
+        problems.check(2 * open >= n * n, file, "maze.rows: at least half of the cells are open");
+        problems.check(open > 0 && reachable(n) == open, file, "maze.rows: every open cell can be reached from every other");
+    }
+
+    /** The open cells that can be reached from the first one, side by side (not across a corner). */
+    private int reachable(int n) {
+        boolean[] seen = new boolean[n * n];
+        int[] queue = new int[n * n];
+        int head = 0;
+        int tail = 0;
+        for (int i = 0; i < n * n && tail == 0; i++) {
+            if (!maze.isWall(i % n, i / n)) {
+                seen[i] = true;
+                queue[tail++] = i;
+            }
+        }
+        int[][] sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (head < tail) {
+            int cell = queue[head++];
+            for (int[] side : sides) {
+                int col = cell % n + side[0];
+                int row = cell / n + side[1];
+                if (col >= 0 && col < n && row >= 0 && row < n && !seen[row * n + col] && !maze.isWall(col, row)) {
+                    seen[row * n + col] = true;
+                    queue[tail++] = row * n + col;
+                }
+            }
+        }
+        return tail;
     }
 
     private void checkGuildMatch(String file, Problems problems) {

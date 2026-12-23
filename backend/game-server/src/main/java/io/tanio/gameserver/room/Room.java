@@ -146,7 +146,8 @@ public final class Room {
         }
         this.bots = new Bots(world, sim);
         this.packets = new PacketBuilder(world, sim.progression(), sim.items(), leaderboard,
-                new RoomInfo(id, mode.id(), (int) rules.getMapHalfSize(), data.getVersion(), GRACE_SECONDS, bases(rules)));
+                new RoomInfo(id, mode.id(), (int) rules.getMapHalfSize(), data.getVersion(), GRACE_SECONDS, bases(rules),
+                        world.walls.none() ? null : world.walls.message()));
         this.slowTickNanos = manager.settings().getSlowTickNanos();
         world.now = clock.instant();
         sim.fillNewWorld();

@@ -10,7 +10,8 @@ import java.util.List;
 
 /**
  * Step 10 of the tick and the free places (realtime-and-rooms.md §3): shapes come back at once, gems 10–20 s after they were
- * taken, each at a random place away from other things and from tanks. Tanks spawn where no fight is. Bots: step 2c.
+ * taken, each at a random place away from other things and from tanks. Tanks spawn where no fight is. Bots: step 2c. In Maze
+ * nothing is placed on a wall (D177).
  */
 public final class SpawnSystem {
 
@@ -70,7 +71,8 @@ public final class SpawnSystem {
     /**
      * A place for a tank of this radius: no shape or gem within freeDistance and no tank within tankDistance; after `tries`
      * tries the tank distance becomes tankDistanceLater, and after twice as many tries only shapes and gems count. In a team
-     * mode the place is inside the team's base (game-modes.md §6), else anywhere on the map.
+     * mode the place is inside the team's base (game-modes.md §6), else anywhere on the map. In Maze the tank keeps freeDistance
+     * to the walls too; if no try was free of walls, it starts in the middle of a random open cell.
      *
      * @return {x, z}
      */
@@ -90,9 +92,13 @@ public final class SpawnSystem {
             }
             double tankDistance = attempt < spawn.getTries() ? spawn.getTankDistance()
                     : attempt < 2 * spawn.getTries() ? spawn.getTankDistanceLater() : 0;
-            if (isFreeOfThings(x, z, radius + spawn.getFreeDistance(), -1, -1) && isFreeOfTanks(x, z, tankDistance)) {
+            if (!world.walls.touchesCircle(x, z, radius + spawn.getFreeDistance())
+                    && isFreeOfThings(x, z, radius + spawn.getFreeDistance(), -1, -1) && isFreeOfTanks(x, z, tankDistance)) {
                 break;
             }
+        }
+        if (world.walls.touchesCircle(x, z, radius)) {
+            return world.walls.openCellCentre(world.random);
         }
         return new double[] {x, z};
     }
@@ -106,7 +112,7 @@ public final class SpawnSystem {
         for (int attempt = 0; attempt < THING_TRIES; attempt++) {
             x = randomIn(limit);
             z = randomIn(limit);
-            if (inABase(x, z, half)) {
+            if (isOffLimits(x, z, half)) {
                 continue;
             }
             if (isFreeOfThings(x, z, half + rules.getShapeFreeDistance(), slot, -1)
@@ -114,8 +120,8 @@ public final class SpawnSystem {
                 break;
             }
         }
-        if (inABase(x, z, half)) {
-            double[] outside = outsideBases(limit, half);
+        if (isOffLimits(x, z, half)) {
+            double[] outside = freePlace(limit, half);
             x = outside[0];
             z = outside[1];
         }
@@ -134,7 +140,7 @@ public final class SpawnSystem {
         for (int attempt = 0; attempt < THING_TRIES; attempt++) {
             x = randomIn(limit);
             z = randomIn(limit);
-            if (inABase(x, z, gemHalf)) {
+            if (isOffLimits(x, z, gemHalf)) {
                 continue;
             }
             if (isFreeOfThings(x, z, gemHalf + rules.getShapeFreeDistance(), -1, gem)
@@ -142,8 +148,8 @@ public final class SpawnSystem {
                 break;
             }
         }
-        if (inABase(x, z, gemHalf)) {
-            double[] outside = outsideBases(limit, gemHalf);
+        if (isOffLimits(x, z, gemHalf)) {
+            double[] outside = freePlace(limit, gemHalf);
             x = outside[0];
             z = outside[1];
         }
@@ -194,7 +200,11 @@ public final class SpawnSystem {
         return max <= min ? (min + max) / 2 : min + world.random.nextDouble() * (max - min);
     }
 
-    /** Whether a thing of this half size at (x, z) would touch a base: shapes and gems stay out of them. */
+    /** Whether a thing of this half size at (x, z) would touch a base or a wall: shapes and gems stay out of them. */
+    private boolean isOffLimits(double x, double z, double half) {
+        return inABase(x, z, half) || world.walls.touchesSquare(x, z, half);
+    }
+
     private boolean inABase(double x, double z, double half) {
         if (!rules.hasTeams()) {
             return false;
@@ -207,17 +217,20 @@ public final class SpawnSystem {
         return false;
     }
 
-    /** Any place outside the bases, when no free place was found: the bases cover only a small part of the map. */
-    private double[] outsideBases(double limit, double half) {
+    /**
+     * Any place outside the bases and walls, when no free place was found: the bases cover only a small part of the map, the
+     * walls at most half of it. The middle of an open cell is the last resort.
+     */
+    private double[] freePlace(double limit, double half) {
         double x = 0;
         double z = 0;
         for (int attempt = 0; attempt < 1000; attempt++) {
             x = randomIn(limit);
             z = randomIn(limit);
-            if (!inABase(x, z, half)) {
-                break;
+            if (!isOffLimits(x, z, half)) {
+                return new double[] {x, z};
             }
         }
-        return new double[] {x, z};
+        return world.walls.none() ? new double[] {x, z} : world.walls.openCellCentre(world.random);
     }
 }

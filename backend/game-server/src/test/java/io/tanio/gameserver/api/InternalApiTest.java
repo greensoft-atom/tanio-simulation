@@ -168,7 +168,7 @@ class InternalApiTest {
         assertThat(status.at("/switches/modes")).isEmpty();
         assertThat(status.at("/switches/botsEnabled").asBoolean()).isFalse();
         assertThat(status.at("/playable").toString()).as("what the node can run, also while the switch is off")
-                .isEqualTo("[\"FFA\",\"TEAMS2\",\"TEAMS4\",\"TAG\",\"DOMINATION\",\"GUILD_WAR\"]");
+                .isEqualTo("[\"FFA\",\"TEAMS2\",\"TEAMS4\",\"TAG\",\"MAZE\",\"DOMINATION\",\"GUILD_WAR\"]");
         assertThat(status.at("/maxRooms").asInt()).as("tanio.game.max-rooms of the kit: the lobby opens no room on a node that has them all")
                 .isEqualTo(4);
         assertThat(status.at("/ioDelayMs").isNumber()).as("the lobby places no new players on a node whose I/O is behind").isTrue();

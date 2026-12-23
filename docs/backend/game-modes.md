@@ -1,8 +1,8 @@
 # Game Modes
 
-Status: **DESIGN v3.8**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
+Status: **DESIGN v3.9**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
 D162 (4 Teams, §7; built in step 4d, D170), D163 (match rooms and Domination, §8; built in step 4e, D171), D165 (Guild War
-rooms, §9; built in step 4g, D174) and D166 (Tag, §10; built in step 4h, D176).
+rooms, §9; built in step 4g, D174) and D166 (Tag, §10; built in step 4h, D176; Maze, §11, D177).
 Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
 tuned by playtests.
 
@@ -14,7 +14,7 @@ tuned by playtests.
 | **2 Teams** | 2 (Blue, Red) | 20 (10 + 10) | 400 × 400, bases in 2 corners | endless; per-life score | yes, in the team base | yes |
 | **4 Teams** | 4 (Blue, Red, Green, Purple) | 24 (4 × 6) | 480 × 480, base in each corner | endless | yes, in the team base | yes |
 | **Tag** | 2 | 20 | 400 × 400 | a match: ends when one team holds all players, or after 10 min (larger team wins) | a killed player respawns **in the killer's team** | yes, plus a win bonus |
-| **Maze** | none | 16 | 320 × 320, wall grid from a layout file | endless | yes | yes |
+| **Maze** | none | 16 | 320 × 320, a grid of walls (§11) | endless | yes | yes |
 | **Domination** | 2 | 20 | 480 × 480, 4 dominators | a match: a team controlling all 4 dominators for 60 s, or holding the most at 15 min | yes, in the team base | yes, plus a win bonus |
 | **Guild War** | 2 guilds | 10 (5 + 5), up to 20 (10 + 10) in challenges and tournaments | 400 × 400, a base per guild | a match: first to 30 kills (10 v 10: 60), or the most kills at 10 min, then 2 min overtime (§9; the Domination rule set comes later) | yes, after 5 s, in the guild's base | yes, plus guild rewards |
 | **Guild Clash** | 4 guilds | 20 (4 × 5) | 480 × 480, a base per guild, 1 dominator in the centre | a match: first to 100 points or 10 min | yes, in the guild's base | yes, plus guild rewards |
@@ -47,8 +47,8 @@ interface GameMode {
 - Endless modes (FFA, Teams, Maze) report a **life result** per life.
 - Match modes (Tag, Domination, Guild War, Guild Clash) also report a **match result** (team, win/loss, duration, guildId
   per participant) when the match ends. Team results feed guild exp and treasury (`guild.md` §3). The room then resets and starts a new match after a 15 s intermission.
-- Maze walls are static colliders in the spatial hash. Bullets stop at walls. The layout files are
-  shared with the client.
+- Maze walls are a static grid of the mode file: tanks are pushed out of them, shots end at them. The game-server sends
+  the grid in the Welcome packet, so a new layout needs no new client (§11, D177).
 
 ## 3. Capacity mix at 2,000 CCU (planning assumption)
 
@@ -253,3 +253,26 @@ no base defense, a match that doesn't count), `TagModeTest` (two tanks that kill
 end, no tag outside a match), `MatchTest`, `GameDataTest`, `BrokenGameDataTest`, `ProtocolVectorsTest`. The game data version
 stays: the new file and field change nothing for the client of the other modes; a node of an older release doesn't list `TAG` in
 `playable`.
+
+## 11. Maze (Phase 4, step 4h, D166; as built: D177)
+
+Free for all on a smaller map with walls: corridors and open places, easier to ambush and be ambushed.
+
+| Rule | As built, in `modes/maze.json` |
+|---|---|
+| Room | 320 × 320 (`mapHalfSize` 160), 16 seats (the lobby fills up to 14), 150 shapes, 8 gems, no bots (they would need ways around the walls, D47); no teams, no matches: life results as in FFA |
+| Walls | `maze.rows`: 16 rows of 16 cells of 20 u (`maze.cellSize`), from the top of the map (+z) down, each from the left (−x); `#` a wall, `.` open. The first layout has 72 walls (28 %), is the same when turned around or mirrored, and has no dead ends |
+| Checks | at the start (`GameData`): only and always in Maze; rows × cellSize = the map (a whole number of u); 4 to 64 rows, as many cells per row; cellSize 10 to 40 u, at least 2 × (the largest tank radius + tankSpawn.freeDistance) and 2 × the largest shape or gem; tankBorder at least mapHalfSize − cellSize / 4; at least half of the cells open; every open cell can be reached from every other; no bots |
+| Tanks | after each move a tank is pushed out of the walls it overlaps, and its speed into the wall becomes 0, so it slides along it in every direction, also over the joins of a wall's cells (`movement-and-physics.md` §10, rule 19, the same code in the client) |
+| Shots | a bullet or drone whose move of the tick touches a wall ends there (bullets in `BulletEnd`, drones come back after a reload), also a new bullet whose way from the tank's centre to the muzzle touches one and a drone whose line from its tank does: no shots through a wall, as at a base border (§6) |
+| Not stopped | mine blasts, ramming and the view: the view box sees over walls, as in the original game |
+| Places | tanks start at freeDistance (5 u) from walls, shapes and gems don't touch them; if no try is free, the middle of a random open cell |
+| Protocol | mode 5; `Walls` (0x47, `game-protocol.md` §5.1) right after the `Welcome`: the grid as a bitmap. The game data version stays |
+| Switch | `mode.MAZE.enabled` (starts at 0): an admin opens it at about 800 players online (§4) |
+
+**As built (step 4h, D177)**: `ModeRules.Maze` (the grid and its checks), `world/Walls` (cells, circle, square and way tests, an
+open cell, the message), `World.walls` (`Walls.NONE` in the other modes), `Motion.pushOutOfWalls` (rule 19), `BaseSystem.shots`
+(walls stop shots like base borders), `SpawnSystem` (no place on a wall), `FfaMode` for Maze, `RoomMessages.Walls` and `RoomInfo`.
+Tests: `WallsTest` (also the exact sides), `MazeTest` (sliding, the joins of a wall in four directions, a centre inside a wall
+and inside a block, a bullet and a muzzle at a wall, drones, places), `MazeRoomTest` (the Welcome packet, lives away from walls,
+life results), `GameDataTest`, `BrokenGameDataTest`, `ProtocolVectorsTest`.

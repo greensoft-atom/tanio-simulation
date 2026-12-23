@@ -118,11 +118,14 @@ public final class PacketBuilder {
         long tick = world.tick;
         boolean thin = !welcome && v.lag(tick) > SLOW_LAG_TICKS && tick % 4 != 0;
 
-        // 1 Tick, Pong, Notice (the Welcome packet replaces the first tick packet)
+        // 1 Tick, Pong, Notice (the Welcome packet replaces the first tick packet; in Maze its Walls follow the Welcome)
         if (welcome) {
             new RoomMessages.Welcome(Protocol.VERSION, Protocol.TICK_RATE, tick, room.getModeId(), room.getMapHalfSize(), room.getRoomId(),
                     own.id, room.getGraceSeconds(), room.getGameDataVersion(), own.profile.getClassMask(), own.team, room.getBases())
                     .write(w);
+            if (room.getWalls() != null) {
+                room.getWalls().write(w);
+            }
         } else {
             RoomMessages.Tick.write(w, tick, own.inputs.ackSeq());
             for (int i = 0; i < v.pongCount(); i++) {

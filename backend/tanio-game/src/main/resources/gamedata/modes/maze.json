@@ -1,0 +1,36 @@
+{
+  "mode": "MAZE",
+  "mapHalfSize": 160,
+  "tankBorder": 159,
+  "seats": 16,
+  "softCap": 14,
+  "respawn": true,
+  "shapes": 150,
+  "shapeFreeDistance": 3,
+  "shapeTankDistance": 15,
+  "gems": 8,
+  "gemRespawnSeconds": {"min": 10, "max": 20},
+  "tankSpawn": {"freeDistance": 5, "tankDistance": 30, "tankDistanceLater": 15, "tries": 50},
+  "bots": {"allowed": false, "joinSeconds": {"min": 2, "max": 5}},
+  "maze": {
+    "cellSize": 20,
+    "rows": [
+      "................",
+      ".##.###..###.##.",
+      ".#............#.",
+      "...##.#..#.##...",
+      ".#.#........#.#.",
+      ".#...##..##...#.",
+      ".###........###.",
+      "......#..#......",
+      "......#..#......",
+      ".###........###.",
+      ".#...##..##...#.",
+      ".#.#........#.#.",
+      "...##.#..#.##...",
+      ".#............#.",
+      ".##.###..###.##.",
+      "................"
+    ]
+  }
+}
