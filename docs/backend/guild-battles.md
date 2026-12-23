@@ -172,6 +172,18 @@ DRAFT → REGISTRATION (tournament) → RUNNING → CLOSING → FINISHED
 | Pushes | `notify` with `CONTEST_*` kinds to the guilds that take part; broad news as system posts |
 | Schema | `contest_entry`: the index `(contest_id, points)`; `contest_bracket`: `status` (`WAITING`, `DUE`, `PLAYING`, `DECIDED`) and `decided_at` (a decided slot without a winner: both out); `contest_prize` stays one row per guild (the season's tier and top-10 prizes added up) |
 
+**As built (step 5d part 1, D184)**: the engine, the season contest, the admin endpoints and the admin page's Contests screen.
+Part 2 adds the player endpoints.
+
+| Part | As built |
+|---|---|
+| Engine | `ContestEngine`, run by `ContestJob` every 30 s (`tanio.lobby.contests-every`) under the job lock `contests`. Per run: the season contest, at most 10 contests to close, 200 prize rows to pay and 10 contests to finish. Each step locks the contest row or the prize row and checks its status first; a step that fails waits for the next run without holding up the others |
+| Pay | the treasury income `CONTEST` with the contest id as the reference, once per guild and contest (the ledger's unique key), outside the daily cap; the box `ContestRewardIssued {contestId, reward, expiresAt}` (paid + `boxDays`) per player; `notify CONTEST_PRIZE {contestId, name, place, treasuryBlue, box}` to the members of an active guild |
+| News | the end: title "(name): the results", the first three as "[TAG] Name" ("No guild was placed." without), shown 14 days; the cancel: "(name): cancelled". The Korean texts use the English name if the contest has no Korean one |
+| Admin | `GET /contests?limit=&cursor=` · `GET /contests/{id}` (with `prizeRows`, `prizesPaid`) · `PUT /contests/{id} {name?, prizes?, reason}` · `POST /contests/{id}/cancel {reason}` · `GET /contests/{id}/standings` (the first 100 places) (`administration.md` §4.5). From the close on, a contest can't change (`CONTEST_ENDED`) |
+| Prizes | checked when saved: `places` at most 100, every value 0 to 1,000,000 blue gems, `tiers` only in a season, a `box` that gives something within player-service's limits, `boxDays` 1 to 60; unknown parts are refused with their name |
+| Settings | `contest.enabled` (0/1, 0 at the start), `contest.close-after-minutes` (30, 0–1440), `contest.season-min-wars` (10, 1–1000); change file `2026-12-23_contests.sql` |
+
 ### 5.1 Season
 
 Runs for the leaderboard season (4 weeks, D47). Final order = guild rating. A guild needs ≥ 10 ranked
@@ -198,6 +210,17 @@ after a crash without moving a rating twice.
 |---|---|
 | The contest | while contests are on, `ContestJob` makes the `SEASON` contest of the running season (`season_key` unique) with the default prizes of §6; made during a season, it still places by the whole season. An admin may change its prizes while it runs |
 | The close | when the season is over and no guild match that started before its end is open any more (at the latest 30 min after the end, `contest.close-after-minutes`): placed = the active guilds with ≥ 10 ranked wars in the season row (`contest.season-min-wars`), by the season rating, then more ranked wars, then the guild id; tier prizes plus the top 10, added up per guild; a box only if the contest has one (for the players of the guild who played a rated war in the season); the news post `season-S3` with the first three |
+
+**As built (step 5d part 1, D184)**, the season contest:
+
+| Rule | As built |
+|---|---|
+| Made | by the engine while `contest.enabled` is 1, for the running season only: name "Season S3" / "시즌 S3", the default prizes (§6), from the first game day of the season to the first of the next |
+| Wait | a rated guild match made before the end that is still `CREATED` or `RESERVED` holds the close back, `contest.close-after-minutes` at most; the places are the season rows as written, so a late close places the same |
+| Places | `contest_entry` with `final_place` and `points` = the season rating; the tier of that rating for the tier prize |
+| Box players | the guild's starters with `played` in a rated, finished guild match that ended in the season |
+| Cancel | a cancelled season contest isn't made again; the season data (points, ratings, boards) go on |
+| First day | the lobby's `season.first-day` is fixed once it has made a season contest (also a cancelled one): the contests keep the days and keys of the calendar they were made by |
 
 ### 5.2 Points event
 

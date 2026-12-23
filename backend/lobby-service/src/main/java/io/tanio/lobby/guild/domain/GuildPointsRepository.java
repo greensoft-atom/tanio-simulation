@@ -1,6 +1,7 @@
 package io.tanio.lobby.guild.domain;
 
 import java.util.List;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -33,6 +34,15 @@ public interface GuildPointsRepository extends JpaRepository<GuildPoints, GuildP
     @Query(nativeQuery = true, value = "SELECT p.guild_id, p.points, p.ranked_wars FROM guild_points p JOIN guild g ON g.id = p.guild_id"
             + " WHERE p.period_key = :period AND p.points > 0 AND g.status = 'ACTIVE' ORDER BY p.points DESC, p.guild_id LIMIT :rows")
     List<Object[]> top(@Param("period") String period, @Param("rows") int rows);
+
+    /**
+     * The order of a season contest (D184): the season rows of active guilds with a season rating and at least minWars ranked wars,
+     * by the rating, then more ranked wars, then the guild id.
+     */
+    @Query("select p from GuildPoints p, Guild g where g.id = p.guildId and g.status = io.tanio.lobby.guild.domain.GuildStatus.ACTIVE"
+            + " and p.periodKey = :season and p.rankedWars >= :minWars and p.rating is not null"
+            + " order by p.rating desc, p.rankedWars desc, p.guildId")
+    List<GuildPoints> seasonOrder(@Param("season") String season, @Param("minWars") int minWars, Pageable limit);
 
     /** Weekly rows are kept 13 weeks (database-schema.md §6.3); week keys sort like their weeks. */
     @Modifying

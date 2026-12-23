@@ -127,6 +127,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `GUILD_CHALLENGE_GONE` | 409 | the challenge isn't open any more (ran out, declined, cancelled, accepted; an agreed one can't be cancelled from its time on), or it isn't to or from your guild |
 | `GUILD_CHALLENGE_NOW` · `GUILD_CHALLENGE_NOT_YET` | 409 | `…/agree`: a challenge for now isn't agreed, it is started with a ready squad · `squad.accept`: a challenge at a time that isn't agreed yet, or more than 5 min before its time (D183) |
 | `GUILD_MATCH_NOT_FOUND` · `GUILD_MATCH_ENDED` | 404 · 409 | admin endpoints: no such guild match · it ended already. `GUILD_MATCH_ENDED` also in `squad.failed`: an admin ended the match while its room opened |
+| `CONTEST_NOT_FOUND` · `CONTEST_ENDED` | 404 · 409 | admin endpoints of contests (D184): no such contest · it is closing, finished or cancelled, so it can't change |
 | `GUILD_NAME_INVALID` · `GUILD_NAME_NOT_ALLOWED` | 400 | guild name or tag: not the format of `guild.md` §7.1 · a blocked word |
 | `GUILD_NAME_TAKEN` · `GUILD_TAG_TAKEN` | 409 | another guild has this name or tag (without case) |
 | `GUILD_LEVEL_TOO_LOW` | 409 | creating below `guild.create-level`, or joining below the guild's lowest level |

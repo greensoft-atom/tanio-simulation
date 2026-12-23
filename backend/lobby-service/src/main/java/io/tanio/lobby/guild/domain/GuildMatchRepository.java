@@ -38,6 +38,15 @@ public interface GuildMatchRepository extends JpaRepository<GuildMatch, Long> {
             + " WHERE s.guild_id = :guildId AND s.treasury_reward > 0 AND m.ended_at >= :from AND m.ended_at < :to")
     int paidOf(@Param("guildId") long guildId, @Param("from") Instant from, @Param("to") Instant to);
 
+    /** For the close of a season (D184): a rated guild match made before the end is still open, so its result may still come. */
+    boolean existsByRatedTrueAndStatusInAndCreatedAtBefore(Collection<GuildMatchStatus> statuses, Instant before);
+
+    /** For the box of a season contest (D184): the starters of the guild who played a rated war that ended in this time. */
+    @Query(nativeQuery = true, value = "SELECT DISTINCT p.account_id FROM guild_match_side s JOIN guild_match m ON m.id = s.guild_match_id"
+            + " JOIN guild_match_player p ON p.guild_match_id = m.id AND p.team = s.team WHERE s.guild_id = :guildId AND m.rated"
+            + " AND m.status = 'FINISHED' AND m.ended_at >= :from AND m.ended_at < :to AND p.played")
+    List<Number> ratedPlayersOf(@Param("guildId") long guildId, @Param("from") Instant from, @Param("to") Instant to);
+
     /** For the admin: the guild matches of a guild, newest first, below an id. */
     @Query(nativeQuery = true, value = "SELECT m.* FROM guild_match m JOIN guild_match_side s ON s.guild_match_id = m.id"
             + " WHERE s.guild_id = :guildId AND m.id < :before ORDER BY m.id DESC LIMIT :rows")

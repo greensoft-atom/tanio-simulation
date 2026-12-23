@@ -310,7 +310,7 @@ CREATE TABLE contest (
   registration_closes_at DATETIME(3) NULL,
   starts_at              DATETIME(3) NOT NULL,
   ends_at                DATETIME(3) NOT NULL,
-  status                 VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- DRAFT, REGISTRATION, RUNNING, FINISHED, CANCELLED
+  status                 VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- DRAFT, REGISTRATION, RUNNING, CLOSING, FINISHED, CANCELLED
   created_by             BIGINT NULL,
   created_at             DATETIME(3) NOT NULL,
   PRIMARY KEY (id),
@@ -328,6 +328,7 @@ CREATE TABLE contest_entry (
   registered_at DATETIME(3) NOT NULL,
   PRIMARY KEY (contest_id, guild_id),
   KEY ix_guild_id (guild_id),
+  KEY ix_contest_id_points (contest_id, points),  -- the standings of a points event
   CONSTRAINT fk_contest_entry_contest_id FOREIGN KEY (contest_id) REFERENCES contest(id)
 );
 
@@ -351,6 +352,8 @@ CREATE TABLE contest_bracket (
   wins_b          INT NOT NULL DEFAULT 0,
   winner_guild_id BIGINT NULL,
   starts_at       DATETIME(3) NOT NULL,
+  status          VARCHAR(16) COLLATE ascii_bin NOT NULL DEFAULT 'WAITING',  -- WAITING, DUE, PLAYING, DECIDED
+  decided_at      DATETIME(3) NULL,                                          -- decided without a winner: both are out
   PRIMARY KEY (contest_id, round, slot),
   CONSTRAINT fk_contest_bracket_contest_id FOREIGN KEY (contest_id) REFERENCES contest(id)
 );

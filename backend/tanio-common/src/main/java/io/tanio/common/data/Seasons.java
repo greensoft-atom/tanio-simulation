@@ -44,6 +44,19 @@ public class Seasons {
         return (int) (ChronoUnit.DAYS.between(first, day) / DAYS + 1);
     }
 
+    /** @return the first game day of season 1, 2, …; empty for 0 or while the setting isn't a date */
+    public Optional<LocalDate> firstDayOf(int number) {
+        if (number < 1) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(LocalDate.parse(firstDay.get()).plusDays((long) DAYS * (number - 1)));
+        } catch (DateTimeParseException e) {
+            complain("season.first-day isn't a date like \"2027-01-04\": " + firstDay.get() + ". Nothing counts in a season");
+            return Optional.empty();
+        }
+    }
+
     /** @return the key of the season of a game day, empty before the first season */
     public Optional<String> key(LocalDate day) {
         int number = number(day);

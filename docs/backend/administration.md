@@ -74,7 +74,7 @@ still works for up to 30 minutes.
 
 ## 4. The endpoints
 
-All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game, 7 more for guild contests in Phase 5.
+All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game, 9 more for guild contests in Phase 5.
 
 ### 4.1 In every service (written once, in `tanio-common`)
 
@@ -226,7 +226,11 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 | `GET /guild-matches/{id}` · `POST /guild-matches/{id}/void` ✔ | one guild match with its sides and starters (played, kills, seconds) · `{reason}`: end an open match as `VOID` (`ADMIN`) without rating or rewards; a later result changes nothing in the lobby; its squads form again. `GUILD_MATCH_ENDED` for a match that ended; audit `GUILD_MATCH_VOID` with the guilds |
 | `GET /squads` · `POST /squads/{id}/break` ✔ | the Guild War squads in memory, the oldest first (guild, opener, size, state, members with card and ready, queued since, guild match) · `{reason}`: end a squad, every member gets `squad.gone BROKEN` and the guild `squad.closed`; a match it plays goes on; answer `{broken}`; audit `SQUAD_BREAK` |
 | `POST /guilds/send-cards` ✔ | `{reason, leavers?}`: sends every active and disbanded guild and the members of the active ones to player-service and ranking again (`GuildChanged`, `GuildMembershipChanged`, `guild.md` §9), one transaction per guild; `leavers: true` also sends "in no guild" for every player who left a guild since step 4f (many events: after a rollback of the lobby or a restored database). Answer `{guilds, members, leavers}`; audit `GUILD_CARDS`. **Once after deploying step 4f**; harmless to repeat |
-| Contests (Phase 5): `GET`, `POST` `/contests` · `PUT /contests/{id}` · `POST /contests/{id}/publish` · `…/cancel` · `GET /contests/{id}/standings` · `POST /contests/{id}/bracket/{round}/{slot}/decide` · `…/replay` | create and run contests (`guild-battles.md` §5, D184, D186) |
+| `GET /contests?limit=&cursor=` · `GET /contests/{id}` ✔ | contests (step 5d, D184) of every status, newest first: type, season key, name, status, stat policy, times, rules and prizes · one contest, with `prizeRows` (one per placed guild, from the close on) and `prizesPaid` |
+| `PUT /contests/{id}` ✔ | `{name?, prizes?, reason}`: a new name (`{en, ko?}`, 1–60 characters each) or new prizes (checked as in `guild-battles.md` §5) of a contest that hasn't closed; `CONTEST_ENDED` from the close on. Answer: the contest as `GET`; audit `CONTEST_UPDATE` with the old and new values. Step 5e adds the rest of a draft |
+| `POST /contests/{id}/cancel` ✔ | `{reason}`: a contest that hasn't closed ends without places or prizes; a news post `contest-<id>-cancel` unless it was a draft. A cancelled season contest isn't made again; audit `CONTEST_CANCEL` with the old status |
+| `GET /contests/{id}/standings` ✔ | the first 100 places: of a running season the order now (season rating, ranked wars, tier) with the prize each would get; from the close the places as written, with the prize, the box and when it was paid |
+| Later contests (5e, 5f): `POST /contests` · `POST /contests/{id}/publish` · `POST /contests/{id}/bracket/{round}/{slot}/decide` · `…/replay` | create and run points events and tournaments (`guild-battles.md` §5, D185, D186) |
 
 ### 4.6 game-server: commands on the server ✔ (step 2b)
 
@@ -345,6 +349,7 @@ A current Chrome, Edge or Firefox; nothing is loaded from the internet, so it wo
 | Offers, Quests, Campaigns, News | the list with an Edit button: the JSON of one thing, changed and sent back complete with `PUT`; New: a template for `POST` |
 | Switches | every setting of each service; change one with its value (a number, or a text like `1.2.0`). On top, `season.first-day` of ranking and the lobby in one form, ranking first (D182) |
 | Guilds | search → one guild: the treasury with its ledger, its guild matches (void an open one) and challenges; rename, a new leader, a correction of the treasury, disband; send all guild cards again |
+| Contests | the list → one contest: its details, standings or places (with prizes and when they were paid); a new name or new prizes and the cancel until its close (step 5d, D184) |
 | Lobby | a notice to everybody online; open sockets (close one); parties (break one); Guild War squads (break one) |
 | Events | the dead events of each service; send one again |
 | History | the admin history of each service, filtered by target or admin |

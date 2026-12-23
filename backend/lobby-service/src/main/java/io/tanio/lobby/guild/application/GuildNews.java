@@ -30,8 +30,8 @@ public final class GuildNews {
     }
 
     /**
-     * notify {kind, data} to some players: GUILD_INVITE, GUILD_REQUEST, GUILD_ACCEPTED, GUILD_KICKED, GUILD_CHALLENGE (lobby.md
-     * §3).
+     * notify {kind, data} to some players: GUILD_INVITE, GUILD_REQUEST, GUILD_ACCEPTED, GUILD_KICKED, the GUILD_CHALLENGE kinds, and
+     * CONTEST_PRIZE of the contest engine (lobby.md §3).
      */
     @Value
     public static class Notify {

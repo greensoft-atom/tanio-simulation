@@ -27,7 +27,8 @@ final class CodeRules {
             "io.tanio.player.wallet.domain.WalletReason", "io.tanio.player.progression.domain.UnlockSource",
             "io.tanio.player.payment.domain.OrderStatus", "io.tanio.player.liveops.domain.CampaignKind",
             "io.tanio.player.liveops.domain.NewsCategory", "io.tanio.player.liveops.domain.NewsStatus",
-            "io.tanio.player.liveops.domain.QuestKind", "io.tanio.player.liveops.domain.QuestObjective");
+            "io.tanio.player.liveops.domain.QuestKind", "io.tanio.player.liveops.domain.QuestObjective",
+            "io.tanio.lobby.guild.domain.GuildTier", "io.tanio.lobby.guild.domain.StatPolicy");
     /** What each layer may use inside its own module. */
     private static final Map<String, List<String>> LAYERS = new HashMap<>();
     /** tanio-game is plain Java (D112): the game-server and the tools of the client need nothing else from it. */
@@ -47,7 +48,7 @@ final class CodeRules {
         MODULES.put("identity", Arrays.asList("admin", "account"));
         MODULES.put("player", Arrays.asList(
                 "events", "admin", "me", "liveops", "payment", "shop", "progression", "wallet", "profile"));
-        MODULES.put("lobby", Arrays.asList("events", "admin", "live", "play", "guild", "social", "game"));
+        MODULES.put("lobby", Arrays.asList("events", "admin", "contest", "live", "play", "guild", "social", "game"));
         MODULES.put("ranking", Arrays.asList("events", "admin", "results", "stats", "boards"));
         LAYERS.put("api", Arrays.asList("api", "application", "domain"));
         LAYERS.put("infra", Arrays.asList("infra", "application", "domain"));

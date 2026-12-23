@@ -18,6 +18,9 @@ class SeasonsTest {
         assertThat(seasons.key(LocalDate.parse("2027-01-18"))).contains("S2");
         assertThat(seasons.number(LocalDate.parse("2027-12-20"))).as("13 × 28 = 364 days later").isEqualTo(14);
         assertThat(new Seasons(() -> "soon").number(LocalDate.parse("2027-01-18"))).as("not a date: no season").isZero();
+        assertThat(seasons.firstDayOf(2)).contains(LocalDate.parse("2027-01-18"));
+        assertThat(seasons.firstDayOf(0)).isEmpty();
+        assertThat(new Seasons(() -> "soon").firstDayOf(1)).isEmpty();
     }
 
     @Test

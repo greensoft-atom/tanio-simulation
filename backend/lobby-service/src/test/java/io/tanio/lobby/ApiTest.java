@@ -27,7 +27,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 @TestPropertySource(properties = {"tanio.game.poll-every=1h",
         "tanio.game.nodes[0].id=1", "tanio.game.nodes[0].url=http://node-1.test:9101",
         "tanio.game.nodes[1].id=2", "tanio.game.nodes[1].url=http://node-2.test:9102",
-        "tanio.game.ticket-secret=" + ApiTest.TICKET_SECRET, "tanio.lobby.presence-every=1h"})
+        "tanio.game.ticket-secret=" + ApiTest.TICKET_SECRET, "tanio.lobby.presence-every=1h",
+        "tanio.lobby.contests-every=PT1H"})
 abstract class ApiTest extends ServiceTest {
 
     static final long ADMIN = 999_999;

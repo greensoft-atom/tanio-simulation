@@ -26,6 +26,9 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('guild.treasury-daily-cap',       '1000', NOW(3)),  -- income from matches per guild and game day
   ('guild.treasury-member-hours',    '24', NOW(3)),  -- a member that long earns for the treasury and may get payouts
   ('guild.payout-daily-cap',         '1000', NOW(3)),  -- blue gems an account may get from payouts per game day, all guilds
+  ('contest.enabled',                '0',  NOW(3)),  -- 1: the lobby makes the season contest; running contests go on either way (D184)
+  ('contest.close-after-minutes',    '30', NOW(3)),  -- a season closes at the latest so long after its end, open guild matches or not
+  ('contest.season-min-wars',        '10', NOW(3)),  -- ranked wars in the season that a guild needs to be placed
   ('season.first-day', '"2026-12-21"', NOW(3));  -- a Monday, the value of ranking-service (D182): the admin page sets both
 
 -- 20 guild levels: exp to the next level = 1000 x level, member limit 20 + 2 per level (at most 50),

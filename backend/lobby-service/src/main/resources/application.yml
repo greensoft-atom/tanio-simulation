@@ -43,6 +43,7 @@ tanio.lobby:
   offline-after: 10s      # a closed socket: ONLINE or AWAY for this long, then OFFLINE
   presence-every: 1s      # presence worked out and pushed, sockets checked
   push-every: 1s          # one presence push per account at most this often
+  contests-every: PT30S   # the contest engine (guild-battles.md §5, D184); ISO-8601
 
 tanio.purge.rules:
   inbox: {table: processed_event, time: processed_at, days: 14}

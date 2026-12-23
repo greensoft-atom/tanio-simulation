@@ -68,6 +68,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 @NeedsMySql
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"spring.main.banner-mode=off",
         "tanio.internal-token=test-token", "tanio.events.every=1h", "tanio.game.poll-every=1h", "tanio.lobby.presence-every=1h",
+        "tanio.lobby.contests-every=PT1H",
         "tanio.game.nodes[0].id=1", "tanio.game.nodes[0].url=http://node-1.test:9101", "tanio.game.ticket-secret=" + ApiTest.TICKET_SECRET})
 @Import({LobbySocketTest.Config.class, FakeNodes.class, FakeProfiles.class, FakeGuildFees.class})
 class LobbySocketTest {

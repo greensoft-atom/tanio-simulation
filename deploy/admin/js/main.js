@@ -4,6 +4,7 @@ import * as api from './api.js';
 import {clear, el, errorText, link, onShowAgain, toast} from './ui.js';
 import * as accounts from './screens/accounts.js';
 import * as content from './screens/content.js';
+import * as contests from './screens/contests.js';
 import * as guilds from './screens/guilds.js';
 import * as history from './screens/history.js';
 import * as lobby from './screens/lobby.js';
@@ -31,6 +32,8 @@ const SCREENS = [
   {name: 'guilds', label: 'Guilds', show: guilds.list},
   {name: 'guild', show: guilds.one},
   {name: 'guild-match', show: guilds.match},
+  {name: 'contests', label: 'Contests', show: contests.list},
+  {name: 'contest', show: contests.one},
   {name: 'lobby', label: 'Lobby', show: lobby.show},
   {name: 'events', label: 'Events', show: history.events},
   {name: 'audit', label: 'History', show: history.audit},

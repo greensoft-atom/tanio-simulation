@@ -263,6 +263,26 @@ public class GuildTreasury {
         guilds.updated(guild);
     }
 
+    /**
+     * A contest prize (guild-battles.md §5, D184): outside the daily cap, once per contest (ledger reason CONTEST, ref the contest
+     * id). In the caller's transaction; locks the guild.
+     *
+     * @return false if the guild is gone: it gets nothing
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean contestPrize(long guildId, long amount, long contestId) {
+        Guild guild = guilds.guilds.lockById(guildId).filter(Guild::isActive).orElse(null);
+        if (guild == null) {
+            return false;
+        }
+        String ref = Long.toString(contestId);
+        if (amount > 0 && !ledger.existsByGuildIdAndReasonAndRefId(guildId, TreasuryReason.CONTEST, ref)) {
+            book(guild, amount, TreasuryReason.CONTEST, ref);
+            guilds.updated(guild);
+        }
+        return true;
+    }
+
     /** The balance of an active guild, locked: the first step of a correction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public long lockBalance(long guildId) {
