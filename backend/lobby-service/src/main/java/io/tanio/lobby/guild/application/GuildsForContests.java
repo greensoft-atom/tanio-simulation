@@ -1,5 +1,6 @@
 package io.tanio.lobby.guild.application;
 
+import io.tanio.common.error.ApiException;
 import io.tanio.lobby.guild.domain.Guild;
 import io.tanio.lobby.guild.domain.GuildMatchRepository;
 import io.tanio.lobby.guild.domain.GuildMatchStatus;
@@ -8,6 +9,7 @@ import io.tanio.lobby.guild.domain.GuildMemberRepository;
 import io.tanio.lobby.guild.domain.GuildPoints;
 import io.tanio.lobby.guild.domain.GuildPointsRepository;
 import io.tanio.lobby.guild.domain.GuildRepository;
+import io.tanio.lobby.guild.domain.GuildStatus;
 import io.tanio.lobby.guild.domain.GuildTier;
 import java.time.Instant;
 import java.util.Arrays;
@@ -23,12 +25,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * What the contests (module contest, D184, D185) read of the guilds: the order of a season, the guild matches of a season, members,
- * badges, active guilds. Reads only, in the caller's transaction if it has one, except {@link #lockForPoints} (the guild's lock for the
- * counting of points events); the treasury income is {@link GuildTreasury#contestPrize}.
+ * What the contests (module contest, D184 to D186) read of the guilds: the order of a season, the guild matches of a season, members,
+ * badges, active guilds, ratings; in the caller's transaction if it has one. It writes only the tournament marks of a guild (its two
+ * columns, {@link #enterTournament}, {@link #leaveTournament}, {@link #endTournament}) and takes the guild's lock for the counting of
+ * points events ({@link #lockForPoints}); the treasury income is {@link GuildTreasury#contestPrize}.
  */
 @Service
 @RequiredArgsConstructor
@@ -40,6 +44,7 @@ public class GuildsForContests {
     private final GuildMatchRepository matches;
     private final GuildMemberRepository members;
     private final GuildRepository guilds;
+    private final GuildRatings ratings;
 
     /** A guild's row of a season: its rating after its last rated war of the season, and its ranked wars in it. */
     @Value
@@ -96,6 +101,57 @@ public class GuildsForContests {
     /** Which of these guilds are active. */
     public Set<Long> activeOf(Collection<Long> guildIds) {
         return guilds.findAllById(guildIds).stream().filter(Guild::isActive).map(Guild::getId).collect(Collectors.toSet());
+    }
+
+    /** A player's place in an active guild: the guild, whether they lead it (leader or a vice), its level. */
+    @Value
+    public static class Place {
+        long guildId;
+        boolean leads;
+        int level;
+    }
+
+    public Optional<Place> placeOf(long accountId) {
+        return members.findById(accountId).flatMap(m -> guilds.findById(m.getGuildId()).filter(Guild::isActive)
+                .map(g -> new Place(g.getId(), m.getRole().leads(), g.getLevel())));
+    }
+
+    /** When these players joined the guild; one who isn't a member of it is missing. */
+    public Map<Long, Instant> joinedAt(long guildId, Collection<Long> accountIds) {
+        return members.findByGuildIdAndAccountIdIn(guildId, accountIds).stream()
+                .collect(Collectors.toMap(GuildMember::getAccountId, GuildMember::getJoinedAt));
+    }
+
+    /** The ratings of these guilds in the season of this moment (D182): 1,000 before their first rated war. */
+    public Map<Long, Integer> ratings(Collection<Long> guildIds, Instant at) {
+        return ratings.of(guildIds, ratings.season(at));
+    }
+
+    /**
+     * The check-in of a tournament (D186): it is busy in the tournament (no queue, no challenge) until it is out or this time. An
+     * update of the two columns only (see {@link GuildRepository#enterTournament}). @return false for a guild that is gone
+     * @throws ApiException GUILD_IN_TOURNAMENT if it checked in to another tournament that goes on
+     */
+    public boolean enterTournament(long guildId, long contestId, Instant until, Instant now) {
+        if (guilds.enterTournament(guildId, contestId, until, now) == 1) {
+            return true;
+        }
+        if (!guilds.statusOf(guildId).filter(GuildStatus.ACTIVE::equals).isPresent()) {
+            return false;
+        }
+        Long other = guilds.tournamentIdOf(guildId).orElse(null);
+        throw new ApiException(HttpStatus.CONFLICT, "GUILD_IN_TOURNAMENT", "The guild plays in tournament " + other
+                + ": it can't check in to another one");
+    }
+
+    /** The guild is out of the tournament, or withdrew: it may queue and challenge again. */
+    public void leaveTournament(long guildId, long contestId) {
+        guilds.leaveTournament(guildId, contestId);
+    }
+
+    /** The end or the cancel of a tournament: every guild in it is free again. @return how many */
+    public int endTournament(long contestId) {
+        return guilds.endTournament(contestId);
     }
 
     /** The guild of a player, if it is in one. */

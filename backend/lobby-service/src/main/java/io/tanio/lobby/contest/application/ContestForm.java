@@ -18,7 +18,13 @@ public class ContestForm {
     JsonNode prizes;
     Integer minGuildLevel;
     Instant startsAt;
+    /** A points event; a tournament's end follows from its start and size. */
     Instant endsAt;
+    /** A tournament: 8, 16 or 32. */
+    Integer maxGuilds;
+    /** A tournament: registration from … to …, at least 30 minutes before the start. */
+    Instant registrationOpensAt;
+    Instant registrationClosesAt;
 
     boolean isEmpty() {
         return name == null && prizes == null && !changesTheDraft();
@@ -26,6 +32,10 @@ public class ContestForm {
 
     /** It changes what only a draft may change. */
     boolean changesTheDraft() {
-        return rules != null || minGuildLevel != null || startsAt != null || endsAt != null;
+        return rules != null || minGuildLevel != null || startsAt != null || endsAt != null || hasTournamentParts();
+    }
+
+    boolean hasTournamentParts() {
+        return maxGuilds != null || registrationOpensAt != null || registrationClosesAt != null;
     }
 }

@@ -6,14 +6,14 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * A new contest, a draft (guild-battles.md §5.2): a points event needs name, rules, startsAt and endsAt; the prizes and the level have
- * defaults.
+ * A new contest, a draft (guild-battles.md §5.2, §5.3): a points event needs name, rules, startsAt and endsAt; a tournament name, rules,
+ * maxGuilds, the registration and startsAt. The prizes and the level have defaults.
  */
 @Getter
 @Setter
 class ContestCreateRequest extends ContestChangeRequest {
 
-    @Schema(description = "POINTS (tournaments come with step 5f; the lobby makes the SEASON contest itself)", example = "POINTS")
+    @Schema(description = "POINTS or TOURNAMENT (the lobby makes the SEASON contest itself)", example = "POINTS")
     @NotNull
     private String type;
 }

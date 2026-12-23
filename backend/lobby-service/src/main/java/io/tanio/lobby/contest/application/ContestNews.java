@@ -1,9 +1,12 @@
 package io.tanio.lobby.contest.application;
 
 import io.tanio.common.events.SystemNewsRequested;
+import io.tanio.game.data.RuleSet;
 import io.tanio.lobby.contest.domain.Contest;
 import io.tanio.lobby.contest.domain.ContestType;
 import io.tanio.lobby.contest.domain.PointsRules;
+import io.tanio.lobby.contest.domain.TournamentRules;
+import io.tanio.lobby.guild.domain.StatPolicy;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -65,6 +68,29 @@ final class ContestNews {
                 contest.getEndsAt(), null);
     }
 
+    /** The registration of a tournament: its size, rules and times; shown until its start. */
+    /** @param memberHours how long a player of a roster must be in the guild (guild.treasury-member-hours) */
+    static SystemNewsRequested registration(Contest contest, Map<String, String> name, TournamentRules rules, long memberHours) {
+        int size = rules.getPlayersPerSide();
+        long checkInFrom = TournamentRules.CHECK_IN_OPENS.toMinutes();
+        long checkInTo = TournamentRules.SEATING.toMinutes();
+        boolean kills = rules.getRuleSet() == RuleSet.KILLS;
+        boolean equal = rules.getStatPolicy() == StatPolicy.EQUAL;
+        String en = "A tournament of " + contest.getMaxGuilds() + " guilds, " + size + " a side, " + (kills ? "Kills" : "Domination")
+                + ", " + (equal ? "equal stats" : "normal stats") + ". Leaders and vices register a roster of " + size + " to "
+                + (size + TournamentRules.SUBSTITUTES) + " members (in the guild for " + memberHours + " h) from "
+                + TIME.format(contest.getRegistrationOpensAt()) + " to " + TIME.format(contest.getRegistrationClosesAt())
+                + " UTC, and check in " + checkInFrom + " to " + checkInTo + " minutes before the start at "
+                + TIME.format(contest.getStartsAt()) + " UTC.";
+        String ko = contest.getMaxGuilds() + "개 길드 토너먼트, " + size + "대" + size + ", " + (kills ? "킬전" : "점령전") + ", "
+                + (equal ? "동일 능력치" : "일반 능력치") + ". 길드장과 부길드장이 " + TIME.format(contest.getRegistrationOpensAt()) + " – "
+                + TIME.format(contest.getRegistrationClosesAt()) + " UTC에 " + size + "~" + (size + TournamentRules.SUBSTITUTES)
+                + "명의 명단(가입 " + memberHours + "시간 이상)을 등록하고, " + TIME.format(contest.getStartsAt()) + " UTC 시작 " + checkInFrom
+                + "분 전부터 " + checkInTo + "분 전까지 체크인합니다.";
+        return new SystemNewsRequested(openKey(contest), CATEGORY, texts(name.get("en"), korean(name)), texts(en, ko), false, null,
+                contest.getStartsAt(), null);
+    }
+
     /** "kills, wins and score": the parts that give points. */
     private static String counted(PointsRules rules, String kills, String wins, String score) {
         List<String> parts = new ArrayList<>();
@@ -85,6 +111,15 @@ final class ContestNews {
         return new SystemNewsRequested("contest-" + contest.getId() + "-cancel", CATEGORY, texts(name.get("en") + ": cancelled",
                 korean(name) + ": 취소"), texts("This contest is cancelled. It gives no prizes.",
                 "이 대회는 취소되었습니다. 상품은 지급되지 않습니다."), false, null, now.plus(SHOWN),
+                Collections.singletonList(openKey(contest)));
+    }
+
+    /** A tournament with fewer than 4 guilds checked in at its seating is cancelled; the post of its registration ends. */
+    static SystemNewsRequested tooFew(Contest contest, Map<String, String> name, int guilds, Instant now) {
+        return new SystemNewsRequested("contest-" + contest.getId() + "-cancel", CATEGORY, texts(name.get("en") + ": cancelled",
+                korean(name) + ": 취소"), texts("Only " + guilds + " guilds checked in, fewer than " + TournamentRules.MIN_GUILDS
+                + ": the tournament is cancelled. It gives no prizes.", "체크인한 길드가 " + guilds + "개로 " + TournamentRules.MIN_GUILDS
+                + "개보다 적어 토너먼트가 취소되었습니다. 상품은 지급되지 않습니다."), false, null, now.plus(SHOWN),
                 Collections.singletonList(openKey(contest)));
     }
 

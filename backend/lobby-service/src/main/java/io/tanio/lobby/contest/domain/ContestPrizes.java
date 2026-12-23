@@ -50,6 +50,15 @@ public class ContestPrizes {
                 Collections.unmodifiableMap(tiers), null, DEFAULT_BOX_DAYS);
     }
 
+    /**
+     * The default prizes of a tournament (§6): 10,000 and 6,000, 3,000 for each semi-final loser (both 3rd), 1,500 for each quarter-
+     * final loser (5th); no box.
+     */
+    public static ContestPrizes tournamentDefault() {
+        return new ContestPrizes(Arrays.asList(10_000L, 6_000L, 3_000L, 3_000L, 1_500L, 1_500L, 1_500L, 1_500L), Collections.emptyMap(),
+                null, DEFAULT_BOX_DAYS);
+    }
+
     /** The default prizes of a points event (§6): 5,000, 3,000, 2,000, then 1,000 to the 10th; no box. */
     public static ContestPrizes pointsDefault() {
         return new ContestPrizes(Arrays.asList(5_000L, 3_000L, 2_000L, 1_000L, 1_000L, 1_000L, 1_000L, 1_000L, 1_000L, 1_000L),

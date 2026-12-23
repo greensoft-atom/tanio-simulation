@@ -48,6 +48,8 @@ import org.springframework.stereotype.Service;
  *
  * <ol>
  * <li>while contests are on, the SEASON contest of the running season is made (season_key is unique)</li>
+ * <li>a tournament in REGISTRATION is seated 5 min before its start: the checked-in guilds and the bracket, or cancelled with fewer
+ *     than 4 ({@link Tournaments#seatDue})</li>
  * <li>a RUNNING contest whose end has come closes: its places and one prize row per placed guild, with CLOSING, in one transaction.
  *     A season waits until no guild match made before its end is open (its result may still count), at most close-after-minutes; a
  *     points event closes 10 min after its window</li>
@@ -73,6 +75,7 @@ public class ContestEngine {
     private final ContestPrizeRepository prizes;
     private final ContestMemberScoreRepository scores;
     private final GuildsForContests guilds;
+    private final Tournaments tournaments;
     private final GuildTreasury treasury;
     private final ContestSettings settings;
     private final Seasons seasons;
@@ -101,6 +104,7 @@ public class ContestEngine {
         Instant now = clock.instant();
         List<String> done = new ArrayList<>();
         step("the season contest", () -> makeSeason(now).ifPresent(key -> done.add("made " + key)));
+        step("the seating", () -> count(done, "seated", tournaments.seatDue(now)));
         step("the close", () -> count(done, "closed", closeDue(now)));
         step("the prizes", () -> count(done, "paid", pay(now)));
         step("the end", () -> count(done, "finished", finish(now)));

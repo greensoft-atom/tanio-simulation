@@ -80,6 +80,8 @@ public class GuildChallenges {
             if (to.getId() == from) {
                 throw new ApiException(HttpStatus.CONFLICT, "GUILD_CHALLENGE_SELF", "A guild can't challenge itself");
             }
+            Guilds.checkNotInTournament(mine.getGuild(), now);
+            Guilds.checkNotInTournament(to, now);
             if (challenges.isPending(from, to.getId(), now)) {
                 throw new ApiException(HttpStatus.CONFLICT, "GUILD_CHALLENGE_OPEN", "There's an open or agreed challenge to this guild"
                         + " already");
@@ -118,6 +120,9 @@ public class GuildChallenges {
             if (c.getToGuildId() != mine.getGuild().getId()) {
                 throw gone();
             }
+            Guilds.checkNotInTournament(mine.getGuild(), guilds.now());
+            Guild from = guilds.guilds.findById(c.getFromGuildId()).orElseThrow(Guilds::guildNotFound); // not locked: only read
+            Guilds.checkNotInTournament(from, guilds.now());
             if (!c.isScheduled()) {
                 throw new ApiException(HttpStatus.CONFLICT, "GUILD_CHALLENGE_NOW", "This challenge is for now: start it with a ready"
                         + " squad");

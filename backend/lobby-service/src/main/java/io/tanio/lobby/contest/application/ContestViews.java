@@ -35,10 +35,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
- * The contests for the players (guild-battles.md §5, D184, D185): the list (running, coming, the last 10 ended) and one contest with
- * its rules, prizes, standings, my guild and (a points event) my points. Drafts are nobody's business but the admin's. The order of a
- * running season is read at most every 30 s per lobby (it reads every season row), and gives my guild's place too, also beyond the
- * first 100.
+ * The contests for the players (guild-battles.md §5, D184, D185, D186): the list (running, coming, the last 10 ended) and one contest
+ * with its rules, prizes, standings, my guild and (a points event) my points, (a tournament) its entries, my entry and its bracket.
+ * Drafts are nobody's business but the admin's. The order of a running season is read at most every 30 s per lobby (it reads every
+ * season row), and gives my guild's place too, also beyond the first 100.
  */
 @Service
 @RequiredArgsConstructor
@@ -59,6 +59,7 @@ public class ContestViews {
     private final GuildsForContests guilds;
     private final Contests admin;
     private final ContestEngine engine;
+    private final Tournaments tournaments;
     private final ContestSettings settings;
     private final Json json;
     private final Transactions transactions;
@@ -105,6 +106,12 @@ public class ContestViews {
         MyGuild myGuild;
         /** A points event: my points, for the guild of my first points (0 before them); else null. */
         Long myPoints;
+        /** A tournament: the entries in the order of registration, without rosters; else null. */
+        List<Tournaments.EntryInfo> entries;
+        /** A tournament: my guild's entry with its roster; null without one. */
+        Tournaments.EntryInfo myEntry;
+        /** A tournament: every slot from the seating on, round by round (empty before); else null. */
+        List<Tournaments.SlotInfo> bracket;
     }
 
     /** My guild in a contest. */
@@ -186,7 +193,14 @@ public class ContestViews {
             }
             Long myPoints = c.getType() != ContestType.POINTS ? null
                     : scores.findById(new ContestMemberScore.Key(c.getId(), me)).map(ContestMemberScore::getPoints).orElse(0L);
-            return new ContestView(card(c), json.tree(c.getRules()), json.tree(c.getPrizes()), standings, mine, myPoints);
+            if (c.getType() != ContestType.TOURNAMENT) {
+                return new ContestView(card(c), json.tree(c.getRules()), json.tree(c.getPrizes()), standings, mine, myPoints, null,
+                        null, null);
+            }
+            Long myGuild = guilds.guildOf(me).orElse(null);
+            return new ContestView(card(c), json.tree(c.getRules()), json.tree(c.getPrizes()), standings, mine, null,
+                    tournaments.entries(c, false), myGuild == null ? null : tournaments.entry(c, myGuild, true),
+                    tournaments.bracket(c.getId()));
         });
     }
 

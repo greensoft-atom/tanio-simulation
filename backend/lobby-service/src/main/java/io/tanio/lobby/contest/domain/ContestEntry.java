@@ -46,6 +46,30 @@ public class ContestEntry extends AssignedIdEntity<ContestEntry.Key> {
         return e;
     }
 
+    /** The registration of a guild for a tournament (D186); a guild after the first max_guilds waits. */
+    public static ContestEntry registered(long contestId, long guildId, Instant now) {
+        ContestEntry e = new ContestEntry();
+        e.contestId = contestId;
+        e.guildId = guildId;
+        e.status = ContestEntryStatus.REGISTERED;
+        e.registeredAt = now;
+        return e;
+    }
+
+    public void checkedIn() {
+        status = ContestEntryStatus.CHECKED_IN;
+    }
+
+    /** It took a place of the bracket with this seed (1 is the best). */
+    public void seated(int seedNumber) {
+        status = ContestEntryStatus.ACTIVE;
+        seed = seedNumber;
+    }
+
+    public void out() {
+        status = ContestEntryStatus.OUT;
+    }
+
     /** The close of a points event: its place, or out (a guild that is gone). */
     public void closed(Integer place) {
         finalPlace = place;

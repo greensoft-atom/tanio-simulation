@@ -10,6 +10,7 @@ import io.tanio.common.web.PageResponse;
 import io.tanio.lobby.admin.application.AdminContestService;
 import io.tanio.lobby.contest.application.ContestInfo;
 import io.tanio.lobby.contest.application.ContestStanding;
+import io.tanio.lobby.contest.application.Tournaments;
 import java.util.List;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
@@ -23,8 +24,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * docs/backend/administration.md, section 4.5, steps 5d and 5e: guild contests (D184, D185). The lobby makes the season contest itself;
- * the admin makes points events (a draft, then publish); tournaments come in step 5f.
+ * docs/backend/administration.md, section 4.5, steps 5d to 5f: guild contests (D184, D185, D186). The lobby makes the season contest
+ * itself; the admin makes points events and tournaments (a draft, then publish).
  */
 @Tag(name = "admin: contests")
 @RestController
@@ -53,7 +54,19 @@ public class AdminContestController {
         return contests.standings(id);
     }
 
-    @Operation(summary = "A new points event, a draft: players see it from its publish on")
+    @Operation(summary = "A tournament's entries in the order of registration, with their rosters (substitutes last) and seeds")
+    @GetMapping("/{id}/entries")
+    List<Tournaments.EntryInfo> entries(@PathVariable("id") long id) {
+        return contests.entries(id);
+    }
+
+    @Operation(summary = "A tournament's bracket from the seating on, round by round")
+    @GetMapping("/{id}/bracket")
+    List<Tournaments.SlotInfo> bracket(@PathVariable("id") long id) {
+        return contests.bracket(id);
+    }
+
+    @Operation(summary = "A new points event or tournament, a draft: players see it from its publish on")
     @PostMapping
     ContestInfo create(@CurrentAccount Long adminId, @Valid @RequestBody ContestCreateRequest request, HttpServletRequest http) {
         return contests.create(AdminCall.of(adminId, http, request), request.getType(), request.form());
@@ -67,8 +80,8 @@ public class AdminContestController {
         return contests.change(AdminCall.of(adminId, http, request), id, request.form());
     }
 
-    @Operation(summary = "Publish a draft points event: it runs (counting inside its window) with a news post; CONTEST_OFF while"
-            + " contest.enabled is 0")
+    @Operation(summary = "Publish a draft with a news post: a points event runs (counting inside its window), a tournament opens its"
+            + " registration (VALIDATION_FAILED if it is over); CONTEST_OFF while contest.enabled is 0")
     @PostMapping("/{id}/publish")
     ContestInfo publish(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ReasonRequest request,
             HttpServletRequest http) {

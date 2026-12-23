@@ -17,7 +17,9 @@ import io.tanio.lobby.contest.domain.ContestRepository;
 import io.tanio.lobby.contest.domain.ContestStatus;
 import io.tanio.lobby.contest.domain.ContestType;
 import io.tanio.lobby.contest.domain.PointsRules;
+import io.tanio.lobby.contest.domain.TournamentRules;
 import io.tanio.lobby.guild.application.GuildBadge;
+import io.tanio.lobby.guild.application.GuildSettings;
 import io.tanio.lobby.guild.application.GuildsForContests;
 import io.tanio.lobby.guild.application.GuildsForContests.SeasonRow;
 import io.tanio.lobby.guild.domain.GuildTier;
@@ -56,12 +58,15 @@ public class Contests {
     static final int MAX_GUILD_LEVEL = 20;
     /** The longest window of a points event. */
     static final Duration MAX_WINDOW = Duration.ofDays(14);
+    /** A tournament starts at most this far ahead. */
+    static final Duration MAX_AHEAD = Duration.ofDays(60);
     /** The entries read at once for the standings of a running points event (guilds that are gone are skipped). */
     private static final int PAGE = 200;
     private static final List<String> LANGUAGES = Arrays.asList("en", "ko");
 
     private final ContestRepository contests;
     private final ContestEntryRepository entries;
+    private final GuildSettings guildSettings;
     private final ContestPrizeRepository prizes;
     private final GuildsForContests guilds;
     private final ContestSettings settings;
@@ -86,20 +91,23 @@ public class Contests {
     }
 
     /**
-     * A new points event (§5.2), a draft until it is published; it may be made while contests are off. Tournaments come with step
-     * 5f, and the lobby makes the season contest itself. Without prizes it gets the default ones (§6), without a level level 1.
+     * A new points event (§5.2) or tournament (§5.3), a draft until it is published; it may be made while contests are off. The lobby
+     * makes the season contest itself. Without prizes it gets the default ones (§6), without a level level 1.
      *
      * @throws ApiException VALIDATION_FAILED
      */
     public ContestInfo create(String type, ContestForm form, long adminId) {
         if (ContestType.TOURNAMENT.name().equals(type)) {
-            throw invalid("Tournaments come with step 5f");
+            return createTournament(form, adminId);
         }
         if (!ContestType.POINTS.name().equals(type)) {
-            throw invalid("type: POINTS (the lobby makes the SEASON contest itself)");
+            throw invalid("type: POINTS or TOURNAMENT (the lobby makes the SEASON contest itself)");
         }
         if (form.getName() == null || form.getRules() == null || form.getStartsAt() == null || form.getEndsAt() == null) {
             throw invalid("A points event needs name, rules, startsAt and endsAt");
+        }
+        if (form.hasTournamentParts()) {
+            throw invalid("maxGuilds and the registration are for tournaments");
         }
         Instant now = clock.instant();
         window(form.getStartsAt(), form.getEndsAt(), now);
@@ -109,6 +117,28 @@ public class Contests {
         int level = level(form.getMinGuildLevel() == null ? 1 : form.getMinGuildLevel());
         return transactions.run(() -> info(contests.saveAndFlush(Contest.points(nameText, rulesText, given.toJson().toString(), level,
                 form.getStartsAt(), form.getEndsAt(), adminId, now))));
+    }
+
+    /** A tournament: its end is planned from its start and size (the last game of the final). */
+    private ContestInfo createTournament(ContestForm form, long adminId) {
+        if (form.getName() == null || form.getRules() == null || form.getMaxGuilds() == null || form.getRegistrationOpensAt() == null
+                || form.getRegistrationClosesAt() == null || form.getStartsAt() == null) {
+            throw invalid("A tournament needs name, rules, maxGuilds, registrationOpensAt, registrationClosesAt and startsAt");
+        }
+        if (form.getEndsAt() != null) {
+            throw invalid("endsAt: a tournament's end follows from its start and size");
+        }
+        Instant now = clock.instant();
+        schedule(form.getRegistrationOpensAt(), form.getRegistrationClosesAt(), form.getStartsAt(), now);
+        String nameText = json.write(name(form.getName()));
+        TournamentRules rules = tournamentRules(form.getRules());
+        int size = size(form.getMaxGuilds());
+        ContestPrizes given = form.getPrizes() == null ? ContestPrizes.tournamentDefault()
+                : prizes(form.getPrizes(), ContestType.TOURNAMENT);
+        int level = level(form.getMinGuildLevel() == null ? 1 : form.getMinGuildLevel());
+        return transactions.run(() -> info(contests.saveAndFlush(Contest.tournament(nameText, rules.toJson().toString(),
+                given.toJson().toString(), rules.getStatPolicy(), level, size, form.getRegistrationOpensAt(),
+                form.getRegistrationClosesAt(), form.getStartsAt(), TournamentRules.plannedEnd(form.getStartsAt(), size), adminId, now))));
     }
 
     /**
@@ -121,7 +151,7 @@ public class Contests {
      */
     public ContestInfo change(long contestId, ContestForm form) {
         if (form.isEmpty()) {
-            throw invalid("Give what changes: name, prizes; of a draft also rules, minGuildLevel, startsAt, endsAt");
+            throw invalid("Give what changes: name, prizes; of a draft also rules, minGuildLevel and its times");
         }
         String nameText = form.getName() == null ? null : json.write(name(form.getName()));
         return transactions.run(() -> {
@@ -131,23 +161,55 @@ public class Contests {
             }
             ContestInfo before = info(c);
             String prizesText = form.getPrizes() == null ? null : prizes(form.getPrizes(), c.getType()).toJson().toString();
-            String rulesText = form.getRules() == null ? null : rules(form.getRules()).toJson().toString();
-            Integer level = form.getMinGuildLevel() == null ? null : level(form.getMinGuildLevel());
-            Instant startsAt = form.getStartsAt() == null ? c.getStartsAt() : form.getStartsAt();
-            Instant endsAt = form.getEndsAt() == null ? c.getEndsAt() : form.getEndsAt();
-            if (!startsAt.equals(c.getStartsAt()) || !endsAt.equals(c.getEndsAt())) {
-                window(startsAt, endsAt, clock.instant()); // the same window sent again (the admin page sends all) isn't checked
+            if (form.changesTheDraft()) {
+                if (c.getType() == ContestType.TOURNAMENT) {
+                    changeTournament(c, form);
+                } else {
+                    changePoints(c, form);
+                }
             }
             c.changed(nameText, prizesText);
-            c.changedDraft(rulesText, level, form.getStartsAt(), form.getEndsAt());
             return before;
         });
     }
 
+    private void changePoints(Contest c, ContestForm form) {
+        if (form.hasTournamentParts()) {
+            throw invalid("maxGuilds and the registration are for tournaments");
+        }
+        String rulesText = form.getRules() == null ? null : rules(form.getRules()).toJson().toString();
+        Integer level = form.getMinGuildLevel() == null ? null : level(form.getMinGuildLevel());
+        Instant startsAt = form.getStartsAt() == null ? c.getStartsAt() : form.getStartsAt();
+        Instant endsAt = form.getEndsAt() == null ? c.getEndsAt() : form.getEndsAt();
+        if (!startsAt.equals(c.getStartsAt()) || !endsAt.equals(c.getEndsAt())) {
+            window(startsAt, endsAt, clock.instant()); // the same window sent again (the admin page sends all) isn't checked
+        }
+        c.changedDraft(rulesText, level, form.getStartsAt(), form.getEndsAt());
+    }
+
+    private void changeTournament(Contest c, ContestForm form) {
+        if (form.getEndsAt() != null && !form.getEndsAt().equals(c.getEndsAt())) {
+            throw invalid("endsAt: a tournament's end follows from its start and size");
+        }
+        TournamentRules rules = form.getRules() == null ? null : tournamentRules(form.getRules());
+        Integer level = form.getMinGuildLevel() == null ? null : level(form.getMinGuildLevel());
+        int size = form.getMaxGuilds() == null ? c.getMaxGuilds() : size(form.getMaxGuilds());
+        Instant opens = form.getRegistrationOpensAt() == null ? c.getRegistrationOpensAt() : form.getRegistrationOpensAt();
+        Instant closes = form.getRegistrationClosesAt() == null ? c.getRegistrationClosesAt() : form.getRegistrationClosesAt();
+        Instant startsAt = form.getStartsAt() == null ? c.getStartsAt() : form.getStartsAt();
+        if (!opens.equals(c.getRegistrationOpensAt()) || !closes.equals(c.getRegistrationClosesAt())
+                || !startsAt.equals(c.getStartsAt())) {
+            schedule(opens, closes, startsAt, clock.instant()); // the same times sent again aren't checked
+        }
+        c.changedTournament(rules == null ? null : rules.getStatPolicy(), size, opens, closes);
+        c.changedDraft(rules == null ? null : rules.toJson().toString(), level, startsAt, TournamentRules.plannedEnd(startsAt, size));
+    }
+
     /**
-     * Publishes a draft points event: RUNNING (it counts inside its window) with the news post contest-(id)-open, shown until its end.
-     * A start that isn't at least 10 s ahead (the counting reads the running events every 10 s) moves to the next whole minute after
-     * that, so every guild has the same window and the post shows it.
+     * Publishes a draft. A points event: RUNNING (it counts inside its window) with the news post contest-(id)-open, shown until its
+     * end; a start that isn't at least 10 s ahead (the counting reads the running events every 10 s) moves to the next whole minute
+     * after that, so every guild has the same window and the post shows it. A tournament: REGISTRATION with the news post of its
+     * registration, shown until its start.
      *
      * @return the contest as it was before
      * @throws ApiException CONTEST_NOT_FOUND, CONTEST_ENDED, CONTEST_NOT_DRAFT, CONTEST_OFF, VALIDATION_FAILED (its window is over)
@@ -162,12 +224,21 @@ public class Contests {
                 throw new ApiException(HttpStatus.CONFLICT, "CONTEST_OFF", "Contests are off (contest.enabled 0): turn them on first");
             }
             Instant now = clock.instant();
+            ContestInfo before = info(c);
+            if (c.getType() == ContestType.TOURNAMENT) {
+                if (!c.getRegistrationClosesAt().isAfter(now)) {
+                    throw invalid("Its registration is over (" + c.getRegistrationClosesAt() + "): give it new times first");
+                }
+                c.registrationOpened(now);
+                outbox.publish(-c.getId(), ContestNews.registration(c, engine.name(c), TournamentRules.read(json.tree(c.getRules())),
+                        guildSettings.treasuryMemberTime().toHours()), ContestEngine.PLAYER);
+                return before;
+            }
             Instant first = firstCountingStart(now);
             Instant countsFrom = c.getStartsAt().isBefore(first) ? first : c.getStartsAt();
             if (!c.getEndsAt().isAfter(countsFrom)) {
                 throw invalid("Its window is over (" + c.getEndsAt() + "): give it a new one first");
             }
-            ContestInfo before = info(c);
             c.published(now, countsFrom);
             outbox.publish(-c.getId(), ContestNews.opened(c, engine.name(c), PointsRules.read(json.tree(c.getRules()))),
                     ContestEngine.PLAYER);
@@ -187,6 +258,10 @@ public class Contests {
             Contest c = changeable(contestId);
             ContestInfo before = info(c);
             c.cancelled();
+            if (c.getType() == ContestType.TOURNAMENT && c.isPublished()) { // a draft has no entries
+                guilds.endTournament(c.getId()); // the checked-in guilds may queue and challenge again
+                entries.outAll(c.getId()); // as after a seating with too few guilds
+            }
             if (c.isPublished()) {
                 outbox.publish(-c.getId(), ContestNews.cancelled(c, engine.name(c), clock.instant()), ContestEngine.PLAYER);
             }
@@ -196,7 +271,7 @@ public class Contests {
 
     /**
      * The first {@link #STANDINGS} places. Running: the order now and the prize each place would get; from the close: the places as
-     * written, with the prize and when it was paid. Drafts, cancelled contests and tournaments (step 5f): nothing.
+     * written, with the prize and when it was paid. Drafts, cancelled contests and tournaments (they have a bracket): nothing.
      *
      * @throws ApiException CONTEST_NOT_FOUND
      */
@@ -326,6 +401,37 @@ public class Contests {
         Instant earliest = now.plus(ContestPoints.FRESH);
         Instant minute = earliest.truncatedTo(ChronoUnit.MINUTES);
         return minute.equals(earliest) ? minute : minute.plus(1, ChronoUnit.MINUTES);
+    }
+
+    /** A tournament: registration opens before it closes, closes 30 minutes before the start or earlier, and isn't over. */
+    private static void schedule(Instant opens, Instant closes, Instant startsAt, Instant now) {
+        if (!closes.isAfter(opens)) {
+            throw invalid("registrationClosesAt comes after registrationOpensAt");
+        }
+        if (closes.isAfter(startsAt.minus(TournamentRules.REGISTRATION_GAP))) {
+            throw invalid("registrationClosesAt is at least " + TournamentRules.REGISTRATION_GAP.toMinutes() + " min before startsAt");
+        }
+        if (!closes.isAfter(now)) {
+            throw invalid("The registration is over: registrationClosesAt " + closes + " has passed");
+        }
+        if (startsAt.isAfter(now.plus(MAX_AHEAD))) {
+            throw invalid("startsAt is at most " + MAX_AHEAD.toDays() + " days ahead");
+        }
+    }
+
+    private static int size(int maxGuilds) {
+        if (!TournamentRules.SIZES.contains(maxGuilds)) {
+            throw invalid("maxGuilds: " + TournamentRules.SIZES);
+        }
+        return maxGuilds;
+    }
+
+    private static TournamentRules tournamentRules(JsonNode rules) {
+        try {
+            return TournamentRules.read(rules);
+        } catch (IllegalArgumentException e) {
+            throw invalid(e.getMessage());
+        }
     }
 
     /** Inside {@link #MAX_WINDOW}, and not over. */

@@ -45,6 +45,9 @@ public class Guild {
     private long version;
     private Instant createdAt;
     private Instant disbandedAt;
+    /** Checked in to this tournament (D186): no queue, no challenge until {@link #tournamentUntil} or until it is out. */
+    private Long tournamentId;
+    private Instant tournamentUntil;
 
     /** Step 1 of database.md §5: name and tag are reserved, the fee isn't paid yet. */
     public static Guild creating(String name, String tag, JoinPolicy policy, long leaderId, Instant now) {
@@ -64,6 +67,11 @@ public class Guild {
 
     public boolean isActive() {
         return status == GuildStatus.ACTIVE;
+    }
+
+    /** The tournament it checked in to, if it plays in it now. */
+    public Long tournamentAt(Instant now) {
+        return tournamentId != null && tournamentUntil != null && tournamentUntil.isAfter(now) ? tournamentId : null;
     }
 
     public boolean isCreating() {

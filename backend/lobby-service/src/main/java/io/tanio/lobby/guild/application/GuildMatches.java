@@ -197,6 +197,11 @@ public class GuildMatches {
         });
     }
 
+    /** @throws ApiException GUILD_IN_TOURNAMENT for a guild that checked in to a tournament and isn't out (D186) */
+    public void checkFree(long guildId) {
+        transactions.run(() -> guilds.guilds.findById(guildId).ifPresent(g -> Guilds.checkNotInTournament(g, guilds.now())));
+    }
+
     /** The guild's rating now (D182): 1,000 before its first rated war. */
     public int ratingOf(long guildId) {
         return transactions.run(() -> ratings.of(guildId, ratings.season(guilds.now())));

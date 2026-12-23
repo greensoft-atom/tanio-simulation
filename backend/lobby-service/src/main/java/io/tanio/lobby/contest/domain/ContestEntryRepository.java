@@ -10,6 +10,16 @@ import org.springframework.data.repository.query.Param;
 
 public interface ContestEntryRepository extends JpaRepository<ContestEntry, ContestEntry.Key> {
 
+    /** A tournament: the entries in the order of registration (who registered first takes a place first). */
+    List<ContestEntry> findByContestIdOrderByRegisteredAtAscGuildIdAsc(long contestId);
+
+    long countByContestId(long contestId);
+
+    /** A cancelled tournament: every entry is out. */
+    @Modifying
+    @Query("update ContestEntry e set e.status = io.tanio.lobby.contest.domain.ContestEntryStatus.OUT where e.contestId = :contestId")
+    int outAll(@Param("contestId") long contestId);
+
     /** The placed guilds, best first. */
     List<ContestEntry> findByContestIdAndFinalPlaceNotNullOrderByFinalPlace(long contestId, Pageable limit);
 

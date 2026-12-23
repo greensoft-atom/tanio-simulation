@@ -90,6 +90,55 @@ public class Contest {
         return c;
     }
 
+    /** A tournament (§5.3) that an admin makes: a draft until it is published; endsAt is planned by the size. */
+    public static Contest tournament(String name, String rules, String prizes, StatPolicy statPolicy, int minGuildLevel, int maxGuilds,
+            Instant registrationOpensAt, Instant registrationClosesAt, Instant startsAt, Instant endsAt, long createdBy, Instant now) {
+        Contest c = new Contest();
+        c.type = ContestType.TOURNAMENT;
+        c.name = name;
+        c.rules = rules;
+        c.prizes = prizes;
+        c.statPolicy = statPolicy;
+        c.minGuildLevel = minGuildLevel;
+        c.maxGuilds = maxGuilds;
+        c.registrationOpensAt = registrationOpensAt;
+        c.registrationClosesAt = registrationClosesAt;
+        c.startsAt = startsAt;
+        c.endsAt = endsAt;
+        c.status = ContestStatus.DRAFT;
+        c.createdBy = createdBy;
+        c.createdAt = now;
+        return c;
+    }
+
+    /** A draft tournament gets a new size, registration or stat policy; null keeps it. */
+    public void changedTournament(StatPolicy newStatPolicy, Integer newMaxGuilds, Instant newOpensAt, Instant newClosesAt) {
+        if (newStatPolicy != null) {
+            statPolicy = newStatPolicy;
+        }
+        if (newMaxGuilds != null) {
+            maxGuilds = newMaxGuilds;
+        }
+        if (newOpensAt != null) {
+            registrationOpensAt = newOpensAt;
+        }
+        if (newClosesAt != null) {
+            registrationClosesAt = newClosesAt;
+        }
+    }
+
+    /** A tournament: guilds register from registrationOpensAt on; players see it. */
+    public void registrationOpened(Instant now) {
+        status = ContestStatus.REGISTRATION;
+        publishedAt = now;
+    }
+
+    /** A tournament: the bracket is made; endsAt is planned by its size. */
+    public void seated(Instant plannedEnd) {
+        status = ContestStatus.RUNNING;
+        endsAt = plannedEnd;
+    }
+
     /** A draft gets new rules, a new level or a new window; null keeps it. */
     public void changedDraft(String newRules, Integer newMinGuildLevel, Instant newStartsAt, Instant newEndsAt) {
         if (newRules != null) {

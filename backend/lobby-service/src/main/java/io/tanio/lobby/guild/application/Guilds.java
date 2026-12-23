@@ -71,6 +71,15 @@ class Guilds {
         return new Mine(guild, member);
     }
 
+    /** A guild that checked in to a tournament plays nothing else until it is out (D186). */
+    static void checkNotInTournament(Guild guild, Instant now) {
+        Long contestId = guild.tournamentAt(now);
+        if (contestId != null) {
+            throw new ApiException(HttpStatus.CONFLICT, "GUILD_IN_TOURNAMENT", "The guild " + guild.getName() + " plays in tournament "
+                    + contestId + ": no queue and no challenges until it is out");
+        }
+    }
+
     /** Leader and vices may do it. */
     static void checkLeads(GuildMember me) {
         if (!me.getRole().leads()) {

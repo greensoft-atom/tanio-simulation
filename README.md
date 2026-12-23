@@ -67,7 +67,7 @@ Phase 5, guild contests, is designed (D180–D186; steps and targets in `docs/ba
 | 5c ✔ | the `DOMINATION` rule set and equal stats for guild matches, challenges at a time ([guild-battles.md](docs/backend/guild-battles.md) §2, §4, [game-modes.md](docs/backend/game-modes.md) §9; D183) |
 | 5d ✔ | the contest engine and the season contest with its prizes, the admin endpoints and page, the players' contest list and standings ([guild-battles.md](docs/backend/guild-battles.md) §5, §5.1; D184) |
 | 5e ✔ | points events: the admin's draft and publish, points from the lives of guild members, the 10 best members of each guild count, prizes by place (§5.2; D185) |
-| 5f | tournaments: registration, check-in, bracket, the matches started by the lobby, the best-of-3 final, prizes (§5.3; D186) |
+| 5f (part 1 ✔) | tournaments: the admin's draft and the registration, rosters, the check-in, the seeds and the bracket (part 1); the matches started by the lobby, the best-of-3 final, prizes (part 2) (§5.3; D186) |
 
 ## Dev quick start on the dev server (fully offline)
 

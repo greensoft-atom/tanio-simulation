@@ -7,6 +7,7 @@ import javax.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +17,36 @@ public interface GuildRepository extends JpaRepository<Guild, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select g from Guild g where g.id = :id")
     Optional<Guild> lockById(@Param("id") Long id);
+
+    /*
+     * A tournament's marks (D186) change only by these updates of their two columns: the contest module locks the tournament first and
+     * may have read the guild before, and a stale guild written back whole would undo a newer change of it.
+     */
+
+    /** The check-in: an active guild that doesn't play in another tournament now. @return 1, else 0 */
+    @Modifying
+    @Query("update Guild g set g.tournamentId = :contestId, g.tournamentUntil = :until where g.id = :guildId"
+            + " and g.status = io.tanio.lobby.guild.domain.GuildStatus.ACTIVE"
+            + " and (g.tournamentId is null or g.tournamentId = :contestId or g.tournamentUntil <= :now)")
+    int enterTournament(@Param("guildId") long guildId, @Param("contestId") long contestId, @Param("until") Instant until,
+            @Param("now") Instant now);
+
+    /** The guild is out of the tournament, or withdrew. */
+    @Modifying
+    @Query("update Guild g set g.tournamentId = null, g.tournamentUntil = null where g.id = :guildId and g.tournamentId = :contestId")
+    int leaveTournament(@Param("guildId") long guildId, @Param("contestId") long contestId);
+
+    /** The end or the cancel of a tournament: every guild in it is free again. */
+    @Modifying
+    @Query("update Guild g set g.tournamentId = null, g.tournamentUntil = null where g.tournamentId = :contestId")
+    int endTournament(@Param("contestId") long contestId);
+
+    /** Read from the database, not from the persistence context. */
+    @Query("select g.tournamentId from Guild g where g.id = :id")
+    Optional<Long> tournamentIdOf(@Param("id") long id);
+
+    @Query("select g.status from Guild g where g.id = :id")
+    Optional<GuildStatus> statusOf(@Param("id") long id);
 
     /** Name and tag are compared without case and accents, like the unique keys. */
     boolean existsByName(String name);

@@ -133,10 +133,13 @@ CREATE TABLE guild (
   version           BIGINT NOT NULL DEFAULT 1,                                 -- +1 for every change of name, tag or level
   created_at        DATETIME(3) NOT NULL,
   disbanded_at      DATETIME(3) NULL,
+  tournament_id     BIGINT NULL,                                               -- checked in to this tournament (D186): no queue, no challenge
+  tournament_until  DATETIME(3) NULL,                                          -- until then at the latest, also if the lobby forgot to end it
   PRIMARY KEY (id),
   UNIQUE KEY uq_name (name),
   UNIQUE KEY uq_tag (tag),
   KEY ix_status_created_at (status, created_at),                               -- the job guild-fees: CREATING after 2 minutes
+  KEY ix_tournament_id (tournament_id),                                        -- the end or cancel of a tournament frees its guilds
   CONSTRAINT ck_guild CHECK (treasury_blue >= 0)
 );
 
@@ -322,7 +325,7 @@ CREATE TABLE contest (
 CREATE TABLE contest_entry (
   contest_id    BIGINT NOT NULL,
   guild_id      BIGINT NOT NULL,
-  status        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- REGISTERED, WAITING, CHECKED_IN, ACTIVE, OUT
+  status        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- REGISTERED (beyond max_guilds it waits), CHECKED_IN, ACTIVE, OUT
   seed          INT NULL,
   points        BIGINT NOT NULL DEFAULT 0,
   final_place   INT NULL,

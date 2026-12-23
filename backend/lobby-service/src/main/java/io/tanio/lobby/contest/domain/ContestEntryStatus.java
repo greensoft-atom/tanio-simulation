@@ -1,6 +1,9 @@
 package io.tanio.lobby.contest.domain;
 
-/** A guild in a contest: REGISTERED, WAITING and CHECKED_IN for tournaments; ACTIVE while it counts; OUT when it left or lost. */
+/**
+ * A guild in a contest: REGISTERED (beyond max_guilds it waits, in the order of registration) and CHECKED_IN for tournaments; ACTIVE
+ * while it counts (a tournament: seated); OUT when it left or lost.
+ */
 public enum ContestEntryStatus {
-    REGISTERED, WAITING, CHECKED_IN, ACTIVE, OUT
+    REGISTERED, CHECKED_IN, ACTIVE, OUT
 }

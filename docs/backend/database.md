@@ -205,6 +205,7 @@ the whole transaction up to 3 times. Every transaction starts there (`code-guide
 | Guild exp of a result | social | inbox · still a member? · **lock guild** · still a member? · exp and level (step 3e, D155) |
 | Treasury distribution | social | key · **lock guild** · leader? · sum ≤ treasury · members for 24 h? · daily rows of the receivers in account order (`blue + amount <= cap`) · per member: payout + ledger + outbox (step 4f) |
 | Treasury income of a match | social | inbox · the guilds of the players in id order: **lock guild** · members · stats · income, the daily cap, ledger (step 4f, D172) |
+| Tournament step: register, withdraw, check-in, seating | social | **lock contest** · status and times · entries and roster · the guild's tournament columns by an update of just them, guilds in id order (step 5f, D186) |
 | Guild match finished | social | (contest) · **lock guilds by id** · inbox · match, sides, players · rating · points · daily limit · treasury + ledger · bracket · outbox |
 | Refresh token | identity | lock the session row · compare the hash · write the new one |
 

@@ -17,6 +17,10 @@ public interface ContestRepository extends JpaRepository<Contest, Long> {
     @Query("select c from Contest c where c.id = :id")
     Optional<Contest> lockById(@Param("id") Long id);
 
+    /** The type of a published contest, as a value: no entity in the persistence context before its lock. */
+    @Query("select c.type from Contest c where c.id = :id and c.publishedAt is not null")
+    Optional<ContestType> publishedTypeOf(@Param("id") long id);
+
     boolean existsBySeasonKey(String seasonKey);
 
     /** For the engine: contests of this type and status whose end has come, oldest end first. */
@@ -48,6 +52,10 @@ public interface ContestRepository extends JpaRepository<Contest, Long> {
      */
     @Query(nativeQuery = true, value = "SELECT status FROM contest WHERE id = :id FOR SHARE")
     String statusForShare(@Param("id") long id);
+
+    /** Tournaments in registration whose seating is due (5 minutes before the start), the earliest first. */
+    List<Contest> findByTypeAndStatusAndStartsAtLessThanEqualOrderByStartsAt(ContestType type, ContestStatus status, Instant at,
+            Pageable limit);
 
     /** For the check of season.first-day: the lobby made a season contest. */
     boolean existsByType(ContestType type);

@@ -42,7 +42,7 @@ class ContestPointsTest extends ApiTest {
         Instant now = clock.instant();
         Instant starts = now.plus(Duration.ofHours(2));
         Instant ends = starts.plus(Duration.ofDays(2));
-        assertThat(create("TOURNAMENT", RULES, null, starts, ends).at("error.message").asText()).contains("step 5f");
+        assertThat(create("TOURNAMENT", RULES, null, starts, ends).at("error.message").asText()).contains("A tournament needs");
         assertThat(create("SEASON", RULES, null, starts, ends).errorCode()).isEqualTo("VALIDATION_FAILED");
         assertThat(create("POINTS", RULES, null, starts, starts.plus(Duration.ofDays(15))).at("error.message").asText())
                 .contains("at most 14 days");

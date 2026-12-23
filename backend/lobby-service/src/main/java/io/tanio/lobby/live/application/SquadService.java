@@ -238,6 +238,7 @@ public class SquadService {
         if (!settings.isQueueOpen(now)) {
             throw new ApiException(HttpStatus.CONFLICT, "GUILD_WAR_QUEUE_CLOSED", "The guild queues are closed at this hour");
         }
+        matches.checkFree(squad.getGuildId());
         return book.queue(me, mode, mode == Mode.GUILD_WAR ? matches.ratingOf(squad.getGuildId()) : 0, now);
     }
 
@@ -251,6 +252,8 @@ public class SquadService {
         if (!switches.isOpen(Mode.GUILD_WAR)) {
             throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode GUILD_WAR is closed now");
         }
+        matches.checkFree(guild.getGuildId());
+        matches.checkFree(challenge.getFrom().getGuildId());
         return book.accept(me, challenge.getFrom().getGuildId(), challenge.getPlayersPerSide(), clock.instant());
     }
 
