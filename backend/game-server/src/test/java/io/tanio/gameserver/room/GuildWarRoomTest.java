@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.tanio.game.data.Mode;
 import io.tanio.game.data.ModeRules;
+import io.tanio.game.data.RuleSet;
 import io.tanio.game.protocol.ClientMessage;
 import io.tanio.game.protocol.Codes;
 import io.tanio.game.protocol.Protocol;
@@ -17,6 +18,7 @@ import io.tanio.game.result.MatchPart;
 import io.tanio.gameserver.match.Lineup;
 import io.tanio.gameserver.sim.SimKit;
 import io.tanio.gameserver.world.Tank;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,9 +26,9 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * Guild War rooms (guild-battles.md §2, D165, D174): closed to all but the lineup, a warm-up without damage, the KILLS goal at level
- * 15, a respawn after 5 s, overtime after a tie, a forfeit or VOID for sides that don't come, one match and an end screen, then the
- * room closes.
+ * Guild War rooms (guild-battles.md §2, D165, D174, D183): closed to all but the lineup, a warm-up without damage, the KILLS goal at
+ * level 15, a respawn after 5 s, overtime after a tie, a forfeit or VOID for sides that don't come, one match and an end screen, then
+ * the room closes; the DOMINATION rule set with three dominators and no overtime.
  */
 class GuildWarRoomTest {
 
@@ -37,6 +39,7 @@ class GuildWarRoomTest {
     private static final int RESPAWN_DELAY = RULES.getGuildMatch().getRespawnDelaySeconds();
     private static final int START_LEVEL = RULES.getGuildMatch().getStartLevel();
     private static final int END_SCREEN = RULES.getMatch().getIntermissionSeconds();
+    private static final int HOLD_ALL = RULES.getDomination().getHoldAllSeconds();
 
     private final RoomKit kit = new RoomKit();
     private final Map<Long, FakeConnection> connections = new LinkedHashMap<>();
@@ -158,6 +161,42 @@ class GuildWarRoomTest {
         assertThat(room.isClosed()).isTrue();
         assertThat(kit.manager.room(room.id())).isNull();
         assertThat(finalLives(1)).as("one match").hasSize(1);
+    }
+
+    @Test
+    void theDominationRuleSetHasThreeDominatorsHoldingAllOfThemAMinuteWinsAndATieAtTheTimeLimitIsADrawWithoutOvertime() {
+        Room held = kit.newGuildMatch(lineup(84, false, RuleSet.DOMINATION, asList(1L), asList(2L)));
+        join(held, 1, 2);
+        Room even = kit.newGuildMatch(lineup(85, false, RuleSet.DOMINATION, asList(3L), asList(4L)));
+        join(even, 3, 4);
+        assertThat(dominators(held)).as("west, centre, east of guild-war.json").hasSize(3);
+        assertThat(held.status().getBots()).as("a dominator is a part of the map, not a seat").isZero();
+        play(WARM_UP);
+        RoomMessages.ModeState running = connections.get(1L).model.modeState;
+        assertThat(running.getPhase()).isEqualTo(RoomMessages.ModeState.RUNNING);
+        assertThat(running.getGoal()).as("no kill goal").isZero();
+        assertThat(running.getDominators()).hasSize(3).allMatch(d -> d.getTeam() == Codes.TEAM_NONE);
+
+        for (Tank d : dominators(held)) {
+            d.team = RED;
+        }
+        play(HOLD_ALL - 1);
+        assertThat(phase(1)).isEqualTo(RoomMessages.ModeState.RUNNING);
+        assertThat(connections.get(1L).model.modeState.getTeams()).extracting(RoomMessages.TeamState::getScore).containsExactly(0, 3);
+        play(2);
+        MatchPart part = finalLife(2).getMatch();
+        assertThat(part.getEndReason()).isEqualTo(MatchEnd.GOAL.name());
+        assertThat(part.getWinner()).isEqualTo(RED);
+        assertThat(part.getGuildMatchId()).isEqualTo(84L);
+        assertThat(phase(1)).isEqualTo(RoomMessages.ModeState.INTERMISSION);
+
+        for (int s = 0; s < 700 && phase(3) == RoomMessages.ModeState.RUNNING; s++) {
+            play(1);
+        }
+        MatchPart draw = finalLife(3).getMatch();
+        assertThat(draw.getEndReason()).isEqualTo(MatchEnd.TIME.name());
+        assertThat(draw.getWinner()).as("nobody held one: a draw at the time limit, no overtime").isZero();
+        assertThat(kit.resultsOf(3)).filteredOn(r -> r.getMatch() != null).hasSize(1);
     }
 
     @Test
@@ -304,7 +343,11 @@ class GuildWarRoomTest {
     // ----------------------------------------------------------------
 
     private static Lineup lineup(long guildMatchId, boolean friendly, List<Long> blue, List<Long> red) {
-        return new Lineup(guildMatchId, friendly, asList(new Lineup.Side(BLUE, 501, blue), new Lineup.Side(RED, 502, red)));
+        return lineup(guildMatchId, friendly, RuleSet.KILLS, blue, red);
+    }
+
+    private static Lineup lineup(long guildMatchId, boolean friendly, RuleSet ruleSet, List<Long> blue, List<Long> red) {
+        return new Lineup(guildMatchId, friendly, ruleSet, asList(new Lineup.Side(BLUE, 501, blue), new Lineup.Side(RED, 502, red)));
     }
 
     private void join(Room room, long from, long to) {
@@ -345,6 +388,17 @@ class GuildWarRoomTest {
             kit.ticks(1);
         }
         assertThat(victim.alive).as("the victim died").isFalse();
+    }
+
+    private static List<Tank> dominators(Room room) {
+        List<Tank> list = new ArrayList<>();
+        for (int i = 0; i < room.world().tankIds.size(); i++) {
+            Tank tank = room.world().tanks[room.world().tankIds.get(i)];
+            if (tank.dominator) {
+                list.add(tank);
+            }
+        }
+        return list;
     }
 
     private static void place(Tank tank, double x, double z) {

@@ -3,6 +3,7 @@ package io.tanio.gameserver.sim;
 import io.tanio.game.data.GameData;
 import io.tanio.game.data.Mode;
 import io.tanio.game.data.ModeRules;
+import io.tanio.game.data.RuleSet;
 import io.tanio.game.data.Stat;
 import io.tanio.game.protocol.ClientMessage;
 import io.tanio.game.protocol.Values;
@@ -36,7 +37,8 @@ public final class SimKit {
 
     public SimKit(long seed, ModeRules rules) {
         world = new World(DATA, rules, seed);
-        sim = new Simulation(world, GameMode.of(rules.getMode(), world, rules.getMode().isClosed() ? 5 : 0)); // 5: a guild lineup
+        boolean guild = rules.getMode().isClosed(); // a guild lineup of 5 with the mode's rule set
+        sim = new Simulation(world, GameMode.of(rules.getMode(), world, guild ? 5 : 0, guild ? RuleSet.defaultOf(rules.getMode()) : null));
         sim.fillNewWorld();
     }
 

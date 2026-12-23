@@ -260,14 +260,15 @@ class BrokenGameDataTest {
         GameData data = new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
                 DATA.getBotNames());
 
-        String holdAll = "domination.holdAllSeconds: at least 1 in Domination, 0 in Guild Clash (holding gives points there)";
+        String holdAll = "domination.holdAllSeconds: at least 1 in Domination and Guild War, 0 in Guild Clash (holding gives points there)";
         assertThatThrownBy(data::validate)
                 .isInstanceOf(GameDataException.class)
                 .hasMessageContaining("modes/guild-clash.json: clash: pointsPerKill 1 to 10, secondsPerPoint 1 to 60, goal 10 to 1000")
                 .hasMessageContaining("modes/guild-clash.json: " + holdAll)
                 .hasMessageContaining("modes/domination.json: " + holdAll)
                 .hasMessageContaining("modes/domination.json: clash: only and always in Guild Clash")
-                .hasMessageContaining("modes/teams4.json: domination: only and always in Domination and Guild Clash");
+                .hasMessageContaining("modes/teams4.json: domination: always in Domination and Guild Clash, in Guild War for its DOMINATION"
+                        + " rule set (D183), nowhere else");
     }
 
     @Test

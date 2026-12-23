@@ -77,27 +77,31 @@ public final class Match {
     private int lastWinner;
 
     public Match(ModeRules.Match rules, int teams) {
-        this(rules, teams, false, 0, null);
+        this(rules, teams, false, 0, null, true);
     }
 
     /** @param changingTeams Tag (D176): tanks change their team during a match */
     public Match(ModeRules.Match rules, int teams, boolean changingTeams) {
-        this(rules, teams, changingTeams, 0, null);
+        this(rules, teams, changingTeams, 0, null, true);
     }
 
-    /** A guild match (D174): its warm-up and the id of the lobby, which every final life carries. */
-    public Match(ModeRules.Match rules, int teams, int warmUpSeconds, Long guildMatchId) {
-        this(rules, teams, false, warmUpSeconds, guildMatchId);
+    /**
+     * A guild match (D174): its warm-up and the id of the lobby, which every final life carries.
+     *
+     * @param overtime whether the overtime of the file plays after a tie (not in the DOMINATION rule set, D183)
+     */
+    public Match(ModeRules.Match rules, int teams, int warmUpSeconds, Long guildMatchId, boolean overtime) {
+        this(rules, teams, false, warmUpSeconds, guildMatchId, overtime);
     }
 
-    private Match(ModeRules.Match rules, int teams, boolean changingTeams, int warmUpSeconds, Long guildMatchId) {
+    private Match(ModeRules.Match rules, int teams, boolean changingTeams, int warmUpSeconds, Long guildMatchId, boolean overtime) {
         this.rules = rules;
         this.teams = teams;
         this.timeLimitTicks = (long) rules.getTimeLimitSeconds() * Protocol.TICK_RATE;
         this.intermissionTicks = (long) rules.getIntermissionSeconds() * Protocol.TICK_RATE;
         this.forfeitTicks = (long) rules.getForfeitSeconds() * Protocol.TICK_RATE;
         this.minActiveTicks = (long) rules.getMinActiveSeconds() * Protocol.TICK_RATE;
-        this.overtimeTicks = (long) rules.getOvertimeSeconds() * Protocol.TICK_RATE;
+        this.overtimeTicks = overtime ? (long) rules.getOvertimeSeconds() * Protocol.TICK_RATE : 0;
         this.warmUpTicks = (long) warmUpSeconds * Protocol.TICK_RATE;
         this.guildMatchId = guildMatchId;
         this.changingTeams = changingTeams;

@@ -76,6 +76,12 @@ class GameDataTest {
         assertThat(war.getTeams().getSeatsPerTeam()).as("10 v 10").isEqualTo(10);
         assertThat(war.getBots().isAllowed()).isFalse();
         assertThat(war.getClash()).isNull();
+        assertThat(war.getDomination().getDominators()).as("the DOMINATION rule set (D183): west, centre, east, as far from both bases")
+                .extracting(ModeRules.Dominator::getName).containsExactly("W", "C", "E");
+        for (ModeRules.Dominator d : war.getDomination().getDominators()) {
+            assertThat(d.getX()).isEqualTo(-d.getZ());
+        }
+        assertThat(war.getDomination().getHoldAllSeconds()).isEqualTo(60);
         ModeRules clash = DATA.mode(Mode.GUILD_CLASH);
         assertThat(Mode.GUILD_CLASH.isClosed() && clash.isMatch() && !clash.getBots().isAllowed()).isTrue();
         assertThat(clash.getTeams().count()).as("up to 4 guilds").isEqualTo(4);

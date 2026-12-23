@@ -81,7 +81,7 @@ class MatchTest {
 
     @Test
     void aGuildMatchWarmsUpThenRunsWithTheSameIdAndATieGoesIntoOvertime() {
-        Match guild = new Match(new ModeRules.Match(60, 15, 1, 20, 10, 30), 2, 30, 77L);
+        Match guild = new Match(new ModeRules.Match(60, 15, 1, 20, 10, 30), 2, 30, 77L, true);
         guild.warmUp(0, START, ID);
         assertThat(guild.phase()).isEqualTo(Match.Phase.WARMUP);
         assertThat(guild.isOn() && !guild.isRunning()).as("no goal, no books yet; a stop ends it").isTrue();
@@ -137,7 +137,7 @@ class MatchTest {
 
     @Test
     void theEmptyTeamOfAClashOfThreeGuildsGivesUpFirstAndATeamThatGaveUpStaysOut() {
-        Match clash = new Match(new ModeRules.Match(60, 15, 1, 20, 10, 0), 4, 30, 90L);
+        Match clash = new Match(new ModeRules.Match(60, 15, 1, 20, 10, 0), 4, 30, 90L, true);
         clash.warmUp(0, START, ID);
         clash.play(30 * T);
         for (long tick = 30 * T; tick < 45 * T; tick++) {

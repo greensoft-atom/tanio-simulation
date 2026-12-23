@@ -130,7 +130,7 @@ public final class Room {
         this.rules = data.mode(mode);
         this.respawnDelayTicks = (long) rules.respawnDelaySeconds() * Protocol.TICK_RATE;
         this.world = new World(data, rules, seed);
-        GameMode gameMode = GameMode.of(mode, world, lineup == null ? 0 : lineup.largestSide());
+        GameMode gameMode = GameMode.of(mode, world, lineup == null ? 0 : lineup.largestSide(), lineup == null ? null : lineup.ruleSet());
         this.sim = new Simulation(world, gameMode);
         if (rules.isMatch()) {
             if (!(gameMode instanceof MatchGoal)) {
@@ -139,7 +139,7 @@ public final class Room {
             int teams = rules.getTeams().count();
             this.goal = (MatchGoal) gameMode;
             this.match = lineup == null ? new Match(rules.getMatch(), teams, goal.changesTeams())
-                    : new Match(rules.getMatch(), teams, rules.getGuildMatch().getWarmUpSeconds(), lineup.guildMatchId());
+                    : new Match(rules.getMatch(), teams, rules.getGuildMatch().getWarmUpSeconds(), lineup.guildMatchId(), goal.overtime());
         } else {
             this.match = null;
             this.goal = null;

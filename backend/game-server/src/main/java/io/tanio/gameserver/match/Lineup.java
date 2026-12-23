@@ -1,5 +1,6 @@
 package io.tanio.gameserver.match;
 
+import io.tanio.game.data.RuleSet;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -9,9 +10,9 @@ import java.util.Map;
 import lombok.Value;
 
 /**
- * The lineup of a guild match room (guild-battles.md §2, D165, D174), from the reservation of the lobby: the guild match, whether it
- * is friendly, and per side its team, guild and accounts. Only these accounts may enter the room, each on its side, until the match
- * is over; the lobby gives a starter who drops a new ticket for the same room.
+ * The lineup of a guild match room (guild-battles.md §2, D165, D174, D183), from the reservation of the lobby: the guild match, whether
+ * it is friendly, its rule set, and per side its team, guild and accounts. Only these accounts may enter the room, each on its side,
+ * until the match is over; the lobby gives a starter who drops a new ticket for the same room.
  */
 public final class Lineup {
 
@@ -25,14 +26,16 @@ public final class Lineup {
 
     private final long guildMatchId;
     private final boolean friendly;
+    private final RuleSet ruleSet;
     private final List<Side> sides;
     private final Map<Long, Integer> teamOf = new HashMap<>();
     private final List<Long> accounts = new ArrayList<>();
 
     /** @throws IllegalArgumentException if a team or an account is twice in it (the internal API checks that first) */
-    public Lineup(long guildMatchId, boolean friendly, List<Side> sides) {
+    public Lineup(long guildMatchId, boolean friendly, RuleSet ruleSet, List<Side> sides) {
         this.guildMatchId = guildMatchId;
         this.friendly = friendly;
+        this.ruleSet = ruleSet;
         List<Side> sorted = new ArrayList<>(sides);
         sorted.sort(Comparator.comparingInt(Side::getTeam));
         for (int i = 1; i < sorted.size(); i++) {
@@ -58,6 +61,11 @@ public final class Lineup {
     /** A challenge (D165): nobody wins anything, so the match doesn't count. */
     public boolean isFriendly() {
         return friendly;
+    }
+
+    /** How the match is won: KILLS or DOMINATION in Guild War, CLASH in Guild Clash (the internal API checks that it fits). */
+    public RuleSet ruleSet() {
+        return ruleSet;
     }
 
     /** In the order of their teams. */

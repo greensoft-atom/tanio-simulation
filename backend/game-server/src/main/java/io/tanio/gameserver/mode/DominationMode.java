@@ -11,11 +11,13 @@ import java.util.List;
 /**
  * Domination (game-modes.md §8, D163, D171): two teams, and dominators that stand still between the bases ({@link Dominators}: they
  * fire at enemies, and at 0 health go to the team that dealt them the most damage). A team that holds all of them long enough
- * wins; at the time limit the team that holds more, then the one that held them longer.
+ * wins; at the time limit the team that holds more, then the one that held them longer. Also the DOMINATION rule set of Guild War
+ * (§9, D183), with the dominators of its file and without overtime.
  */
 public final class DominationMode implements GameMode, MatchGoal {
 
     private final World world;
+    private final Mode mode;
     private final int teams;
     private final long holdAllTicks;
     private final Dominators dominators;
@@ -27,7 +29,13 @@ public final class DominationMode implements GameMode, MatchGoal {
     private int winnerNow;
 
     public DominationMode(World world) {
+        this(world, Mode.DOMINATION);
+    }
+
+    /** @param mode DOMINATION, or GUILD_WAR for its DOMINATION rule set */
+    public DominationMode(World world, Mode mode) {
         this.world = world;
+        this.mode = mode;
         this.teams = world.rules.getTeams().count();
         this.holdAllTicks = (long) world.rules.getDomination().getHoldAllSeconds() * Protocol.TICK_RATE;
         this.dominators = new Dominators(world);
@@ -36,7 +44,7 @@ public final class DominationMode implements GameMode, MatchGoal {
 
     @Override
     public Mode mode() {
-        return Mode.DOMINATION;
+        return mode;
     }
 
     /** As in 2 Teams; a neutral dominator (team 0) is an enemy of both teams. A tank that left the room hurts everybody but itself. */
@@ -138,5 +146,11 @@ public final class DominationMode implements GameMode, MatchGoal {
     @Override
     public List<RoomMessages.DominatorState> dominators() {
         return dominators.states();
+    }
+
+    /** A tie at the time limit is a draw: holding has no "next lead" to wait for. */
+    @Override
+    public boolean overtime() {
+        return false;
     }
 }

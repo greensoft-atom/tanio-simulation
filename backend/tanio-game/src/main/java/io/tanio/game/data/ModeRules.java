@@ -31,7 +31,10 @@ public class ModeRules {
     Teams teams;
     /** Match modes (game-modes.md §8, D163): the phases and the rules of a counted match; null in endless modes. */
     Match match;
-    /** Domination (game-modes.md §8) and the centre of Guild Clash (§12): the dominators; null in every other mode. */
+    /**
+     * Domination (game-modes.md §8), the centre of Guild Clash (§12) and the DOMINATION rule set of Guild War (§9, D183): the
+     * dominators; null in every other mode.
+     */
     Domination domination;
     /** The guild modes (guild-battles.md §2, D165): closed rooms with a warm-up and a start level; null in every other mode. */
     GuildMatch guildMatch;
@@ -197,7 +200,7 @@ public class ModeRules {
         double range;
         /** At 0 health it goes to the team that dealt it the most damage in this many seconds. */
         int captureWindowSeconds;
-        /** Domination: a team that holds all of them this long wins the match (GOAL). 0 in Guild Clash, where holding gives points. */
+        /** Domination and Guild War: a team that holds all of them this long wins (GOAL). 0 in Guild Clash, where holding gives points. */
         int holdAllSeconds;
     }
 
@@ -249,8 +252,9 @@ public class ModeRules {
         if (match != null) {
             checkMatch(file, problems);
         }
-        problems.check((domination != null) == (expected == Mode.DOMINATION || expected == Mode.GUILD_CLASH), file,
-                "domination: only and always in Domination and Guild Clash");
+        problems.check(domination != null ? expected == Mode.DOMINATION || expected == Mode.GUILD_CLASH || expected == Mode.GUILD_WAR
+                : expected != Mode.DOMINATION && expected != Mode.GUILD_CLASH, file,
+                "domination: always in Domination and Guild Clash, in Guild War for its DOMINATION rule set (D183), nowhere else");
         if (domination != null) {
             checkDomination(file, expected, problems);
         }
@@ -354,7 +358,7 @@ public class ModeRules {
         problems.check(d.tankClass != null && d.level >= 1 && d.healthFactor >= 1 && d.range > 0 && d.captureWindowSeconds >= 1, file,
                 "domination: tankClass, level ≥ 1, healthFactor ≥ 1, range > 0, captureWindowSeconds ≥ 1");
         problems.check(expected == Mode.GUILD_CLASH ? d.holdAllSeconds == 0 : d.holdAllSeconds >= 1, file,
-                "domination.holdAllSeconds: at least 1 in Domination, 0 in Guild Clash (holding gives points there)");
+                "domination.holdAllSeconds: at least 1 in Domination and Guild War, 0 in Guild Clash (holding gives points there)");
         if (d.dominators == null) {
             return;
         }

@@ -2,6 +2,7 @@ package io.tanio.gameserver.room;
 
 import io.tanio.game.data.GameData;
 import io.tanio.game.data.Mode;
+import io.tanio.game.data.ModeRules;
 import io.tanio.game.protocol.ClientMessage;
 import io.tanio.game.protocol.Codes;
 import io.tanio.game.protocol.Protocol;
@@ -413,6 +414,11 @@ public final class RoomManager {
 
     public int gameDataVersion() {
         return data.getVersion();
+    }
+
+    /** The rules of a mode of the game data, for the checks of the internal API. */
+    public ModeRules rulesOf(Mode mode) {
+        return data.mode(mode);
     }
 
     /** The open rooms, each as its worker saw it in the last second. */

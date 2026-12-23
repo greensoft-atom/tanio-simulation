@@ -44,6 +44,11 @@ public interface MatchGoal {
     default void sideOut(int team) {
     }
 
+    /** Whether a tie at the time limit goes into the overtime of the mode's file (Guild War by kills, D174). */
+    default boolean overtime() {
+        return true;
+    }
+
     /** Tag (D176): tanks change their team during a match, so the books keep a player's first team ({@code match.Match}). */
     default boolean changesTeams() {
         return false;

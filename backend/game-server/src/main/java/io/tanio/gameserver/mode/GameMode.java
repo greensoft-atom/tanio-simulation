@@ -1,6 +1,7 @@
 package io.tanio.gameserver.mode;
 
 import io.tanio.game.data.Mode;
+import io.tanio.game.data.RuleSet;
 import io.tanio.gameserver.world.Tank;
 import io.tanio.gameserver.world.World;
 import java.util.Collections;
@@ -46,13 +47,20 @@ public interface GameMode {
 
     /** An open mode (every mode but the guild modes). */
     static GameMode of(Mode mode, World world) {
-        return of(mode, world, 0);
+        return of(mode, world, 0, null);
     }
 
-    /** @param starters a guild mode (D174): the starters of the larger side of its lineup; 0 for every other mode */
-    static GameMode of(Mode mode, World world, int starters) {
-        if (mode.isClosed() != (starters > 0)) {
-            throw new IllegalArgumentException("A room of " + mode + (mode.isClosed() ? " needs a lineup" : " has no lineup"));
+    /**
+     * @param starters a guild mode (D174): the starters of the larger side of its lineup; 0 for every other mode
+     * @param ruleSet a guild mode: the rule set of its lineup (D183); null for every other mode
+     */
+    static GameMode of(Mode mode, World world, int starters, RuleSet ruleSet) {
+        if (mode.isClosed() != (starters > 0) || mode.isClosed() != (ruleSet != null) || ruleSet != null && !ruleSet.fits(mode)) {
+            throw new IllegalArgumentException("A room of " + mode + (mode.isClosed() ? " needs a lineup with a rule set of the mode"
+                    : " has no lineup"));
+        }
+        if (mode == Mode.GUILD_WAR && ruleSet == RuleSet.DOMINATION) {
+            return new DominationMode(world, Mode.GUILD_WAR); // the dominators of guild-war.json, no overtime
         }
         if (mode == Mode.GUILD_WAR) {
             return new GuildWarMode(world, starters);

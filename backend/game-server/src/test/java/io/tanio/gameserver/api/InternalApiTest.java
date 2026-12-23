@@ -141,6 +141,19 @@ class InternalApiTest {
         CompletableFuture<ApiResponse> tooMany = api.handle("POST", "/internal/reservations", body("{\"mode\":\"GUILD_WAR\","
                 + lineup.replace("[3,4]", "[3,4,5,6,7,8,9,10,11,12,13]") + "}"), "rg4");
         assertError(tooMany, 409, "ROOM_FULL");
+
+        String domination = "{\"mode\":\"GUILD_WAR\","
+                + lineup.replace("\"friendly\":false", "\"friendly\":true,\"ruleSet\":\"DOMINATION\"").replace("[3,4]", "[13,14]")
+                .replace("[1,2]", "[11,12]").replace(":77", ":78") + "}";
+        CompletableFuture<ApiResponse> byDomination = api.handle("POST", "/internal/reservations", body(domination), "rg5");
+        kit.ticks(1);
+        assertThat(byDomination.join().getStatus()).as("the rule set of a challenge (D183): %s", json(byDomination.join())).isEqualTo(200);
+        String[] wrongRules = {domination.replace("DOMINATION", "CLASH"), domination.replace("DOMINATION", "dominate")};
+        for (int i = 0; i < wrongRules.length; i++) {
+            CompletableFuture<ApiResponse> answer = api.handle("POST", "/internal/reservations", body(wrongRules[i]), "rr" + i);
+            assertThat(json(answer.join()).at("/error/message").asText()).contains("lineup.ruleSet: KILLS or DOMINATION in GUILD_WAR");
+            assertError(answer, 400, "VALIDATION_FAILED");
+        }
     }
 
     @Test
@@ -158,6 +171,9 @@ class InternalApiTest {
         assertThat(threeSides.join().getStatus()).as("3 guilds after the wait, with team 3 left empty (D178): %s",
                 json(threeSides.join())).isEqualTo(200);
         assertThat(fourSides.join().getStatus()).as("%s", json(fourSides.join())).isEqualTo(200);
+        CompletableFuture<ApiResponse> byKills = api.handle("POST", "/internal/reservations",
+                body(three.replace("\"friendly\":false", "\"friendly\":false,\"ruleSet\":\"KILLS\"").replace(":90", ":92")), "rc3");
+        assertThat(json(byKills.join()).at("/error/message").asText()).contains("lineup.ruleSet: CLASH in GUILD_CLASH");
         String[] wrong = {
             three.replace(",{\"team\":4,\"guildId\":10,\"accountIds\":[3]}", ""),
             three.replace("\"team\":4", "\"team\":5"),

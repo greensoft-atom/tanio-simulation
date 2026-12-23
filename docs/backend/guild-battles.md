@@ -61,7 +61,9 @@ again if it held it, it can't win, and it comes after the sides still in. Every 
 (`match.place`, `match.teamScore`); a tie at the top at 10 min is a draw, and sides with as many points share a place. The
 lobby's clash queue and the rewards by place: step 4h part 4 (§4, §6).
 
-**Phase 5 design (step 5c, D183)**: the lineup carries the match's `ruleSet` and the lobby its `statPolicy`.
+**Phase 5 design (step 5c, D183)**: the lineup carries the match's `ruleSet` and the lobby its `statPolicy`. Part 1 ✔: the
+game-server plays the `DOMINATION` rule set from the lineup (`game-modes.md` §9); part 2: the lobby (equal stats, challenges at a
+time).
 
 | Rule | Value |
 |---|---|

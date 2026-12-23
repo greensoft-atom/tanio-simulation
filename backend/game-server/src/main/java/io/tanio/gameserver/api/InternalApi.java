@@ -3,6 +3,8 @@ package io.tanio.gameserver.api;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tanio.game.data.Mode;
+import io.tanio.game.data.ModeRules;
+import io.tanio.game.data.RuleSet;
 import io.tanio.game.protocol.Codes;
 import io.tanio.game.result.LifeResult;
 import io.tanio.gameserver.lobby.GameSwitches;
@@ -15,6 +17,7 @@ import io.tanio.gameserver.room.WorkerStatus;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -94,7 +97,7 @@ public final class InternalApi {
             throw new BadRequest("mode: unknown mode " + request.getMode());
         }
         if (request.getLineup() != null) {
-            Lineup lineup = lineup(mode, request);
+            Lineup lineup = lineup(mode, request, rooms.rulesOf(mode));
             return answer(rooms.reserve(mode, null, lineup.accounts(), null, lineup), requestId);
         }
         if (mode.isClosed() && request.getRoomId() == null) {
@@ -127,7 +130,7 @@ public final class InternalApi {
      * another guild, every account on one side only, at most MAX_ACCOUNTS together. A side larger than the seats of a team is
      * ROOM_FULL (409).
      */
-    private static Lineup lineup(Mode mode, ReservationRequest request) {
+    private static Lineup lineup(Mode mode, ReservationRequest request, ModeRules rules) {
         LineupRequest l = request.getLineup();
         if (!mode.isClosed()) {
             throw new BadRequest("lineup: only for a guild mode (GUILD_WAR, GUILD_CLASH)");
@@ -168,7 +171,22 @@ public final class InternalApi {
         if (accounts.size() > MAX_ACCOUNTS) {
             throw new BadRequest("lineup: at most " + MAX_ACCOUNTS + " accounts");
         }
-        return new Lineup(l.getGuildMatchId(), l.getFriendly(), sides);
+        return new Lineup(l.getGuildMatchId(), l.getFriendly(), ruleSet(mode, l.getRuleSet(), rules), sides);
+    }
+
+    /** The rule set of a lineup (D183): the mode's own without one; DOMINATION needs the dominators in the file of the mode. */
+    private static RuleSet ruleSet(Mode mode, String name, ModeRules rules) {
+        if (name == null) {
+            return RuleSet.defaultOf(mode);
+        }
+        RuleSet ruleSet = Arrays.stream(RuleSet.values()).filter(r -> r.name().equals(name) && r.fits(mode)).findFirst().orElse(null);
+        if (ruleSet == null) {
+            throw new BadRequest("lineup.ruleSet: " + (mode == Mode.GUILD_CLASH ? "CLASH" : "KILLS or DOMINATION") + " in " + mode);
+        }
+        if (ruleSet == RuleSet.DOMINATION && rules.getDomination() == null) {
+            throw new BadRequest("lineup.ruleSet: DOMINATION needs the dominators in the game data file of " + mode);
+        }
+        return ruleSet;
     }
 
     /**
@@ -374,6 +392,8 @@ public final class InternalApi {
         Long guildMatchId;
         /** A challenge: the match doesn't count, nobody wins anything (D165). */
         Boolean friendly;
+        /** KILLS (the default) or DOMINATION in Guild War, CLASH (the default) in Guild Clash (D183). */
+        String ruleSet;
         List<SideRequest> sides;
     }
 

@@ -39,5 +39,18 @@
   },
   "kills": {
     "perPlayer": 6
+  },
+  "domination": {
+    "dominators": [
+      {"name": "W", "x": -110, "z": 110},
+      {"name": "C", "x": 0, "z": 0},
+      {"name": "E", "x": 110, "z": -110}
+    ],
+    "tankClass": "BigDefender",
+    "level": 45,
+    "healthFactor": 8,
+    "range": 40,
+    "captureWindowSeconds": 10,
+    "holdAllSeconds": 60
   }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.tanio.game.data.Mode;
 import io.tanio.game.data.ModeRules;
+import io.tanio.game.data.RuleSet;
 import io.tanio.game.protocol.ClientMessage;
 import io.tanio.game.protocol.Codes;
 import io.tanio.game.protocol.RoomMessages;
@@ -200,7 +201,7 @@ class GuildClashRoomTest {
                 sides.add(new Lineup.Side(i + 1, 501 + i, teams.get(i)));
             }
         }
-        return new Lineup(guildMatchId, false, sides);
+        return new Lineup(guildMatchId, false, RuleSet.CLASH, sides);
     }
 
     private void join(Room room, long from, long to) {

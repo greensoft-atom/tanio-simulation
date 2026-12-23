@@ -431,7 +431,10 @@ public final class RoomMessages {
         /** the winner of the last match (shown in the intermission); 0 for a draw, no winner or no match yet */
         int lastWinner;
         List<TeamState> teams;
-        /** the dominators of Domination and the team that holds each (0 = neutral); empty in other modes */
+        /**
+         * the dominators of Domination, the centre of Guild Clash and those of Guild War by DOMINATION (D183), and the team that
+         * holds each (0 = neutral); empty in other modes
+         */
         List<DominatorState> dominators;
         /** the score that wins the match: in Guild War the kills of a side; 0 where no score does (Domination) */
         int goal;
