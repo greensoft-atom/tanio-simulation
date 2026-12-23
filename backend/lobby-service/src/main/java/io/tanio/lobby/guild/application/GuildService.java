@@ -43,6 +43,7 @@ public class GuildService {
     private final GameNodes nodes;
     private final PresenceLookup presence;
     private final GuildTreasury treasury;
+    private final GuildRatings ratings;
     private final Transactions transactions;
 
     /** My guild with members, roles and presence; requests and invites only for the leader and the vices. */
@@ -201,7 +202,7 @@ public class GuildService {
             guilds.guilds.findById(Long.parseLong(text)).ifPresent(found::add);
         }
         found.addAll(guilds.guilds.searchAll(LikePattern.startingWith(text), PageRequest.of(0, 50)));
-        return found.stream().distinct().limit(50).map(g -> GuildAdminInfo.of(g, guilds.levels.memberCap(g.getLevel()),
+        return found.stream().distinct().limit(50).map(g -> GuildAdminInfo.of(g, guilds.levels.memberCap(g.getLevel()), null,
                 Collections.emptyList(), Collections.emptyList(), Collections.emptyList())).collect(Collectors.toList());
     }
 
@@ -216,7 +217,8 @@ public class GuildService {
                     .map(r -> new GuildAdminInfo.Open(r.getId(), r.getAccountId(), r.getCreatedAt(), r.getExpiresAt())).collect(Collectors.toList());
             List<GuildAdminInfo.Open> invites = guilds.invites.findByGuildIdAndExpiresAtAfterOrderById(guildId, now).stream()
                     .map(i -> new GuildAdminInfo.Open(i.getId(), i.getAccountId(), i.getCreatedAt(), i.getExpiresAt())).collect(Collectors.toList());
-            return GuildAdminInfo.of(g, guilds.levels.memberCap(g.getLevel()), members, requests, invites);
+            GuildRatings.Standing war = ratings.standing(guildId, ratings.season(now));
+            return GuildAdminInfo.of(g, guilds.levels.memberCap(g.getLevel()), war, members, requests, invites);
         });
     }
 
@@ -229,7 +231,7 @@ public class GuildService {
     @Transactional(propagation = Propagation.MANDATORY)
     public GuildAdminInfo adminRename(long guildId, String name, String tag) {
         Guild guild = guilds.lockActive(guildId);
-        GuildAdminInfo before = GuildAdminInfo.of(guild, guilds.levels.memberCap(guild.getLevel()), Collections.emptyList(),
+        GuildAdminInfo before = GuildAdminInfo.of(guild, guilds.levels.memberCap(guild.getLevel()), null, Collections.emptyList(),
                 Collections.emptyList(), Collections.emptyList());
         String newName = name == null ? guild.getName() : name;
         String newTag = tag == null ? guild.getTag() : tag;
@@ -434,7 +436,8 @@ public class GuildService {
                 }
             }
         }
+        GuildRatings.Standing war = ratings.standing(guild.getId(), ratings.season(guilds.now()));
         return new MyGuild(guilds.card(guild), guild.getStatus(), guild.getExp(), guilds.levels.expToNext(guild.getLevel()),
-                me.getRole(), members, requests, invites);
+                me.getRole(), war, members, requests, invites);
     }
 }

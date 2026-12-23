@@ -108,7 +108,8 @@ Blue is the squad that waited longer, or the guild that challenged. Challenges a
 {guildId, playersPerSide}` by the leader or a vice, open 10 min, at most 5 open per guild and one to the same guild; the
 leader and vices of the other guild get `notify GUILD_CHALLENGE` and decline over REST or accept with `squad.accept` (both squads
 ready). A challenge whose start finds no room is open again. The guild boards are `GET /social/guild-boards?board=rating|week`
-(top 100, read again after 30 s). The tiers and the scheduled challenges come with the seasons (Phase 5).
+(top 100, read again after 30 s). The tiers and the board `season-points` came with step 5b (§5.1); the scheduled challenges
+come with step 5c.
 
 **As built (step 4h part 4, D179)**: the opener queues a squad of 5 for the clash with `squad.queue {mode: GUILD_CLASH}`
 (`lobby.md` §11). The clash queue has its own switch (`mode.GUILD_CLASH.enabled`) and the hours of the ranked queue. Every 4
@@ -160,7 +161,7 @@ DRAFT → REGISTRATION (tournament) → RUNNING → CLOSING → FINISHED
 | Switch | `contest.enabled` (0 at the start): while 0 no contest is made or published (`CONTEST_OFF`); contests already running go on to their end. The seasons in the guild data (§5.1) don't depend on it |
 | Who | the admin makes points events and tournaments (`DRAFT`, then `publish`); the lobby makes the season contest itself |
 | Prizes | `contest.prizes` JSON: blue gems per place (`places`, a list) and per tier (season), and an optional `box` (a reward as in `liveops.md` §3) with `boxDays` (14). Checked when it is saved |
-| News | system posts with the keys `contest-<id>-open` (publish), `-cancel` and `-end`; the aggregate is the contest |
+| News | system posts with the keys `contest-<id>-open` (publish), `-cancel` and `-end`; the aggregate is minus the contest id (D181) |
 | Players | `GET /social/contests` (running, coming and the last 10 ended) and `GET /social/contests/{id}` (rules, prizes, standings or bracket, my guild) |
 | Admin | `GET`, `POST /contests` · `PUT /contests/{id}` (a draft: everything; running: name and prizes) · `POST /contests/{id}/publish` · `…/cancel` (no prizes) · `GET /contests/{id}/standings`; tournaments also `POST /contests/{id}/bracket/{round}/{slot}/decide` · `…/replay` (`administration.md` §4.5) |
 | Pushes | `notify` with `CONTEST_*` kinds to the guilds that take part; broad news as system posts |
@@ -173,17 +174,18 @@ wars in the season to be placed. At the end, prizes are paid by tier and for the
 move halfway back to 1000 for the next season. Each guild row stores the season of its rating, so this step can be repeated
 after a crash without moving a rating twice.
 
-**Phase 5 design: seasons in the guild data (step 5b, D182)**, also while contests are off:
+**Built in step 5b (D182): seasons in the guild data**, also while contests are off:
 
 | Rule | Value |
 |---|---|
-| Calendar | `Seasons` in `tanio-common` (taken from ranking's `Periods`): 28 game days from `season.first-day`, keys `S1`, `S2`, …. The lobby gets its own `season.first-day` with ranking's value and rules (a Monday, fixed once it has season data); the admin page sets both in one form. Before the first day there is no season |
-| Season points | every guild point (wars, clashes, tournament wins) goes to the week row and to the season row of the result's end; the board `season-points` (`GET /social/guild-boards?board=season-points[&season=S3]`) |
+| Calendar | `Seasons` in `tanio-common` (taken from ranking's `Periods`): 28 game days from `season.first-day`, keys `S1`, `S2`, …. The lobby gets its own `season.first-day` with ranking's value (the change file copies it) and rules (a Monday, fixed once it has season data); the admin page sets both in one form. Before the first day there is no season |
+| Season points | every guild point (wars, clashes, tournament wins) goes to the week row and to the season row of the result's end; the board `season-points` of the running season (`GET /social/guild-boards?board=season-points`) |
 | Wars that count | a rated war adds a ranked war to the week and season rows only when it didn't end by forfeit; `guild_stats.ranked_wars` (the rating board) counts every rated war |
 | Season rating | the season row of `guild_points` gets `rating`: the guild's rating after its last rated war that ended in the season. The season contest's order reads it, so it doesn't depend on when the close runs |
-| Halfway back | one rule (`GuildRatings.effective`): a stored rating of an earlier season (`guild_stats.rating_season`) counts as `1000 + (rating − 1000) / 2` once per season passed. The matcher, the start rating, the boards and the seeds use it; a rated war writes it, under the guild's lock, with the war's season (never an earlier one). `rating_season` 0 (rows from before 5b and new rows) means no season yet: the first war gives it its season without moving. No batch |
+| Halfway back | one rule (`GuildRatings.effective`): a stored rating of an earlier season (`guild_stats.rating_season`) counts as `1000 + (rating − 1000) / 2` once per season passed. The matcher, the start rating, the boards and the seeds use it; a rated war writes it, under the guild's lock, with the war's season (never an earlier one). `rating_season` 0 (rows from before 5b and new rows) means no season yet and counts as season 1, so a guild that stops playing moves back too. No batch |
 | Tiers | by the effective rating: Bronze below 1100, Silver 1100, Gold 1250, Platinum 1400, Diamond 1600; on the guild page and the boards |
-| Schema | `guild_points.rating` (at the end, `ALGORITHM=INSTANT`); the setting `season.first-day` in the lobby |
+| Schema | `guild_points.rating` (at the end, `ALGORITHM=INSTANT`); the setting `season.first-day` in the lobby (change file `2026-12-23_guild_seasons.sql`) |
+| Where | the guild page (`GET /social/guild`) and the admin's guild details have `war {rating, tier, rankedWars}`; every board entry has its `tier`; the admin page sets `season.first-day` of ranking and the lobby in one form (Switches) |
 
 **Phase 5 design: the season contest (step 5d, D184)**:
 
@@ -281,10 +283,10 @@ forfeit win pays half.
 | What | Value |
 |---|---|
 | Rating | Elo of the ratings at the result (K 32, zero-sum, never below 0). A forfeit: the side that didn't come loses its change, the winner gets 0 |
-| Guild points (of the game week, `guild_points`) | win 30 (by forfeit 15), draw 15, loss 5 (by forfeit 0) |
+| Guild points (of the game week and, from step 5b, the season, `guild_points`) | win 30 (by forfeit 15), draw 15, loss 5 (by forfeit 0) |
 | Treasury (blue) | per starter who played (a final life in the match): win 40 + 1 per kill of the side, draw 20, loss 10; a forfeit win half, a forfeit loss nothing; × the level bonus; only within `guild-war.paid-matches` (10) paid guild matches of the guild on the game day, and within `guild.treasury-daily-cap` together with the team-mode income; ledger reason `GUILD_MATCH` |
 | Guild exp | `2 × (kills of the side × guild.exp-per-kill + starters who played × guild.exp-per-win if won)`, a forfeit win half |
-| Counters | `guild_stats`: a match, a win, kills, seconds, `rating`, `ranked_wars` + 1; `guild_points.ranked_wars` + 1 |
+| Counters | `guild_stats`: a match, a win, kills, seconds, `rating`, `ranked_wars` + 1; `guild_points.ranked_wars` + 1 (from step 5b not after a forfeit, and also on the season row, D182) |
 
 `rated` (and so `paid`) is decided when the match is stored: a ranked war of two guilds that had `guild-war.rated-per-pair` (3)
 rated wars on this game day is played for nothing. A challenge gives the guilds nothing; a guild that is gone gets nothing. The

@@ -9,14 +9,25 @@ import org.springframework.data.repository.query.Param;
 public interface GuildPointsRepository extends JpaRepository<GuildPoints, GuildPoints.Key> {
 
     /**
-     * The points of a guild match in the period (0 for a loss by forfeit), and the ranked wars it adds: 1 for a rated war, 0 for a
-     * Guild Clash.
+     * The points of a guild match in the period (0 for a loss by forfeit), and the ranked wars it adds: 1 for a rated war that didn't
+     * end by forfeit, else 0 (D182).
      */
     @Modifying
     @Query(nativeQuery = true, value = "INSERT INTO guild_points (guild_id, period_key, points, ranked_wars)"
             + " VALUES (:guildId, :period, :points, :wars) AS new ON DUPLICATE KEY UPDATE"
             + " points = guild_points.points + new.points, ranked_wars = guild_points.ranked_wars + new.ranked_wars")
     void add(@Param("guildId") long guildId, @Param("period") String period, @Param("points") long points, @Param("wars") int wars);
+
+    /** A rated war on its season row: as add, and the guild's rating after it (the last war of the season wins, D182). */
+    @Modifying
+    @Query(nativeQuery = true, value = "INSERT INTO guild_points (guild_id, period_key, points, ranked_wars, rating)"
+            + " VALUES (:guildId, :period, :points, :wars, :rating) AS new ON DUPLICATE KEY UPDATE"
+            + " points = guild_points.points + new.points, ranked_wars = guild_points.ranked_wars + new.ranked_wars, rating = new.rating")
+    void addRated(@Param("guildId") long guildId, @Param("period") String period, @Param("points") long points, @Param("wars") int wars,
+            @Param("rating") int rating);
+
+    /** For the check of season.first-day: a season row was written (week keys start with the year). */
+    boolean existsByPeriodKeyStartingWith(String prefix);
 
     /** The board of a period: active guilds with points, {guild id, points, ranked wars}, the most first. */
     @Query(nativeQuery = true, value = "SELECT p.guild_id, p.points, p.ranked_wars FROM guild_points p JOIN guild g ON g.id = p.guild_id"

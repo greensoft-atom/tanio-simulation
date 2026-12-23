@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Reward boxes (liveops.md §3, D159): made when the player looks, claimed one by one. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RewardBoxService {
@@ -118,10 +120,10 @@ public class RewardBoxService {
 
     /**
      * The box of a guild contest for a player who took part (D181), in the transaction of the event inbox: once per player and
-     * contest (the unique key), also for a banned player.
+     * contest (the unique key), also for a banned player. A reward that isn't a gift (an item gone from the catalog since the contest
+     * was saved) makes no box and an ERROR: the admin gives it by hand (POST /players/{id}/boxes), the player's other events go on.
      *
-     * @return false if the player has it already
-     * @throws IllegalArgumentException for a reward that isn't a gift (checkGift): the event is refused
+     * @return false if the player has it already, or if the reward isn't a gift
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean giveContest(long accountId, long contestId, Reward reward, Instant expiresAt) {
@@ -129,7 +131,13 @@ public class RewardBoxService {
         if (boxes.existsByAccountIdAndSourceAndSourceRef(accountId, BoxSource.CONTEST, ref)) {
             return false;
         }
-        rewards.checkGift(reward);
+        try {
+            rewards.checkGift(reward); // not transactional: its exception leaves the inbox's transaction as it is
+        } catch (IllegalArgumentException e) {
+            log.error("Contest {}: no box for account {}, its reward isn't a gift ({}). Give it from the admin API", contestId, accountId,
+                    e.getMessage());
+            return false;
+        }
         boxes.save(RewardBox.of(accountId, BoxSource.CONTEST, ref, json.write(reward.toJson()), expiresAt, clock.instant()));
         return true;
     }

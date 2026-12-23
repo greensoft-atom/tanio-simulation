@@ -266,7 +266,7 @@ everything stored is here:
 | `GET /social/catalog` | quick-chat phrases, emotes and guild battle commands (`commands`, step 4f), with a version and an ETag (`lobby.md` §9) | 3b ✔ |
 | `GET /social/guilds?query=` · `GET /social/guilds/{id}` | search active guilds by a name or tag prefix (2+ characters; none: the biggest), at most 20 · guild card | 3e ✔ |
 | `POST /social/guilds` | create `{name, tag, joinPolicy?}` (`REQUEST` if empty); level and gems checked; the gems through player-service (`guild.md` §7.1) | 3e ✔ |
-| `GET /social/guild` · `PATCH /social/guild` | my guild: card, exp, my role, members with role, join time and presence, open requests and invites · settings `{joinPolicy?, minLevelToJoin?}` (leader) | 3e ✔ |
+| `GET /social/guild` · `PATCH /social/guild` | my guild: card, exp, my role, `war {rating, tier, rankedWars}` (step 5b), members with role, join time and presence, open requests and invites · settings `{joinPolicy?, minLevelToJoin?}` (leader) | 3e ✔ |
 | `POST /social/guilds/{id}/join-requests` · `DELETE /social/guild-join-requests/{rid}` | join or request to join (`{joined, requestId, guild}`) · cancel my request | 3e ✔ |
 | `POST /social/guild/join-requests/{rid}/accept\|reject` | leader or vice decides | 3e ✔ |
 | `POST /social/guild/invites {accountId}` · `DELETE /social/guild/invites/{iid}` | invite · cancel an invite (leader or vice) | 3e ✔ |
@@ -291,14 +291,13 @@ Guild War (step 4g, `guild-battles.md` §3–§7, D175). Squads, the ranked queu
 | `GET /social/guild/challenges` | any member: the open challenges that my guild sent or got, oldest first | 4g ✔ |
 | `POST /social/guild/challenges {guildId, playersPerSide}` | leader or vice: challenge another guild to a friendly match, 5 v 5 or 10 v 10, open 10 min. Its leader and vices get `notify GUILD_CHALLENGE`; its opener accepts with `squad.accept` | 4g ✔ |
 | `POST /social/guild/challenges/{id}/decline` · `…/cancel` | leader or vice of the challenged guild (who challenged gets `notify GUILD_CHALLENGE_DECLINED`) · of the guild that challenged | 4g ✔ |
-| `GET /social/guild-boards?board=rating\|week` | the top 100 guilds by rating (rated wars) or by guild points of this game week, read again after 30 s: `{board, periodKey, entries [{rank, guild, value, rankedWars}], readAt}` | 4g ✔ |
+| `GET /social/guild-boards?board=rating\|week\|season-points` | the top 100 guilds by rating (rated wars, the rating of this season) or by guild points of this game week or season, read again after 30 s: `{board, periodKey, entries [{rank, guild, value, rankedWars, tier}], readAt}`; `periodKey` null for the rating and before the first season | 4g ✔, 5b ✔ |
 
 Phase 5 (contests, `guild-battles.md` §5):
 
 | Method & path | Purpose |
 |---|---|
 | `POST /social/guild/challenges {…, ruleSet?, statPolicy?, startsAt?}` · `POST /social/guild/challenges/{id}/agree` | a challenge at a time; the other guild's leader or a vice agrees (step 5c, D183) |
-| `GET /social/guild-boards?board=season-points` | the top 100 guilds by guild points of this season (step 5b, D182) |
 | `GET /social/contests` · `GET /social/contests/{id}` | running, coming and the last 10 ended · rules, prizes, standings or bracket, my guild's entry (step 5d, D184) |
 | `PUT /social/guild/contests/{id}/entry {accountIds}` · `DELETE …` | tournament, leader or vice: register or change the roster of `playersPerSide` to `playersPerSide` + 3 players · withdraw (step 5f, D186) |
 | `POST /social/guild/contests/{id}/check-in` | tournament, leader or vice: the guild is present, from 20 to 5 min before the start (step 5f, D186) |

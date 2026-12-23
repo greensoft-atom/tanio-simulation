@@ -1,39 +1,34 @@
 package io.tanio.ranking.boards.application;
 
 import io.tanio.common.data.GameDay;
+import io.tanio.common.data.Seasons;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * The periods of the boards (ranking.md §5.2): the game day, its ISO week, the season of 28 days from season.first-day, all time.
- * A result counts in the periods of its end, also when it arrives late.
+ * A result counts in the periods of its end, also when it arrives late. The seasons are those of tanio-common (Seasons, D182).
  */
-@Slf4j
 public class Periods {
 
     public static final String DAY = "day";
     public static final String WEEK = "week";
     public static final String SEASON = "season";
     public static final String ALL = "all";
-    public static final String SEASON_FIRST_DAY = "season.first-day";
-    static final String SEASON_PREFIX = "S";
-    static final int SEASON_DAYS = 28;
+    public static final String SEASON_FIRST_DAY = Seasons.FIRST_DAY;
+    static final String SEASON_PREFIX = Seasons.PREFIX;
 
     private final GameDay gameDay;
-    private final Supplier<String> seasonFirstDay;
-    private volatile long nextWarning;
+    private final Seasons seasons;
 
     /** @param seasonFirstDay the setting season.first-day (RankingConfig) */
     public Periods(GameDay gameDay, Supplier<String> seasonFirstDay) {
         this.gameDay = gameDay;
-        this.seasonFirstDay = seasonFirstDay;
+        this.seasons = new Seasons(seasonFirstDay);
     }
 
     /** The keys of every period that this moment belongs to, in the fixed order day, week, season, all. */
@@ -78,25 +73,6 @@ public class Periods {
     }
 
     Optional<String> seasonKey(LocalDate day) {
-        LocalDate first;
-        try {
-            first = LocalDate.parse(seasonFirstDay.get());
-        } catch (DateTimeParseException e) {
-            // The admin API refuses such a value (SeasonStartCheck), so it was written into the table by hand.
-            complain("season.first-day isn't a date like \"2027-01-04\": " + seasonFirstDay.get() + ". Results don't count in a season");
-            return Optional.empty();
-        }
-        if (day.isBefore(first)) {
-            return Optional.empty();
-        }
-        return Optional.of(SEASON_PREFIX + (ChronoUnit.DAYS.between(first, day) / SEASON_DAYS + 1));
-    }
-
-    private void complain(String text) {
-        long now = System.currentTimeMillis();
-        if (now >= nextWarning) {
-            nextWarning = now + 60_000;
-            log.error(text);
-        }
+        return seasons.key(day);
     }
 }

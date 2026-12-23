@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.tanio.common.data.GameDay;
+import io.tanio.common.data.Seasons;
 import io.tanio.common.error.ApiException;
 import io.tanio.game.data.Mode;
 import io.tanio.game.ticket.JoinTicket;
@@ -13,13 +15,16 @@ import io.tanio.lobby.game.application.GameNode;
 import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.game.application.NodeStatus;
 import io.tanio.lobby.guild.application.GuildMatches;
+import io.tanio.lobby.guild.application.GuildRatings;
 import io.tanio.lobby.guild.application.GuildWarNotReady;
 import io.tanio.lobby.guild.application.GuildWarSettings;
+import io.tanio.lobby.guild.domain.GuildTier;
 import io.tanio.lobby.play.application.PartyNotReady;
 import io.tanio.lobby.play.application.PlayService;
 import io.tanio.test.Answer;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -37,18 +42,23 @@ import org.springframework.beans.factory.annotation.Autowired;
  * Guild War and Guild Clash in the lobby (guild-battles.md §3–§7, D165, D175, D179): a guild match is stored after the checks, gets a
  * new closed room with the lineups and a ticket for each starter, and its result rates, scores and pays the guilds once (a clash by
  * the place of each side); a starter gets back into its room; the timeout, an admin, a refused room; challenges; the daily limits; the
- * boards. The squads come in LobbySocketTest.
+ * boards; the seasons (§5.1, D182). The squads come in LobbySocketTest.
  */
 class GuildWarTest extends ApiTest {
 
     private static final AtomicInteger NEXT_TAG = new AtomicInteger(700);
     private static final String LONG_AGO = "2026-01-01 00:00:00";
+    private static final LocalDate SEED_FIRST_DAY = LocalDate.parse("2026-12-21");
     private final TicketCodec codec = new TicketCodec(TICKET_SECRET);
 
     @Autowired
     PlayService play;
     @Autowired
     GuildMatches matches;
+    @Autowired
+    Seasons seasons;
+    @Autowired
+    GameDay gameDay;
 
     /** One guild of the test: its id and five members for long enough, the leader first. */
     private static final class Team {
@@ -569,6 +579,82 @@ class GuildWarTest extends ApiTest {
     // ---------------------------------------------------------------- helpers
 
     /** A ranked war that ends by GOAL, every starter played and Blue's leader killed 7. @return "rated paid" */
+    @Test
+    void aSeasonRowGetsThePointsTheWarsWithoutForfeitAndTheLastRatingAndAnOldRatingCountsHalfwayBackPerSeason() throws Exception {
+        int season = seasons.number(gameDay.today());
+        assertThat(season).as("the seed's first day, 2026-12-21, is before today").isPositive();
+        Team blue = team();
+        Team red = team();
+        assertThat(war(blue, red, 1)).isEqualTo("true true");
+        assertThat(seasonRow(blue, season)).isEqualTo("30 1 1016");
+        assertThat(seasonRow(red, season)).isEqualTo("5 1 984");
+        long id = start(blue, red, null).getGuildMatchId();
+        assertDone(events(result(UUID.randomUUID(), id, 1, "FORFEIT", blue.members.stream().map(m -> part(m, 1, 0, 60))
+                .toArray(String[]::new))));
+        clock.goForward(Duration.ofSeconds(41));
+        assertThat(seasonRow(blue, season)).as("half of 30; not a ranked war of the season, the rating stays").isEqualTo("45 1 1016");
+        assertThat(seasonRow(red, season)).as("the rating after the forfeit").isEqualTo("5 1 " + stored(red).split(" ")[0]);
+        assertThat(rating(red)).as("the rating board counts every rated war").endsWith(" 2");
+        assertThat(weekWars(blue)).isEqualTo(1);
+        JsonNode board = get(blue.members.get(1), "/social/guild-boards?board=season-points").getBody();
+        assertThat(board.get("periodKey").asText()).isEqualTo("S" + season);
+        assertThat(entry(board, blue.guildId).get("value").asLong()).isEqualTo(45);
+        assertThat(entry(board, blue.guildId).get("rankedWars").asInt()).isEqualTo(1);
+        assertThat(entry(board, blue.guildId).get("tier").asText()).isEqualTo("BRONZE");
+
+        Team high = team();
+        Team sunk = team();
+        Team fresh = team();
+        storedRating(high, 1601, season);
+        storedRating(sunk, 899, season);
+        storedRating(fresh, 1200, 0); // of step 4g, before the seasons: it counts as a rating of season 1
+        try {
+            firstDay(SEED_FIRST_DAY.minusDays(28)); // a season later
+            assertThat(ratingBoard(high)).as("1000 + 601 / 2").isEqualTo("1300 GOLD");
+            assertThat(ratingBoard(sunk)).as("1000 - 101 / 2, cut toward 0").isEqualTo("950 BRONZE");
+            int freshThen = GuildRatings.effective(1200, 0, season + 1);
+            assertThat(ratingBoard(fresh)).as("1200 / 2 per season after season 1").isEqualTo(freshThen + " " + GuildTier.of(freshThen));
+            JsonNode mine = get(high.members.get(2), "/social/guild").getBody();
+            assertThat(mine.at("/war/rating").asInt()).isEqualTo(1300);
+            assertThat(mine.at("/war/tier").asText()).isEqualTo("GOLD");
+            assertThat(mine.at("/war/rankedWars").asInt()).isEqualTo(1);
+            assertThat(get(ADMIN, "/admin/lobby/guilds/{id}", high.guildId).getBody().at("/war/rating").asInt()).isEqualTo(1300);
+
+            war(high, fresh, 1);
+            assertThat(db.queryForObject("SELECT GROUP_CONCAT(rating_before ORDER BY team) FROM guild_match_side WHERE guild_match_id ="
+                    + " (SELECT MAX(guild_match_id) FROM guild_match_side WHERE guild_id = ?)", String.class, high.guildId))
+                    .as("the war starts from the ratings of its season").isEqualTo("1300," + freshThen);
+            String highNow = stored(high);
+            assertThat(highNow).as("rating and season").endsWith(" " + (season + 1));
+            int highRating = Integer.parseInt(highNow.split(" ")[0]);
+            assertThat(highRating).isGreaterThan(1300).isLessThan(1316);
+            assertThat(seasonRow(high, season + 1)).isEqualTo("30 1 " + highRating);
+
+            firstDay(SEED_FIRST_DAY.minusDays(56)); // two seasons after the stored ones
+            assertThat(ratingBoard(sunk)).as("1000 - 101 / 4").isEqualTo("975 BRONZE");
+            assertThat(ratingBoard(high)).as("once halfway back from its last war").isEqualTo((1000 + (highRating - 1000) / 2) + " "
+                    + GuildTier.of(1000 + (highRating - 1000) / 2));
+            int freshNow = 1000 + (Integer.parseInt(stored(fresh).split(" ")[0]) - 1000) / 2;
+            assertThat(ratingBoard(fresh)).as("it lost: a rating of the last season now")
+                    .isEqualTo(freshNow + " " + GuildTier.of(freshNow));
+
+            firstDay(LocalDate.parse("2099-01-05")); // before the first season
+            JsonNode none = get(blue.members.get(1), "/social/guild-boards?board=season-points").getBody();
+            assertThat(none.get("periodKey").isNull()).isTrue();
+            assertThat(none.get("entries")).isEmpty();
+            assertThat(ratingBoard(sunk)).as("season 0: as stored").isEqualTo("899 BRONZE");
+        } finally {
+            firstDay(SEED_FIRST_DAY);
+        }
+        Answer tuesday = put(ADMIN, "/admin/lobby/settings/season.first-day", "{'value': '2026-12-22', 'reason': 'only a test'}");
+        assertThat(tuesday.errorCode()).isEqualTo("SETTING_WRONG_VALUE");
+        assertThat(tuesday.text("error.message")).contains("Monday");
+        Answer moved = put(ADMIN, "/admin/lobby/settings/season.first-day", "{'value': '2026-11-23', 'reason': 'only a test'}");
+        assertThat(moved.text("error.message")).contains("has a season already");
+        assertThat(put(ADMIN, "/admin/lobby/settings/season.first-day", "{'value': '2026-12-21', 'reason': 'the same day'}").getStatus())
+                .isEqualTo(200);
+    }
+
     private String war(Team blue, Team red, int winner) throws Exception {
         long id = start(blue, red, null).getGuildMatchId();
         List<String> parts = new ArrayList<>();
@@ -675,6 +761,37 @@ class GuildWarTest extends ApiTest {
     private String rating(Team team) {
         return db.queryForList("SELECT CONCAT(rating, ' ', ranked_wars) FROM guild_stats WHERE guild_id = ? AND ranked_wars > 0",
                 String.class, team.guildId).stream().findFirst().orElse(null);
+    }
+
+    /** "points rankedWars rating" of the guild's row of a season. */
+    private String seasonRow(Team team, int season) {
+        return db.queryForObject("SELECT CONCAT(points, ' ', ranked_wars, ' ', IFNULL(rating, '-')) FROM guild_points WHERE guild_id = ?"
+                + " AND period_key = ?", String.class, team.guildId, "S" + season);
+    }
+
+    /** "rating ratingSeason" as stored. */
+    private String stored(Team team) {
+        return db.queryForObject("SELECT CONCAT(rating, ' ', rating_season) FROM guild_stats WHERE guild_id = ?", String.class,
+                team.guildId);
+    }
+
+    /** A guild with one rated war and this rating of this season. */
+    private void storedRating(Team team, int rating, int season) {
+        db.update("INSERT INTO guild_stats (guild_id, matches, wins, kills, play_seconds, rating, rating_season, ranked_wars)"
+                + " VALUES (?, 1, 0, 0, 0, ?, ?, 1)", team.guildId, rating, season);
+    }
+
+    /** The lobby's season.first-day, past its check (the test data has seasons). */
+    private void firstDay(LocalDate day) {
+        db.update("UPDATE setting SET value = ? WHERE name = 'season.first-day'", "\"" + day + "\"");
+        settings.readAgain();
+        clock.goForward(Duration.ofSeconds(31)); // fresh boards
+    }
+
+    /** "value tier" of the guild on the rating board. */
+    private String ratingBoard(Team team) throws Exception {
+        JsonNode e = entry(get(team.members.get(0), "/social/guild-boards?board=rating").getBody(), team.guildId);
+        return e.get("value").asLong() + " " + e.get("tier").asText();
     }
 
     private long weekPoints(Team team) {

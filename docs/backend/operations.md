@@ -166,7 +166,11 @@ sudo tanio backup && sudo tanio status
 `--new-databases` makes a database that doesn't exist yet from `schema.sql` and `seed.sql` and notes its change files as applied.
 Without it, deploy stops when a database is missing, so a typo in the host can't create empty databases.
 
-10. The game settings before players come: `season.first-day` and the others of `administration.md` §4.
+10. The game settings before players come: `season.first-day` and the others of `administration.md` §4. `season.first-day` is
+    in ranking and in the lobby (D182): set both with the form on the admin page (Switches), before the first match of a season;
+    each service refuses a new day once it has season data, and its other instances keep the old one up to 60 s. If the two
+    ever differ and the lobby refuses, copy ranking's row by hand and restart the lobby: `UPDATE tanio_social.setting SET value =
+    (SELECT value FROM tanio_ranking.setting WHERE name = 'season.first-day') WHERE name = 'season.first-day'`.
 
 ## 4. A release, step by step
 

@@ -20,6 +20,8 @@ public class MyGuild {
     /** 0 at the highest level. */
     long expToNext;
     GuildRole myRole;
+    /** Guild War: the rating of this season, its tier, the rated wars (D182). */
+    GuildRatings.Standing war;
     List<Member> members;
     List<Request> requests;
     List<Invite> invites;

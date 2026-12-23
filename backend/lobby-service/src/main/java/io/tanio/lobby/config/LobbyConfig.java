@@ -1,5 +1,7 @@
 package io.tanio.lobby.config;
 
+import io.tanio.common.data.Seasons;
+import io.tanio.common.data.Settings;
 import io.tanio.common.security.PublicPaths;
 import io.tanio.game.data.GameData;
 import io.tanio.game.ticket.TicketCodec;
@@ -23,6 +25,12 @@ public class LobbyConfig {
     @Bean
     GameData gameData() {
         return GameData.load();
+    }
+
+    /** The seasons of the guild data (D182): the lobby's own season.first-day, set to ranking's value with it. */
+    @Bean
+    Seasons seasons(Settings settings) {
+        return new Seasons(settings.text(Seasons.FIRST_DAY));
     }
 
     /** Signs join tickets with the secret that every game-server has too (lobby.md §4.2). */

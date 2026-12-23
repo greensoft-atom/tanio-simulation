@@ -1,6 +1,7 @@
 package io.tanio.lobby.guild.application;
 
 import io.tanio.common.data.GameDay;
+import io.tanio.common.data.Seasons;
 import io.tanio.common.events.MatchRecorded;
 import io.tanio.lobby.guild.domain.Guild;
 import io.tanio.lobby.guild.domain.GuildMatch;
@@ -29,8 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
  * The result of a guild match (MatchRecorded with its guildMatchId, D165(5), D175, D179), in the transaction of the event inbox: the
  * match is FINISHED (or VOID after VOID and DRAIN) with its sides and players; a rated war gives each active guild its rating, guild
  * points, treasury income and guild exp, a paid Guild Clash the guild points, treasury income and guild exp of each side's place
- * (guild-battles.md §4, §6). A result for a match that already ended changes nothing here; the players keep their personal rewards
- * from player-service.
+ * (guild-battles.md §4, §6). Every guild point goes to the week and the season of the result's end; a rated war also writes the
+ * season's rating (§5.1, D182). A result for a match that already ended changes nothing here; the players keep their personal
+ * rewards from player-service.
  */
 @Slf4j
 @Service
@@ -42,11 +44,13 @@ public class GuildWarResults {
     private final GuildMatchSideRepository sides;
     private final GuildMatchPlayerRepository players;
     private final GuildStatsRepository stats;
+    private final GuildRatings ratings;
     private final GuildPointsRepository points;
     private final GuildTreasury treasury;
     private final GuildSettings guildSettings;
     private final GuildWarSettings settings;
     private final GameDay gameDay;
+    private final Seasons seasons;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void recorded(MatchRecorded result) {
@@ -125,8 +129,9 @@ public class GuildWarResults {
         Map<Long, Guild> active = lockActive(list);
         GuildMatchSide blue = list.get(0);
         GuildMatchSide red = list.get(1);
-        int ratingBlue = stats.ratingOf(blue.getGuildId()).orElse(GuildWarSettings.START_RATING); // after the locks
-        int ratingRed = stats.ratingOf(red.getGuildId()).orElse(GuildWarSettings.START_RATING);
+        int season = seasons.number(day);
+        int ratingBlue = ratings.of(blue.getGuildId(), season); // after the locks, in the war's season
+        int ratingRed = ratings.of(red.getGuildId(), season);
         int change = eloChange(ratingBlue, ratingRed, winner == 0 ? 0.5 : winner == blue.getTeam() ? 1 : 0);
         int changeBlue = change;
         int changeRed = -change;
@@ -135,6 +140,7 @@ public class GuildWarResults {
             changeRed = winner == red.getTeam() ? 0 : changeRed;
         }
         String week = GameDay.weekKey(day);
+        int wars = forfeit ? 0 : 1; // a forfeit isn't a ranked war of the week or the season (alt guilds can't farm the 10 of a season)
         for (GuildMatchSide side : list) {
             Guild guild = active.get(side.getGuildId());
             int before = side == blue ? ratingBlue : ratingRed;
@@ -149,11 +155,14 @@ public class GuildWarResults {
             boolean won = winner == side.getTeam();
             boolean lost = winner != 0 && !won;
             stats.addMatch(guild.getId(), won ? 1 : 0, sideKills, seconds);
-            stats.rated(guild.getId(), after);
+            stats.rated(guild.getId(), after, season);
             int half = forfeit && won ? 2 : 1; // a win by forfeit pays half
             int pointsWon = lost ? (forfeit ? 0 : GuildWarSettings.POINTS_LOSS) : won ? GuildWarSettings.POINTS_WIN / half
                     : GuildWarSettings.POINTS_DRAW;
-            points.add(guild.getId(), week, pointsWon, 1);
+            points.add(guild.getId(), week, pointsWon, wars);
+            if (season > 0) {
+                points.addRated(guild.getId(), Seasons.key(season), pointsWon, wars, after);
+            }
             side.paid(pay(guild, match, played.size(), sideKills, won, lost, forfeit, half, day));
             long exp = (long) GuildWarSettings.EXP_FACTOR * ((long) sideKills * guildSettings.expPerKill()
                     + (won ? (long) played.size() * guildSettings.expPerWin() : 0)) / half;
@@ -174,6 +183,7 @@ public class GuildWarResults {
             boolean forfeit, LocalDate day) {
         Map<Long, Guild> active = lockActive(list);
         String week = GameDay.weekKey(day);
+        String season = seasons.key(day).orElse(null);
         for (GuildMatchSide side : list) {
             Guild guild = active.get(side.getGuildId());
             if (guild == null) {
@@ -190,6 +200,9 @@ public class GuildWarResults {
                 int pointsWon = byPlace ? GuildWarSettings.clashPoints(side.getPlace()) / half : 0;
                 if (pointsWon > 0) {
                     points.add(guild.getId(), week, pointsWon, 0); // not a ranked war
+                    if (season != null) {
+                        points.add(guild.getId(), season, pointsWon, 0);
+                    }
                 }
                 side.paid(byPlace ? payTreasury(guild, match, (long) GuildWarSettings.clashBlue(side.getPlace()) * played.size() / half,
                         day) : 0);

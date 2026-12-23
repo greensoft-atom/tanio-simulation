@@ -66,8 +66,8 @@ public class GuildWarController {
         return challenges.cancel(me, id);
     }
 
-    @Operation(summary = "A guild board, the top 100, read again after 30 s: rating (Elo of the rated wars) or week (guild points"
-            + " of this game week)")
+    @Operation(summary = "A guild board, the top 100 with their tiers, read again after 30 s: rating (Elo of the rated wars in this"
+            + " season), week or season-points (guild points of this game week or season)")
     @GetMapping("/guild-boards")
     GuildBoards.GuildBoard board(@RequestParam(name = "board", defaultValue = "rating") String board) {
         return boards.board(board);

@@ -107,7 +107,7 @@ public class NewsService {
      * A post of a service (D181), published at once or at its time, in the transaction of the event inbox: once per source key, so
      * the same event again (or another one with its key) changes nothing.
      *
-     * @return false if a post with this key exists already
+     * @return false if a post with this key exists already, or if it is over (it came after its expireAt)
      * @throws ApiException NEWS_INVALID for a post that can't be shown: the event is refused
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -118,6 +118,9 @@ public class NewsService {
         }
         if (news.existsBySourceKey(key)) {
             return false;
+        }
+        if (wanted.getExpireAt() != null && !wanted.getExpireAt().isAfter(clock.instant())) {
+            return false; // player-service was away until after its end: nothing to show, and nothing wrong with it
         }
         NewsCategory category;
         try {

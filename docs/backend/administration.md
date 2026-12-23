@@ -192,6 +192,7 @@ Built in step 2e (D133), together with the common endpoints of §4.1 (status, se
 | `POST /players/{id}/clear-boards` ✔ | `{reason}`: removes the player's entries from all boards and periods; lives and statistics stay. In the audit as `BOARDS_CLEAR`. A banned player is hidden anyway |
 
 Settings: `season.first-day` (ranking, `ranking.md` §5.2): a Monday like `"2027-01-04"`, fixed once a season has results (D134);
+the lobby has its own with the same value and rules, fixed once the guild data has a season (D182; the admin page sets both);
 the exp per life `battle.score-per-exp`, `battle.exp-per-minute`, `battle.exp-cap` and the win bonus `battle.win-bonus-exp` (player,
 `ranking.md` §7); the guild exp per win `guild.exp-per-win` (lobby); the treasury (lobby, `guild.md` §8):
 `guild.treasury-blue-per-member`, `guild.treasury-blue-per-kill`, `guild.treasury-min-members`, `guild.treasury-daily-cap`,
@@ -342,7 +343,7 @@ A current Chrome, Edge or Firefox; nothing is loaded from the internet, so it wo
 | Match | from a match id on a player's lives or matches: the match and its players, each a link to the player (step 4e) |
 | Payments | orders by status or account → one order with its details: accept (with a key) or refuse |
 | Offers, Quests, Campaigns, News | the list with an Edit button: the JSON of one thing, changed and sent back complete with `PUT`; New: a template for `POST` |
-| Switches | every setting of each service; change one with its value (a number, or a text like `1.2.0`) |
+| Switches | every setting of each service; change one with its value (a number, or a text like `1.2.0`). On top, `season.first-day` of ranking and the lobby in one form, ranking first (D182) |
 | Guilds | search → one guild: the treasury with its ledger, its guild matches (void an open one) and challenges; rename, a new leader, a correction of the treasury, disband; send all guild cards again |
 | Lobby | a notice to everybody online; open sockets (close one); parties (break one); Guild War squads (break one) |
 | Events | the dead events of each service; send one again |

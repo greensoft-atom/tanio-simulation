@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * lobby → player: the reward box of a guild contest (liveops.md §3, D181). The account id is the aggregate id. A reward that isn't
- * a gift is refused, so the event goes DEAD after its tries and shows in the outbox admin of the lobby.
+ * a gift makes no box (RewardBoxService.giveContest logs an ERROR): refused, it would hold back the player's other events for an hour.
  */
 @Component
 @RequiredArgsConstructor

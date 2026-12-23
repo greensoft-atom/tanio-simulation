@@ -24,7 +24,7 @@ class SystemNewsRequestedHandler implements EventHandler<SystemNewsRequested> {
     @Override
     public void handle(Event event, SystemNewsRequested data) {
         if (!news.fromSystem(data)) {
-            log.info("System news {} exists already: event {} changes nothing", data.getSourceKey(), event.getEventId());
+            log.info("System news {} exists already or is over: event {} changes nothing", data.getSourceKey(), event.getEventId());
         }
     }
 }

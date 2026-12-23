@@ -100,7 +100,8 @@ late.
 
 Before `season.first-day` there's no season board. The admin API takes only a Monday written like `2027-01-04`, and no new value
 once a season has results: the numbers of the old seasons would move (`SeasonStartCheck`, 400 `SETTING_WRONG_VALUE`, D134). A
-broken value written into the table by hand stops only the season rows, with an ERROR in the log once a minute.
+broken value written into the table by hand stops only the season rows, with an ERROR in the log once a minute. The calendar is
+`Seasons` of `tanio-common`; the lobby counts its guild seasons with it and its own copy of the setting (D182).
 
 ### 5.3 Writing
 

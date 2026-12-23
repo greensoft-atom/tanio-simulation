@@ -21,7 +21,6 @@ import io.tanio.lobby.guild.domain.GuildMatchSide;
 import io.tanio.lobby.guild.domain.GuildMatchSideRepository;
 import io.tanio.lobby.guild.domain.GuildMatchStatus;
 import io.tanio.lobby.guild.domain.GuildMember;
-import io.tanio.lobby.guild.domain.GuildStatsRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -60,7 +59,7 @@ public class GuildMatches {
     private final GuildMatchSideRepository sides;
     private final GuildMatchPlayerRepository players;
     private final GuildChallengeRepository challenges;
-    private final GuildStatsRepository stats;
+    private final GuildRatings ratings;
     private final GuildSettings guildSettings;
     private final GuildWarSettings settings;
     private final GameData gameData;
@@ -127,7 +126,7 @@ public class GuildMatches {
             for (int i = 0; i < sides.size(); i++) {
                 Side side = sides.get(i);
                 int team = i + 1;
-                int rating = stats.ratingOf(side.getGuildId()).orElse(GuildWarSettings.START_RATING);
+                int rating = ratings.of(side.getGuildId(), ratings.season(now));
                 this.sides.save(GuildMatchSide.of(match.getId(), team, side.getGuildId(), rating));
                 for (Long account : side.getAccountIds()) {
                     players.save(GuildMatchPlayer.of(match.getId(), account, team));
@@ -176,9 +175,9 @@ public class GuildMatches {
         });
     }
 
-    /** The guild's rating now: 1,000 before its first rated war. */
+    /** The guild's rating now (D182): 1,000 before its first rated war. */
     public int ratingOf(long guildId) {
-        return transactions.run(() -> stats.ratingOf(guildId).orElse(GuildWarSettings.START_RATING));
+        return transactions.run(() -> ratings.of(guildId, ratings.season(guilds.now())));
     }
 
     /** For /play: the room of the open guild match of a starter who dropped out (D165(4)). */

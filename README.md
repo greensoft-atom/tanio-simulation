@@ -63,7 +63,7 @@ Phase 5, guild contests, is designed (D180–D186; steps and targets in `docs/ba
 | Step | What |
 |---|---|
 | 5a ✔ | system news and contest reward boxes, as events into player-service ([liveops.md](docs/backend/liveops.md) §3, §4; D181) |
-| 5b | seasons in the guild data: season points and board, the season rating, ratings halfway back, tiers ([guild-battles.md](docs/backend/guild-battles.md) §5.1; D182) |
+| 5b ✔ | seasons in the guild data: season points and board, the season rating, ratings halfway back, tiers ([guild-battles.md](docs/backend/guild-battles.md) §5.1; D182) |
 | 5c | the `DOMINATION` rule set and equal stats for guild matches, challenges at a time (§2, §4; D183) |
 | 5d | the contest engine and the season contest with its prizes (§5, §5.1; D184) |
 | 5e | points events: the 10 best members of each guild count, prizes by place (§5.2; D185) |

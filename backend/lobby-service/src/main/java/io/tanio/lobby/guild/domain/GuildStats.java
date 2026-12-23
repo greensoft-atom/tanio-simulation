@@ -23,7 +23,9 @@ public class GuildStats {
     private long wins;
     private long kills;
     private long playSeconds;
+    /** As stored; GuildRatings.effective gives the rating of a later season. */
     private int rating;
+    /** The season of the last rated war; 0: none yet, which counts as season 1 (D182). */
     private int ratingSeason;
     /** Rated Guild Wars played (D175). */
     private int rankedWars;

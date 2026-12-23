@@ -202,7 +202,7 @@ CREATE TABLE guild_stats (
   kills         BIGINT NOT NULL DEFAULT 0,
   play_seconds  BIGINT NOT NULL DEFAULT 0,
   rating        INT NOT NULL DEFAULT 1000,
-  rating_season INT NOT NULL,               -- the season this rating belongs to. Moving halfway back to 1000 happens only once per season
+  rating_season INT NOT NULL,               -- the season of the last rated war (0, none yet, counts as 1); per season passed halfway back to 1000 (D182)
   ranked_wars   INT NOT NULL DEFAULT 0,     -- rated Guild Wars played; the rating board shows guilds with one or more
   PRIMARY KEY (guild_id),
   KEY ix_rating (rating DESC),
@@ -215,7 +215,8 @@ CREATE TABLE guild_points (
   guild_id    BIGINT NOT NULL,
   period_key  VARCHAR(10) COLLATE ascii_bin NOT NULL,  -- 2026-W51 or S3
   points      BIGINT NOT NULL DEFAULT 0,
-  ranked_wars INT NOT NULL DEFAULT 0,                  -- 10 are needed for a place in the season
+  ranked_wars INT NOT NULL DEFAULT 0,                  -- not by forfeit; 10 are needed for a place in the season
+  rating      INT NULL,                                -- a season row: the rating after the last rated war of the season (D182)
   PRIMARY KEY (guild_id, period_key),
   KEY ix_period_key (period_key)
 );
