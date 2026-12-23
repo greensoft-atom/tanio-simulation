@@ -62,6 +62,8 @@ public final class MessageType {
     public static final int CHAT = 0x74;
     public static final int TANK_EMOTE = 0x75;
     public static final int GUILD_ORDER = 0x76;
+    /** Tag: tanks that changed their team (game-modes.md §10, D176) */
+    public static final int TEAM_CHANGE = 0x77;
 
     private static final Map<Integer, String> NAMES = new HashMap<>();
 

@@ -24,7 +24,7 @@ class GameDataTest {
         assertThat(DATA.getVersion()).isEqualTo(GameData.readVersion()).isPositive();
         assertThat(DATA.getClasses().all()).hasSize(31);
         assertThat(DATA.getClasses().root().getId()).isEqualTo("SimpleCanon");
-        assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.DOMINATION, Mode.GUILD_WAR);
+        assertThat(DATA.getModes()).containsOnlyKeys(Mode.FFA, Mode.TEAMS2, Mode.TEAMS4, Mode.TAG, Mode.DOMINATION, Mode.GUILD_WAR);
         assertThat(DATA.mode(Mode.FFA).hasTeams()).isFalse();
         ModeRules.Teams teams = DATA.mode(Mode.TEAMS2).getTeams();
         assertThat(teams.count()).isEqualTo(2);
@@ -38,6 +38,16 @@ class GameDataTest {
         assertThat(four.getSoftCapPerTeam() * 4).isEqualTo(DATA.mode(Mode.TEAMS4).getSoftCap());
         assertThat(four.base(3).contains(-210, 210)).as("Green: top left").isTrue();
         assertThat(four.base(4).contains(210, -210)).as("Purple: bottom right").isTrue();
+        assertThat(teams.isSpawnAreas()).isFalse();
+        assertThat(teams.safeBases()).hasSize(2);
+        ModeRules tag = DATA.mode(Mode.TAG);
+        assertThat(tag.isMatch() && tag.hasTeams() && !Mode.TAG.isClosed()).isTrue();
+        assertThat(tag.getTeams().isSpawnAreas()).isTrue();
+        assertThat(tag.getTeams().safeBases()).as("only where the teams spawn").isEmpty();
+        assertThat(tag.getTeams().count()).isEqualTo(2);
+        assertThat(tag.getMatch().getTimeLimitSeconds()).isEqualTo(600);
+        assertThat(tag.getMatch().getOvertimeSeconds()).isZero();
+        assertThat(tag.getBots().isAllowed()).isFalse();
         ModeRules domination = DATA.mode(Mode.DOMINATION);
         assertThat(domination.isMatch()).isTrue();
         assertThat(DATA.mode(Mode.TEAMS2).isMatch()).isFalse();

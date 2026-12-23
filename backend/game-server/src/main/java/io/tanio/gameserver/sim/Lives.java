@@ -116,8 +116,9 @@ public final class Lives {
         long score = (long) Math.floor(tank.exp);
         long earned = Math.max(0, score - (long) Math.floor(tank.startExp));
         long killerAccount = killer == null || killer.isBot() ? 0 : killer.accountId();
-        EndedLife ended = new EndedLife(tank, reason, killerKind, killer == null ? 0 : killer.id, killerAccount, tank.startedAt, world.now,
-                score, earned, tank.maxLevel, tank.kills, tank.botKills, tank.shapes, tank.gems, tank.activeTicks / Protocol.TICK_RATE,
+        EndedLife ended = new EndedLife(tank, tank.team, reason, killerKind, killer == null ? 0 : killer.id, killerAccount, tank.startedAt,
+                world.now, score, earned, tank.maxLevel, tank.kills, tank.botKills, tank.shapes, tank.gems,
+                tank.activeTicks / Protocol.TICK_RATE,
                 startsAgain(reason) ? startLevel : Math.max(startLevel, levels.respawnLevel(tank.level)), tank.itemsUsed.clone(), null);
         world.events.endedLives.add(ended);
         return ended;

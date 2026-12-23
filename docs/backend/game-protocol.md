@@ -108,7 +108,7 @@ Every kind of thing has its own ids, valid inside one room:
 | Tank class | `u8`, 0–30 | the position in `gamedata/classes.json` (`tank-classes.md` §3, column `#`) |
 | Stat | `u8`, 0–7 | Max Health, Health Regen, Body Damage, Bullet Speed, Bullet Damage, Reload, Movement Speed, Penetration |
 | Buff | `u8`, 0–3 | Frenzy, Agility, Protection, Medication (`progression.md` §2.4); 255 = none |
-| Mode | `u8` | 1 FFA, 2 Teams2 (2 Teams), 3 Teams4 (4 Teams). Kept for later: 4 Tag, 5 Maze, 6 Domination, 7 Guild War, 8 Guild Clash |
+| Mode | `u8` | 1 FFA, 2 Teams2 (2 Teams), 3 Teams4 (4 Teams), 4 Tag, 6 Domination, 7 Guild War. Kept for later: 5 Maze, 8 Guild Clash |
 | Team | `u8` | 0 = none (modes without teams), 1 Blue, 2 Red; 4 Teams also 3 Green, 4 Purple. Colours: `client-assets.md` §4 (D65) |
 | Phrase, emote | `u16` | the ids of the lobby's catalog (`lobby.md` §9). The game-server passes on any id above 0; the client ignores an id it doesn't know |
 | Item (equipment) | `u8`, 1–4 | 1 Level Up, 2 Mine, 3 Camouflage Net, 4 Detection Scope: the item codes `LEVEL_UP`, `MINE`, `CAMO_NET`, `SCOPE` of the shop (`economy-and-shop.md` §4.1) |
@@ -156,7 +156,7 @@ from `SelfState`.
 
 | Type | Name | Body | Sent to, when |
 |---|---|---|---|
-| `0x40` | **Welcome** | `u16 protocolVersion`, `u8 tickRate`, `u32 tick`, `u8 mode`, `u16 mapHalfSize`, `str roomId`, `u8 yourTankId`, `u8 graceSeconds`, `u32 gameDataVersion`, `u32 unlockedClasses` (bit n = class n unlocked on the account), `u8 team` (your team, 0 = none), `u8 n`, n × {`u8 team`, `pos min`, `pos max`} (the bases of a team mode, `game-modes.md` §6, §7: 2 in 2 Teams, 4 in 4 Teams; n = 0 without teams) | you, after `Hello`. The same packet has the full state (§7) |
+| `0x40` | **Welcome** | `u16 protocolVersion`, `u8 tickRate`, `u32 tick`, `u8 mode`, `u16 mapHalfSize`, `str roomId`, `u8 yourTankId`, `u8 graceSeconds`, `u32 gameDataVersion`, `u32 unlockedClasses` (bit n = class n unlocked on the account), `u8 team` (your team, 0 = none), `u8 n`, n × {`u8 team`, `pos min`, `pos max`} (the bases of a team mode, `game-modes.md` §6, §7: 2 in 2 Teams, 4 in 4 Teams; n = 0 without teams. In Tag, mode 4, they are only where the teams spawn: no base defense, shots pass, §10) | you, after `Hello`. The same packet has the full state (§7) |
 | `0x41` | **Refused** | `u8 code`, `str text` | you; then the server closes (§10) |
 | `0x42` | **Kick** | `u8 reason`, `str text` | you; then the server closes (§10) |
 | `0x43` | **Tick** | `u32 tick`, `u16 ackSeq` | first message of every tick packet. `ackSeq` = the last `Input` of this connection used for your tank; 65,535 before the first one (§8.1) |
@@ -171,6 +171,7 @@ from `SelfState`.
 | `0x74` | **Chat** | `u8 tankId`, `u8 channel` (0 room, 1 team), `u16 phraseId` | a `QuickChat`: room channel to everyone, team channel only to the speaker's team (the speaker too) |
 | `0x75` | **TankEmote** | `u8 tankId`, `u16 emoteId` | an `Emote`, to everyone in the room (the sender too) |
 | `0x76` | **GuildOrder** | `u8 tankId`, `u8 commandId`, `u8 flags` (bit 0 = with a point), `pos point` | a `GuildCommand`, to the players of the sender's guild on the sender's team (the sender too). The client shows the command's text over the tank, and with a point a mark on the map and the minimap |
+| `0x77` | **TeamChange** | `vu n`, n × {`u8 tankId`, `u8 team`} | Tag (`game-modes.md` §10, D176): tanks that are on another team now, your own too: a tank killed by the other team (in the tick of its `TankDeath`), or the teams dealt again when a match starts. To everyone in the room. The roster of a `Welcome` or `ViewReset` has the teams of now |
 
 The roster goes to everyone, because the leaderboard shows names of tanks that you don't see. **The kill** belongs to the tank
 whose bullet, drone or body did the damage that killed; it gets the kill exp and counts the kill. A tank killed by a shape or by an
@@ -211,7 +212,7 @@ with your own tank id: with positions at `LifeStart`, then on every change.
 | `0x70` | **MineEnter** | `vu n`, n × {`u16 id`, `u8 ownerTankId`, `pos`, `u8 armIn` (ticks until armed, 0 = armed)} | a mine comes into view or is dropped there: only your own, a teammate's, or an enemy's within the range of your Detection Scope (§9) |
 | `0x71` | **MineLeave** | `vu n`, n × `u16 id` | out of view, ran out, exploded, or no longer seen |
 | `0x72` | **MineBlast** | `u8 ownerTankId`, `pos` | a mine exploded there; also when you never saw the mine. Its damage comes in `TankUpdate` and `SelfState` |
-| `0x77`–`0x7F` | reserved | | (`0x73`–`0x76` are in §5.1) |
+| `0x78`–`0x7F` | reserved | | (`0x73`–`0x77` are in §5.1) |
 
 ## 6. Field masks
 
@@ -265,7 +266,7 @@ The server writes the messages in this order, so a client can handle them one by
 | 4 | `TankLeave`, `ShapeLeave`, `GemLeave`, `MineLeave`. A leave always comes before an enter that reuses the id |
 | 5 | `TankEnter`, `Drones` (with positions), `ShapeEnter`, `GemEnter`, `MineEnter` |
 | 6 | `TankUpdate`, `ShapeHealth`, `Drones` (changes) |
-| 7 | `Volley`, `BulletEnd`, `MineBlast`, `TankDeath`, then `Chat`, `TankEmote`, `GuildOrder` |
+| 7 | `Volley`, `BulletEnd`, `MineBlast`, `TankDeath`, `TeamChange`, then `Chat`, `TankEmote`, `GuildOrder` |
 | 8 | `SelfMotion`, `SelfState`, `SelfVolley`, `LifeEnd`, `LifeStart` |
 | 9 | `Leaderboard`, `ModeState` (after the roster: its dominators are known) |
 | 10 | `RosterRemove`: last, so a bot that dies and leaves in the same tick still has its name in `TankDeath` |

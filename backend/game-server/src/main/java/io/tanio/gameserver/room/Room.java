@@ -137,9 +137,9 @@ public final class Room {
                 throw new IllegalStateException(mode + " is a match mode without a goal");
             }
             int teams = rules.getTeams().count();
-            this.match = lineup == null ? new Match(rules.getMatch(), teams)
-                    : new Match(rules.getMatch(), teams, rules.getGuildMatch().getWarmUpSeconds(), lineup.guildMatchId());
             this.goal = (MatchGoal) gameMode;
+            this.match = lineup == null ? new Match(rules.getMatch(), teams, goal.changesTeams())
+                    : new Match(rules.getMatch(), teams, rules.getGuildMatch().getWarmUpSeconds(), lineup.guildMatchId());
         } else {
             this.match = null;
             this.goal = null;
@@ -368,7 +368,7 @@ public final class Room {
                 Tank tank = life.getTank();
                 if (!tank.isBot()) {
                     if (match != null && match.isRunning() && life.getMatch() == null) {
-                        match.lifeEnded(tank.accountId(), tank.team, life.getKills(), life.getEarned());
+                        match.lifeEnded(tank.accountId(), life.getTeam(), life.getKills(), life.getEarned());
                     }
                     manager.result(LifeResults.of(life, manager.settings().getNode(), id, mode, friendly));
                 }
@@ -863,8 +863,8 @@ public final class Room {
         } else {
             team = tankTeam > 0 ? tankTeam : heldOnTwoTeams ? 0 : heldTeam;
         }
-        if (team > 0) {
-            return taken[team] + seats <= rules.getTeams().getSeatsPerTeam() ? team : -1;
+        if (team > 0) { // no new seat: back to its tank, also on a team that tags (Tag) filled over its seats
+            return seats == 0 || taken[team] + seats <= rules.getTeams().getSeatsPerTeam() ? team : -1;
         }
         return chooseTeam(taken, seats);
     }
@@ -940,6 +940,10 @@ public final class Room {
             }
         } else {
             team = hold != null ? hold.team : rules.hasTeams() ? teamWithASeat() : 0;
+            if (hold != null && goal != null && goal.changesTeams()) {
+                int now = teamWithASeat(); // Tag: the teams may have been dealt again since the reservation
+                team = now > 0 ? now : team;
+            }
             if (hold == null && (draining || players.size() + held.size() >= rules.getSeats() || team < 0)) {
                 manager.accountLeft(account, this);
                 refuse(connection, draining ? Codes.Refuse.SERVER_STOPPING : Codes.Refuse.ROOM_CLOSED, "no seat in this room");

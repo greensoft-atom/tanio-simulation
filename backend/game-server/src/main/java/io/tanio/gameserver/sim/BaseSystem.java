@@ -41,7 +41,7 @@ public final class BaseSystem {
         this.world = world;
         this.damage = damage;
         ModeRules.Teams teams = world.rules.getTeams();
-        this.bases = teams == null ? Collections.emptyList() : teams.getBases();
+        this.bases = teams == null ? Collections.emptyList() : teams.safeBases(); // none in Tag: only where its teams spawn
         this.damagePerTick = teams == null ? 0 : teams.getBaseDamagePerSecond() * World.TICK;
         this.healPerTick = teams == null ? 0 : teams.getBaseHealPerSecond() * World.TICK;
         this.fireX = new double[world.tanks.length];

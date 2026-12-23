@@ -483,4 +483,56 @@ public final class RoomMessages {
             w.begin(type()).u8(tankId).u8(commandId).u8(flags).i16(x).i16(z).end();
         }
     }
+
+    /**
+     * Tag (game-modes.md §10, D176): tanks that are on another team now (a tagged tank, or the teams dealt again for the next match),
+     * the own tank too. To everyone in the room; after a ViewReset the roster has the teams instead.
+     */
+    @Value
+    public static class TeamChange implements ServerMessage {
+        List<TeamOfTank> tanks;
+
+        static TeamChange read(PacketReader r) {
+            int n = r.count();
+            List<TeamOfTank> tanks = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) {
+                tanks.add(new TeamOfTank(r.u8(), r.u8()));
+            }
+            return new TeamChange(Collections.unmodifiableList(tanks));
+        }
+
+        public static void begin(PacketWriter w) {
+            w.begin(MessageType.TEAM_CHANGE);
+            w.beginList();
+        }
+
+        public static void item(PacketWriter w, int tankId, int team) {
+            w.u8(tankId).u8(team);
+        }
+
+        /** An empty list removes the whole message. */
+        public static void end(PacketWriter w, int count) {
+            Lists.end(w, count);
+        }
+
+        @Override
+        public int type() {
+            return MessageType.TEAM_CHANGE;
+        }
+
+        @Override
+        public void write(PacketWriter w) {
+            begin(w);
+            for (TeamOfTank t : tanks) {
+                item(w, t.tankId, t.team);
+            }
+            end(w, tanks.size());
+        }
+    }
+
+    @Value
+    public static class TeamOfTank {
+        int tankId;
+        int team;
+    }
 }

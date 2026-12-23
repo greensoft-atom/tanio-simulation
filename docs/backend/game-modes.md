@@ -1,8 +1,8 @@
 # Game Modes
 
-Status: **DESIGN v3.7**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
-D162 (4 Teams, §7; built in step 4d, D170), D163 (match rooms and Domination, §8; built in step 4e, D171) and D165 (Guild War
-rooms, §9; built in step 4g, D174).
+Status: **DESIGN v3.8**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
+D162 (4 Teams, §7; built in step 4d, D170), D163 (match rooms and Domination, §8; built in step 4e, D171), D165 (Guild War
+rooms, §9; built in step 4g, D174) and D166 (Tag, §10; built in step 4h, D176).
 Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
 tuned by playtests.
 
@@ -223,3 +223,33 @@ on its side. It plays one match and closes. Squads, the queue, challenges, the r
 | Code | `match/Lineup`, `match/Match` (the phases `WARMUP` and `OVERTIME`), `mode/GuildWarMode` (the goal), `World.peaceful` (the warm-up), `Room` (the closed seats, the warm-up, the respawn delay, the end screen) |
 | Tests | `GuildWarRoomTest` (the lineup only, the warm-up, the goal and the end of the room, forfeit, `VOID`, friendly, overtime and a draw, a rejoin, everybody gone, a drain in the warm-up, an empty room while the node drains), `MatchTest`, `InternalApiTest`, `BrokenGameDataTest`, ranking `MatchResultsApiTest`, player `QuestApiTest` |
 | Switch | `mode.GUILD_WAR.enabled` (starts at 0): the lobby opens guild matches only while it is on (step 4g part 2) |
+
+## 10. Tag (Phase 4, step 4h, D166; as built: D176)
+
+An open match room (§8) of two teams in which the teams change: a tank killed by the other team plays on for the killer's team.
+The match ends when one team has every player of the room.
+
+| Rule | As built, in `modes/tag.json` |
+|---|---|
+| Room | 400 × 400 (`mapHalfSize` 200), 20 seats (10 per team, the lobby fills up to 9 per team: 18), 380 shapes, 12 gems, no bots (D47) |
+| Bases | two corners as in 2 Teams, Blue (−200, −200) to (−140, −140), Red (140, 140) to (200, 200), but only **where a team spawns** (`teams.spawnAreas`): no base defense, no healing, shots and drones pass their borders, mines may lie in them. With safe bases the last players of a team could wait in theirs until the time limit |
+| Free play | `WAITING` until the room has 2 × `match.minHumans` (6) connected humans, on any team; normal lives, a kill changes no team |
+| Start | the teams are **dealt again** for every match (the last one ended with one team): the players by battle level, the highest first, in the order Blue, Red, Red, Blue, Blue, Red, …, so both teams have as many and about as strong; then every player starts a new life at level 1 in its team's corner. A party may be split: in Tag the teams change anyway |
+| Tag | while the match runs, a tank killed by a tank of the other team (its bullets, drones, body or a mine) is on the killer's team at once, in the tick of the kill: the team the killer had at the kill, so two tanks that kill each other in one tick swap; its next life starts in that team's corner; its mines and its bullets in flight are gone (with the new team they would hurt and tag its old teammates). A tagged tank tags for its new team. A death by a shape, or by a tank that left the room, changes nothing |
+| Joining | at any time, as in 2 Teams: the smaller team. During a match that is the team that is losing. A held seat takes the smaller team at the join (the teams may have been dealt again since the reservation). A team may get more than its 10 seats by tags: a player whose tank is in the room gets back to it on any team, but a friend's join into a full team is refused (`ROOM_FULL`) |
+| Goal | one team has every player of the room (alive, dead or waiting): `GOAL`. A team whose last player leaves loses that way too. At 10 min the team with more players wins (`TIME`); as many: a draw. No overtime |
+| Forfeit | as in §8: a team without a connected player for 30 s loses |
+| Counted | the room had 2 × `match.minHumans` connected humans for at least half of the match (the teams shrink and grow, so a team's own count says nothing) |
+| Results | each player **wins or loses with its first team of the match**: a tagged player doesn't win with its new team. The match part of the final life has that first team, and the kills, exp and active seconds of all its lives in the match, on both teams. Each life result has the team of that life. Qualified and the win bonus as in §8 |
+| Protocol | mode 4; `TeamChange` (0x77, `game-protocol.md` §5.1) to everyone: who is on another team now, the own tank too; `ModeState.teams`: `humans` = connected, `score` = all players of the team |
+| Switch | `mode.TAG.enabled` (starts at 0): an admin opens it at about 800 players online (§4) |
+
+**As built (step 4h, D176)**: `mode/TagMode` (the tag in step 11 from the deaths of the tick, the deal in `matchStarted`, the goal),
+`match/Match` with `changingTeams` (the books keep the first team, the humans are counted for the room), `ModeRules.Teams.spawnAreas`
+and `safeBases()` (`BaseSystem`, `ItemSystem` and the bots use only safe bases), `EndedLife.team` (the team of the life, for its
+result), `WorldEvents.teamChanged` and `RoomMessages.TeamChange`. Tests: `TagRoomTest` (free play, the deal, a tag with its mine,
+the goal and the first teams, held seats after the deal, a return to a team over its seats, the time limit and the deal by level,
+no base defense, a match that doesn't count), `TagModeTest` (two tanks that kill each other swap, the bullets of a tagged tank
+end, no tag outside a match), `MatchTest`, `GameDataTest`, `BrokenGameDataTest`, `ProtocolVectorsTest`. The game data version
+stays: the new file and field change nothing for the client of the other modes; a node of an older release doesn't list `TAG` in
+`playable`.

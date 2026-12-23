@@ -70,7 +70,7 @@ final class BotBrain {
         this.mode = mode;
         this.random = world.random;
         this.borderLimit = world.rules.getTankBorder() - BORDER_MARGIN;
-        this.bases = world.rules.hasTeams() ? world.rules.getTeams().getBases() : Collections.<ModeRules.Base>emptyList();
+        this.bases = world.rules.hasTeams() ? world.rules.getTeams().safeBases() : Collections.<ModeRules.Base>emptyList();
     }
 
     /** Sets move, aim and fire of the bot for this tick. A dead bot does nothing: it leaves the room after this tick. */

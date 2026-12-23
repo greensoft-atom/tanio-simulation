@@ -1,0 +1,34 @@
+{
+  "mode": "TAG",
+  "mapHalfSize": 200,
+  "tankBorder": 199,
+  "seats": 20,
+  "softCap": 18,
+  "respawn": true,
+  "shapes": 380,
+  "shapeFreeDistance": 3,
+  "shapeTankDistance": 15,
+  "gems": 12,
+  "gemRespawnSeconds": {"min": 10, "max": 20},
+  "tankSpawn": {"freeDistance": 5, "tankDistance": 10, "tankDistanceLater": 4, "tries": 50},
+  "bots": {"allowed": false, "joinSeconds": {"min": 2, "max": 5}},
+  "teams": {
+    "seatsPerTeam": 10,
+    "softCapPerTeam": 9,
+    "bases": [
+      {"team": 1, "minX": -200, "minZ": -200, "maxX": -140, "maxZ": -140},
+      {"team": 2, "minX": 140, "minZ": 140, "maxX": 200, "maxZ": 200}
+    ],
+    "baseDamagePerSecond": 0,
+    "baseHealPerSecond": 0,
+    "spawnAreas": true
+  },
+  "match": {
+    "timeLimitSeconds": 600,
+    "intermissionSeconds": 15,
+    "minHumans": 3,
+    "minActiveSeconds": 60,
+    "forfeitSeconds": 30,
+    "overtimeSeconds": 0
+  }
+}

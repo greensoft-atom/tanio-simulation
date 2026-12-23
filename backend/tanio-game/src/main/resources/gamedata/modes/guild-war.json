@@ -20,7 +20,8 @@
       {"team": 2, "minX": 150, "minZ": 150, "maxX": 200, "maxZ": 200}
     ],
     "baseDamagePerSecond": 0.25,
-    "baseHealPerSecond": 0.10
+    "baseHealPerSecond": 0.10,
+    "spawnAreas": false
   },
   "match": {
     "timeLimitSeconds": 600,

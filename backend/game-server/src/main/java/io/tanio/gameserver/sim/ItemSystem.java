@@ -43,7 +43,7 @@ public final class ItemSystem {
         this.rules = world.battle.getEquipment();
         this.levels = world.battle.getLevels();
         this.scopeRange2 = rules.getScopeRange() * rules.getScopeRange();
-        this.bases = world.rules.hasTeams() ? world.rules.getTeams().getBases() : Collections.<ModeRules.Base>emptyList();
+        this.bases = world.rules.hasTeams() ? world.rules.getTeams().safeBases() : Collections.<ModeRules.Base>emptyList();
     }
 
     /**

@@ -33,6 +33,8 @@ public final class WorldEvents {
     public final IntList deathVictim = new IntList(8);
     public final IntList deathKillerKind = new IntList(8);
     public final IntList deathKiller = new IntList(8);
+    /** The killer's team at the kill (Tag tags in step 11, after other deaths of the tick may have changed teams, D176). */
+    public final IntList deathKillerTeam = new IntList(8);
 
     /** Shapes whose health changed (each once). */
     public final IntList shapeHit = new IntList(64);
@@ -76,8 +78,11 @@ public final class WorldEvents {
     public final IntList orderFlags = new IntList(2);
     public final IntList orderX = new IntList(2);
     public final IntList orderZ = new IntList(2);
+    /** Tag: tanks on another team since this tick (D176). */
+    public final IntList teamChanged = new IntList(4);
 
     public void clear() {
+        teamChanged.clear();
         blastOwner.clear();
         blastX.clear();
         blastZ.clear();
@@ -111,6 +116,7 @@ public final class WorldEvents {
         deathVictim.clear();
         deathKillerKind.clear();
         deathKiller.clear();
+        deathKillerTeam.clear();
         shapeHit.clear();
         shapeDestroyed.clear();
         shapeDestroyedBy.clear();

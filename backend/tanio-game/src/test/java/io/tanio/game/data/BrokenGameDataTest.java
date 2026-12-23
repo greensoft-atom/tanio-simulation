@@ -103,6 +103,20 @@ class BrokenGameDataTest {
         assertThatThrownBy(without::validate)
                 .isInstanceOf(GameDataException.class)
                 .hasMessageContaining("modes/teams2.json: teams: a base for each of the 2 teams of the mode");
+
+        ObjectNode spawnAreas = (ObjectNode) read(Mode.TEAMS2.file());
+        ((ObjectNode) spawnAreas.get("teams")).put("spawnAreas", true);
+        modes.put(Mode.TEAMS2, JSON.treeToValue(spawnAreas, ModeRules.class));
+        ObjectNode tag = (ObjectNode) read(Mode.TAG.file());
+        ((ObjectNode) tag.get("teams")).put("baseHealPerSecond", 0.1);
+        modes.put(Mode.TAG, JSON.treeToValue(tag, ModeRules.class));
+        GameData areas = new GameData(1, DATA.getClasses(), DATA.getBattle(), DATA.getBuffs(), DATA.getShapes(), modes,
+                DATA.getBotNames());
+        assertThatThrownBy(areas::validate)
+                .isInstanceOf(GameDataException.class)
+                .hasMessageContaining("modes/teams2.json: teams.spawnAreas: only in Tag")
+                .hasMessageContaining("modes/teams2.json: teams.spawnAreas: baseDamagePerSecond and baseHealPerSecond are 0")
+                .hasMessageContaining("modes/tag.json: teams.spawnAreas: baseDamagePerSecond and baseHealPerSecond are 0");
     }
 
     @Test

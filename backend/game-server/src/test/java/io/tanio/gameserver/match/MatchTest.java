@@ -49,6 +49,37 @@ class MatchTest {
     }
 
     @Test
+    void inTagTheBooksKeepTheFirstTeamAndTheRoomAsAWholeNeedsTheHumans() {
+        Match tag = new Match(new ModeRules.Match(60, 15, 2, 20, 10, 0), 2, true);
+        assertThat(tag.enoughHumans(new int[] {0, 3, 1})).as("2 × 2 humans on any team").isTrue();
+        assertThat(tag.enoughHumans(new int[] {0, 3, 0})).isFalse();
+        tag.start(0, START, ID);
+        for (int t = 0; t < 30 * T; t++) {
+            tag.tick(t, new int[] {0, 3, 1});
+            tag.active(7, 2);
+        }
+        tag.lifeEnded(7, 2, 1, 100); // killed by Blue: on Blue from now on
+        for (int t = 30 * T; t < 40 * T; t++) {
+            tag.tick(t, new int[] {0, 3, 0});
+            tag.active(7, 1);
+        }
+        tag.lifeEnded(7, 1, 2, 50);
+        assertThat(tag.played(7, 1)).isTrue();
+        assertThat(tag.counted()).as("4 humans for 30 of 40 s").isTrue();
+        MatchPart part = tag.partOf(7, 1, START.plusSeconds(40), MatchEnd.GOAL, 1, true, 4);
+        assertThat(part.getTeam()).as("its first team").isEqualTo(2);
+        assertThat(part.getWon()).as("a tagged player doesn't win with its new team").isFalse();
+        assertThat(part.getKills()).isEqualTo(3);
+        assertThat(part.getScore()).isEqualTo(150);
+        assertThat(part.getSeconds()).as("active on both teams").isEqualTo(40);
+        assertThat(part.getQualified()).isTrue();
+        for (int t = 40 * T; t < 90 * T; t++) {
+            tag.tick(t, new int[] {0, 3, 0});
+        }
+        assertThat(tag.counted()).as("then 3 humans for 50 s: less than half").isFalse();
+    }
+
+    @Test
     void aGuildMatchWarmsUpThenRunsWithTheSameIdAndATieGoesIntoOvertime() {
         Match guild = new Match(new ModeRules.Match(60, 15, 1, 20, 10, 30), 2, 30, 77L);
         guild.warmUp(0, START, ID);

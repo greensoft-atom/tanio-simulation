@@ -32,6 +32,8 @@ import io.tanio.game.protocol.RoomMessages.RosterEntry;
 import io.tanio.game.protocol.RoomMessages.RosterRemove;
 import io.tanio.game.protocol.RoomMessages.TankDeath;
 import io.tanio.game.protocol.RoomMessages.TankEmote;
+import io.tanio.game.protocol.RoomMessages.TeamChange;
+import io.tanio.game.protocol.RoomMessages.TeamOfTank;
 import io.tanio.game.protocol.RoomMessages.TeamState;
 import io.tanio.game.protocol.RoomMessages.Tick;
 import io.tanio.game.protocol.RoomMessages.ViewReset;
@@ -165,6 +167,8 @@ final class ProtocolSamples {
         samples.put("Chat", new Chat(3, Codes.CHANNEL_TEAM, 12));
         samples.put("TankEmote", new TankEmote(3, 3));
         samples.put("GuildOrder", new GuildOrder(3, 1, GuildCommand.FLAG_POINT, Values.pos(-12.5), Values.pos(40)));
+        // Tag: tank 5 was tagged by a Blue tank; tank 9 is Red again for the next match
+        samples.put("TeamChange", new TeamChange(asList(new TeamOfTank(5, Codes.TEAM_BLUE), new TeamOfTank(9, Codes.TEAM_RED))));
         samples.put("SelfMotion", new SelfMotion(12.5f, -3.25f, 4.0f, 0.5f, 120));
         samples.put("SelfState", new SelfState(new Health(171, 350), new Exp(5040, 30),
                 new SkillPoints(2, asList(4, 2, 4, 4, 4, 4, 4, 2)), 1, new BuffState(Protocol.NO_BUFF, 0), asList(2, 6),

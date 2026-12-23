@@ -15,7 +15,9 @@ import java.util.UUID;
  * The phases and the books of a match room (game-modes.md §8, D163, D171): WAITING (free play) until every team has enough
  * connected humans, RUNNING up to the end, perhaps OVERTIME after a tie, INTERMISSION, then the next match. A guild match room
  * (D174) has one match: WARMUP from its opening, RUNNING, perhaps OVERTIME, INTERMISSION (the end screen), then the room closes.
- * Plain state; only its room changes it, on the worker thread, and the room decides when (this class only counts and answers).
+ * In Tag (D176) the teams change during the match: a player's books stay with its first team in the match, and the room as a whole
+ * needs the humans (teams × minHumans), because the teams are dealt again at each start. Plain state; only its room changes it,
+ * on the worker thread, and the room decides when (this class only counts and answers).
  */
 public final class Match {
 
@@ -57,6 +59,8 @@ public final class Match {
     private final long warmUpTicks;
     /** null outside guild matches */
     private final Long guildMatchId;
+    /** Tag: the books keep the first team of an account, and the humans are counted for the whole room (in enoughTicks[0]). */
+    private final boolean changingTeams;
 
     private Phase phase = Phase.WAITING;
     private long phaseStartTick;
@@ -71,11 +75,20 @@ public final class Match {
     private int lastWinner;
 
     public Match(ModeRules.Match rules, int teams) {
-        this(rules, teams, 0, null);
+        this(rules, teams, false, 0, null);
+    }
+
+    /** @param changingTeams Tag (D176): tanks change their team during a match */
+    public Match(ModeRules.Match rules, int teams, boolean changingTeams) {
+        this(rules, teams, changingTeams, 0, null);
     }
 
     /** A guild match (D174): its warm-up and the id of the lobby, which every final life carries. */
     public Match(ModeRules.Match rules, int teams, int warmUpSeconds, Long guildMatchId) {
+        this(rules, teams, false, warmUpSeconds, guildMatchId);
+    }
+
+    private Match(ModeRules.Match rules, int teams, boolean changingTeams, int warmUpSeconds, Long guildMatchId) {
         this.rules = rules;
         this.teams = teams;
         this.timeLimitTicks = (long) rules.getTimeLimitSeconds() * Protocol.TICK_RATE;
@@ -85,6 +98,7 @@ public final class Match {
         this.overtimeTicks = (long) rules.getOvertimeSeconds() * Protocol.TICK_RATE;
         this.warmUpTicks = (long) warmUpSeconds * Protocol.TICK_RATE;
         this.guildMatchId = guildMatchId;
+        this.changingTeams = changingTeams;
         this.enoughTicks = new long[teams + 1];
         this.lastHumanTick = new long[teams + 1];
     }
@@ -138,8 +152,11 @@ public final class Match {
         return (int) Math.max(0, (left + Protocol.TICK_RATE - 1) / Protocol.TICK_RATE);
     }
 
-    /** @param humans per team id: the connected humans */
+    /** @param humans per team id: the connected humans. Tag: the room needs teams × minHumans of them, on any team. */
     public boolean enoughHumans(int[] humans) {
+        if (changingTeams) {
+            return total(humans) >= teams * rules.getMinHumans();
+        }
         for (int team = 1; team <= teams; team++) {
             if (humans[team] < rules.getMinHumans()) {
                 return false;
@@ -184,6 +201,9 @@ public final class Match {
     /** One tick of a running match. @param humans per team id: the connected humans */
     public void tick(long tick, int[] humans) {
         runningTicks++;
+        if (changingTeams && total(humans) >= teams * rules.getMinHumans()) {
+            enoughTicks[0]++;
+        }
         for (int team = 1; team <= teams; team++) {
             if (humans[team] >= rules.getMinHumans()) {
                 enoughTicks[team]++;
@@ -242,10 +262,13 @@ public final class Match {
         return left <= 1 ? (left == 1 ? winner : 0) : -1;
     }
 
-    /** Every team had at least minHumans connected humans for at least half of the match. */
+    /** Every team had at least minHumans connected humans for at least half of the match; in Tag the room had teams × minHumans. */
     public boolean counted() {
         if (runningTicks == 0) {
             return false;
+        }
+        if (changingTeams) {
+            return enoughTicks[0] * 2 >= runningTicks;
         }
         for (int team = 1; team <= teams; team++) {
             if (enoughTicks[team] * 2 < runningTicks) {
@@ -256,13 +279,16 @@ public final class Match {
     }
 
     /**
-     * The match part of a final life; only the play for this team counts.
+     * The match part of a final life; only the play for this team counts. In Tag the team of the part is the account's first team
+     * in this match, and it wins or loses with that team: a tagged player doesn't win with its new team (D166).
      *
      * @param players the number of final lives of the match
      */
     public MatchPart partOf(long account, int team, Instant now, MatchEnd reason, int winner, boolean counted, int players) {
         Entry e = entries.get(account);
-        if (e != null && e.team != team) {
+        if (e != null && changingTeams) {
+            team = e.team;
+        } else if (e != null && e.team != team) {
             e = null;
         }
         int kills = e == null ? 0 : e.kills;
@@ -290,7 +316,7 @@ public final class Match {
     /** The account played in the running match on this team: was active or had a life end. */
     public boolean played(long account, int team) {
         Entry e = entries.get(account);
-        return e != null && e.team == team;
+        return e != null && (changingTeams || e.team == team);
     }
 
     /** The match ended: the intermission begins. */
@@ -312,15 +338,23 @@ public final class Match {
 
     /**
      * The books of an account on its team. An account that comes back on the other team starts again: active time on one side must
-     * not qualify it for a win of the other.
+     * not qualify it for a win of the other. In Tag the books stay with the first team, whatever team the account plays on now.
      */
     private Entry entry(long account, int team) {
         Entry e = entries.get(account);
-        if (e == null || e.team != team) {
+        if (e == null || e.team != team && !changingTeams) {
             e = new Entry();
             e.team = team;
             entries.put(account, e);
         }
         return e;
+    }
+
+    private int total(int[] humans) {
+        int sum = 0;
+        for (int team = 1; team <= teams; team++) {
+            sum += humans[team];
+        }
+        return sum;
     }
 }

@@ -47,6 +47,7 @@
     {"name":"Chat","type":"0x74","fields":{"tankId":3,"channel":1,"phraseId":12},"hex":"74 04 03 01 0C 00"},
     {"name":"TankEmote","type":"0x75","fields":{"tankId":3,"emoteId":3},"hex":"75 03 03 03 00"},
     {"name":"GuildOrder","type":"0x76","fields":{"tankId":3,"commandId":1,"flags":1,"x":-800,"z":2560},"hex":"76 07 03 01 01 E0 FC 00 0A"},
+    {"name":"TeamChange","type":"0x77","fields":{"tanks":[{"tankId":5,"team":1},{"tankId":9,"team":2}]},"hex":"77 05 02 05 01 09 02"},
     {"name":"SelfMotion","type":"0x50","fields":{"x":12.5,"z":-3.25,"vx":4.0,"vz":0.5,"fireClock":120},"hex":"50 12 00 00 48 41 00 00 50 C0 00 00 80 40 00 00 00 3F 78 00"},
     {"name":"SelfState","type":"0x51","fields":{"health":{"health":171,"maxHealth":350},"exp":{"exp":5040,"level":30},"skillPoints":{"unspent":2,"points":[4,2,4,4,4,4,4,2]},"classId":1,"buff":{"buffId":255,"canChoose":0},"classChoice":[2,6],"stats":{"values":[350.0,5.5,18.0,13.0,17.0,2.25,26.0,3.0],"speedLimit":14.5,"scale":0.8125},"flags":1,"items":[{"item":1,"left":3,"flags":0,"readyIn":0,"activeFor":0},{"item":2,"left":5,"flags":0,"readyIn":0,"activeFor":0}],"mask":511},"hex":"51 50 FF 01 AB 00 5E 01 B0 27 1E 02 04 02 04 04 04 04 04 02 01 FF 00 02 02 06 00 00 AF 43 00 00 B0 40 00 00 90 41 00 00 50 41 00 00 88 41 00 00 10 40 00 00 D0 41 00 00 40 40 00 00 68 41 00 00 50 3F 01 02 01 03 00 00 00 00 00 02 05 00 00 00 00 00"},
     {"name":"SelfState health only","type":"0x51","fields":{"health":{"health":150,"maxHealth":350},"mask":1},"hex":"51 06 01 00 96 00 5E 01"},

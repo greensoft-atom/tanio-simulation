@@ -28,4 +28,9 @@ public interface MatchGoal {
 
     /** The dominators of Domination and who holds each; empty in other modes. */
     List<RoomMessages.DominatorState> dominators();
+
+    /** Tag (D176): tanks change their team during a match, so the books keep a player's first team ({@code match.Match}). */
+    default boolean changesTeams() {
+        return false;
+    }
 }

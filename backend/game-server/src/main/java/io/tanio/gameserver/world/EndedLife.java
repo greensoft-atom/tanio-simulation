@@ -10,6 +10,8 @@ import lombok.With;
 @Value
 public class EndedLife {
     Tank tank;
+    /** The team of the life: in Tag a killed tank is on its killer's team at once (D176). */
+    int team;
     EndReason reason;
     /** Codes.KILLER_NONE, KILLER_TANK, KILLER_SHAPE */
     int killerKind;
@@ -41,7 +43,7 @@ public class EndedLife {
      * goes to ranking only, not to the player's view: there was no life on the screen.
      */
     public static EndedLife empty(Tank tank, Instant now, MatchPart match) {
-        return new EndedLife(tank, EndReason.MATCH_END, 0, 0, 0, now, now, 0, 0, 0, 0, 0, 0, 0, 0, 1, new int[tank.itemsUsed.length],
-                match);
+        return new EndedLife(tank, tank.team, EndReason.MATCH_END, 0, 0, 0, now, now, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+                new int[tank.itemsUsed.length], match);
     }
 }

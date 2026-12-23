@@ -177,6 +177,7 @@ public final class PacketBuilder {
             bulletEnds(w, v, own);
             blasts(w, own);
             deaths(w);
+            teamChanges(w);
             chats(w, own);
         }
         // 8 the own tank
@@ -651,6 +652,24 @@ public final class PacketBuilder {
                 MineBlast.write(w, e.blastOwner.get(i), e.blastX.get(i), e.blastZ.get(i));
             }
         }
+    }
+
+    /** Tag: who is on another team now, with its team of now (D176); the roster of a Welcome has the teams already. */
+    private void teamChanges(PacketWriter w) {
+        IntList changed = world.events.teamChanged;
+        if (changed.isEmpty()) {
+            return;
+        }
+        RoomMessages.TeamChange.begin(w);
+        int count = 0;
+        for (int i = 0; i < changed.size(); i++) {
+            Tank tank = world.tank(changed.get(i));
+            if (tank != null) {
+                RoomMessages.TeamChange.item(w, tank.id, tank.team);
+                count++;
+            }
+        }
+        RoomMessages.TeamChange.end(w, count);
     }
 
     private void deaths(PacketWriter w) {

@@ -31,7 +31,7 @@ public final class ClientModel {
             {MessageType.TANK_LEAVE, MessageType.SHAPE_LEAVE, MessageType.GEM_LEAVE, MessageType.MINE_LEAVE},
             {MessageType.TANK_ENTER, MessageType.SHAPE_ENTER, MessageType.GEM_ENTER, MessageType.MINE_ENTER},
             {MessageType.TANK_UPDATE, MessageType.SHAPE_HEALTH},
-            {MessageType.VOLLEY, MessageType.BULLET_END, MessageType.MINE_BLAST, MessageType.TANK_DEATH},
+            {MessageType.VOLLEY, MessageType.BULLET_END, MessageType.MINE_BLAST, MessageType.TANK_DEATH, MessageType.TEAM_CHANGE},
             {MessageType.CHAT, MessageType.TANK_EMOTE, MessageType.GUILD_ORDER},
             {MessageType.SELF_MOTION, MessageType.SELF_STATE, MessageType.SELF_VOLLEY, MessageType.LIFE_END, MessageType.LIFE_START},
             {MessageType.LEADERBOARD, MessageType.MODE_STATE},
@@ -109,6 +109,11 @@ public final class ClientModel {
                 roster.put(e.getTankId(), e.getAccountId());
                 teams.put(e.getTankId(), e.getTeam());
                 guildTags.put(e.getTankId(), e.getGuildTag());
+            }
+        } else if (m instanceof RoomMessages.TeamChange) {
+            for (RoomMessages.TeamOfTank t : ((RoomMessages.TeamChange) m).getTanks()) {
+                assertThat(roster).as("TeamChange of a tank that isn't in the roster").containsKey(t.getTankId());
+                teams.put(t.getTankId(), t.getTeam());
             }
         } else if (m instanceof RoomMessages.RosterRemove) {
             for (int id : ((RoomMessages.RosterRemove) m).getTankIds()) {

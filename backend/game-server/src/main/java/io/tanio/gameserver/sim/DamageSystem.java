@@ -345,6 +345,7 @@ public final class DamageSystem {
         world.events.deathVictim.add(victim.id);
         world.events.deathKillerKind.add(killerKind);
         world.events.deathKiller.add(killer == null ? 0 : killer.id);
+        world.events.deathKillerTeam.add(killer == null ? 0 : killer.team);
     }
 
     /** In a warm-up a shape takes no damage, so nobody gets exp before the match. */

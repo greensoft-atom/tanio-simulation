@@ -56,7 +56,7 @@ Phase 4, LiveOps and the other modes, is designed (D158–D166; steps and target
 | 4e ✔ | match rooms and Domination: free play, matches with an intermission, dominators, the win bonus, wins, the match results ([game-modes.md](docs/backend/game-modes.md) §8, [ranking.md](docs/backend/ranking.md) §11; D163, D171) |
 | 4f ✔ | guild treasury and payouts by the leader, battle commands in team modes, guild tags on profile cards and boards ([guild.md](docs/backend/guild.md) §3, §4, §8, §9; D164, D172, D173) |
 | 4g ✔ | Guild War: closed rooms for two guilds, squads in the lobby, the ranked queue by rating, challenges, rating, guild points, treasury income and guild exp from the result, guild boards, back into the room ([game-modes.md](docs/backend/game-modes.md) §9, [lobby.md](docs/backend/lobby.md) §11, [guild-battles.md](docs/backend/guild-battles.md); D165, D174, D175) |
-| 4h | Tag, Maze, Guild Clash |
+| 4h | Tag, Maze, Guild Clash. Part 1 ✔: Tag, where a killed tank plays on for the killer's team ([game-modes.md](docs/backend/game-modes.md) §10; D176) |
 
 ## Dev quick start on the dev server (fully offline)
 

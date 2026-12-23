@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * The rules that differ between modes (game-modes.md): who is an enemy, and what the mode does in step 11 of the tick. FFA,
- * 2 Teams and 4 Teams are built (one class for the team modes), Domination and Guild War; Tag, Maze and Guild Clash add their own
+ * 2 Teams and 4 Teams are built (one class for the team modes), Tag, Domination and Guild War; Maze and Guild Clash add their own
  * class.
  */
 public interface GameMode {
@@ -38,9 +38,10 @@ public interface GameMode {
         return false;
     }
 
-    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams, Domination, Guild War). */
+    /** Whether this server has the rules of the mode (game-modes.md: FFA, 2 Teams, 4 Teams, Tag, Domination, Guild War). */
     static boolean isBuilt(Mode mode) {
-        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4 || mode == Mode.DOMINATION || mode == Mode.GUILD_WAR;
+        return mode == Mode.FFA || mode == Mode.TEAMS2 || mode == Mode.TEAMS4 || mode == Mode.TAG || mode == Mode.DOMINATION
+                || mode == Mode.GUILD_WAR;
     }
 
     /** An open mode (every mode but the guild modes). */
@@ -61,6 +62,9 @@ public interface GameMode {
         }
         if (mode == Mode.TEAMS2 || mode == Mode.TEAMS4) {
             return new TeamsMode(mode, world);
+        }
+        if (mode == Mode.TAG) {
+            return new TagMode(world);
         }
         if (mode == Mode.DOMINATION) {
             return new DominationMode(world);

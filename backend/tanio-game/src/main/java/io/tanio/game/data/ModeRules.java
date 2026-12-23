@@ -84,9 +84,19 @@ public class ModeRules {
         double baseDamagePerSecond;
         /** A tank inside its own base gets this share of its max health back per second. */
         double baseHealPerSecond;
+        /**
+         * Tag (D176): the bases are only where a team spawns. No base defense, no healing, shots and drones pass their borders, mines
+         * may lie in them; baseDamagePerSecond and baseHealPerSecond are 0. False (the default) in every other team mode.
+         */
+        boolean spawnAreas;
 
         public int count() {
             return bases.size();
+        }
+
+        /** The bases with the rules of a base (defense, healing, shots end at the border): all of them, none in Tag. */
+        public List<Base> safeBases() {
+            return spawnAreas ? Collections.<Base>emptyList() : bases;
         }
 
         /** @return the base of the team; team ids start at 1 */
@@ -193,6 +203,7 @@ public class ModeRules {
                 "teams: a base for each of the " + expected.teams() + " teams of the mode, and no teams part in a mode without teams");
         if (teams != null) {
             checkTeams(file, problems);
+            problems.check(!teams.spawnAreas || expected == Mode.TAG, file, "teams.spawnAreas: only in Tag");
         }
         problems.check(isMatch() == expected.isMatch(), file, "match: needed in a match mode (" + expected
                 + (expected.isMatch() ? " is one)" : " isn't one)"));
@@ -263,8 +274,13 @@ public class ModeRules {
         problems.check(teams.seatsPerTeam >= 1 && seats == n * teams.seatsPerTeam && teams.softCapPerTeam >= 1
                 && teams.softCapPerTeam <= teams.seatsPerTeam && softCap == n * teams.softCapPerTeam, file,
                 "seats = teams × teams.seatsPerTeam and softCap = teams × teams.softCapPerTeam (softCapPerTeam ≤ seatsPerTeam)");
-        problems.check(teams.baseDamagePerSecond > 0 && teams.baseDamagePerSecond <= 1 && teams.baseHealPerSecond >= 0
-                && teams.baseHealPerSecond <= 1, file, "teams.baseDamagePerSecond in (0, 1], teams.baseHealPerSecond in [0, 1]");
+        if (teams.spawnAreas) {
+            problems.check(teams.baseDamagePerSecond == 0 && teams.baseHealPerSecond == 0, file,
+                    "teams.spawnAreas: baseDamagePerSecond and baseHealPerSecond are 0");
+        } else {
+            problems.check(teams.baseDamagePerSecond > 0 && teams.baseDamagePerSecond <= 1 && teams.baseHealPerSecond >= 0
+                    && teams.baseHealPerSecond <= 1, file, "teams.baseDamagePerSecond in (0, 1], teams.baseHealPerSecond in [0, 1]");
+        }
         for (int i = 0; i < n; i++) {
             Base b = bases.get(i);
             problems.check(b.team == i + 1, file, "teams.bases: the team ids are 1, 2, … in order");

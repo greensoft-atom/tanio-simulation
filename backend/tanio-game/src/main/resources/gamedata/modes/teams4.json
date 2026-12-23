@@ -22,6 +22,7 @@
       {"team": 4, "minX": 180, "minZ": -240, "maxX": 240, "maxZ": -180}
     ],
     "baseDamagePerSecond": 0.25,
-    "baseHealPerSecond": 0.10
+    "baseHealPerSecond": 0.10,
+    "spawnAreas": false
   }
 }
