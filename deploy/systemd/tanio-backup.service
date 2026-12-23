@@ -1,0 +1,14 @@
+# The nightly dump of all four databases (database.md §10). Started by tanio-backup.timer, or by hand: "tanio backup".
+[Unit]
+Description=tanio backup: one dump of all databases
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tanio
+Group=tanio
+EnvironmentFile=-/etc/tanio/tanio.env
+ExecStart=/opt/tanio/current/bin/tanio backup
+Nice=10
+IOSchedulingClass=idle

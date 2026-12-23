@@ -3,6 +3,10 @@
 *.conf  text eol=lf
 *.tmpl  text eol=lf
 *.service text eol=lf
+*.timer   text eol=lf
+*.target  text eol=lf
+*.py      text eol=lf
+deploy/bin/tanio text eol=lf
 
 # The old game client is only for reading: never convert anything.
 docs/mobile-client/** -text

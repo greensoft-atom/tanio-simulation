@@ -5,8 +5,8 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 
 | Doc | Status | Content |
 |---|---|---|
-| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R33) |
-| [decisions.md](decisions.md) | final | Decisions D1–D156 (D111–D119: the design of Phase 2; D120: step 2a; D121–D128: step 2b; D129–D130: step 2c; D131–D132: step 2d; D133–D134: step 2e; D135: step 2f; D136–D145: the design of Phase 3; D146–D147: step 3a; D148–D149: step 3b; D150–D151: step 3c; D152–D153: step 3d; D154–D156: step 3e) |
+| [requirements-log.md](requirements-log.md) | record | The owner's questions, answers and opinions, verbatim (R1–R35) |
+| [decisions.md](decisions.md) | final | Decisions D1–D157 (D111–D119: the design of Phase 2; D120: step 2a; D121–D128: step 2b; D129–D130: step 2c; D131–D132: step 2d; D133–D134: step 2e; D135: step 2f; D136–D145: the design of Phase 3; D146–D147: step 3a; D148–D149: step 3b; D150–D151: step 3c; D152–D153: step 3d; D154–D156: step 3e; D157: step 3f) |
 | [open-questions.md](open-questions.md) | all answered | Short answers to all questions, facts only the owner can give |
 | [architecture.md](architecture.md) | design v4.2 | Overview, flows, robustness, deployment, ops, phases |
 | [code-guide.md](code-guide.md) | v2.12 | **How the code is built**: layers, modules, patterns, three requests step by step, where new code goes |
@@ -36,5 +36,6 @@ decided) and `open-questions.md` (short answers to all questions, and the facts 
 | [database-schema.md](database-schema.md) | in SQL files | All 91 tables on one page and how they belong together. The columns are in `backend/<service>/db/schema.sql` |
 | [database-review.md](database-review.md) | done | What was wrong in the earlier database design, and the test results |
 | [windows-eclipse.md](windows-eclipse.md) | v1 | **Develop on Windows with Eclipse 2020-06, offline**: setup, daily work, change a table, release |
-| [build-and-offline.md](build-and-offline.md) | implemented (build) | Dev server, offline Maven, release, RHEL 9 rehearsal plan |
+| [build-and-offline.md](build-and-offline.md) | implemented (build, release) | Dev server, offline Maven, release, RHEL 9 rehearsal plan |
+| [operations.md](operations.md) | v1, built (3f) | **The app host**: release file, first installation, deploy and rollback, backups and the binlog copy, restore, runbooks, the rehearsal |
 | [client-protocol.md](client-protocol.md) | legacy reference | Original client's SFS2X protocol and game constants |

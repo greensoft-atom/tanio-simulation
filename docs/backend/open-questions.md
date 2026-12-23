@@ -53,7 +53,7 @@ These are facts, not design choices. None of them stops the work now; the last c
 | # | What | Assumed until then | Needed before |
 |---|---|---|---|
 | 1 | Output of `uname -m` and `nginx -V` on the production server | x86_64, standard modules + `ssl` | the first deployment (Phase 3) |
-| 2 | OK to install Docker Engine on the dev server (system-wide) | not installed | the rehearsal (Phase 3) |
+| 2 | OK to install Docker Engine on the dev server (system-wide) | not installed; the rehearsal without Docker (user units) is done (`operations.md` §10) | the RHEL 9 rehearsal: RHEL 9 itself, root and the user `tanio`, nginx 1.18 reloads |
 | 3 | Documentation of the real payment API | our contract (D56) with the dev stub | selling gems. In production nobody can buy gems until this is connected |
 | 4 | Country of most players, and the currencies to sell in | UTC, USD | launch |
 | 5 | Who makes new art: more cannon shapes, team bases, bot and VIP icons | recolours of the existing models | Phase 3 (bases), later for the rest |

@@ -1,0 +1,740 @@
+#!/usr/bin/env bash
+# tanio: the operator command of the app host (docs/backend/operations.md). The release ships it as bin/tanio; the systemd units
+# call "tanio run". On the dev server env/tanio.sh calls it for the game-server commands.
+#
+#   tanio status                          the release, every instance and its health, the game nodes
+#   tanio drain <node> [minutes]          no new players on the node; its rooms end after the minutes (default drain-minutes)
+#   tanio kick <node> <accountId> [ADMIN|BANNED]
+#   tanio bots <node> on|off [fill-to]    bots on or off (the lobby sets these switches again once it runs)
+#   tanio deploy <tanio-<version>.tar.gz> [--drain-minutes N] [--new-databases]   check, unpack, change files, switch, restart
+#   tanio rollback [--drain-minutes N]    back to the release before, restart in order
+#   tanio restart [all|identity|player|ranking|game|lobby] [--drain-minutes N]   in the order of a deploy
+#   tanio threads <service> <instance>    the threads of a busy or stuck instance into its journal (Java's thread dump)
+#   tanio backup                          one dump of all four databases now (the timer runs it every night)
+#   tanio binlog                          copies the binlog all the time (the unit tanio-binlog runs it)
+#   tanio restore <dump> --to <cnf> [--until "YYYY-MM-DD HH:MM:SS" | --until-position <file>:<pos> | --dump-only]
+#                                         into an EMPTY MySQL, the fast way, then the binlog (UTC); runs as the user tanio
+#   tanio run <service> <instance>        starts one instance in the foreground (the systemd units)
+#
+# Settings: /etc/tanio/tanio.env (shell variables, see TANIO_* below) and /etc/tanio/tanio.properties (the services' settings).
+# TANIO_ROOT puts all folders below another folder (the rehearsal); TANIO_SYSTEMCTL replaces "systemctl" (for example
+# "systemctl --user").
+set -euo pipefail
+shopt -s inherit_errexit
+umask 022
+
+ROOT="${TANIO_ROOT:-}"
+ETC="${TANIO_CONFIG_DIR:-$ROOT/etc/tanio}"
+[ -f "$ETC/tanio.env" ] && . "$ETC/tanio.env"
+OPT="$ROOT/opt/tanio"
+DATA="$ROOT/var/lib/tanio"
+LOGS="$ROOT/var/log/tanio"
+BACKUPS="${TANIO_BACKUP_DIR:-$ROOT/var/backups/tanio}"
+BACKUP_DAYS="${TANIO_BACKUP_DAYS:-14}"
+NODES="${TANIO_NODES:-1}"                       # game nodes on this host, for example "1 2"; node n listens on 9100 + n
+IDENTITY="${TANIO_IDENTITY:-1}"                 # instances; instance i listens on 8110 + i - 1
+PLAYER="${TANIO_PLAYER:-1}"                     # 8120 + i - 1
+RANKING="${TANIO_RANKING:-1}"                   # 8130 + i - 1
+LOBBY="${TANIO_LOBBY:-1}"                       # 0 or 1, port 8140
+DRAIN_MINUTES="${TANIO_DRAIN_MINUTES:-15}"
+KEEP_RELEASES="${TANIO_KEEP_RELEASES:-5}"
+SYSTEMCTL="${TANIO_SYSTEMCTL:-systemctl}"
+UNITS="${TANIO_UNIT_DIR:-/etc/systemd/system}"
+NGINX_DIR="${TANIO_NGINX_DIR:-/etc/nginx/tanio}"
+NGINX_RELOAD="${TANIO_NGINX_RELOAD:-nginx -t && systemctl reload nginx}"
+MYSQL_BIN="${TANIO_MYSQL_BIN:-}"                # folder of mysql, mysqldump, mysqlbinlog; empty: from PATH
+# [client] host, port, user, password (database.md §4): tanio_admin changes tables (only root reads it), tanio_backup reads
+ADMIN_CNF="${TANIO_MYSQL_ADMIN_CNF:-$ETC/mysql-admin.cnf}"
+BACKUP_CNF="${TANIO_MYSQL_BACKUP_CNF:-$ETC/mysql-backup.cnf}"
+BINLOG_SERVER_ID="${TANIO_BINLOG_SERVER_ID:-4242}"   # must differ from the server-id of MySQL and of every replica
+JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
+SCHEMAS="identity:tanio_identity player:tanio_player ranking:tanio_ranking lobby:tanio_social"
+
+say() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+die() { printf 'tanio: %s\n' "$*" >&2; exit 1; }
+mysql_tool() { local cnf=$1 tool=$2; shift 2; "${MYSQL_BIN:+$MYSQL_BIN/}$tool" --defaults-extra-file="$cnf" "$@"; }
+
+token() {
+  local t
+  t=$(grep -E '^tanio\.internal-token=' "$ETC/tanio.properties" 2>/dev/null | head -1 | cut -d= -f2-) || true
+  [ -n "$t" ] || die "tanio.internal-token is missing in $ETC/tanio.properties"
+  printf '%s' "$t"
+}
+
+# ---------------------------------------------------------------- game nodes
+
+node_call() { # method node path [body]
+  local method=$1 node=$2 path=$3 body=${4:-} t
+  t=$(token)
+  local args=(-sSf -m 5 -X "$method" -H 'Content-Type: application/json')
+  [ -n "$body" ] && args+=(-d "$body")
+  # the token through a file descriptor: the arguments of a process are visible to every user (ps)
+  curl "${args[@]}" -H @<(printf 'X-Internal-Token: %s\n' "$t") "http://127.0.0.1:$((9100 + node))$path"
+}
+
+node_try() { # method node path [body]: up to 3 tries 2 s apart, because a node under load may answer late once
+  local i
+  for i in 1 2 3; do
+    node_call "$@" 2>/dev/null && return 0
+    [ "$i" = 3 ] || sleep 2
+  done
+  return 1
+}
+
+pretty() { python3 -m json.tool 2>/dev/null || cat; }
+
+check_node() { [[ "$1" =~ ^[1-9]$ ]] || die "node: 1 to 9"; }
+
+# ---------------------------------------------------------------- instances
+
+port_of() { # service instance
+  case "$1" in
+    identity) echo $((8110 + $2 - 1)) ;;
+    player) echo $((8120 + $2 - 1)) ;;
+    ranking) echo $((8130 + $2 - 1)) ;;
+    lobby) echo 8140 ;;
+    game) echo $((9100 + $2)) ;;
+    *) die "unknown service $1" ;;
+  esac
+}
+
+unit_of() { # service instance
+  if [ "$1" = lobby ]; then echo tanio-lobby.service; else echo "tanio-$1@$2.service"; fi
+}
+
+instances_of() { # service → the instance numbers of this host
+  case "$1" in
+    identity) seq 1 "$IDENTITY" ;;
+    player) seq 1 "$PLAYER" ;;
+    ranking) seq 1 "$RANKING" ;;
+    lobby) [ "$LOBBY" -ge 1 ] && echo 1 || true ;;
+    game) for n in $NODES; do echo "$n"; done ;;
+  esac
+}
+
+healthy() { # service instance: one check
+  local port
+  port=$(port_of "$1" "$2")
+  if [ "$1" = game ]; then
+    node_call GET "$2" /internal/health > /dev/null 2>&1
+  else
+    curl -sf -m 2 "http://127.0.0.1:$port/actuator/health" | grep -q '"status":"UP"'
+  fi
+}
+
+wait_healthy() { # service instance: up to 3 minutes (a start takes 10-40 s)
+  local end=$(( $(date +%s) + 180 ))
+  while [ "$(date +%s)" -lt "$end" ]; do
+    healthy "$1" "$2" && { say "  $(unit_of "$1" "$2") is healthy"; return 0; }
+    $SYSTEMCTL is-failed --quiet "$(unit_of "$1" "$2")" && break
+    sleep 2
+  done
+  die "$(unit_of "$1" "$2") isn't healthy: see $LOGS/$1-$2.log and \"$SYSTEMCTL status $(unit_of "$1" "$2")\". The instances after it still run the old release; \"tanio rollback\" goes back"
+}
+
+drain_and_wait() { # node minutes: no new players, wait until nobody plays or the rooms ended
+  local node=$1 minutes=$2 answer ends players
+  answer=$(node_try POST "$node" /internal/drain "{\"minutes\":$minutes}") \
+    || { say "  node $node doesn't answer 3 times: restarting it without a drain (its lives are saved, players get Kick)"; return 0; }
+  ends=$(printf '%s' "$answer" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("endsAt") or "")' 2>/dev/null) || ends=""
+  say "  node $node drains, the rooms end at $ends at the latest"
+  while true; do
+    players=$(node_try GET "$node" /internal/status | python3 -c 'import json,sys; print(json.load(sys.stdin)["players"])' 2>/dev/null) \
+      || { say "  node $node doesn't answer 3 times"; return 0; }
+    [ "$players" = 0 ] && { say "  node $node is empty"; return 0; }
+    if [ -n "$ends" ] && [ "$(date -u +%s)" -gt $(( $(date -u -d "$ends" +%s) + 20 )) ]; then
+      say "  node $node: the drain time is over ($players players still connected, their lives ended with DRAIN)"
+      return 0
+    fi
+    sleep 5
+  done
+}
+
+restart_one() { # service instance minutes
+  local unit
+  unit=$(unit_of "$1" "$2")
+  [ "$1" = game ] && drain_and_wait "$2" "$3"
+  say "restart $unit"
+  $SYSTEMCTL restart "$unit"
+  wait_healthy "$1" "$2"
+}
+
+# A deploy restarts the receivers of events first (D145): player, ranking, then identity, the game nodes one after the other,
+# the lobby last. A rollback goes the other way, so no sender of the newer release is left while its receivers are old again.
+restart_in_order() { # which minutes [reverse]
+  local which=$1 minutes=$2 order="player ranking identity game lobby" service i
+  [ "${3:-}" = reverse ] && order="lobby game identity ranking player"
+  for service in $order; do
+    [ "$which" = all ] || [ "$which" = "$service" ] || continue
+    for i in $(instances_of "$service"); do
+      restart_one "$service" "$i" "$minutes"
+    done
+  done
+}
+
+# ---------------------------------------------------------------- run (systemd)
+
+run() { # service instance
+  local service=$1 instance=$2 port heap pause jar work extra=()
+  [[ "$instance" =~ ^[1-9]$ ]] || die "instance: 1 to 9"
+  port=$(port_of "$service" "$instance")
+  case "$service" in
+    identity) heap="${TANIO_HEAP_IDENTITY:-512m}" ; pause=50 ;;
+    player) heap="${TANIO_HEAP_PLAYER:-1g}" ; pause=50 ;;
+    ranking) heap="${TANIO_HEAP_RANKING:-512m}" ; pause=50 ;;
+    lobby) heap="${TANIO_HEAP_LOBBY:-1g}" ; pause=50 ;;
+    game) heap="${TANIO_HEAP_GAME:-2g}" ; pause=10 ;;
+  esac
+  if [ "$service" = game ]; then
+    jar=game-server.jar
+    extra=("--tanio.game.node=$instance" "--tanio.game.port=$port")
+  else
+    jar="$service-service.jar"
+    extra=("--server.port=$port")
+  fi
+  # the real folder, so a running instance keeps its own release when "current" moves on
+  jar="$(readlink -f "$OPT/current")/lib/$jar"
+  [ -f "$jar" ] || die "$jar is missing"
+  work="$DATA/$service-$instance"
+  umask 027
+  mkdir -p "$work" "$LOGS"
+  cd "$work"
+  # one GC log per start (%t: its time), so a restart keeps the one before; 14 days
+  find "$LOGS" -maxdepth 1 -name "gc-$service-$instance-*" -mtime +14 -delete 2>/dev/null || true
+  export TANIO_CONFIG_DIR="$ETC" TANIO_SPOOL_DIR="$DATA/spool"   # results of node n wait in $DATA/spool/game-server-n
+  # shellcheck disable=SC2086 # TANIO_JAVA_OPTS: several options
+  exec "$JAVA" -server "-Xms$heap" "-Xmx$heap" -XX:+UseG1GC "-XX:MaxGCPauseMillis=$pause" -XX:+AlwaysPreTouch \
+    -XX:+HeapDumpOnOutOfMemoryError "-XX:HeapDumpPath=$work" -XX:+ExitOnOutOfMemoryError \
+    "-Xloggc:$LOGS/gc-$service-$instance-%t.log" -XX:+PrintGCDetails -XX:+PrintGCDateStamps \
+    -XX:+UseGCLogFileRotation -XX:NumberOfGCLogFiles=5 -XX:GCLogFileSize=20M \
+    -Dfile.encoding=UTF-8 -Duser.timezone=UTC -Djava.security.egd=file:/dev/./urandom ${TANIO_JAVA_OPTS:-} \
+    -jar "$jar" "${extra[@]}" \
+    "--logging.file.name=$LOGS/$service-$instance.log" --logging.logback.rollingpolicy.max-file-size=100MB \
+    --logging.logback.rollingpolicy.max-history=14 --logging.logback.rollingpolicy.total-size-cap=3GB \
+    --logging.pattern.console= --spring.main.banner-mode=off \
+    --server.shutdown=graceful --spring.lifecycle.timeout-per-shutdown-phase=20s
+}
+
+# ---------------------------------------------------------------- status
+
+status() {
+  local service i unit state health
+  if [ -L "$OPT/current" ]; then
+    echo "release: $(basename "$(readlink -f "$OPT/current")")$( [ -L "$OPT/previous" ] && echo ", before: $(basename "$(readlink -f "$OPT/previous")")")"
+  else
+    echo "release: none installed in $OPT"
+  fi
+  for service in identity player ranking lobby game; do
+    for i in $(instances_of "$service"); do
+      unit=$(unit_of "$service" "$i")
+      state=$($SYSTEMCTL is-active "$unit" 2>/dev/null || true)
+      healthy "$service" "$i" && health=healthy || health="NOT healthy"
+      printf '  %-28s %-10s %s\n' "$unit" "${state:-unknown}" "$health"
+    done
+  done
+  backup_status
+  for i in $NODES; do
+    echo "== node $i"
+    node_call GET "$i" /internal/status 2>/dev/null | pretty || echo "node $i doesn't answer"
+  done
+}
+
+backup_status() { # the newest dump and how far the binlog copy is (database.md §10)
+  local dump hours copied size master state
+  if [ ! -e "$BACKUPS/dumps" ]; then
+    echo "backup: none ($BACKUPS/dumps doesn't exist)"
+    return 0
+  elif [ ! -r "$BACKUPS/dumps" ]; then
+    echo "backup: $BACKUPS can't be read by $(id -un) (sudo tanio status)"
+    return 0
+  fi
+  dump=$(find "$BACKUPS/dumps" -maxdepth 1 -name 'tanio-*.sql.gz' | sort | tail -1) || true
+  if [ -n "$dump" ]; then
+    hours=$(( ($(date +%s) - $(stat -c %Y "$dump")) / 3600 ))
+    echo "backup: $(basename "$dump"), $hours h old$( [ "$hours" -lt 26 ] || echo ": TOO OLD, see journalctl -u tanio-backup")"
+  else
+    echo "backup: none yet in $BACKUPS/dumps"
+  fi
+  copied=$(find "$BACKUPS/binlog" -maxdepth 1 -type f -regex '.*\.[0-9][0-9][0-9][0-9][0-9][0-9]$' -printf '%f\n' 2>/dev/null | sort | tail -1) || true
+  size=$( [ -n "$copied" ] && stat -c %s "$BACKUPS/binlog/$copied" || echo 0)
+  master=$(mysql_tool "$BACKUP_CNF" mysql -N -B -e 'SHOW MASTER STATUS' 2>/dev/null | awk '{print $1, $2}') || master="?"
+  state=$($SYSTEMCTL is-active tanio-binlog.service 2>/dev/null || true)
+  echo "binlog copy: ${state:-unknown}, copied ${copied:-nothing} up to $size; MySQL writes ${master:-?}"
+  if [ "$state" != active ] || { [ -n "$master" ] && [ "$master" != "?" ] && [ "${master%% *}" != "$copied" ]; }; then
+    echo "  NOT COPYING: journalctl -u tanio-binlog (operations.md §7)"
+  fi
+}
+
+# ---------------------------------------------------------------- deploy and rollback
+
+need_root() {
+  [ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || die "run it as root (sudo tanio $1): it changes /opt/tanio and restarts units"
+}
+
+keep_going() { # deploy, rollback, restart: they go on if the SSH connection drops, and write everything into deploy.log too
+  trap '' HUP
+  trap 'say "stopped by a signal: a game node may still drain or be stopped; see tanio status, then tanio restart"; exit 130' INT TERM
+  exec > >(tee -p -a "$OPT/deploy.log") 2>&1
+  say "tanio $* (log: $OPT/deploy.log)"
+}
+
+lock() { # only one deploy, rollback or restart at a time
+  mkdir -p "$OPT"
+  exec 9> "$OPT/.lock"
+  flock -n 9 || die "another deploy, rollback or restart runs now"
+}
+
+# Unpacks a release file into releases/<version> after checking every file. Prints the version.
+unpack() { # file
+  local file=$1 tmp version
+  [ -f "$file" ] || die "$file doesn't exist"
+  mkdir -p "$OPT/releases"
+  tmp=$(mktemp -d "$OPT/releases/.incoming.XXXXXX")
+  trap "rm -rf --one-file-system '$tmp'" EXIT # unpack runs in $(…): this subshell removes its folder also after a die
+  tar -xzf "$file" -C "$tmp" --no-same-owner
+  [ "$(find "$tmp" -mindepth 1 -maxdepth 1 | wc -l)" = 1 ] || die "$file: not a release file (one folder tanio-<version> expected)"
+  version=$(cat "$tmp"/tanio-*/VERSION 2>/dev/null) || die "$file: VERSION is missing"
+  [[ "$version" =~ ^[0-9A-Za-z._-]{1,40}$ ]] || die "$file: a bad VERSION"
+  (cd "$tmp/tanio-$version" && sha256sum --quiet -c SHA256SUMS) >&2 || die "$file is damaged: a file doesn't match SHA256SUMS. Copy it again"
+  if [ -d "$OPT/releases/$version" ]; then
+    cmp -s "$tmp/tanio-$version/SHA256SUMS" "$OPT/releases/$version/SHA256SUMS" \
+      || die "release $version exists already with other files. Give the new build another version"
+    rm -rf --one-file-system "$tmp"
+  else
+    chmod -R go-w,o+rX "$tmp/tanio-$version"
+    mv "$tmp/tanio-$version" "$OPT/releases/$version"
+    rmdir "$tmp"
+  fi
+  echo "$version"
+}
+
+# The change files of the release that the databases don't have yet (database.md §3), oldest first: "schema file" lines.
+missing_changes() { # release folder
+  local pair service schema file name applied
+  for pair in $SCHEMAS; do
+    service=${pair%%:*}; schema=${pair#*:}
+    [ -d "$1/db/$service/changes" ] || continue
+    applied=$(mysql_tool "$ADMIN_CNF" mysql -N -B -e "SELECT file_name FROM $schema.schema_change") \
+      || die "can't read $schema.schema_change ($ADMIN_CNF)"
+    for file in $(find "$1/db/$service/changes" -maxdepth 1 -name '*.sql' | sort); do
+      name=$(basename "$file")
+      [[ "$name" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]+\.sql$ ]] || die "a change file with a bad name: $name"
+      grep -qxF "$name" <<< "$applied" || echo "$schema $file"
+    done
+  done
+}
+
+# A database that doesn't exist yet is made from schema.sql and seed.sql of the release, and its change files are noted as applied
+# (schema.sql has them already), but only with --new-databases: the first installation (operations.md §3).
+prepare_databases() { # release folder
+  local pair service schema file found
+  [ -f "$ADMIN_CNF" ] || die "$ADMIN_CNF is missing: deploy needs it for the change files (operations.md §3)"
+  [[ "$(stat -c %a "$ADMIN_CNF")" =~ ^[4-7]00$ ]] \
+    || die "$ADMIN_CNF can be read by others: chmod 600 it (the services' user must never get the admin password)"
+  for pair in $SCHEMAS; do
+    service=${pair%%:*}; schema=${pair#*:}
+    found=$(mysql_tool "$ADMIN_CNF" mysql -N -B -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name = '$schema'") \
+      || die "can't reach MySQL with $ADMIN_CNF (see above)"
+    [ -n "$found" ] && continue
+    [ "$NEW_DATABASES" = 1 ] || die "the database $schema doesn't exist. The first installation? Then add --new-databases"
+    say "new database $schema"
+    mysql_tool "$ADMIN_CNF" mysql -e "CREATE DATABASE $schema CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+    { cat "$1/db/$service/schema.sql" "$1/db/$service/seed.sql"
+      for file in $(find "$1/db/$service/changes" -maxdepth 1 -name '*.sql' 2>/dev/null | sort); do
+        printf "INSERT INTO schema_change (file_name) VALUES ('%s');\n" "$(basename "$file")"
+      done
+    } | mysql_tool "$ADMIN_CNF" mysql --default-character-set=utf8mb4 "$schema" || die "$schema couldn't be made; drop it before the next try"
+  done
+}
+
+apply_changes() { # release folder
+  local changes schema file name dump position
+  prepare_databases "$1"
+  changes=$(missing_changes "$1")
+  [ -n "$changes" ] || { say "no new change files"; return 0; }
+  say "new change files:"
+  printf '%s\n' "$changes" | sed 's/^/  /'
+  dump=$(find "$BACKUPS/dumps" -maxdepth 1 -name 'tanio-*.sql.gz' -mmin -1560 2>/dev/null | sort | tail -1) || true
+  [ -n "$dump" ] || die "no dump of the last 26 hours in $BACKUPS/dumps: run \"tanio backup\" first"
+  position=$(mysql_tool "$BACKUP_CNF" mysql -N -B -e 'SHOW MASTER STATUS' | awk '{print $1, $2}') \
+    || die "can't read the binlog position ($BACKUP_CNF)"
+  # in root's folder: /var/lib/tanio belongs to the services' user
+  echo "$(date -u +%FT%TZ) before the change files of $(basename "$1"): binlog $position, dump $dump" | tee -a "$OPT/positions.log"
+  while read -r schema file; do
+    name=$(basename "$file")
+    say "apply $name to $schema"
+    # a table change waits at most 30 s for running transactions, instead of holding up every query on the table
+    { echo "SET SESSION lock_wait_timeout = 30;"; cat "$file"; printf '\nINSERT INTO schema_change (file_name) VALUES (%s);\n' "'$name'"; } \
+      | mysql_tool "$ADMIN_CNF" mysql --default-character-set=utf8mb4 "$schema" \
+      || die "$name failed (see above). Nothing was switched; the old release runs on. The files before it are applied and noted;" \
+        "the statements of $name before the error stay applied (MySQL can't undo table changes): operations.md §9"
+  done <<< "$changes"
+}
+
+unit_text() { # unit file: as it is, or for the rehearsal (TANIO_ROOT): the folders below ROOT, run as the calling user
+  if [ -z "$ROOT" ]; then
+    cat "$1"
+  else
+    sed -e "s#/opt/tanio#$ROOT/opt/tanio#g; s#/etc/tanio#$ROOT/etc/tanio#g; /^User=/d; /^Group=/d; s#multi-user.target#default.target#" "$1"
+  fi
+}
+
+install_nginx() { # release folder: its nginx files, if they changed. Before anything else changes: a refused file stops here
+  local dir=$1 f changed=()
+  if [ ! -d "$NGINX_DIR" ]; then
+    say "nginx: $NGINX_DIR doesn't exist, its files aren't managed here"
+    return 0
+  fi
+  for f in tanio-common.conf tanio-routes.conf; do
+    cmp -s "$dir/nginx/$f" "$NGINX_DIR/$f" && continue
+    if [ -f "$NGINX_DIR/$f" ]; then cp -p "$NGINX_DIR/$f" "$NGINX_DIR/$f.before"; else rm -f "$NGINX_DIR/$f.before"; fi
+    install -m 0644 "$dir/nginx/$f" "$NGINX_DIR/"
+    changed+=("$f")
+  done
+  [ ${#changed[@]} -gt 0 ] || return 0
+  if sh -c "$NGINX_RELOAD"; then
+    for f in "${changed[@]}"; do rm -f "$NGINX_DIR/$f.before"; done
+    say "nginx: new ${changed[*]}"
+  else
+    for f in "${changed[@]}"; do
+      if [ -f "$NGINX_DIR/$f.before" ]; then mv "$NGINX_DIR/$f.before" "$NGINX_DIR/$f"; else rm -f "$NGINX_DIR/$f"; fi
+    done
+    die "nginx refused the new ${changed[*]} (see above); the old files are back. Nothing else was changed: the old release runs on." \
+      "Don't roll back; fix the files in a new version"
+  fi
+}
+
+install_units() { # release folder: the units that changed, and which of them start at boot
+  local dir=$1 f changed=0
+  mkdir -p "$UNITS"
+  for f in "$dir"/systemd/*; do
+    [ -f "$f" ] || continue # nginx.service.d is copied by hand
+    if ! unit_text "$f" | cmp -s - "$UNITS/$(basename "$f")"; then
+      unit_text "$f" > "$UNITS/$(basename "$f").new"
+      chmod 0644 "$UNITS/$(basename "$f").new"
+      mv "$UNITS/$(basename "$f").new" "$UNITS/$(basename "$f")"
+      changed=1
+      say "unit $(basename "$f") installed"
+    fi
+  done
+  [ "$changed" = 0 ] || $SYSTEMCTL daemon-reload
+  enable_units
+}
+
+enable_units() { # start at boot: the instances of tanio.env, the target, and the backups if MySQL is configured
+  local service i
+  for service in identity player ranking lobby game; do
+    for i in $(instances_of "$service"); do
+      $SYSTEMCTL enable --quiet "$(unit_of "$service" "$i")"
+    done
+  done
+  $SYSTEMCTL enable --quiet tanio.target
+  if [ -f "$BACKUP_CNF" ]; then
+    $SYSTEMCTL enable --quiet --now tanio-backup.timer tanio-binlog.service
+  else
+    say "no $BACKUP_CNF: backups and the binlog copy stay off, and change files can't be applied (operations.md §3)"
+  fi
+}
+
+switch_to() { # version: current → it, previous → the old current
+  local old
+  old=$(readlink "$OPT/current" 2>/dev/null || true)
+  ln -sfn "releases/$1" "$OPT/current.new"
+  mv -T "$OPT/current.new" "$OPT/current"
+  if [ -n "$old" ] && [ "$old" != "releases/$1" ]; then
+    ln -sfn "$old" "$OPT/previous.new"
+    mv -T "$OPT/previous.new" "$OPT/previous"
+  fi
+  say "current → $1"
+}
+
+clean_releases() { # keep the newest KEEP_RELEASES, current and previous
+  local keep dir
+  keep="$(readlink -f "$OPT/current") $(readlink -f "$OPT/previous" 2>/dev/null || true)"
+  for dir in $(ls -1dt "$OPT"/releases/*/ 2>/dev/null | tail -n +$((KEEP_RELEASES + 1))); do
+    dir=${dir%/}
+    case " $keep " in *" $dir "*) continue ;; esac
+    say "old release $(basename "$dir") removed"
+    rm -rf --one-file-system "$dir"
+  done
+}
+
+options() { # args… → sets MINUTES and NEW_DATABASES
+  MINUTES=$DRAIN_MINUTES
+  NEW_DATABASES=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --drain-minutes) [ $# -ge 2 ] || die "--drain-minutes: a number of minutes"; MINUTES=$2; shift 2 ;;
+      --new-databases) NEW_DATABASES=1; shift ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  [[ "$MINUTES" =~ ^[0-9]{1,3}$ ]] || die "--drain-minutes: a number of minutes"
+}
+
+deploy() {
+  [ $# -ge 1 ] || die "usage: tanio deploy <tanio-<version>.tar.gz> [--drain-minutes N] [--new-databases]"
+  local file=$1 version
+  shift
+  options "$@"
+  need_root deploy
+  lock
+  version=$(unpack "$file")
+  # The tanio of the new release does the rest, so its own fixes count already. It keeps the lock (descriptor 9).
+  exec "$OPT/releases/$version/bin/tanio" deploy-unpacked "$version" "$@"
+}
+
+deploy_unpacked() { # version [options]: only from deploy, with its lock
+  local version=$1
+  shift
+  options "$@"
+  flock -n 9 2>/dev/null || die "deploy-unpacked runs only from \"tanio deploy\""
+  [ -d "$OPT/releases/$version" ] || die "release $version isn't unpacked"
+  if [ "$(readlink "$OPT/current" 2>/dev/null || true)" = "releases/$version" ]; then
+    say "release $version is current already. To restart: tanio restart"
+    return 0
+  fi
+  keep_going deploy "$version"
+  install_nginx "$OPT/releases/$version"
+  apply_changes "$OPT/releases/$version"
+  install_units "$OPT/releases/$version"
+  switch_to "$version"
+  restart_in_order all "$MINUTES"
+  clean_releases
+  say "release $version runs"
+}
+
+rollback() {
+  options "$@"
+  need_root rollback
+  lock
+  [ -L "$OPT/previous" ] || die "there's no release before this one"
+  local version
+  version=$(basename "$(readlink -f "$OPT/previous")")
+  keep_going rollback
+  say "back to $version (change files stay: they only add, D95); the senders of events first, the receivers last"
+  install_nginx "$OPT/releases/$version"
+  install_units "$OPT/releases/$version"
+  switch_to "$version"
+  restart_in_order all "$MINUTES" reverse
+  say "release $version runs"
+}
+
+restart() {
+  local which=all
+  if [ $# -gt 0 ] && [[ "$1" != --* ]]; then which=$1; shift; fi
+  [[ "$which" =~ ^(all|identity|player|ranking|game|lobby)$ ]] || die "restart: all, identity, player, ranking, game or lobby"
+  options "$@"
+  need_root restart
+  lock
+  keep_going restart "$which"
+  restart_in_order "$which" "$MINUTES"
+}
+
+# ---------------------------------------------------------------- backup and binlog (database.md §10)
+
+# Backup, binlog copy and restore run as the user tanio, never as root: their files belong to tanio, and the SQL they feed into
+# mysql comes from there, so as root a changed file could run commands with root's rights (the client's "\!").
+as_tanio() { # command [arguments]
+  if [ -z "$ROOT" ] && [ "$(id -u)" = 0 ]; then
+    exec runuser -u tanio -- "$(readlink -f "$0")" "$@"
+  fi
+}
+
+backup() {
+  local dir="$BACKUPS/dumps" file
+  umask 077
+  mkdir -p "$dir" "$BACKUPS/binlog"
+  file="$dir/tanio-$(date -u +%Y%m%d-%H%M%S).sql.gz"
+  say "dump → $file"
+  mysql_tool "$BACKUP_CNF" mysqldump --single-transaction --source-data=2 --quick --routines --triggers --hex-blob --no-tablespaces \
+    --default-character-set=utf8mb4 --databases tanio_identity tanio_player tanio_ranking tanio_social | gzip -1 > "$file.part"
+  mv "$file.part" "$file"
+  say "done: $(du -h "$file" | cut -f1)"
+  # older than BACKUP_DAYS: dumps, binlog files that no kept dump needs, and binlog folders of a MySQL before a restore
+  find "$dir" -maxdepth 1 -name 'tanio-*.sql.gz' -mtime +"$((BACKUP_DAYS - 1))" -print -delete
+  find "$BACKUPS/binlog" -maxdepth 1 -type f -regex '.*\.[0-9][0-9][0-9][0-9][0-9][0-9]$' -mtime +"$BACKUP_DAYS" -print -delete
+  find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name 'binlog-before-*' -mtime +"$BACKUP_DAYS" -print -exec rm -rf --one-file-system {} +
+}
+
+binlog() {
+  local dir="$BACKUPS/binlog" start on_server uuid
+  umask 077
+  mkdir -p "$dir"
+  cd "$dir"
+  uuid=$(mysql_tool "$BACKUP_CNF" mysql -N -B -e 'SELECT @@server_uuid') || die "can't reach MySQL ($BACKUP_CNF)"
+  # never mix the binlog of two MySQL servers (after a restore, or a new MySQL): their files have the same names
+  [ ! -f .server-uuid ] || [ "$(cat .server-uuid)" = "$uuid" ] \
+    || die "the files in $dir come from another MySQL. Move the folder aside, run \"tanio backup\" (operations.md §7)"
+  # go on with the newest file copied (it's copied again from its start), else from the oldest file MySQL still has
+  start=$(find . -maxdepth 1 -type f -regex '.*\.[0-9][0-9][0-9][0-9][0-9][0-9]$' -printf '%f\n' | sort | tail -1)
+  on_server=$(mysql_tool "$BACKUP_CNF" mysql -N -B -e 'SHOW BINARY LOGS' | cut -f1) || die "can't read the binlog list ($BACKUP_CNF)"
+  [ -n "$on_server" ] || die "MySQL has no binlog: log-bin must be on (database.md §10)"
+  if [ -z "$start" ]; then
+    start=$(head -1 <<< "$on_server")
+  elif ! grep -qxF "$start" <<< "$on_server"; then
+    die "$start isn't on MySQL any more (the copy stopped longer than MySQL keeps its binlog). Move the folder aside," \
+      "run \"tanio backup\" (operations.md §7)"
+  fi
+  echo "$uuid" > .server-uuid
+  say "copying the binlog from $start into $dir"
+  exec "${MYSQL_BIN:+$MYSQL_BIN/}mysqlbinlog" --defaults-extra-file="$BACKUP_CNF" --read-from-remote-server --raw --stop-never \
+    --connection-server-id="$BINLOG_SERVER_ID" --result-file="$dir/" "$start"
+}
+
+# ---------------------------------------------------------------- restore (database.md §10)
+
+parallel_load() { # folder cnf: every file with its own connection, 4 at a time, the biggest first
+  find "$1" -name '*.sql' -printf '%s %p\n' | sort -rn | cut -d' ' -f2- \
+    | xargs -r -P 4 -n 1 sh -c '"$0" --defaults-extra-file="$1" --default-character-set=utf8mb4 < "$2" || exit 255' \
+      "${MYSQL_BIN:+$MYSQL_BIN/}mysql" "$2"
+}
+
+utc_seconds() { date -u -d "$1 UTC" +%s; } # "YYYY-MM-DD HH:MM:SS" → seconds
+
+restore() {
+  local usage="usage: tanio restore <dump.sql.gz> --to <cnf> [--until \"YYYY-MM-DD HH:MM:SS\" | --until-position <file>:<position> |"
+  usage+=" --dump-only] [--binlog <folder>]"
+  [ $# -ge 1 ] || die "$usage"
+  local dump=$1 to="" until="" until_file="" until_pos="" dump_only=0 binlogs="$BACKUPS/binlog" work workdir start_file start_pos
+  local files=() f begin newest free
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --to | --until | --until-position | --binlog) [ $# -ge 2 ] || die "$1 needs a value. $usage" ;;&
+      --to) to=$2; shift 2 ;;
+      --until) until=$2; shift 2 ;;
+      --until-position) until_file=${2%%:*}; until_pos=${2#*:}; shift 2 ;;
+      --binlog) binlogs=$2; shift 2 ;;
+      --dump-only) dump_only=1; shift ;;
+      *) die "unknown option $1. $usage" ;;
+    esac
+  done
+  [ -f "$dump" ] || die "$dump doesn't exist"
+  [ -f "$to" ] || die "--to: a cnf file with [client] host, port, user, password of the MySQL to restore into, readable by $(id -un)"
+  local ends=$dump_only
+  [ -z "$until" ] || ends=$((ends + 1))
+  [ -z "$until_file" ] || ends=$((ends + 1))
+  [ "$ends" -le 1 ] || die "only one of --until, --until-position, --dump-only"
+  [ -z "$until" ] || [[ "$until" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] || die "--until: \"YYYY-MM-DD HH:MM:SS\" (UTC)"
+  [ -z "$until_file" ] || { [[ "$until_file" =~ ^[A-Za-z0-9._-]+\.[0-9]{6}$ ]] && [[ "$until_pos" =~ ^[0-9]+$ ]]; } \
+    || die "--until-position: <binlog file>:<position>, for example binlog.000042:18301266 (positions.log)"
+  # the dump must be older than the moment to go back to (its name has its time in UTC)
+  if [ -n "$until" ] && [[ "$(basename "$dump")" =~ ^tanio-([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})([0-9]{2})\.sql\.gz$ ]]; then
+    local r=("${BASH_REMATCH[@]}")
+    [ "$(utc_seconds "${r[1]}-${r[2]}-${r[3]} ${r[4]}:${r[5]}:${r[6]}")" -lt "$(utc_seconds "$until")" ] \
+      || die "$dump was made after $until: take the dump before that moment"
+  fi
+  target() { "${MYSQL_BIN:+$MYSQL_BIN/}mysql" --defaults-extra-file="$to" "$@"; }
+  [ -z "$(target -N -B -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'tanio\\_%'")" ] \
+    || die "the target MySQL has tanio databases already. A restore goes only into an empty MySQL (never into the running one)"
+  # the split dump is about as big as the dump unpacked (up to 10 times the file): on the backup disk, not in /tmp
+  workdir=${TANIO_RESTORE_WORK:-$BACKUPS}
+  mkdir -p "$workdir"
+  free=$(df -P -B1 "$workdir" | awk 'NR == 2 {print $4}')
+  [ "$free" -gt $(( $(stat -c %s "$dump") * 10 )) ] \
+    || die "$workdir has too little space for the split dump (10 times $dump): set TANIO_RESTORE_WORK to a folder with more"
+  begin=$(date +%s)
+  work=$(mktemp -d "$workdir/restore.XXXXXX")
+  trap "rm -rf --one-file-system '$work'" EXIT
+  say "split the dump into tables, data and keys ($work)"
+  gzip -dc "$dump" | python3 "$(dirname "$(readlink -f "$0")")/../lib/restore-split.py" "$work"
+  read -r start_file start_pos < "$work/position"
+  # the binlog must be there before anything is loaded: a restore that silently stops at the dump would lose hours
+  if [ "$dump_only" = 0 ]; then
+    [ -f "$binlogs/$start_file" ] || die "$start_file (the position of the dump) isn't in $binlogs. The right folder with --binlog," \
+      "or --dump-only to restore only the dump"
+    for f in $(find "$binlogs" -maxdepth 1 -type f -regex '.*\.[0-9][0-9][0-9][0-9][0-9][0-9]$' -printf '%f\n' | sort); do
+      [[ "$f" < "$start_file" ]] && continue
+      [ -n "$until_file" ] && [[ "$f" > "$until_file" ]] && continue
+      files+=("$binlogs/$f")
+    done
+    if [ -n "$until_file" ]; then
+      [ "$(basename "${files[-1]}")" = "$until_file" ] || die "$until_file isn't in $binlogs, or it is before $start_file"
+    elif [ -n "$until" ]; then
+      newest=$(stat -c %Y "${files[-1]}")
+      [ "$newest" -ge "$(utc_seconds "$until")" ] \
+        || die "the binlog copy ends at $(date -u -d "@$newest" '+%F %T') UTC, before $until: the moment isn't in it"
+    fi
+  fi
+  say "load the tables (binlog position of the dump: $start_file $start_pos)"
+  target --default-character-set=utf8mb4 < "$work/tables.sql"
+  target -e "SET GLOBAL innodb_flush_log_at_trx_commit = 2" 2>/dev/null || say "  (innodb_flush_log_at_trx_commit stays: no right to change it)"
+  say "load the data with 4 connections"
+  parallel_load "$work/data" "$to"
+  say "build the keys"
+  parallel_load "$work/keys" "$to"
+  target --default-character-set=utf8mb4 < "$work/foreign-keys.sql"
+  target --default-character-set=utf8mb4 < "$work/after.sql"
+  if [ "$dump_only" = 0 ]; then
+    say "replay the binlog from $start_file $start_pos${until:+ up to $until UTC}${until_file:+ up to $until_file $until_pos} (${#files[@]} files)"
+    # TZ=UTC: --stop-datetime is read in the local time zone of mysqlbinlog
+    TZ=UTC "${MYSQL_BIN:+$MYSQL_BIN/}mysqlbinlog" --disable-log-bin --skip-gtids --start-position="$start_pos" \
+      ${until:+--stop-datetime="$until"} ${until_pos:+--stop-position="$until_pos"} "${files[@]}" \
+      | target --default-character-set=utf8mb4 \
+      || die "the binlog replay stopped (see above). An account statement (CREATE or ALTER USER, GRANT)? Create that user on a new," \
+        "empty MySQL first and restore again (operations.md §8)"
+  else
+    say "only the dump: no binlog replay (--dump-only)"
+  fi
+  target -e "SET GLOBAL innodb_flush_log_at_trx_commit = 1" 2>/dev/null || true
+  rm -rf --one-file-system "$work"
+  say "restored in $(( $(date +%s) - begin )) s. Rows:"
+  target -N -B -e "SELECT CONCAT(table_schema, '.', table_name) FROM information_schema.tables WHERE table_schema LIKE 'tanio\\_%'
+    AND table_type = 'BASE TABLE' ORDER BY 1" | while read -r f; do
+      printf '  %-45s %s\n' "$f" "$(target -N -B -e "SELECT COUNT(*) FROM $f")"
+    done
+}
+
+# ---------------------------------------------------------------- commands
+
+case "${1:-}" in
+  status) status ;;
+  drain)
+    [ $# -ge 2 ] || die "usage: tanio drain <node> [minutes]"
+    check_node "$2"
+    if [ $# -ge 3 ]; then
+      [[ "$3" =~ ^[0-9]{1,3}$ ]] || die "minutes: a number"
+      node_call POST "$2" /internal/drain "{\"minutes\":$3}" | pretty
+    else
+      node_call POST "$2" /internal/drain | pretty
+    fi
+    ;;
+  kick)
+    [ $# -ge 3 ] || die "usage: tanio kick <node> <accountId> [ADMIN|BANNED]"
+    check_node "$2"
+    [[ "$3" =~ ^[0-9]{1,18}$ ]] && [[ "${4:-ADMIN}" =~ ^(ADMIN|BANNED)$ ]] || die "usage: tanio kick <node> <accountId> [ADMIN|BANNED]"
+    node_call POST "$2" /internal/kick "{\"accountId\":$3,\"reason\":\"${4:-ADMIN}\"}" | pretty
+    ;;
+  bots)
+    [ $# -ge 3 ] && [[ "$3" =~ ^(on|off)$ ]] && [[ "${4:-0}" =~ ^[0-9]+$ ]] || die "usage: tanio bots <node> on|off [fill-to]"
+    check_node "$2"
+    body=$(node_call GET "$2" /internal/status | python3 -c '
+import json, sys
+switches = json.load(sys.stdin)["switches"]
+fill = int(sys.argv[2]) if sys.argv[2] else switches["botsFillTo"]
+print(json.dumps({"modes": switches["modes"], "botsEnabled": sys.argv[1] == "on", "botsFillTo": fill}))' "$3" "${4:-}")
+    node_call PUT "$2" /internal/switches "$body" | pretty
+    ;;
+  deploy) shift; deploy "$@" ;;
+  deploy-unpacked) shift; [ $# -ge 1 ] || die "usage: only from tanio deploy"; deploy_unpacked "$@" ;;
+  rollback) shift; rollback "$@" ;;
+  restart) shift; restart "$@" ;;
+  threads)
+    [ $# -eq 3 ] && [[ "$2" =~ ^(identity|player|ranking|lobby|game)$ ]] && [[ "$3" =~ ^[1-9]$ ]] \
+      || die "usage: tanio threads <identity|player|ranking|lobby|game> <instance>"
+    $SYSTEMCTL kill --kill-whom=main -s QUIT "$(unit_of "$2" "$3")"
+    echo "The threads of $(unit_of "$2" "$3") are in its journal: journalctl -u $(unit_of "$2" "$3") -n 400 --no-pager"
+    ;;
+  backup) as_tanio backup; backup ;;
+  binlog) as_tanio binlog; binlog ;;
+  restore) shift; as_tanio restore "$@"; restore "$@" ;;
+  run)
+    [ $# -eq 3 ] || die "usage: tanio run <identity|player|ranking|lobby|game> <instance>"
+    run "$2" "$3"
+    ;;
+  *)
+    sed -n '2,21p' "$0"
+    exit 2
+    ;;
+esac

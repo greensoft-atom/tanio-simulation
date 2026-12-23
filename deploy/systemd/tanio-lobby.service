@@ -1,0 +1,22 @@
+# tanio lobby-service (port 8140) (docs/backend/operations.md). Installed by "tanio deploy"; the settings are in /etc/tanio.
+[Unit]
+Description=tanio lobby-service (port 8140)
+After=network-online.target
+Wants=network-online.target
+PartOf=tanio.target
+
+[Service]
+Type=simple
+User=tanio
+Group=tanio
+EnvironmentFile=-/etc/tanio/tanio.env
+ExecStart=/opt/tanio/current/bin/tanio run lobby 1
+Restart=on-failure
+RestartSec=5
+# 143: the JVM ended after SIGTERM, a normal stop
+SuccessExitStatus=143
+TimeoutStopSec=40
+LimitNOFILE=65536
+
+[Install]
+WantedBy=tanio.target

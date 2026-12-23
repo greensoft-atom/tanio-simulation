@@ -1,0 +1,24 @@
+# tanio game-server, node %i (port 9100 + %i) (docs/backend/operations.md). Installed by "tanio deploy"; the settings are in /etc/tanio.
+[Unit]
+Description=tanio game-server, node %i (port 9100 + %i)
+After=network-online.target
+Wants=network-online.target
+PartOf=tanio.target
+
+[Service]
+Type=simple
+User=tanio
+Group=tanio
+EnvironmentFile=-/etc/tanio/tanio.env
+ExecStart=/opt/tanio/current/bin/tanio run game %i
+Restart=on-failure
+RestartSec=5
+# 143: the JVM ended after SIGTERM, a normal stop
+SuccessExitStatus=143
+TimeoutStopSec=20
+LimitNOFILE=65536
+# game nodes and nginx get more CPU than the web services when the host is busy (D135)
+CPUWeight=400
+
+[Install]
+WantedBy=tanio.target

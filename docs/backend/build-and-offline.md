@@ -111,19 +111,24 @@ Mockito 4. No Flyway (D21), no Testcontainers (no Docker in builds).
 The enforcer rules in `backend/pom.xml` fail any build that uses Java ≠ 1.8, Maven < 3.6.3, unpinned
 plugins, or non-converging dependency versions.
 
-## 5. Release without CI (D9, D10), to be implemented
+## 5. Release without CI (D9, D10, D145) ✔ step 3f
 
-1. Build: run `release build` in Eclipse, or `env/build-all.sh` ✔. The fat JARs are in `backend/dist/`. Still to do: the same folder
-   also gets `systemd/*.service`, the nginx config, `db/<service>/`, `bin/tanio` and `SHA256SUMS`.
-2. Copy it to the server, for example with WinSCP → `/opt/tanio/releases/<version>/`.
-3. `tanio deploy <version>` (D145): if the release has change files, note the binlog position, check that last night's dump exists
-   and apply `db/*/changes/*.sql` (`env/db.sh apply` does the same on the dev server). Then switch the `current` symlink and restart,
-   the receivers of events first: player-service (one instance at a time) → ranking → game-servers (drain + restart, one at a
-   time) → lobby last (clients reconnect). An old receiver could drop a new field of an event and still mark it done.
-4. Rollback: `tanio rollback` points the symlink back and restarts in the same order. Schema changes must work with both versions
-   (add first, remove one release later), so a change file is never undone.
+1. Build: `release build` in Eclipse, then `4 release file`; or `env/release.sh <version>` on the dev server. Both make
+   `backend/dist/tanio-<version>.tar.gz`: the five JARs, `bin/tanio`, the systemd units, the nginx files, `db/<service>/` and
+   `SHA256SUMS` (`operations.md` §1). The JARs alone: `env/build-all.sh`.
+2. Copy the file to the app host, for example with WinSCP, and compare its SHA-256 with the one the build printed.
+3. `sudo tanio deploy <file>` (`operations.md` §4): checks every file, applies the change files after noting the binlog position
+   (a dump of the last 26 hours must exist), switches `current` and restarts, the receivers of events first: player →
+   ranking → identity → game nodes (drained, one at a time) → lobby last. An old receiver could drop a new field of an event and
+   still mark it done.
+4. Rollback: `sudo tanio rollback` points the symlink back and restarts in the same order. Schema changes must work with both
+   versions (add first, remove one release later), so a change file is never undone.
 
-## 6. RHEL 9 rehearsal in Docker (planned for Phase 3, D45)
+## 6. RHEL 9 rehearsal in Docker (D45; waits for the owner's OK)
+
+Done already without Docker (step 3f): the same script and units as user units on the dev server, with a second MySQL as the MySQL
+host: deploy, change files, rollback under load, backup, binlog copy and restore (`operations.md` §10). The Docker rehearsal adds
+what that can't test: RHEL 9 itself, root and the user `tanio`, nginx 1.18 reloads, `CPUWeight`.
 
 Purpose: rehearse the **real deployment** (RHEL 9 userland, systemd units, nginx 1.18 without
 `stream`, JDK 8u292, MySQL 8.0.28, release and deploy scripts, multi-instance topology, failure
@@ -137,7 +142,7 @@ docker compose (dev server only)
   mysql       : MySQL 8.0.28 (official mysql:8.0.28-oracle image)
 ```
 
-- **When**: in Phase 3, together with the release scripts. Before that there's nothing to rehearse.
+- **When**: as soon as the owner says OK; the release scripts are ready.
 - **Not installed yet**: Docker Engine is a system-wide install on the dev server (package + daemon). It's installed only after the
   owner says OK (`open-questions.md` §2).
 - **CPU**: production is assumed to be x86_64, this server is arm64. The rehearsal tests scripts, units and configuration, which are the

@@ -43,6 +43,7 @@ import java.util.stream.Stream;
  *   db-apply &lt;service&gt; &lt;file&gt; runs one file of backend/&lt;service&gt;-service/db/changes and keeps the data
  *   db-check &lt;service|all&gt;    compares the dev database with schema.sql and lists change files that weren't applied
  *   db-check &lt;service&gt; &lt;dump&gt; the same for another database, for example production: docs/backend/database.md 3.2
+ *   release &lt;version&gt;         makes backend/dist/tanio-&lt;version&gt;.tar.gz from the built JARs (docs/backend/operations.md 1)
  * </pre>
  */
 public final class DevTool {
@@ -94,8 +95,11 @@ public final class DevTool {
             if (problems > 0) {
                 throw new Problem(problems + (problems == 1 ? " difference" : " differences") + ", see above");
             }
+        } else if (command.equals("release") && args.length == 2) {
+            release(args[1]);
         } else {
             throw new Problem("Use one of: setup | db-reset <service|all> | db-apply <service> <file> | db-check <service|all> [dump file]"
+                    + " | release <version>"
                     + "\nServices: " + SCHEMAS.keySet());
         }
     }
@@ -168,6 +172,23 @@ public final class DevTool {
         if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
         }
+    }
+
+    // ---------------------------------------------------------------- release
+
+    private void release(String version) throws IOException {
+        ReleaseFile release = new ReleaseFile(backend, java.time.Instant.now().getEpochSecond());
+        Path file;
+        try {
+            file = release.make(version);
+        } catch (IllegalArgumentException e) {
+            throw new Problem(e.getMessage());
+        }
+        System.out.println("Change files in it (deploy applies those that a database doesn't have yet):");
+        release.changeFiles().forEach(name -> System.out.println("  " + name));
+        System.out.println("Made " + file + " (" + Files.size(file) / 1_000_000 + " MB)");
+        System.out.println("SHA-256 " + ReleaseFile.sha256(Files.readAllBytes(file)) + ": compare it on the server with sha256sum after the copy");
+        System.out.println("On the server: sudo tanio deploy " + file.getFileName() + "   (docs/backend/operations.md)");
     }
 
     // ---------------------------------------------------------------- database

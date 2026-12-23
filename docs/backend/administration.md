@@ -196,7 +196,7 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 
 The admin API of the lobby (§4.5) shows and controls the game-servers for admins. Below it, every game-server has its internal
 API (`realtime-and-rooms.md` §10), reachable only from the server itself with `X-Internal-Token`. The command `tanio`
-(`env/tanio.sh` on the dev server, `bin/tanio` in a release) uses it:
+(`env/tanio.sh` on the dev server, `bin/tanio` in a release; deploy, backups and the rest: `operations.md`) uses it:
 
 | Command | What it does |
 |---|---|
@@ -222,7 +222,7 @@ wait in `spool/` and are sent after the next start.
 | A player cheats | `GET /ranking/players/{id}/results` → `POST /identity/accounts/{id}/ban` (the player leaves the game at once) → if the values must go for good: `POST /ranking/players/{id}/clear-boards` |
 | Too many or too few bots | `PUT /lobby/settings/bots.fill-to` with `{value: 6, reason}`; `bots.enabled` 0 switches them off. The game-servers get it within a second; bots leave at their next death |
 | A player paid for a guild but has none | `GET /player/players/{id}/wallet-history`: the row `GUILD_CREATE` names the guild id. `GET /lobby/guilds/{id}`: no such guild → give the fee back with `POST /player/players/{id}/gems` (reason: the guild id). A guild stuck in `CREATING` for an hour is in the nightly check: `POST /lobby/guilds/{id}/disband`, then the same |
-| Update a game-server | on the server: `tanio drain <node>`, wait until `GET /lobby/rooms` shows it empty (at most 15 min), stop, start the new version. Then the next node |
+| Update a game-server | a new release: `sudo tanio deploy <file>` drains and restarts every node, one after the other (`operations.md` §4). Only a restart: `sudo tanio restart game` |
 | Close a mode | `PUT /lobby/settings/mode.FFA.enabled` with `{value: 0, reason}`: no new players; running rooms play on |
 | Open 2 Teams | when the client has the mode: `PUT /lobby/settings/mode.TEAMS2.enabled` with `{value: 1, reason}`. `GET /lobby/rooms` then shows its rooms with `teams` (D150) |
 | Ranking refused results (`GET /lobby/rooms` shows `refused` > 0 for a node) | read the ERROR in ranking's log, fix the cause (for example update ranking for a new mode), then on the game-server host move the files from `spool/refused/` back to `spool/`. They're sent within a second; results that arrived already are skipped |

@@ -89,11 +89,14 @@ few facts that are still missing.
 ## 5. Deployment (systemd + fat JARs, D10)
 
 ```
-/opt/tanio/releases/<version>/<service>.jar   /opt/tanio/current → releases/<version>
-/etc/tanio/                                   settings and keys of the server (0600, user tanio), TANIO_CONFIG_DIR points here
+/opt/tanio/releases/<version>/lib/<service>.jar   /opt/tanio/current → releases/<version>, previous → the one before
+/etc/tanio/                                   settings and keys of the server (root:tanio 0640), TANIO_CONFIG_DIR points here
 /var/lib/tanio/spool/game-server-<n>/          result spool
-/var/log/tanio/<service>[-<n>].log             JSON logs, rotated by logback
+/var/log/tanio/<service>-<n>.log               plain text logs, rotated by logback; GC logs next to them
+/var/backups/tanio/{dumps,binlog}/             the nightly dump and the copied binlog, 14 days
 ```
+
+All of it, the first installation and the runbooks: `operations.md` (D145, D157).
 
 | Unit | Port (127.0.0.1) | Instances at 2,000 CCU |
 |---|---|---|
@@ -127,8 +130,8 @@ few facts that are still missing.
   Every change is audited.
 - `ccu_history` (one row per node per minute, written by lobby) for capacity trends. Plain text logs with the requestId (web
   services) and the room id (game-server).
-- Scripts: `tanio status`, `tanio drain <node>`, `tanio kick <node> <account>` (built as `env/tanio.sh`), later `tanio deploy
-  <version>`, `tanio backup`, `tanio restore`.
+- One command on the app host, `tanio` (`operations.md`): `status`, `deploy <file>`, `rollback`, `restart`, `drain`, `kick`, `bots`,
+  `threads`, `backup`, `restore`. On the dev server `env/tanio.sh`.
 
 ## 7. Delivery phases
 
@@ -176,7 +179,7 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | 3c ✔ | 2 Teams (`game-modes.md` §6): teams in the reservation, bases, no friendly fire, bots per team, protocol additions with test vectors; quick chat and emotes in the room | `mode.TEAMS2.enabled`; teams in `GET /lobby/rooms` | every placement goes to the smaller team when it fits; with bots both teams have the same number of tanks; a party never splits; no friendly damage; nobody hits into or out of a base. Done 2026-12-22 (D150, D151) |
    | 3d ✔ | equipment in battle (`economy-and-shop.md` §4.1): counts in the ticket, `UseItem`, Level Up, Mine, Camouflage, Detection Scope, uses in the life result, taken from the inventory once per life; hidden things aren't sent | a player's battle uses; the nightly check of missing items | the room never allows more than the ticket's counts; every use is taken once; uses above the owned count only when a visit starts before the last results arrived, and reported. Done 2026-12-22 (D152, D153) |
    | 3e ✔ | guilds (`guild.md` §7): create, join, roles, leave and kick, transfer, the claim, disband, guild exp from 2 Teams, guild channel, broadcasts; guild id and tag in the ticket and the roster | search, details, rename, change the leader, disband; the nightly guild check | creating a guild never loses or doubles gems; a kicked member loses the guild channel at once. Done 2026-12-23 (D154–D156) |
-   | 3f | release and operations (D145): release file, `tanio deploy` and rollback, systemd units, backup units (D71) and `tanio restore`, runbooks; the RHEL 9 rehearsal (owner's OK for Docker); the load test on the production host (D135) | `tanio status`, `tanio deploy`, `tanio rollback`, `tanio backup`, `tanio restore` | a release goes out and back without losing a result or an event; a restore works; the targets of D119 and below hold on the production host |
+   | 3f ✔ | release and operations (D145): release file, `tanio deploy` and rollback, systemd units, backup units (D71) and `tanio restore`, runbooks; the RHEL 9 rehearsal (owner's OK for Docker); the load test on the production host (D135) | `tanio status`, `tanio deploy`, `tanio rollback`, `tanio backup`, `tanio restore` | a release goes out and back without losing a result or an event; a restore works; the targets of D119 and below hold on the production host. Built 2026-12-23 (D157) and rehearsed with user units on the dev server (`operations.md` §10). Still open: the RHEL 9 rehearsal (owner's OK for Docker) and the load test on the production host |
 
    **Targets of Phase 3** (D136), in addition to those of Phase 2:
 

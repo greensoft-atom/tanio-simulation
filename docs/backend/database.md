@@ -163,13 +163,14 @@ In Phase 3 the script `tanio` does the steps 1, 3 and 4 with one command.
 
 | User | Rights | Used by |
 |---|---|---|
-| one per service (`tanio_player`, …) | `SELECT, INSERT, UPDATE, DELETE` on its own schema | the running service |
-| `tanio_admin` | everything on the four schemas | you, for change files |
-| `tanio_backup` | read, `RELOAD`, `PROCESS`, `REPLICATION CLIENT`, `REPLICATION SLAVE` | backup (§10) |
+| one per service: `tanio_identity`, `tanio_player`, `tanio_ranking`, `tanio_lobby` | `SELECT, INSERT, UPDATE, DELETE` on its own schema (the lobby's is `tanio_social`) | the running service: `tanio.db.<service>.user` and `.password` in `tanio.properties` |
+| `tanio_admin` | everything on the four schemas | `tanio deploy` for change files (`/etc/tanio/mysql-admin.cnf`, only root reads it), and you |
+| `tanio_backup` | `SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT` on the four schemas; `RELOAD`, `PROCESS`, `REPLICATION CLIENT`, `REPLICATION SLAVE` | the dump and the binlog copy (§10, `/etc/tanio/mysql-backup.cnf`) |
 
 In production a service user **can't** change tables. So a programming error or an SQL injection can't drop one. On
 dev there's only one user for all four schemas (`tanio_dev` on the dev server, `root` on your PC), written in
-`backend/local/tanio.properties`. In production each user may log in only from the app host, and the connection uses TLS.
+`backend/local/tanio.properties` as `tanio.db.user` (a service without its own `tanio.db.<service>.user` uses it). In production
+each user may log in only from the app host, and the connection uses TLS. The statements: `operations.md` §3.
 
 ## 5. Transactions and locks (D68)
 
@@ -386,23 +387,24 @@ MySQL must never be reachable from the internet: the MySQL 8.0 line gets no secu
 - The binlog is copied continuously instead of every 5 min, so a lost MySQL host costs seconds of data, not minutes.
 - **Never restore a single schema** into a running system. To repair one table, restore everything on another machine
   and copy the rows by hand.
-- Restore test every month with the steps of `database-review.md` §5. Write the needed time into the runbook.
+- Restore test every month (`operations.md` §8). Write the needed time into the table of `operations.md` §10.
 
-**After an accident** (for example a dropped table at 14:05):
+**After an accident** (for example a dropped table at 14:05), the steps of `operations.md` §8:
 
 1. Stop the services. The game-servers may run on, results wait in their spool.
-2. Find the position just before the accident in the copied binlog (`mysqlbinlog -v --base64-output=DECODE-ROWS`).
-3. Load the last full backup into an empty MySQL, the fast way (below).
-4. Replay the binlog from the position written in the backup up to the position before the accident.
-5. Switch the normal settings on again, make a new full backup, start the services. Waiting results and events are
+2. Find the time just before the accident in the copied binlog (`mysqlbinlog -v --base64-output=DECODE-ROWS`).
+3. `tanio restore <dump> --to <empty MySQL> --until "<that time>"`: the last full backup the fast way (below), then the
+   binlog from the position written in the backup up to that time.
+4. Create the users, make a new full backup with a new binlog copy, start the services. Waiting results and events are
    delivered, and duplicates are skipped.
 
 **Fast restore** (3 times as fast in the test; with a full year of data about 20 min instead of 1 hour):
 
-- `tanio restore` (Phase 3) splits the backup file into tables, data and indexes. It creates the tables without
-  indexes, loads the data with 4 connections at the same time, and builds the indexes at the end.
-- During the restore only: `skip-log-bin`, `innodb_doublewrite=OFF`, `innodb_flush_log_at_trx_commit=2`. If something
-  fails, the restore simply starts again from an empty MySQL.
+- `tanio restore` ✔ (step 3f) splits the backup file into tables, data and indexes. It creates the tables without
+  indexes, loads the data with 4 connections at the same time, and builds the indexes at the end, the foreign keys last.
+- It writes no binlog of its own (`sql_log_bin=0`, `--disable-log-bin`) and sets `innodb_flush_log_at_trx_commit=2` during the
+  restore. `innodb_doublewrite=OFF` in the target's `my.cnf` makes it faster still (needs a restart in 8.0.28; on again
+  afterwards). If something fails, the restore simply starts again from an empty MySQL.
 - The less data, the faster the restore. That's another reason to keep results for 35 days only.
 
 ## 11. Nightly checks

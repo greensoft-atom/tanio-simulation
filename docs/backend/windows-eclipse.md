@@ -120,23 +120,15 @@ An error in the SQL file is shown with its line: `player-service/db/schema.sql, 
 
 1. Run **`release build`**. It builds and tests everything. The fat JARs land in `backend\dist\`.
    Stop your running services first, because the build deletes the classes that they use.
-2. Copy the JARs to the server, for example with WinSCP.
+2. Run **`4 release file`** and type the version, for example `1.0.3` (a new build always gets a new version). The *Console*
+   shows the file `backend\dist\tanio-1.0.3.tar.gz` and its SHA-256.
+3. Copy the file to the server, for example with WinSCP. On the server: `sha256sum tanio-1.0.3.tar.gz` must show the same SHA-256.
+4. `sudo tanio deploy tanio-1.0.3.tar.gz`. It applies the change files, switches and restarts everything in the right order.
+   `sudo tanio status` afterwards: every line `healthy`. Back: `sudo tanio rollback`.
 
-The script for the real deployment (`tanio deploy <version>`, systemd, start at boot, rollback) comes in Phase 3. Until then, a
-first try on Red Hat 9 looks like this:
-
-```bash
-sudo mkdir -p /etc/tanio                       # this server's settings, the same files as in backend/local
-#   tanio.properties  (database user and password, tanio.internal-token, tanio.swagger=false, tanio.db.ssl-mode=REQUIRED;
-#                      never tanio.environment=dev or tanio.payment.gateway=stub there: the test payment gives gems for free)
-#   jwt-private.pem   (only identity-service needs it)      jwt-public.pem
-mysql -u root -p -e "CREATE DATABASE tanio_player CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
-mysql -u root -p --default-character-set=utf8mb4 tanio_player < schema.sql     # then seed.sql; the same for tanio_identity
-TANIO_CONFIG_DIR=/etc/tanio java -Xmx512m -Duser.timezone=UTC -jar identity-service.jar
-TANIO_CONFIG_DIR=/etc/tanio java -Xmx512m -Duser.timezone=UTC -jar player-service.jar
-```
-
-The same JAR runs on Windows and Linux. Never copy the keys of your PC to production: create new ones there.
+The first installation on Red Hat 9 (users, folders, settings, MySQL users, nginx) and everything else on the server:
+`docs/backend/operations.md`. The same JAR runs on Windows and Linux. Never copy the keys of your PC to production: create new
+ones there.
 
 ## 6. If something goes wrong
 

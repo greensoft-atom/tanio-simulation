@@ -43,7 +43,7 @@ Phase 3, lobby and guilds, is designed (D136–D145; steps and targets in `docs/
 | 3c ✔ | the 2 Teams mode: teams, bases, bots per team, chat and emotes in the room ([game-modes.md](docs/backend/game-modes.md) §6; D150, D151) |
 | 3d ✔ | equipment in battle: Level Up, Mine, Camouflage Net, Detection Scope, taken from the inventory once per life ([economy-and-shop.md](docs/backend/economy-and-shop.md) §4.1; D152, D153) |
 | 3e ✔ | guilds: create with the fee, join, roles, the claim, guild channel and broadcasts, guild exp from 2 Teams, `[TAG]` in rooms ([guild.md](docs/backend/guild.md) §7; D154–D156) |
-| 3f | release, deployment on RHEL 9, backups, runbooks; then the first public test |
+| 3f ✔ | release file, `tanio deploy` and rollback, systemd units, backups, the binlog copy, `tanio restore`, runbooks; rehearsed on the dev server ([operations.md](docs/backend/operations.md); D157). Still open: the RHEL 9 rehearsal (Docker, owner's OK) and the load test on the production host; then the first public test |
 
 ## Dev quick start on the dev server (fully offline)
 

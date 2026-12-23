@@ -1,0 +1,17 @@
+# Copies the binlog of MySQL all the time (database.md §10), so a lost MySQL host costs seconds of data, not a day.
+[Unit]
+Description=tanio binlog copy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tanio
+Group=tanio
+EnvironmentFile=-/etc/tanio/tanio.env
+ExecStart=/opt/tanio/current/bin/tanio binlog
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

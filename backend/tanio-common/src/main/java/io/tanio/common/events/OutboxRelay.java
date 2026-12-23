@@ -32,6 +32,8 @@ public class OutboxRelay {
     /** Then it stops and starts again half a second later. So the service can be stopped quickly, also with many events. */
     private static final Duration WORK_TIME = Duration.ofSeconds(5);
     private static final Duration PAUSE = Duration.ofSeconds(5);
+    /** A receiver that is down this long is an ERROR in the log. Before, a WARN: a restart in a deploy takes 10-40 seconds. */
+    private static final Duration ERROR_AFTER = Duration.ofMinutes(2);
 
     private final String receiver;
     private final List<String> addresses;
@@ -41,7 +43,9 @@ public class OutboxRelay {
     private final Clock clock;
 
     private Instant pausedUntil = Instant.EPOCH;
-    private boolean working = true;
+    /** Null while the receiver takes the events. */
+    private Instant downSince;
+    private boolean downIsError;
 
     /** The name in tanio.events.receivers. */
     public String receiver() {
@@ -80,9 +84,10 @@ public class OutboxRelay {
             refused += receipt.getRefused().size();
             entries = clock.instant().isBefore(end) ? outbox.next(receiver, LIST_SIZE) : new ArrayList<>();
         }
-        if (!working) {
+        if (downSince != null) {
             log.info("Receiver {} takes events again", receiver);
-            working = true;
+            downSince = null;
+            downIsError = false;
         }
         pausedUntil = Instant.EPOCH;
         return sent + " sent, " + refused + " refused";
@@ -125,9 +130,13 @@ public class OutboxRelay {
 
     /** Not reachable, or it answers with an error. The events aren't to blame, so this isn't counted as a refusal. */
     private String notWorking(RestClientException e) {
-        if (working) { // only once, not every 5 seconds
-            log.error("Receiver {} doesn't take events, trying again every {} s: {}", receiver, PAUSE.getSeconds(), e.getMessage());
-            working = false;
+        Instant now = clock.instant();
+        if (downSince == null) { // once, not every 5 seconds
+            downSince = now;
+            log.warn("Receiver {} doesn't take events, trying again every {} s: {}", receiver, PAUSE.getSeconds(), e.getMessage());
+        } else if (!downIsError && !now.isBefore(downSince.plus(ERROR_AFTER))) {
+            downIsError = true;
+            log.error("Receiver {} doesn't take events since {}; the events wait: {}", receiver, downSince, e.getMessage());
         }
         return "FAILED: " + receiver + " doesn't take events: " + e.getMessage();
     }

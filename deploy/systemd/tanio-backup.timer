@@ -1,0 +1,11 @@
+# Every night at 03:00 UTC, before the purge (04:00) and the nightly checks (04:30). A missed night runs at the next start.
+[Unit]
+Description=tanio backup every night
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
