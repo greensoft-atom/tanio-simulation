@@ -41,5 +41,11 @@ public class MatchRecorded {
         int kills;
         /** active seconds in the match */
         int seconds;
+        /**
+         * Guild Clash (D178, D179): the place of the participant's side, 1 to 4 (sides alike share it), and the points of the side.
+         * Null in every other mode, after VOID or DRAIN, and from a ranking before step 4h.
+         */
+        Integer place;
+        Integer teamScore;
     }
 }

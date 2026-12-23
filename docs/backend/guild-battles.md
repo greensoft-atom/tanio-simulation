@@ -1,7 +1,7 @@
 # Guild Battles and Contests
 
-Status: **DESIGN v1.3**; Guild War is built (step 4g, D174, D175), the Guild Clash room too (step 4h part 3, D178); its queue
-and rewards come in step 4h part 4, the contests in Phase 5.
+Status: **DESIGN v1.4**; Guild War is built (step 4g, D174, D175), Guild Clash too (step 4h, D178, D179): its room, queue and
+rewards by place. The contests come in Phase 5.
 Implements D40–D43, D61 (requirements R8, R12) and D165. Service: `lobby-service`, modules `guild` (matches, rating, boards),
 `live` (squads) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms (`game-modes.md` §9).
 Numbers marked **(default)** are starting values in config/seed data.
@@ -59,7 +59,7 @@ stays empty. A side short at the end of the warm-up plays on with 0 points while
 forfeit). A side without a connected player for 30 s is out for the rest of the match: no more points, the centre is neutral
 again if it held it, it can't win, and it comes after the sides still in. Every final life has its side's place and points
 (`match.place`, `match.teamScore`); a tie at the top at 10 min is a draw, and sides with as many points share a place. The
-lobby's clash queue and the rewards by place come in part 4.
+lobby's clash queue and the rewards by place: step 4h part 4 (§4, §6).
 
 ## 3. Guild squad: how members get into a match
 
@@ -101,6 +101,11 @@ Blue is the squad that waited longer, or the guild that challenged. Challenges a
 leader and vices of the other guild get `notify GUILD_CHALLENGE` and decline over REST or accept with `squad.accept` (both squads
 ready). A challenge whose start finds no room is open again. The guild boards are `GET /social/guild-boards?board=rating|week`
 (top 100, read again after 30 s). The tiers and the scheduled challenges come with the seasons (Phase 5).
+
+**As built (step 4h part 4, D179)**: the opener queues a squad of 5 for the clash with `squad.queue {mode: GUILD_CLASH}`
+(`lobby.md` §11). The clash queue has its own switch (`mode.GUILD_CLASH.enabled`) and the hours of the ranked queue. Every 4
+squads start in the order of their wait, and the 3 left start when the first of them has waited 60 s; the order of the wait gives
+the teams 1–4. A clash is never rated and has no challenges.
 
 | Tier | Bronze | Silver | Gold | Platinum | Diamond |
 |---|---|---|---|---|---|
@@ -198,6 +203,20 @@ forfeit win pays half.
 rated wars on this game day is played for nothing. A challenge gives the guilds nothing; a guild that is gone gets nothing. The
 players keep their personal rewards from player-service in every case.
 
+**As built (step 4h part 4, D179)**, for a Guild Clash: each side gets the place and the points of its final lives in the result
+(`guild_match_side.place` and `score`). A side without a final life (none of its starters came) comes after every side that had
+one. Each active guild then gets:
+
+| What | Value |
+|---|---|
+| Guild points | by place 20 / 12 / 6 / 2; after a forfeit the winner half, the others 0 |
+| Treasury (blue) | per starter who played, by place 40 / 20 / 10 / 0; after a forfeit the winner half, the others nothing; with the level bonus and the limits of a war (`guild-war.paid-matches`, the daily cap) |
+| Guild exp | as a war: `2 × (kills of the side × guild.exp-per-kill + starters who played × guild.exp-per-win if won)`, a forfeit win half |
+| Counters | `guild_stats`: a match, a win for the winner, kills, seconds; no rating; `ranked_wars` stays, in `guild_stats` and in `guild_points` (the boards show ranked wars) |
+
+A side without a starter who played gets only the match in `guild_stats`. A clash is always `paid` and never `rated`. A result
+from a ranking before step 4h has no places: the winner is 1st, the others 2nd (with a warning in the log).
+
 ## 7. Match lifecycle and failures
 
 lobby-service owns the state of a guild match. The game-server only plays it.
@@ -231,7 +250,7 @@ The room is marked in the match (`RESERVED`) before any starter gets a ticket; a
 
 | End | `end_reason` |
 |---|---|
-| The result: `GOAL`, `TIME` or `FORFEIT` | as the room's; FINISHED with the sides (kills, place, ratings, treasury income) and the starters (played, kills, seconds) |
+| The result: `GOAL`, `TIME` or `FORFEIT` | as the room's; FINISHED with the sides (kills or a clash's points, place, ratings, treasury income) and the starters (played, kills, seconds) |
 | The result: `VOID` (both sides short, everybody left) or `DRAIN` | VOID with the match id; no rating or rewards |
 | No node opened the room | `NO_ROOM`: VOID; its challenge is open again |
 | Another failure before the tickets (a starter banned meanwhile, a database error) | `START_FAILED`: VOID; its challenge is open again |

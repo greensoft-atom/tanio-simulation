@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.tanio.common.error.ApiException;
+import io.tanio.game.data.Mode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -18,10 +20,17 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
-/** Guild War squads in memory (guild-battles.md §4, D175): forming, the queue and its matcher, a start, its failure, the match end. */
+/**
+ * Guild squads in memory (guild-battles.md §4, D175, D179): forming, the queues and their matchers, a start, its failure, the match
+ * end.
+ */
 class SquadBookTest {
 
     private static final Instant T0 = Instant.parse("2026-12-23T19:00:00Z");
+    private static final Mode WAR = Mode.GUILD_WAR;
+    private static final Mode CLASH = Mode.GUILD_CLASH;
+    private static final Set<Mode> OPEN = EnumSet.of(WAR, CLASH);
+    private static final Set<Mode> CLOSED = EnumSet.noneOf(Mode.class);
 
     private final SquadBook book = new SquadBook();
     private final Set<Long> offline = new HashSet<>();
@@ -41,21 +50,21 @@ class SquadBookTest {
         assertThat(book.join(1, 101).changed).as("again: nothing").isEmpty();
         assertRefused(() -> book.join(1, 105), "GUILD_SQUAD_FULL");
         assertRefused(() -> book.kick(101, 102), "GUILD_SQUAD_NOT_OPENER");
-        assertRefused(() -> book.queue(100, 1000, T0), "GUILD_SQUAD_NOT_READY");
+        assertRefused(() -> book.queue(100, WAR, 1000, T0), "GUILD_SQUAD_NOT_READY");
 
         SquadBook.Outcome kicked = book.kick(100, 104);
         assertThat(gone(kicked)).containsExactly("104:KICKED");
         assertThat(book.of(104)).isNull();
         book.join(1, 105);
         readyAll(100, 101, 102, 103, 105);
-        assertThat(squads(book.queue(100, 1000, T0)))
+        assertThat(squads(book.queue(100, WAR, 1000, T0)))
                 .containsExactly("1:QUEUED:[100, 101, 102, 103, 105]:[100, 101, 102, 103, 105]");
         assertRefused(() -> book.join(1, 106), "GUILD_SQUAD_BUSY");
 
         assertThat(squads(book.ready(102, false))).as("not ready: out of the queue").containsExactly(
                 "1:FORMING:[100, 101, 102, 103, 105]:[100, 101, 103, 105]");
         book.ready(102, true);
-        book.queue(100, 1000, T0);
+        book.queue(100, WAR, 1000, T0);
         assertThat(squads(book.leave(103))).as("not full: out of the queue")
                 .containsExactly("1:FORMING:[100, 101, 102, 105]:[100, 101, 102, 105]");
 
@@ -71,14 +80,14 @@ class SquadBookTest {
         queued(1, 1000, T0);
         queued(2, 1300, T0.plusSeconds(5));
         queued(3, 1130, T0.plusSeconds(10));
-        assertThat(pairs(T0.plusSeconds(14))).as("gaps 300, 130 and 170: more than 100").isEmpty();
-        assertThat(pairs(T0.plusSeconds(15))).as("15 s of the longer wait: 150").containsExactly("1-3");
+        assertThat(groups(T0.plusSeconds(14))).as("gaps 300, 130 and 170: more than 100").isEmpty();
+        assertThat(groups(T0.plusSeconds(15))).as("15 s of the longer wait: 150").containsExactly("1-3");
         assertThat(book.of(100).getState()).isEqualTo("STARTING");
-        assertThat(pairs(T0.plusSeconds(30))).as("one squad left").isEmpty();
+        assertThat(groups(T0.plusSeconds(30))).as("one squad left").isEmpty();
 
         queued(4, 2000, T0.plusSeconds(30));
-        assertThat(pairs(T0.plusSeconds(124))).as("squad 2 waited 119 s: 450").isEmpty();
-        assertThat(pairs(T0.plusSeconds(125))).as("any gap after 2 min").containsExactly("2-4");
+        assertThat(groups(T0.plusSeconds(124))).as("squad 2 waited 119 s: 450").isEmpty();
+        assertThat(groups(T0.plusSeconds(125))).as("any gap after 2 min").containsExactly("2-4");
         assertThat(SquadBook.allowedGap(Duration.ZERO)).isEqualTo(100);
         assertThat(SquadBook.allowedGap(Duration.ofSeconds(44))).isEqualTo(200);
         assertThat(SquadBook.allowedGap(Duration.ofMinutes(2))).isEqualTo(Long.MAX_VALUE);
@@ -88,7 +97,7 @@ class SquadBookTest {
     void aFailedStartSendsBackAQueuedSquadUnlessOneOfItsMembersCantPlay() {
         queued(1, 1000, T0);
         queued(2, 1000, T0);
-        SquadBook.Pair pair = book.tick(T0, online, guildOf, true).getPairs().get(0);
+        SquadBook.Group pair = book.tick(T0, online, guildOf, OPEN).getGroups().get(0);
         assertRefused(() -> book.leave(101), "GUILD_SQUAD_BUSY");
         assertRefused(() -> book.close(100), "GUILD_SQUAD_BUSY");
         assertRefused(() -> book.ready(101, false), "GUILD_SQUAD_BUSY");
@@ -96,12 +105,12 @@ class SquadBookTest {
         SquadBook.Outcome failed = book.failed(pair, Collections.singleton(203L), true);
         assertThat(squads(failed)).containsExactlyInAnyOrder("1:QUEUED:[100, 101, 102, 103, 104]:[100, 101, 102, 103, 104]",
                 "2:FORMING:[200, 201, 202, 203, 204]:[200, 201, 202, 204]");
-        assertThat(book.tick(T0.plusSeconds(1), online, guildOf, true).getPairs()).isEmpty();
+        assertThat(book.tick(T0.plusSeconds(1), online, guildOf, OPEN).getGroups()).isEmpty();
 
         book.ready(203, true);
-        book.queue(200, 1000, T0.plusSeconds(2));
-        pair = book.tick(T0.plusSeconds(2), online, guildOf, true).getPairs().get(0);
-        assertThat(pair.getBlue().getGuildId()).as("the longer wait is Blue").isEqualTo(1);
+        book.queue(200, WAR, 1000, T0.plusSeconds(2));
+        pair = book.tick(T0.plusSeconds(2), online, guildOf, OPEN).getGroups().get(0);
+        assertThat(pair.getSquads().get(0).getGuildId()).as("the longer wait is Blue").isEqualTo(1);
         assertThat(squads(book.failed(pair, Collections.singleton(100L), false))).as("no room: both form again")
                 .containsExactlyInAnyOrder("1:FORMING:[100, 101, 102, 103, 104]:[100, 101, 102, 103, 104]",
                         "2:FORMING:[200, 201, 202, 203, 204]:[200, 201, 202, 203, 204]");
@@ -112,9 +121,9 @@ class SquadBookTest {
     void aStartThatHangsFormsAgainAfterTwoMinutes() {
         queued(1, 1000, T0);
         queued(2, 1000, T0);
-        SquadBook.Pair pair = book.tick(T0, online, guildOf, true).getPairs().get(0);
-        assertThat(book.tick(T0.plus(SquadBook.STARTING_LIMIT).minusSeconds(1), online, guildOf, true).getOutcome().changed).isEmpty();
-        assertThat(squads(book.tick(T0.plus(SquadBook.STARTING_LIMIT), online, guildOf, true).getOutcome()))
+        SquadBook.Group pair = book.tick(T0, online, guildOf, OPEN).getGroups().get(0);
+        assertThat(book.tick(T0.plus(SquadBook.STARTING_LIMIT).minusSeconds(1), online, guildOf, OPEN).getOutcome().changed).isEmpty();
+        assertThat(squads(book.tick(T0.plus(SquadBook.STARTING_LIMIT), online, guildOf, OPEN).getOutcome()))
                 .hasSize(2).allMatch(s -> s.contains(":FORMING:"));
         assertThat(book.playing(pair, 79, T0).changed).as("a late start finds nobody STARTING").isEmpty();
         assertThat(book.of(100).getState()).isEqualTo("FORMING");
@@ -124,42 +133,42 @@ class SquadBookTest {
     void aPlayingSquadKeepsItsMembersUntilTheMatchEndsAndThenFormsAgain() {
         queued(1, 1000, T0);
         queued(2, 1000, T0);
-        SquadBook.Pair pair = book.tick(T0, online, guildOf, true).getPairs().get(0);
+        SquadBook.Group pair = book.tick(T0, online, guildOf, OPEN).getGroups().get(0);
         assertThat(squads(book.playing(pair, 77, T0))).containsExactlyInAnyOrder(
                 "1:PLAYING:[100, 101, 102, 103, 104]:[100, 101, 102, 103, 104]",
                 "2:PLAYING:[200, 201, 202, 203, 204]:[200, 201, 202, 203, 204]");
         assertThat(book.of(100).getGuildMatchId()).isEqualTo(77);
         assertRefused(() -> book.join(1, 105), "GUILD_SQUAD_PLAYING");
-        assertRefused(() -> book.queue(100, 1000, T0), "GUILD_SQUAD_PLAYING");
+        assertRefused(() -> book.queue(100, WAR, 1000, T0), "GUILD_SQUAD_PLAYING");
         offline.add(101L);
         book.socketClosed(101, T0);
         moved.put(103L, 9L); // or the guild directory failed to load the guild for a moment
-        assertThat(book.tick(T0.plusSeconds(61), online, guildOf, true).getOutcome().gone).as("not while it plays").isEmpty();
+        assertThat(book.tick(T0.plusSeconds(61), online, guildOf, OPEN).getOutcome().gone).as("not while it plays").isEmpty();
 
         assertThat(squads(book.matchEnded(77))).containsExactlyInAnyOrder("1:FORMING:[100, 101, 102, 103, 104]:[100]",
                 "2:FORMING:[200, 201, 202, 203, 204]:[200]");
         assertThat(book.matchEnded(77).changed).as("once").isEmpty();
-        assertThat(gone(book.tick(T0.plusSeconds(62), online, guildOf, true).getOutcome())).containsExactly("103:NOT_MEMBER",
+        assertThat(gone(book.tick(T0.plusSeconds(62), online, guildOf, OPEN).getOutcome())).containsExactly("103:NOT_MEMBER",
                 "101:OFFLINE");
 
         book.ready(102, true);
         moved.put(102L, 9L);
-        assertThat(gone(book.tick(T0.plusSeconds(63), online, guildOf, true).getOutcome())).as("left the guild")
+        assertThat(gone(book.tick(T0.plusSeconds(63), online, guildOf, OPEN).getOutcome())).as("left the guild")
                 .containsExactly("102:NOT_MEMBER");
     }
 
     @Test
     void theEndOfTheHoursEmptiesTheQueueAndAnOldPlayingSquadFormsAgain() {
         queued(1, 1000, T0);
-        SquadBook.Tick closed = book.tick(T0, online, guildOf, false);
+        SquadBook.Tick closed = book.tick(T0, online, guildOf, CLOSED);
         assertThat(squads(closed.getOutcome())).containsExactly("1:FORMING:[100, 101, 102, 103, 104]:[100, 101, 102, 103, 104]");
 
-        book.queue(100, 1000, T0);
+        book.queue(100, WAR, 1000, T0);
         queued(2, 1000, T0);
-        SquadBook.Pair pair = book.tick(T0, online, guildOf, true).getPairs().get(0);
+        SquadBook.Group pair = book.tick(T0, online, guildOf, OPEN).getGroups().get(0);
         book.playing(pair, 78, T0);
-        assertThat(book.tick(T0.plus(SquadBook.PLAYING_LIMIT).minusSeconds(1), online, guildOf, true).getOutcome().changed).isEmpty();
-        assertThat(squads(book.tick(T0.plus(SquadBook.PLAYING_LIMIT), online, guildOf, true).getOutcome()))
+        assertThat(book.tick(T0.plus(SquadBook.PLAYING_LIMIT).minusSeconds(1), online, guildOf, OPEN).getOutcome().changed).isEmpty();
+        assertThat(squads(book.tick(T0.plus(SquadBook.PLAYING_LIMIT), online, guildOf, OPEN).getOutcome()))
                 .as("the end of its match got lost").hasSize(2).allMatch(s -> s.contains(":FORMING:"));
     }
 
@@ -177,11 +186,11 @@ class SquadBookTest {
         assertRefused(() -> book.accept(200, 3, 5, T0), "GUILD_CHALLENGER_NOT_READY");
         assertRefused(() -> book.accept(201, 1, 5, T0), "GUILD_SQUAD_NOT_OPENER");
         assertRefused(() -> book.accept(200, 1, 10, T0), "GUILD_SQUAD_SIZE");
-        SquadBook.Pair pair = book.accept(200, 1, 5, T0);
-        assertThat(pair.getBlue().getGuildId()).as("who challenged is Blue").isEqualTo(1);
+        SquadBook.Group pair = book.accept(200, 1, 5, T0);
+        assertThat(pair.getSquads().get(0).getGuildId()).as("who challenged is Blue").isEqualTo(1);
         assertThat(book.of(100).getState()).isEqualTo("STARTING");
 
-        assertThat(squads(book.breakUp(pair.getRed().getSquadId()))).isEmpty();
+        assertThat(squads(book.breakUp(pair.getSquads().get(1).getSquadId()))).isEmpty();
         assertThat(book.of(200)).isNull();
         assertThat(squads(book.failed(pair, Collections.<Long>emptySet(), true))).as("a squad that is gone is skipped")
                 .containsExactly("1:QUEUED:[100, 101, 102, 103, 104]:[100, 101, 102, 103, 104]");
@@ -198,27 +207,121 @@ class SquadBookTest {
         book.socketClosed(102, T0);
         book.socketOpened(102);
         offline.remove(102L);
-        assertThat(book.tick(T0.plusSeconds(59), online, guildOf, true).getOutcome().gone).isEmpty();
-        assertThat(gone(book.tick(T0.plusSeconds(60), online, guildOf, true).getOutcome())).containsExactly("101:OFFLINE");
+        assertThat(book.tick(T0.plusSeconds(59), online, guildOf, OPEN).getOutcome().gone).isEmpty();
+        assertThat(gone(book.tick(T0.plusSeconds(60), online, guildOf, OPEN).getOutcome())).containsExactly("101:OFFLINE");
 
         offline.add(100L);
         book.socketClosed(100, T0.plusSeconds(60));
-        SquadBook.Outcome opener = book.tick(T0.plusSeconds(120), online, guildOf, true).getOutcome();
+        SquadBook.Outcome opener = book.tick(T0.plusSeconds(120), online, guildOf, OPEN).getOutcome();
         assertThat(gone(opener)).as("the opener's leave closes the squad").containsExactly("100:OFFLINE", "102:CLOSED");
         assertThat(book.sizes()).containsExactly(0, 0, 0, 0);
     }
 
+    @Test
+    void theClashQueueStartsTheFourSquadsThatWaitedLongestOrThreeWhenTheOldestWaitedAMinute() {
+        queued(1, CLASH, 1000, T0);
+        queued(2, CLASH, 1000, T0.plusSeconds(1));
+        queued(3, WAR, 1000, T0.plusSeconds(1));
+        queued(4, CLASH, 1000, T0.plusSeconds(2));
+        assertThat(book.of(100).getMode()).isEqualTo(CLASH);
+        assertThat(groups(T0.plusSeconds(59))).as("3 squads, the oldest waited 59 s; the war squad is in the other queue").isEmpty();
+        SquadBook.Group three = book.tick(T0.plusSeconds(60), online, guildOf, OPEN).getGroups().get(0);
+        assertThat(three.getMode()).isEqualTo(CLASH);
+        assertThat(three.getSquads()).extracting(SquadBook.Snapshot::getGuildId).as("in the order of their wait").containsExactly(1L, 2L,
+                4L);
+        assertThat(three.getSquads()).extracting(SquadBook.Snapshot::getState).containsOnly("STARTING");
+        assertThat(book.of(300).getState()).isEqualTo("QUEUED");
+        book.playing(three, 1, T0.plusSeconds(61));
+        assertThat(book.of(100).getState()).isEqualTo("PLAYING");
+
+        Instant t1 = T0.plusSeconds(100);
+        for (long guild = 5; guild <= 9; guild++) {
+            queued(guild, CLASH, 1000, t1.plusSeconds(guild));
+        }
+        assertThat(groups(t1.plusSeconds(10))).as("4 at once, the 5th waits").containsExactly("5-6-7-8");
+        queued(10, CLASH, 1000, t1.plusSeconds(20));
+        queued(11, CLASH, 1000, t1.plusSeconds(30));
+        assertThat(groups(t1.plusSeconds(9 + 59))).isEmpty();
+        assertThat(groups(t1.plusSeconds(9 + 60))).as("guild 9 waited a minute").containsExactly("9-10-11");
+
+        queued(12, CLASH, 1000, t1.plusSeconds(100));
+        assertThat(squads(book.queue(1200, WAR, 1000, t1.plusSeconds(101)))).as("to the other queue").containsExactly(
+                "12:QUEUED:[1200, 1201, 1202, 1203, 1204]:[1200, 1201, 1202, 1203, 1204]");
+        assertThat(book.of(1200).getMode()).isEqualTo(WAR);
+        queued(13, CLASH, 1000, t1.plusSeconds(102));
+        SquadBook.Tick warOnly = book.tick(t1.plusSeconds(103), online, guildOf, EnumSet.of(WAR));
+        assertThat(squads(warOnly.getOutcome())).as("the clash queue is closed: its squad forms again")
+                .containsExactly("13:FORMING:[1300, 1301, 1302, 1303, 1304]:[1300, 1301, 1302, 1303, 1304]");
+        assertThat(warOnly.getGroups()).extracting(SquadBook.Group::getMode).as("guilds 3 and 12").containsExactly(WAR);
+        assertThat(book.of(1300).getMode()).as("not shown while it forms").isNull();
+    }
+
+    @Test
+    void aFailedClashStartSendsTheOthersBackToTheClashQueueAndAChallengeSendsAClashSquadBackToItsOwnQueue() {
+        for (long guild = 1; guild <= 4; guild++) {
+            queued(guild, CLASH, 0, T0.plusSeconds(guild));
+        }
+        SquadBook.Group four = book.tick(T0.plusSeconds(5), online, guildOf, OPEN).getGroups().get(0);
+        assertThat(squads(book.failed(four, Collections.singleton(302L), true))).containsExactlyInAnyOrder(
+                "1:QUEUED:[100, 101, 102, 103, 104]:[100, 101, 102, 103, 104]",
+                "2:QUEUED:[200, 201, 202, 203, 204]:[200, 201, 202, 203, 204]",
+                "3:FORMING:[300, 301, 302, 303, 304]:[300, 301, 303, 304]",
+                "4:QUEUED:[400, 401, 402, 403, 404]:[400, 401, 402, 403, 404]");
+        assertThat(book.of(100).getMode()).isEqualTo(CLASH);
+        assertThat(book.of(100).getQueuedAt()).as("it keeps its place").isEqualTo(T0.plusSeconds(1));
+        assertThat(groups(T0.plusSeconds(60))).as("3 left, the oldest waited 59 s").isEmpty();
+        SquadBook.Group three = book.tick(T0.plusSeconds(61), online, guildOf, OPEN).getGroups().get(0);
+        assertThat(three.getSquads()).extracting(SquadBook.Snapshot::getGuildId).containsExactly(1L, 2L, 4L);
+        assertThat(squads(book.failed(three, Collections.<Long>emptySet(), false))).as("no room: all form again").hasSize(3)
+                .allMatch(s -> s.contains(":FORMING:"));
+
+        book.queue(100, CLASH, 0, T0.plusSeconds(70));
+        queued(5, WAR, 1000, T0.plusSeconds(70));
+        SquadBook.Group challenge = book.accept(500, 1, 5, T0.plusSeconds(71));
+        assertThat(challenge.getMode()).isEqualTo(WAR);
+        assertThat(squads(book.failed(challenge, Collections.singleton(501L), true))).containsExactlyInAnyOrder(
+                "1:QUEUED:[100, 101, 102, 103, 104]:[100, 101, 102, 103, 104]",
+                "5:FORMING:[500, 501, 502, 503, 504]:[500, 502, 503, 504]");
+        assertThat(book.of(100).getMode()).as("its own queue, not the war's").isEqualTo(CLASH);
+        assertThat(book.of(100).getQueuedAt()).isEqualTo(T0.plusSeconds(70));
+    }
+
+    @Test
+    void aStartThatEndsAfterItsSquadsStartedAgainTouchesNoneOfThem() {
+        queued(1, 1000, T0);
+        queued(2, 1000, T0);
+        SquadBook.Group first = book.tick(T0, online, guildOf, OPEN).getGroups().get(0);
+        Instant later = T0.plus(SquadBook.STARTING_LIMIT);
+        assertThat(squads(book.tick(later, online, guildOf, OPEN).getOutcome())).as("the start hangs").hasSize(2);
+        book.queue(100, WAR, 1000, later);
+        book.queue(200, WAR, 1000, later);
+        SquadBook.Group second = book.tick(later, online, guildOf, OPEN).getGroups().get(0);
+        assertThat(second.getStart()).isGreaterThan(first.getStart());
+
+        assertThat(book.failed(first, Collections.singleton(101L), true).changed).as("the first start fails late").isEmpty();
+        assertThat(book.playing(first, 80, later).changed).isEmpty();
+        assertThat(book.of(100).getState()).isEqualTo("STARTING");
+        assertThat(book.of(100).getReady()).as("nobody lost its ready").contains(101L);
+        assertThat(squads(book.playing(second, 81, later))).hasSize(2).allMatch(s -> s.contains(":PLAYING:"));
+        assertThat(book.of(200).getGuildMatchId()).isEqualTo(81);
+    }
+
     // ---------------------------------------------------------------- helpers
 
-    /** Guild g's full squad of 5 (accounts g00–g04), everybody ready, queued at this rating. */
+    /** Guild g's full squad of 5 (accounts g00–g04), everybody ready, in the war queue at this rating. */
     private void queued(long guild, int rating, Instant at) {
+        queued(guild, WAR, rating, at);
+    }
+
+    /** Guild g's full squad of 5 (accounts g00–g04), everybody ready, in the queue of the mode. */
+    private void queued(long guild, Mode mode, int rating, Instant at) {
         long opener = guild * 100;
         book.open(guild, opener, 5, at);
         for (long a = opener + 1; a <= opener + 4; a++) {
             book.join(guild, a);
             book.ready(a, true);
         }
-        book.queue(opener, rating, at);
+        book.queue(opener, mode, rating, at);
     }
 
     private void readyAll(long... accounts) {
@@ -227,10 +330,11 @@ class SquadBookTest {
         }
     }
 
-    /** "blueGuild-redGuild" of the pairs that start now. */
-    private List<String> pairs(Instant now) {
-        return book.tick(now, online, guildOf, true).getPairs().stream()
-                .map(p -> p.getBlue().getGuildId() + "-" + p.getRed().getGuildId()).collect(Collectors.toList());
+    /** "guild-guild-…" of the groups that start now, in team order (Blue first). */
+    private List<String> groups(Instant now) {
+        return book.tick(now, online, guildOf, OPEN).getGroups().stream()
+                .map(p -> p.getSquads().stream().map(q -> Long.toString(q.getGuildId())).collect(Collectors.joining("-")))
+                .collect(Collectors.toList());
     }
 
     /** "guild:state:members:ready" of the changed squads. */

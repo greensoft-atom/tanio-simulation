@@ -86,7 +86,7 @@ public class ResultService {
         List<MatchRecorded.Participant> players = new ArrayList<>();
         for (MatchParticipant p : participants.findByMatchIdOrderByTeamAscScoreDescAccountIdAsc(match.getMatchId())) {
             players.add(new MatchRecorded.Participant(p.getAccountId(), p.getTeam(), p.getGuildId(), p.getWon(), p.isQualified(),
-                    p.getKills(), p.getSeconds()));
+                    p.getKills(), p.getSeconds(), p.getPlace(), p.getTeamScore()));
         }
         MatchRecorded recorded = new MatchRecorded(match.getMatchId(), last.getMode(), match.getEndedAt(), match.getEndReason(),
                 match.getWinner(), players, match.getGuildMatchId());

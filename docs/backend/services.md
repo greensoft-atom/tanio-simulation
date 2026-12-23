@@ -1,9 +1,9 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v4.0** (2026-12-23; the events of the treasury and of the guild copies, D172, D173; guild matches in `MatchRecorded`,
-D174). Implements D23, D91, D95, D111, D112 and D120: domain-driven, separately buildable and deployable projects, **without** a
-complex microservice setup. There's no message broker, no service mesh and no container platform: five Spring Boot / Netty processes,
-one MySQL server, and nginx.
+Status: **DESIGN v4.1** (2026-12-23; the events of the treasury and of the guild copies, D172, D173; guild matches in `MatchRecorded`,
+D174; the places of a Guild Clash in it, D179). Implements D23, D91, D95, D111, D112 and D120: domain-driven, separately buildable and
+deployable projects, **without** a complex microservice setup. There's no message broker, no service mesh and no container platform:
+five Spring Boot / Netty processes, one MySQL server, and nginx.
 
 ## 1. Bounded contexts → deployable services
 
@@ -75,7 +75,7 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | `AccountStatusChanged` (banned/deleted) | identity | lobby: kick from the game, disconnect, hide · player: block changes, then `ProfileChanged` with the new status (ranking gets the ban this way, `ranking.md` §6). Deleted: the leader role moves on, friends and nickname are removed |
 | `ProfileChanged` (nickname, tag, avatar, level, VIP, status, `profileVersion`, `guildId` from 4f) | player | ranking, lobby (3a): update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
 | `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason, equipment used, guildId, qualified, won, friendly). Event id = lifeId | ranking | player: equipment out of the inventory, exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); quest progress, not for a `friendly` life (D160, D174) · lobby/guild (only lives with a guild): guild exp (3e) |
-| `MatchRecorded` (per counted match and per guild match: matchId, mode, end, end reason, winner, participants with team, guild, won, qualified, kills, seconds; `guildMatchId` from 4g, D174). Event id = matchId | ranking | lobby/guild: guild stats, treasury income of the team modes (4f; a guild match pays by its own rules); later the guild match, rating, contest progress |
+| `MatchRecorded` (per counted match and per guild match: matchId, mode, end, end reason, winner, participants with team, guild, won, qualified, kills, seconds; `guildMatchId` from 4g, D174; in a Guild Clash the side's `place` and `teamScore` from 4h, D179). Event id = matchId | ranking | lobby/guild: guild stats, treasury income of the team modes (4f; a guild match pays by its own rules: the guild match, rating, points, 4g; a clash by place, 4h); later contest progress |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
 | `GuildChanged` (name, tag, level, version) | lobby | ranking: tags on the boards · player: profile card (step 4f, D173) |
 | `GuildMembershipChanged` (guild id or null, version) | lobby | player: `player.guild_id`, sent on to ranking in `ProfileChanged` (step 4f, D173) |

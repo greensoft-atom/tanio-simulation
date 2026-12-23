@@ -24,9 +24,9 @@ public class GuildMatchSide {
     @Id
     private Integer team;
     private long guildId;
-    /** Kills. */
+    /** Kills in a war; in a Guild Clash the side's points. */
     private int score;
-    /** 1 the winner, 2 the loser; both 1 for a draw; null until the end. */
+    /** 1 the winner, 2 the loser; both 1 for a draw; 1–4 in a Guild Clash (shared places); null until the end. */
     private Integer place;
     /** At the start; for a rated war the rating when the result came. */
     private Integer ratingBefore;

@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class GuildWarSettings {
 
-    /** A ranked war is 5 v 5; a challenge 5 v 5 or 10 v 10. */
+    /** The queues (a ranked war, a Guild Clash) take squads of 5; a challenge is 5 v 5 or 10 v 10. */
     public static final int RANKED_SIZE = 5;
     public static final int MAX_SIZE = 10;
     /** A challenge is open this long. */
@@ -47,12 +47,25 @@ public class GuildWarSettings {
     public static final int BLUE_PER_KILL = 1;
     /** Guild exp: this many times the rate of the team modes (guild.exp-per-kill, guild.exp-per-win). */
     public static final int EXP_FACTOR = 2;
+    /** Guild Clash (§6, D179), by place 1 to 4: guild points, and treasury blue gems per starter who played. */
+    private static final int[] CLASH_POINTS = {20, 12, 6, 2};
+    private static final int[] CLASH_BLUE = {40, 20, 10, 0};
 
     private final IntSupplier ratedPerPair;
     private final IntSupplier paidMatches;
     private final Supplier<List<String>> openHours;
     /** The wrong entries of guild-war.open-hours that are in the log already. */
     private final Set<String> reported = ConcurrentHashMap.newKeySet();
+
+    /** The guild points of a Guild Clash for this place (1 to 4). */
+    public static int clashPoints(int place) {
+        return CLASH_POINTS[Math.max(1, Math.min(place, CLASH_POINTS.length)) - 1];
+    }
+
+    /** The treasury blue gems of a Guild Clash per starter who played, for this place (1 to 4). */
+    public static int clashBlue(int place) {
+        return CLASH_BLUE[Math.max(1, Math.min(place, CLASH_BLUE.length)) - 1];
+    }
 
     public GuildWarSettings(Settings settings) {
         ratedPerPair = settings.number("guild-war.rated-per-pair");

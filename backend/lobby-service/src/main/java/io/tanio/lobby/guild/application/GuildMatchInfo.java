@@ -35,9 +35,9 @@ public class GuildMatchInfo {
     public static class SideInfo {
         int team;
         GuildBadge guild;
-        /** Kills. */
+        /** Kills in a war; in a Guild Clash the side's points. */
         int score;
-        /** 1 the winner (both for a draw), 2 the loser; null before the end. */
+        /** 1 the winner (both for a draw), 2 the loser; 1–4 in a Guild Clash; null before the end. */
         Integer place;
         Integer ratingBefore;
         Integer ratingAfter;

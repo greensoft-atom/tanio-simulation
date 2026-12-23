@@ -4,6 +4,7 @@ import io.tanio.common.data.GameDay;
 import io.tanio.common.events.MatchRecorded;
 import io.tanio.lobby.guild.domain.Guild;
 import io.tanio.lobby.guild.domain.GuildMatch;
+import io.tanio.lobby.guild.domain.GuildMatchKind;
 import io.tanio.lobby.guild.domain.GuildMatchPlayer;
 import io.tanio.lobby.guild.domain.GuildMatchPlayerRepository;
 import io.tanio.lobby.guild.domain.GuildMatchRepository;
@@ -25,10 +26,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The result of a guild match (MatchRecorded with its guildMatchId, D165(5), D175), in the transaction of the event inbox: the match
- * is FINISHED (or VOID after VOID and DRAIN) with its sides and players, and a rated war gives each active guild its rating, guild
- * points, treasury income and guild exp (guild-battles.md §4, §6). A result for a match that already ended changes nothing here;
- * the players keep their personal rewards from player-service.
+ * The result of a guild match (MatchRecorded with its guildMatchId, D165(5), D175, D179), in the transaction of the event inbox: the
+ * match is FINISHED (or VOID after VOID and DRAIN) with its sides and players; a rated war gives each active guild its rating, guild
+ * points, treasury income and guild exp, a paid Guild Clash the guild points, treasury income and guild exp of each side's place
+ * (guild-battles.md §4, §6). A result for a match that already ended changes nothing here; the players keep their personal rewards
+ * from player-service.
  */
 @Slf4j
 @Service
@@ -70,35 +72,57 @@ public class GuildWarResults {
         Map<Long, GuildMatchPlayer> starters = players.findByGuildMatchIdOrderByTeamAscAccountIdAsc(match.getId()).stream()
                 .collect(Collectors.toMap(GuildMatchPlayer::getAccountId, Function.identity()));
         Map<Integer, Integer> kills = new HashMap<>();
+        Map<Integer, MatchRecorded.Participant> placed = new HashMap<>(); // Guild Clash: per team, a part with the side's place
         for (MatchRecorded.Participant p : result.getParticipants()) {
             GuildMatchPlayer starter = starters.get(p.getAccountId());
             if (starter != null) { // played: it had a final life, so it came
                 starter.played(p.getKills(), p.getSeconds());
                 kills.merge(starter.getTeam(), p.getKills(), Integer::sum);
             }
+            if (p.getPlace() != null && p.getTeamScore() != null) {
+                placed.putIfAbsent(p.getTeam(), p);
+            }
         }
         int winner = result.getWinner();
+        boolean clash = match.getKind() == GuildMatchKind.CLASH;
+        if (clash && placed.isEmpty()) {
+            log.warn("Guild match {}: the result has no places (a ranking before step 4h): the winner 1st, the others 2nd", match.getId());
+        }
         for (GuildMatchSide side : list) {
-            side.ended(kills.getOrDefault(side.getTeam(), 0), winner == 0 || winner == side.getTeam() ? 1 : 2);
+            if (!clash) {
+                side.ended(kills.getOrDefault(side.getTeam(), 0), winner == 0 || winner == side.getTeam() ? 1 : 2);
+            } else {
+                MatchRecorded.Participant p = placed.get(side.getTeam());
+                side.ended(p == null ? 0 : p.getTeamScore(), p != null ? p.getPlace() : placeWithoutPart(side.getTeam(), winner,
+                        placed.size(), list.size()));
+            }
         }
         match.finished(result.getMatchId(), reason, result.getEndedAt());
-        if (match.isRated() && list.size() == 2) {
-            rewards(match, list, starters, winner, "FORFEIT".equals(reason), gameDay.of(result.getEndedAt()));
+        boolean forfeit = "FORFEIT".equals(reason);
+        if (clash && match.isPaid()) {
+            clashRewards(match, list, starters, winner, forfeit, gameDay.of(result.getEndedAt()));
+        } else if (match.isRated() && list.size() == 2) {
+            rewards(match, list, starters, winner, forfeit, gameDay.of(result.getEndedAt()));
         }
         guilds.matchEnded(match.getId(), guildIds);
         log.info("Guild match {} ended: {}, winner {}, kills {}", match.getId(), reason, winner, kills);
     }
 
+    /**
+     * The place of a Guild Clash side without a final life (none of its starters came): after every side that had one, as the room
+     * puts it after the sides still in. From a ranking before step 4h no part has a place: the winner 1st, the others 2nd.
+     */
+    private static int placeWithoutPart(int team, int winner, int sidesPlaced, int sides) {
+        if (sidesPlaced == 0) {
+            return winner == 0 || winner == team ? 1 : 2;
+        }
+        return Math.min(sidesPlaced + 1, sides);
+    }
+
     /** Both guilds locked in id order, as every guild change does; a guild that is gone gets nothing. */
     private void rewards(GuildMatch match, List<GuildMatchSide> list, Map<Long, GuildMatchPlayer> starters, int winner, boolean forfeit,
             LocalDate day) {
-        Map<Long, Guild> active = new TreeMap<>();
-        for (GuildMatchSide side : list) {
-            active.put(side.getGuildId(), null);
-        }
-        for (Long guildId : active.keySet()) {
-            active.put(guildId, guilds.guilds.lockById(guildId).filter(Guild::isActive).orElse(null));
-        }
+        Map<Long, Guild> active = lockActive(list);
         GuildMatchSide blue = list.get(0);
         GuildMatchSide red = list.get(1);
         int ratingBlue = stats.ratingOf(blue.getGuildId()).orElse(GuildWarSettings.START_RATING); // after the locks
@@ -119,8 +143,7 @@ public class GuildWarResults {
             if (guild == null) {
                 continue;
             }
-            List<GuildMatchPlayer> played = starters.values().stream().filter(p -> p.getTeam() == side.getTeam() && p.isPlayed())
-                    .collect(Collectors.toList());
+            List<GuildMatchPlayer> played = playedOf(starters, side);
             int sideKills = played.stream().mapToInt(GuildMatchPlayer::getKills).sum();
             long seconds = played.stream().mapToLong(GuildMatchPlayer::getSeconds).sum();
             boolean won = winner == side.getTeam();
@@ -130,7 +153,7 @@ public class GuildWarResults {
             int half = forfeit && won ? 2 : 1; // a win by forfeit pays half
             int pointsWon = lost ? (forfeit ? 0 : GuildWarSettings.POINTS_LOSS) : won ? GuildWarSettings.POINTS_WIN / half
                     : GuildWarSettings.POINTS_DRAW;
-            points.add(guild.getId(), week, pointsWon);
+            points.add(guild.getId(), week, pointsWon, 1);
             side.paid(pay(guild, match, played.size(), sideKills, won, lost, forfeit, half, day));
             long exp = (long) GuildWarSettings.EXP_FACTOR * ((long) sideKills * guildSettings.expPerKill()
                     + (won ? (long) played.size() * guildSettings.expPerWin() : 0)) / half;
@@ -142,9 +165,63 @@ public class GuildWarResults {
     }
 
     /**
-     * Treasury blue gems (guild-battles.md §6): per starter who played 40 for a win (+ 1 per kill), 10 for a loss played to the end,
-     * 20 for a draw; a win by forfeit half, a loss by forfeit nothing; with the guild level's bonus; only within the first
-     * guild-war.paid-matches paid guild matches of the guild on the game day, and within its daily cap.
+     * Guild Clash (guild-battles.md §6, D179), every active guild locked in id order: per side by its place 20 / 12 / 6 / 2 guild
+     * points and 40 / 20 / 10 / 0 treasury blue gems per starter who played, and 2 × the guild exp (its kills, and the win for the
+     * winner's starters). A side without a starter who played gets nothing but the match in its stats; after a forfeit the winner
+     * gets half, the others nothing but their exp. Never a rating, and not a ranked war on the points boards.
+     */
+    private void clashRewards(GuildMatch match, List<GuildMatchSide> list, Map<Long, GuildMatchPlayer> starters, int winner,
+            boolean forfeit, LocalDate day) {
+        Map<Long, Guild> active = lockActive(list);
+        String week = GameDay.weekKey(day);
+        for (GuildMatchSide side : list) {
+            Guild guild = active.get(side.getGuildId());
+            if (guild == null) {
+                continue;
+            }
+            List<GuildMatchPlayer> played = playedOf(starters, side);
+            int sideKills = played.stream().mapToInt(GuildMatchPlayer::getKills).sum();
+            long seconds = played.stream().mapToLong(GuildMatchPlayer::getSeconds).sum();
+            boolean won = winner == side.getTeam();
+            stats.addMatch(guild.getId(), won ? 1 : 0, sideKills, seconds);
+            if (!played.isEmpty()) {
+                int half = forfeit && won ? 2 : 1;
+                boolean byPlace = !forfeit || won;
+                int pointsWon = byPlace ? GuildWarSettings.clashPoints(side.getPlace()) / half : 0;
+                if (pointsWon > 0) {
+                    points.add(guild.getId(), week, pointsWon, 0); // not a ranked war
+                }
+                side.paid(byPlace ? payTreasury(guild, match, (long) GuildWarSettings.clashBlue(side.getPlace()) * played.size() / half,
+                        day) : 0);
+                long exp = (long) GuildWarSettings.EXP_FACTOR * ((long) sideKills * guildSettings.expPerKill()
+                        + (won ? (long) played.size() * guildSettings.expPerWin() : 0)) / half;
+                if (exp > 0 && guild.addExp(exp, guilds.levels::expToNext)) {
+                    guilds.cardEvents.guildChanged(guild);
+                }
+            }
+            guilds.updated(guild);
+        }
+    }
+
+    /** The guilds of the sides, locked in id order as every guild change does; a guild that is gone is null. */
+    private Map<Long, Guild> lockActive(List<GuildMatchSide> list) {
+        Map<Long, Guild> active = new TreeMap<>();
+        for (GuildMatchSide side : list) {
+            active.put(side.getGuildId(), null);
+        }
+        for (Long guildId : active.keySet()) {
+            active.put(guildId, guilds.guilds.lockById(guildId).filter(Guild::isActive).orElse(null));
+        }
+        return active;
+    }
+
+    private static List<GuildMatchPlayer> playedOf(Map<Long, GuildMatchPlayer> starters, GuildMatchSide side) {
+        return starters.values().stream().filter(p -> p.getTeam() == side.getTeam() && p.isPlayed()).collect(Collectors.toList());
+    }
+
+    /**
+     * Treasury blue gems of a war (guild-battles.md §6): per starter who played 40 for a win (+ 1 per kill), 10 for a loss played to
+     * the end, 20 for a draw; a win by forfeit half, a loss by forfeit nothing.
      */
     private long pay(Guild guild, GuildMatch match, int played, int kills, boolean won, boolean lost, boolean forfeit, int half,
             LocalDate day) {
@@ -153,7 +230,18 @@ public class GuildWarResults {
         }
         long raw = won ? (long) GuildWarSettings.BLUE_WIN * played + (long) GuildWarSettings.BLUE_PER_KILL * kills
                 : (long) (lost ? GuildWarSettings.BLUE_LOSS : GuildWarSettings.BLUE_DRAW) * played;
-        long amount = raw / half * (100 + guilds.levels.treasuryBonusPct(guild.getLevel())) / 100;
+        return payTreasury(guild, match, raw / half, day);
+    }
+
+    /**
+     * With the guild level's bonus; only within the first guild-war.paid-matches paid guild matches of the guild on the game day, and
+     * within its daily cap.
+     */
+    private long payTreasury(Guild guild, GuildMatch match, long base, LocalDate day) {
+        if (base <= 0) {
+            return 0;
+        }
+        long amount = base * (100 + guilds.levels.treasuryBonusPct(guild.getLevel())) / 100;
         if (matches.paidOf(guild.getId(), gameDay.start(day), gameDay.start(day.plusDays(1))) >= settings.paidMatches()) {
             return 0;
         }

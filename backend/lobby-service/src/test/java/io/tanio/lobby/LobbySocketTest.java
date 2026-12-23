@@ -649,6 +649,56 @@ class LobbySocketTest {
         }
     }
 
+    @Test
+    void fourSquadsInTheClashQueueGetOneGuildClashRoom() throws Exception {
+        List<WarGuild> four = new ArrayList<>();
+        for (String tag : new String[] {"CA", "CB", "CC", "CD"}) {
+            WarGuild g = warGuild(tag);
+            readySquad(g);
+            four.add(g);
+        }
+        Client first = four.get(0).lead();
+        first.send("{\"t\":\"squad.queue\",\"rid\":10,\"d\":{\"mode\":\"GUILD_CLASH\"}}");
+        assertThat(first.next("error").at("/d/code").asText()).as("the clash is off").isEqualTo("PLAY_MODE_CLOSED");
+        guildMode("GUILD_CLASH", true);
+        try {
+            first.send("{\"t\":\"squad.queue\",\"rid\":11,\"d\":{\"mode\":\"TEAMS4\"}}");
+            assertThat(first.next("error").at("/d/code").asText()).isEqualTo("VALIDATION_FAILED");
+            for (int i = 3; i >= 0; i--) { // the last opened queues first
+                four.get(i).lead().send("{\"t\":\"squad.queue\",\"rid\":12,\"d\":{\"mode\":\"GUILD_CLASH\"}}");
+                four.get(i).lead().next("ok");
+                clock.goForward(Duration.ofSeconds(1));
+            }
+            assertThat(squadIn(four.get(0).phones.get(1), "QUEUED", 5).get("mode").asText()).isEqualTo("GUILD_CLASH");
+            JsonNode list = json.readTree(http.exchange("/api/v1/admin/lobby/squads", HttpMethod.GET, new HttpEntity<>(adminHeaders()),
+                    String.class).getBody());
+            assertThat(list.findValues("mode").stream().map(JsonNode::asText)).contains("GUILD_CLASH");
+
+            service.tick();
+            for (WarGuild g : four) {
+                for (Client phone : g.phones) {
+                    assertThat(phone.next("match.found").at("/d/mode").asText()).isEqualTo("GUILD_CLASH");
+                }
+            }
+            NodeApi.Lineup lineup = nodes.node(1).lineups.get(nodes.node(1).lineups.size() - 1);
+            assertThat(lineup.isFriendly()).isFalse();
+            assertThat(lineup.getSides()).extracting(NodeApi.Side::getGuildId).as("in the order of their wait")
+                    .containsExactly(four.get(3).guildId, four.get(2).guildId, four.get(1).guildId, four.get(0).guildId);
+            JsonNode playing = squadIn(four.get(3).phones.get(4), "PLAYING", 5);
+            assertThat(playing.get("mode").asText()).isEqualTo("GUILD_CLASH");
+            long guildMatchId = playing.get("guildMatchId").asLong();
+            assertThat(guildMatchId).isEqualTo(lineup.getGuildMatchId());
+            assertThat(count("guild_match WHERE id = ? AND kind = 'CLASH' AND NOT rated AND paid", guildMatchId)).isEqualTo(1);
+
+            assertThat(admin("/api/v1/admin/lobby/guild-matches/" + guildMatchId + "/void", "{\"reason\":\"a test\"}")
+                    .getStatusCodeValue()).isEqualTo(200);
+            JsonNode again = squadIn(four.get(2).lead(), "FORMING", 1);
+            assertThat(again.get("mode").isNull()).as("no mode while it forms").isTrue();
+        } finally {
+            guildMode("GUILD_CLASH", false);
+        }
+    }
+
     /** A guild of the squad tests: a leader and four members, all members since long ago, each with an open socket. */
     private static final class WarGuild {
         final long guildId;
@@ -667,11 +717,16 @@ class LobbySocketTest {
     }
 
     private void guildWar(boolean on) {
-        db.update("UPDATE setting SET value = ? WHERE name = 'mode.GUILD_WAR.enabled'", on ? "1" : "0");
+        guildMode("GUILD_WAR", on);
+    }
+
+    /** The mode's switch, and node 1 plays it. */
+    private void guildMode(String mode, boolean on) {
+        db.update("UPDATE setting SET value = ? WHERE name = ?", on ? "1" : "0", "mode." + mode + ".enabled");
         settings.readAgain();
-        nodes.node(1).playable.remove("GUILD_WAR");
+        nodes.node(1).playable.remove(mode);
         if (on) {
-            nodes.node(1).playable.add("GUILD_WAR");
+            nodes.node(1).playable.add(mode);
         }
         gameNodes.pollAll();
     }

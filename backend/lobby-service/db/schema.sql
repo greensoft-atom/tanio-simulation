@@ -382,7 +382,7 @@ CREATE TABLE guild_match (
   rule_set         VARCHAR(16) COLLATE ascii_bin NOT NULL,                   -- KILLS, DOMINATION, CLASH
   stat_policy      VARCHAR(16) COLLATE ascii_bin NOT NULL DEFAULT 'NORMAL',  -- NORMAL, EQUAL
   rated            BOOLEAN NOT NULL,                                         -- decided at the start: the 4th war of the same two guilds on one day isn't rated
-  paid             BOOLEAN NOT NULL,                                         -- = rated: only a rated war pays; guild-war.paid-matches a day is checked at the result
+  paid             BOOLEAN NOT NULL,                                         -- a rated war or a Guild Clash pays; guild-war.paid-matches a day is checked at the result
   contest_id       BIGINT NULL,
   bracket_round    INT NULL,
   bracket_slot     INT NULL,
@@ -409,8 +409,8 @@ CREATE TABLE guild_match_side (
   guild_match_id  BIGINT NOT NULL,
   team            INT NOT NULL,               -- 1 Blue, 2 Red, 3 Green, 4 Purple
   guild_id        BIGINT NOT NULL,
-  score           INT NOT NULL DEFAULT 0,
-  place           INT NULL,
+  score           INT NOT NULL DEFAULT 0,     -- kills in a war, the side's points in a Guild Clash
+  place           INT NULL,                   -- 1 the winner (both after a draw), 2 the loser; 1-4 in a Guild Clash
   rating_before   INT NULL,
   rating_after    INT NULL,
   treasury_reward BIGINT NOT NULL DEFAULT 0,

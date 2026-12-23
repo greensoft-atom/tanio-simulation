@@ -8,12 +8,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface GuildPointsRepository extends JpaRepository<GuildPoints, GuildPoints.Key> {
 
-    /** One ranked war more in the period, with its points (0 for a loss by forfeit). */
+    /**
+     * The points of a guild match in the period (0 for a loss by forfeit), and the ranked wars it adds: 1 for a rated war, 0 for a
+     * Guild Clash.
+     */
     @Modifying
     @Query(nativeQuery = true, value = "INSERT INTO guild_points (guild_id, period_key, points, ranked_wars)"
-            + " VALUES (:guildId, :period, :points, 1) AS new ON DUPLICATE KEY UPDATE"
-            + " points = guild_points.points + new.points, ranked_wars = guild_points.ranked_wars + 1")
-    void add(@Param("guildId") long guildId, @Param("period") String period, @Param("points") long points);
+            + " VALUES (:guildId, :period, :points, :wars) AS new ON DUPLICATE KEY UPDATE"
+            + " points = guild_points.points + new.points, ranked_wars = guild_points.ranked_wars + new.ranked_wars")
+    void add(@Param("guildId") long guildId, @Param("period") String period, @Param("points") long points, @Param("wars") int wars);
 
     /** The board of a period: active guilds with points, {guild id, points, ranked wars}, the most first. */
     @Query(nativeQuery = true, value = "SELECT p.guild_id, p.points, p.ranked_wars FROM guild_points p JOIN guild g ON g.id = p.guild_id"

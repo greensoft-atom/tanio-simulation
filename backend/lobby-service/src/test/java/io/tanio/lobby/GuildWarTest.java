@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.tanio.common.error.ApiException;
+import io.tanio.game.data.Mode;
 import io.tanio.game.ticket.JoinTicket;
 import io.tanio.game.ticket.TicketCodec;
 import io.tanio.lobby.game.application.GameNode;
@@ -26,15 +27,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Guild War in the lobby (guild-battles.md §3–§7, D165, D175): a guild match is stored after the checks, gets a new closed room with
- * both lineups and a ticket for each starter, and its result rates, scores and pays both guilds once; a starter gets back into its
- * room; the timeout, an admin, a refused room; challenges; the daily limits; the boards. The squads come in LobbySocketTest.
+ * Guild War and Guild Clash in the lobby (guild-battles.md §3–§7, D165, D175, D179): a guild match is stored after the checks, gets a
+ * new closed room with the lineups and a ticket for each starter, and its result rates, scores and pays the guilds once (a clash by
+ * the place of each side); a starter gets back into its room; the timeout, an admin, a refused room; challenges; the daily limits; the
+ * boards. The squads come in LobbySocketTest.
  */
 class GuildWarTest extends ApiTest {
 
@@ -62,18 +65,21 @@ class GuildWarTest extends ApiTest {
         }
     }
 
-    /** Guild War is on; only node 2 plays it. */
+    /** Guild War and Guild Clash are on; only node 2 plays them. */
     @BeforeEach
     void guildWarOn() throws Exception {
         setting("mode.GUILD_WAR.enabled", 1);
+        setting("mode.GUILD_CLASH.enabled", 1);
         setting("guild.treasury-daily-cap", 1000);
         nodes.node(2).playable.add("GUILD_WAR");
+        nodes.node(2).playable.add("GUILD_CLASH");
         poll();
     }
 
     @AfterEach
     void normalLimits() throws Exception {
         setting("mode.GUILD_WAR.enabled", 0);
+        setting("mode.GUILD_CLASH.enabled", 0);
         setting("guild-war.rated-per-pair", 3);
         setting("guild-war.paid-matches", 10);
     }
@@ -139,6 +145,7 @@ class GuildWarTest extends ApiTest {
         assertThat(entry(board, blue.guildId).get("rank").asInt()).isLessThan(entry(board, red.guildId).get("rank").asInt());
         JsonNode week = get(blue.members.get(3), "/social/guild-boards?board=week").getBody();
         assertThat(entry(week, red.guildId).get("value").asLong()).isEqualTo(5);
+        assertThat(entry(week, red.guildId).get("rankedWars").asInt()).isEqualTo(1);
         assertThat(get(blue.members.get(3), "/social/guild-boards?board=season").errorCode()).isEqualTo("VALIDATION_FAILED");
         JsonNode list = get(ADMIN, "/admin/lobby/guilds/{id}/matches", red.guildId).getBody();
         assertThat(list.at("/items/0/guildMatchId").asLong()).isEqualTo(id);
@@ -224,13 +231,13 @@ class GuildWarTest extends ApiTest {
         Map<Long, Integer> versions = versions(starters(blue, red));
         long old = red.members.get(1);
         versions.put(old, 2);
-        assertThatThrownBy(() -> play.playGuildMatch(starters(blue, red), versions, new Store(blue, red, null)))
+        assertThatThrownBy(() -> play.playGuildMatch(Mode.GUILD_WAR, starters(blue, red), versions, new Store(blue, red, null)))
                 .as("the version of most starters counts").isInstanceOf(PartyNotReady.class)
                 .extracting(e -> ((PartyNotReady) e).getAccountIds()).isEqualTo(Arrays.asList(old));
 
         nodes.node(2).refusals.add("NODE_FULL");
         Store store = new Store(blue, red, null);
-        assertThatThrownBy(() -> play.playGuildMatch(starters(blue, red), versions(starters(blue, red)), store))
+        assertThatThrownBy(() -> play.playGuildMatch(Mode.GUILD_WAR, starters(blue, red), versions(starters(blue, red)), store))
                 .hasMessageContaining("No game-server can open a room");
         matches.notStarted(store.stored, true);
         assertThat(status(store.stored)).isEqualTo("VOID");
@@ -252,7 +259,7 @@ class GuildWarTest extends ApiTest {
                 return lineup;
             }
         };
-        assertThatThrownBy(() -> play.playGuildMatch(starters(blue, red), versions(starters(blue, red)), store))
+        assertThatThrownBy(() -> play.playGuildMatch(Mode.GUILD_WAR, starters(blue, red), versions(starters(blue, red)), store))
                 .isInstanceOf(ApiException.class).extracting(e -> ((ApiException) e).getCode()).isEqualTo("GUILD_MATCH_ENDED");
         assertThat(nodes.node(2).lineups).as("the room was opened").isNotEmpty();
         for (Long starter : starters(blue, red)) {
@@ -285,7 +292,7 @@ class GuildWarTest extends ApiTest {
 
         nodes.node(2).refusals.add("NODE_FULL");
         Store store = new Store(blue, red, challengeId);
-        assertThatThrownBy(() -> play.playGuildMatch(starters(blue, red), versions(starters(blue, red)), store))
+        assertThatThrownBy(() -> play.playGuildMatch(Mode.GUILD_WAR, starters(blue, red), versions(starters(blue, red)), store))
                 .hasMessageContaining("No game-server");
         assertThat(challengeStatus(challengeId)).isEqualTo("ACCEPTED");
         matches.notStarted(store.stored, true);
@@ -295,7 +302,8 @@ class GuildWarTest extends ApiTest {
         PlayService.GuildRoom room = start(blue, red, challengeId);
         assertThat(nodes.node(2).lineups.get(1).isFriendly()).isTrue();
         assertThat(challengeStatus(challengeId)).isEqualTo("ACCEPTED");
-        assertThatThrownBy(() -> matches.create(Arrays.asList(blue.side(), red.side()), challengeId)).hasMessageContaining("challenge");
+        assertThatThrownBy(() -> matches.create(Mode.GUILD_WAR, Arrays.asList(blue.side(), red.side()), challengeId))
+                .hasMessageContaining("challenge");
         assertDone(events(result(UUID.randomUUID(), room.getGuildMatchId(), 2, "GOAL", part(red.members.get(0), 2, 8, 300),
                 part(blue.members.get(0), 1, 1, 300))));
         assertThat(status(room.getGuildMatchId())).isEqualTo("FINISHED");
@@ -423,6 +431,141 @@ class GuildWarTest extends ApiTest {
         assertThat(weekPoints(white)).isZero();
     }
 
+    @Test
+    void aGuildClashOfFourGetsAClosedRoomAndItsResultScoresAndPaysEachSideByItsPlace() throws Exception {
+        Team[] four = {team(), team(), team(), team()};
+        PlayService.GuildRoom room = clash(four);
+
+        assertThat(room.getNode().getId()).isEqualTo(2);
+        NodeApi.Lineup lineup = nodes.node(2).lineups.get(0);
+        assertThat(lineup.isFriendly()).isFalse();
+        assertThat(lineup.getSides()).extracting(NodeApi.Side::getTeam, NodeApi.Side::getGuildId).containsExactly(tuple(1, four[0].guildId),
+                tuple(2, four[1].guildId), tuple(3, four[2].guildId), tuple(4, four[3].guildId));
+        long starter = four[2].members.get(3);
+        JoinTicket ticket = codec.read(room.getAnswers().get(starter).getTicket(), clock.instant());
+        assertThat(ticket.getMode().name()).isEqualTo("GUILD_CLASH");
+        assertThat(ticket.getGuildId()).isEqualTo(four[2].guildId);
+        long id = room.getGuildMatchId();
+        JsonNode details = get(ADMIN, "/admin/lobby/guild-matches/{id}", id).getBody();
+        assertThat(details.get("kind").asText()).isEqualTo("CLASH");
+        assertThat(details.get("rated").asBoolean()).as("a clash is never rated").isFalse();
+        assertThat(details.get("paid").asBoolean()).isTrue();
+        assertThat(details.get("players")).hasSize(20);
+        assertThat(db.queryForObject("SELECT rule_set FROM guild_match WHERE id = ?", String.class, id)).isEqualTo("CLASH");
+        clock.goForward(Duration.ofSeconds(2));
+        Answer back = play(starter, "GUILD_CLASH", 1);
+        assertThat(back.getStatus()).as(back.getBody().toString()).isEqualTo(200);
+        assertThat(codec.read(back.text("ticket"), clock.instant()).getRoomId()).isEqualTo(room.getRoomId());
+        clock.goForward(Duration.ofSeconds(2));
+        assertThat(play(starter, "GUILD_WAR", 1).errorCode()).as("only the mode of its match").isEqualTo("PLAY_MODE_CLOSED");
+
+        List<String> parts = new ArrayList<>();
+        int[] places = {2, 3, 1, 4};
+        int[] points = {60, 40, 100, 10};
+        int[] kills = {3, 0, 6, 1};
+        for (int t = 0; t < 4; t++) {
+            for (int i = 0; i < (t == 3 ? 2 : 5); i++) { // two of Purple came
+                parts.add(part(four[t].members.get(i), t + 1, i == 0 ? kills[t] : 0, 300, places[t], points[t]));
+            }
+        }
+        UUID matchId = UUID.randomUUID();
+        String result = clashResult(matchId, id, 3, "GOAL", parts.toArray(new String[0]));
+        assertDone(events(result));
+
+        assertThat(status(id)).isEqualTo("FINISHED");
+        assertThat(db.queryForObject("SELECT GROUP_CONCAT(CONCAT(team, ':', score, ':', place, ':', treasury_reward) ORDER BY team)"
+                + " FROM guild_match_side WHERE guild_match_id = ?", String.class, id))
+                .as("blue gems: 20, 10, 40, 0 per starter who played").isEqualTo("1:60:2:102,2:40:3:51,3:100:1:204,4:10:4:0");
+        assertThat(Arrays.stream(four).mapToLong(this::weekPoints).toArray()).containsExactly(12, 6, 20, 2);
+        assertThat(Arrays.stream(four).mapToLong(this::treasury).toArray()).as("× 102 %").containsExactly(102, 51, 204, 0);
+        assertThat(Arrays.stream(four).mapToLong(this::exp).toArray()).as("2 × the kills, and 2 × 5 × 10 for the winner's starters")
+                .containsExactly(6, 0, 112, 2);
+        assertThat(Arrays.stream(four).map(this::rating)).as("no rating").containsOnlyNulls();
+        assertThat(Arrays.stream(four).mapToLong(this::weekWars).toArray()).as("not a ranked war").containsOnly(0);
+        JsonNode week = get(four[0].members.get(1), "/social/guild-boards?board=week").getBody();
+        assertThat(entry(week, four[2].guildId).get("value").asLong()).isEqualTo(20);
+        assertThat(entry(week, four[2].guildId).get("rankedWars").asInt()).isZero();
+        assertThat(db.queryForObject("SELECT GROUP_CONCAT(CONCAT(matches, ':', wins) ORDER BY guild_id) FROM guild_stats WHERE guild_id"
+                + " IN (?, ?, ?, ?)", String.class, four[0].guildId, four[1].guildId, four[2].guildId, four[3].guildId))
+                .isEqualTo("1:0,1:0,1:1,1:0");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM guild_match_player WHERE guild_match_id = ? AND played", Long.class, id))
+                .isEqualTo(17);
+
+        assertDone(events(result.replace("'eventId': '" + matchId, "'eventId': '" + UUID.randomUUID())));
+        assertThat(treasury(four[2])).as("a second result changes nothing").isEqualTo(204);
+        JsonNode mine = get(four[3].members.get(4), "/social/guild/matches").getBody();
+        assertThat(mine.at("/items/0/kind").asText()).isEqualTo("CLASH");
+        assertThat(mine.at("/items/0/sides/2/place").asInt()).isEqualTo(1);
+        assertThat(mine.at("/items/0/sides/2/score").asInt()).isEqualTo(100);
+        clock.goForward(Duration.ofSeconds(2));
+        assertThat(play(starter, "GUILD_CLASH", 1).errorCode()).as("the match is over").isEqualTo("PLAY_MODE_CLOSED");
+
+        assertThatThrownBy(() -> matches.create(Mode.GUILD_CLASH, Arrays.asList(four[0].side(), four[1].side()), null))
+                .as("3 or 4 sides").isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> matches.create(Mode.GUILD_CLASH, Arrays.asList(four[0].side(), four[1].side(), four[2].side()), 1L))
+                .as("no clash challenges").isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> play.playGuildMatch(Mode.TEAMS4, starters(four), versions(starters(four)), new Store(Mode.TEAMS4,
+                null, four))).as("only a closed mode").isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aClashForfeitPaysTheWinnerHalfADrawSharesTheFirstPlaceAndAResultWithoutPlacesPutsTheWinnerFirst() throws Exception {
+        Team[] three = {team(), team(), team()};
+        long id = clash(three).getGuildMatchId();
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < 5; i++) { // Green didn't come, Blue gave up: Red wins
+            parts.add(part(three[0].members.get(i), 1, i == 0 ? 2 : 0, 120, 2, 20));
+            parts.add(part(three[1].members.get(i), 2, i == 0 ? 4 : 0, 120, 1, 30));
+        }
+        assertDone(events(clashResult(UUID.randomUUID(), id, 2, "FORFEIT", parts.toArray(new String[0]))));
+        assertThat(db.queryForObject("SELECT GROUP_CONCAT(CONCAT(team, ':', score, ':', place, ':', treasury_reward) ORDER BY team)"
+                + " FROM guild_match_side WHERE guild_match_id = ?", String.class, id)).as("Green after the sides that came")
+                .isEqualTo("1:20:2:0,2:30:1:102,3:0:3:0");
+        assertThat(Arrays.stream(three).mapToLong(this::weekPoints).toArray()).as("half of 20 for the winner, nothing for the others")
+                .containsExactly(0, 10, 0);
+        assertThat(Arrays.stream(three).mapToLong(this::treasury).toArray()).as("5 × 40 / 2 × 102 %").containsExactly(0, 102, 0);
+        assertThat(Arrays.stream(three).mapToLong(this::exp).toArray()).as("2 × (4 + 5 × 10) / 2; Blue its kills")
+                .containsExactly(4, 54, 0);
+        assertThat(db.queryForObject("SELECT matches FROM guild_stats WHERE guild_id = ?", Long.class, three[2].guildId))
+                .as("only the match in its stats").isEqualTo(1);
+        clock.goForward(Duration.ofSeconds(41));
+
+        setting("guild-war.paid-matches", 1);
+        Team[] draw = {three[1], team(), team()};
+        id = clash(draw).getGuildMatchId();
+        parts.clear();
+        int[] places = {1, 1, 3};
+        for (int t = 0; t < 3; t++) {
+            for (Long member : draw[t].members) {
+                parts.add(part(member, t + 1, 0, 600, places[t], t < 2 ? 70 : 40));
+            }
+        }
+        assertDone(events(clashResult(UUID.randomUUID(), id, 0, "TIME", parts.toArray(new String[0]))));
+        assertThat(db.queryForObject("SELECT GROUP_CONCAT(CONCAT(team, ':', score, ':', place, ':', treasury_reward) ORDER BY team)"
+                + " FROM guild_match_side WHERE guild_match_id = ?", String.class, id)).as("a draw: two share the 1st place")
+                .isEqualTo("1:70:1:0,2:70:1:204,3:40:3:51");
+        assertThat(Arrays.stream(draw).mapToLong(this::weekPoints).toArray()).as("Red had 10 from the forfeit")
+                .containsExactly(30, 20, 6);
+        assertThat(treasury(draw[0])).as("Red had its paid guild match today").isEqualTo(102);
+        assertThat(exp(draw[1])).as("no kills, nobody won").isZero();
+        clock.goForward(Duration.ofSeconds(41));
+        setting("guild-war.paid-matches", 10);
+
+        Team[] old = {team(), team(), team()};
+        id = clash(old).getGuildMatchId();
+        parts.clear();
+        for (int t = 0; t < 3; t++) {
+            for (Long member : old[t].members) {
+                parts.add(part(member, t + 1, 0, 300)); // from a ranking before step 4h: no places
+            }
+        }
+        assertDone(events(clashResult(UUID.randomUUID(), id, 1, "GOAL", parts.toArray(new String[0]))));
+        assertThat(db.queryForObject("SELECT GROUP_CONCAT(CONCAT(team, ':', score, ':', place) ORDER BY team) FROM guild_match_side"
+                + " WHERE guild_match_id = ?", String.class, id)).isEqualTo("1:0:1,2:0:2,3:0:2");
+        assertThat(Arrays.stream(old).mapToLong(this::weekPoints).toArray()).containsExactly(20, 12, 12);
+        assertThat(Arrays.stream(old).mapToLong(this::treasury).toArray()).containsExactly(204, 102, 102);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** A ranked war that ends by GOAL, every starter played and Blue's leader killed 7. @return "rated paid" */
@@ -443,25 +586,35 @@ class GuildWarTest extends ApiTest {
 
     private PlayService.GuildRoom start(Team blue, Team red, Long challengeId) {
         List<Long> starters = starters(blue, red);
-        return play.playGuildMatch(starters, versions(starters), new Store(blue, red, challengeId));
+        return play.playGuildMatch(Mode.GUILD_WAR, starters, versions(starters), new Store(blue, red, challengeId));
+    }
+
+    /** A Guild Clash of the teams in this order. */
+    private PlayService.GuildRoom clash(Team... teams) {
+        List<Long> starters = starters(teams);
+        return play.playGuildMatch(Mode.GUILD_CLASH, starters, versions(starters), new Store(Mode.GUILD_CLASH, null, teams));
     }
 
     /** As SquadService stores the guild match and marks its room; {@code stored} is its id. */
     private class Store implements PlayService.GuildMatchStore {
-        final Team blue;
-        final Team red;
+        final Mode mode;
         final Long challengeId;
+        final List<Team> teams;
         long stored;
 
         Store(Team blue, Team red, Long challengeId) {
-            this.blue = blue;
-            this.red = red;
+            this(Mode.GUILD_WAR, challengeId, blue, red);
+        }
+
+        Store(Mode mode, Long challengeId, Team... teams) {
+            this.mode = mode;
             this.challengeId = challengeId;
+            this.teams = Arrays.asList(teams);
         }
 
         @Override
         public NodeApi.Lineup store() {
-            GuildMatches.Created created = matches.create(Arrays.asList(blue.side(), red.side()), challengeId);
+            GuildMatches.Created created = matches.create(mode, teams.stream().map(Team::side).collect(Collectors.toList()), challengeId);
             stored = created.getGuildMatchId();
             List<NodeApi.Side> sides = new ArrayList<>();
             for (int i = 0; i < created.getSides().size(); i++) {
@@ -477,9 +630,11 @@ class GuildWarTest extends ApiTest {
         }
     }
 
-    private static List<Long> starters(Team blue, Team red) {
-        List<Long> all = new ArrayList<>(blue.members);
-        all.addAll(red.members);
+    private static List<Long> starters(Team... teams) {
+        List<Long> all = new ArrayList<>();
+        for (Team team : teams) {
+            all.addAll(team.members);
+        }
         return all;
     }
 
@@ -527,6 +682,12 @@ class GuildWarTest extends ApiTest {
                 team.guildId).stream().findFirst().orElse(0L);
     }
 
+    /** The ranked wars of the guild on its week row. */
+    private long weekWars(Team team) {
+        return db.queryForList("SELECT ranked_wars FROM guild_points WHERE guild_id = ? AND period_key LIKE '____-W__'", Long.class,
+                team.guildId).stream().findFirst().orElse(0L);
+    }
+
     private long treasury(Team team) {
         return db.queryForObject("SELECT treasury_blue FROM guild WHERE id = ?", Long.class, team.guildId);
     }
@@ -565,6 +726,15 @@ class GuildWarTest extends ApiTest {
     private static String part(long account, int team, int kills, int seconds) {
         return "{'accountId': " + account + ", 'team': " + team + ", 'guildId': null, 'won': null, 'qualified': true, 'kills': " + kills
                 + ", 'seconds': " + seconds + "}";
+    }
+
+    /** A final life of a Guild Clash with the place and the points of its side. */
+    private static String part(long account, int team, int kills, int seconds, int place, int teamScore) {
+        return part(account, team, kills, seconds).replace("}", ", 'place': " + place + ", 'teamScore': " + teamScore + "}");
+    }
+
+    private String clashResult(UUID matchId, long guildMatchId, int winner, String reason, String... participants) {
+        return result(matchId, guildMatchId, winner, reason, participants).replace("'mode': 'GUILD_WAR'", "'mode': 'GUILD_CLASH'");
     }
 
     /** MatchRecorded of ranking for a guild match, ended now. */

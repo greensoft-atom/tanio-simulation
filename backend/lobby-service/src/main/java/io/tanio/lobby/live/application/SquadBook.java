@@ -1,9 +1,11 @@
 package io.tanio.lobby.live.application;
 
 import io.tanio.common.error.ApiException;
+import io.tanio.game.data.Mode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -14,14 +16,16 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongPredicate;
 import java.util.function.LongUnaryOperator;
+import java.util.stream.Collectors;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * The Guild War squads, in memory only (guild-battles.md §4, D175), like the parties: the lobby runs as one instance. At most one
- * squad per guild; its members are its starters. One lock for everything; every change returns an {@link Outcome}, which
+ * The guild squads, in memory only (guild-battles.md §4, D175, D179), like the parties: the lobby runs as one instance. At most one
+ * squad per guild; its members are its starters. A squad queues for a Guild War (GUILD_WAR, two squads by rating) or a Guild Clash
+ * (GUILD_CLASH, the 4 oldest, or 3 after a wait). One lock for everything; every change returns an {@link Outcome}, which
  * {@link SquadService} pushes after the lock is released. The checks that need the guilds or the sockets are made there first.
  *
  * <pre>
@@ -46,6 +50,9 @@ public class SquadBook {
     static final Duration PLAYING_LIMIT = Duration.ofHours(1);
     /** A squad that starts this long forms again: its start hangs (a start takes well below a second; its calls time out in seconds). */
     static final Duration STARTING_LIMIT = Duration.ofMinutes(2);
+    /** A Guild Clash starts with 4 squads, or with 3 when the oldest has waited this long (guild-battles.md §4). */
+    static final Duration CLASH_OF_THREE_AFTER = Duration.ofSeconds(60);
+    static final int CLASH_SQUADS = 4;
 
     /** Why a member is no longer in a squad: the reason of squad.gone. */
     static final String LEFT = "LEFT";
@@ -63,6 +70,8 @@ public class SquadBook {
     }
 
     private final AtomicLong squadIds = new AtomicLong();
+    /** Numbers the starts: a start that ends late (after the 2 minutes) never touches the squads of a newer one. */
+    private long starts;
     private final Map<Long, Squad> squads = new HashMap<>();
     private final Map<Long, Squad> byGuild = new HashMap<>();
     private final Map<Long, Squad> squadOf = new HashMap<>();
@@ -159,17 +168,20 @@ public class SquadBook {
     }
 
     /**
-     * Into the ranked queue (the caller checked the mode, the hours and the size): full and everybody ready.
+     * Into the queue of the mode (the caller checked the mode, the hours and the size): full and everybody ready. A squad in the other
+     * queue moves, and waits from now.
      *
-     * @param rating the guild's rating now; the matcher uses it while the squad waits
+     * @param mode   GUILD_WAR (the ranked queue) or GUILD_CLASH
+     * @param rating the guild's rating now; the ranked matcher uses it while the squad waits
      */
-    synchronized Outcome queue(long opener, int rating, Instant now) {
+    synchronized Outcome queue(long opener, Mode mode, int rating, Instant now) {
         Squad squad = openedBy(opener);
-        if (squad.state == State.QUEUED) {
+        if (squad.state == State.QUEUED && squad.mode == mode) {
             return new Outcome();
         }
         checkReady(squad, "GUILD_SQUAD_NOT_READY");
         squad.state = State.QUEUED;
+        squad.mode = mode;
         squad.queuedAt = now;
         squad.rating = rating;
         Outcome outcome = new Outcome();
@@ -191,9 +203,9 @@ public class SquadBook {
      * A challenge is accepted: the squads of both guilds must be full and ready (forming or queued), and of the challenge's size. Both
      * are STARTING then.
      *
-     * @return the challenger's squad (Blue), then mine (Red)
+     * @return the challenger's squad (Blue), then mine (Red), for a GUILD_WAR
      */
-    synchronized Pair accept(long opener, long challengerGuildId, int size, Instant now) {
+    synchronized Group accept(long opener, long challengerGuildId, int size, Instant now) {
         Squad mine = openedBy(opener);
         checkReady(mine, "GUILD_SQUAD_NOT_READY");
         if (mine.size != size) {
@@ -204,23 +216,24 @@ public class SquadBook {
             throw refused("GUILD_CHALLENGER_NOT_READY", "The guild that challenged yours has no full and ready squad of " + size
                     + " players now");
         }
-        return starting(challenger, mine, now);
+        return starting(Mode.GUILD_WAR, Arrays.asList(challenger, mine), now);
     }
 
     /**
      * Every second: a squad that starts for 2 minutes or plays for an hour forms again; members whose socket is gone for 60 s and
      * members who left the guild leave (not while their squad starts or plays: a short database error of the guild directory must
-     * not end a match's squad); then the queue is matched, the longest waiting squad first: two squads whose rating gap is at most
-     * 100, plus 50 for every 15 s of the longer wait, any gap after 2 minutes.
+     * not end a match's squad); then the queues are matched, the longest waiting squad first. Guild War: two squads whose rating gap
+     * is at most 100, plus 50 for every 15 s of the longer wait, any gap after 2 minutes. Guild Clash: the 4 squads that waited
+     * longest, or the 3 there are when the oldest has waited 60 s.
      *
-     * @param online    whether an account has a socket now: the close of a replaced socket may have marked it
-     * @param guildOf   the guild of an account now, 0 without one
-     * @param queueOpen false when the mode is switched off or the ranked hours are over: the queued squads form again
+     * @param online     whether an account has a socket now: the close of a replaced socket may have marked it
+     * @param guildOf    the guild of an account now, 0 without one
+     * @param openQueues the queues that are open: without the mode (switched off, or the hours are over) its squads form again
      */
-    synchronized Tick tick(Instant now, LongPredicate online, LongUnaryOperator guildOf, boolean queueOpen) {
+    synchronized Tick tick(Instant now, LongPredicate online, LongUnaryOperator guildOf, Set<Mode> openQueues) {
         Outcome outcome = new Outcome();
         for (Squad squad : squads.values()) {
-            if (squad.state == State.QUEUED && !queueOpen
+            if (squad.state == State.QUEUED && !openQueues.contains(squad.mode)
                     || squad.state == State.PLAYING && !now.isBefore(squad.playingSince.plus(PLAYING_LIMIT))
                     || squad.state == State.STARTING && !now.isBefore(squad.startingSince.plus(STARTING_LIMIT))) {
                 if (squad.state != State.QUEUED) {
@@ -254,18 +267,25 @@ public class SquadBook {
                 remove(squad, leaver[0], leaver[1] == 1 ? NOT_MEMBER : OFFLINE, outcome);
             }
         }
-        return new Tick(outcome, queueOpen ? match(now) : Collections.<Pair>emptyList());
+        List<Group> groups = new ArrayList<>();
+        if (openQueues.contains(Mode.GUILD_WAR)) {
+            matchWars(queued(Mode.GUILD_WAR), now, groups);
+        }
+        if (openQueues.contains(Mode.GUILD_CLASH)) {
+            matchClashes(queued(Mode.GUILD_CLASH), now, groups);
+        }
+        return new Tick(outcome, groups);
     }
 
-    private List<Pair> match(Instant now) {
-        List<Squad> queued = new ArrayList<>();
-        for (Squad squad : squads.values()) {
-            if (squad.state == State.QUEUED) {
-                queued.add(squad);
-            }
-        }
+    /** The queued squads of the mode, the longest waiting first. */
+    private List<Squad> queued(Mode mode) {
+        List<Squad> queued = squads.values().stream().filter(s -> s.state == State.QUEUED && s.mode == mode)
+                .collect(Collectors.toList());
         queued.sort((a, b) -> a.queuedAt.equals(b.queuedAt) ? Long.compare(a.id, b.id) : a.queuedAt.compareTo(b.queuedAt));
-        List<Pair> pairs = new ArrayList<>();
+        return queued;
+    }
+
+    private void matchWars(List<Squad> queued, Instant now, List<Group> groups) {
         for (int i = 0; i < queued.size(); i++) {
             Squad first = queued.get(i);
             if (first.state != State.QUEUED) {
@@ -275,12 +295,24 @@ public class SquadBook {
             for (int j = i + 1; j < queued.size(); j++) {
                 Squad second = queued.get(j);
                 if (second.state == State.QUEUED && Math.abs(first.rating - second.rating) <= gap) {
-                    pairs.add(starting(first, second, now));
+                    groups.add(starting(Mode.GUILD_WAR, Arrays.asList(first, second), now));
                     break;
                 }
             }
         }
-        return pairs;
+    }
+
+    /** Groups of 4 in the order of their wait; the 3 that are left start when the first of them has waited long enough. */
+    private void matchClashes(List<Squad> queued, Instant now, List<Group> groups) {
+        int next = 0;
+        while (queued.size() - next >= CLASH_SQUADS) {
+            groups.add(starting(Mode.GUILD_CLASH, queued.subList(next, next + CLASH_SQUADS), now));
+            next += CLASH_SQUADS;
+        }
+        if (queued.size() - next == CLASH_SQUADS - 1
+                && !now.isBefore(queued.get(next).queuedAt.plus(CLASH_OF_THREE_AFTER))) {
+            groups.add(starting(Mode.GUILD_CLASH, queued.subList(next, queued.size()), now));
+        }
     }
 
     /** The rating gap allowed after this wait of the longer waiting squad. */
@@ -291,10 +323,10 @@ public class SquadBook {
         return FIRST_GAP + STEP * Math.max(0, wait.getSeconds() / STEP_EVERY.getSeconds());
     }
 
-    /** The guild match of both squads is played: PLAYING. A squad that is gone meanwhile is skipped. */
-    synchronized Outcome playing(Pair pair, long guildMatchId, Instant now) {
+    /** The guild match of the squads is played: PLAYING. A squad that is gone or formed again meanwhile is skipped. */
+    synchronized Outcome playing(Group group, long guildMatchId, Instant now) {
         Outcome outcome = new Outcome();
-        for (Squad squad : found(pair)) {
+        for (Squad squad : found(group)) {
             if (squad.state == State.STARTING) {
                 squad.state = State.PLAYING;
                 squad.guildMatchId = guildMatchId;
@@ -306,22 +338,27 @@ public class SquadBook {
     }
 
     /**
-     * The start failed. The squads go back: a queued squad to the queue (it keeps its place), unless one of its members can't play;
+     * The start failed. The squads go back: a queued squad to its queue (it keeps its place), unless one of its members can't play;
      * those members aren't ready any more (the opener stays ready) and their squad forms again.
      *
      * @param notReady the members that can't play; empty if the failure was not theirs
-     * @param toQueue  false sends both squads back to FORMING (no room, a refused challenge)
+     * @param toQueue  false sends every squad back to FORMING (no room, a refused challenge)
      */
-    synchronized Outcome failed(Pair pair, Set<Long> notReady, boolean toQueue) {
+    synchronized Outcome failed(Group group, Set<Long> notReady, boolean toQueue) {
         Outcome outcome = new Outcome();
-        for (Squad squad : found(pair)) {
+        for (Squad squad : found(group)) {
             if (squad.state != State.STARTING) {
                 continue;
             }
             boolean hit = squad.members.stream().anyMatch(notReady::contains);
             squad.ready.removeAll(notReady);
             squad.ready.add(squad.opener);
-            squad.state = toQueue && !hit && squad.wasQueued ? State.QUEUED : State.FORMING;
+            if (toQueue && !hit && squad.queuedFor != null) {
+                squad.state = State.QUEUED; // its own queue: a squad of the clash queue may have started a challenge
+                squad.mode = squad.queuedFor;
+            } else {
+                squad.state = State.FORMING;
+            }
             outcome.changed(squad);
         }
         return outcome;
@@ -402,20 +439,27 @@ public class SquadBook {
         squad.state = State.FORMING;
     }
 
-    private Pair starting(Squad blue, Squad red, Instant now) {
-        for (Squad squad : new Squad[] {blue, red}) {
-            squad.wasQueued = squad.state == State.QUEUED;
+    /** @param inTeamOrder Blue first */
+    private Group starting(Mode mode, List<Squad> inTeamOrder, Instant now) {
+        long start = ++starts;
+        List<Snapshot> list = new ArrayList<>();
+        for (Squad squad : inTeamOrder) {
+            squad.queuedFor = squad.state == State.QUEUED ? squad.mode : null;
             squad.state = State.STARTING;
+            squad.mode = mode;
+            squad.start = start;
             squad.startingSince = now;
+            list.add(squad.snapshot());
         }
-        return new Pair(blue.snapshot(), red.snapshot());
+        return new Group(start, mode, Collections.unmodifiableList(list));
     }
 
-    private List<Squad> found(Pair pair) {
+    /** The squads of the group that still exist and are still in its start (not formed again and started anew). */
+    private List<Squad> found(Group group) {
         List<Squad> list = new ArrayList<>();
-        for (Snapshot s : new Snapshot[] {pair.getBlue(), pair.getRed()}) {
+        for (Snapshot s : group.getSquads()) {
             Squad squad = squads.get(s.getSquadId());
-            if (squad != null) {
+            if (squad != null && squad.start == group.getStart()) {
                 list.add(squad);
             }
         }
@@ -512,10 +556,14 @@ public class SquadBook {
         final List<Long> members = new ArrayList<>();
         final Set<Long> ready = new LinkedHashSet<>();
         State state = State.FORMING;
+        /** The queue or the match: GUILD_WAR or GUILD_CLASH; kept while it forms (a failed start may put it back), not shown then. */
+        Mode mode;
         Instant queuedAt;
         int rating;
-        /** Whether it was queued when the start began: a failed start not of its making puts it back. */
-        boolean wasQueued;
+        /** The queue it was in when the start began, else null: a failed start not of its making puts it back there. */
+        Mode queuedFor;
+        /** The number of its last start (Group.start). */
+        long start;
         long guildMatchId;
         Instant startingSince;
         Instant playingSince;
@@ -535,8 +583,9 @@ public class SquadBook {
                     readyList.add(member);
                 }
             }
-            return new Snapshot(id, guildId, opener, size, state.name(), Collections.unmodifiableList(new ArrayList<>(members)),
-                    Collections.unmodifiableList(readyList), state == State.QUEUED ? queuedAt : null,
+            return new Snapshot(id, guildId, opener, size, state.name(), state == State.FORMING ? null : mode,
+                    Collections.unmodifiableList(new ArrayList<>(members)), Collections.unmodifiableList(readyList),
+                    state == State.QUEUED ? queuedAt : null,
                     guildMatchId == 0 ? null : guildMatchId, createdAt);
         }
     }
@@ -550,6 +599,8 @@ public class SquadBook {
         int size;
         /** FORMING, QUEUED, STARTING or PLAYING. */
         String state;
+        /** The queue or the match (GUILD_WAR, GUILD_CLASH); null while FORMING. */
+        Mode mode;
         List<Long> members;
         List<Long> ready;
         /** Only while QUEUED. */
@@ -559,18 +610,23 @@ public class SquadBook {
         Instant createdAt;
     }
 
-    /** Two squads that start a guild match: Blue (team 1) waited longer or challenged. */
+    /**
+     * The squads that start a guild match, in team order: Blue (team 1) waited longest or challenged, then Red, Green and Purple. 2
+     * in a Guild War, 3 or 4 in a Guild Clash.
+     */
     @Value
-    static class Pair {
-        Snapshot blue;
-        Snapshot red;
+    static class Group {
+        /** The number of this start. */
+        long start;
+        Mode mode;
+        List<Snapshot> squads;
     }
 
-    /** What the timer found: the changes, and the pairs that start now. */
+    /** What the timer found: the changes, and the groups that start now. */
     @Value
     static class Tick {
         Outcome outcome;
-        List<Pair> pairs;
+        List<Group> groups;
     }
 
     /** What a change means for the phones. */

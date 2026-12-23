@@ -186,19 +186,22 @@ public class PlayService {
     }
 
     /**
-     * A guild war (guild-battles.md §4, D174, D175), from the squad matcher on its own thread: one new closed room for the starters of
-     * both sides. First the play lock of every starter and the checks of {@link #playParty}: a socket with the game data version
-     * that most starters have, no place, not banned, a battle profile. Then {@code store} saves the guild match and gives its lineup;
-     * then new rooms are tried, at most 3 reservations; the open room is marked in the guild match; then a ticket for each starter.
-     * No starter gets a ticket unless all get one, and none before the guild match knows its room.
+     * A guild match (guild-battles.md §4, D174, D175, D179), from the squad matcher on its own thread: one new closed room of the
+     * mode (GUILD_WAR or GUILD_CLASH) for the starters of all sides. First the play lock of every starter and the checks of
+     * {@link #playParty}: a socket with the game data version that most starters have, no place, not banned, a battle profile. Then
+     * {@code store} saves the guild match and gives its lineup; then new rooms are tried, at most 3 reservations; the open room is
+     * marked in the guild match; then a ticket for each starter. No starter gets a ticket unless all get one, and none before the
+     * guild match knows its room.
      *
-     * @param starters         the starters of both sides
+     * @param starters         the starters of all sides
      * @param gameDataVersions the version of each starter's socket; a starter without a socket is missing
      * @throws PartyNotReady   with the starters that can't play now; before {@code store} nothing is saved
      * @throws ApiException    PLAY_MODE_CLOSED, PLAY_NO_ROOM, PLAY_GAME_DATA_MISMATCH, PLAY_UNAVAILABLE, GUILD_MATCH_ENDED
      */
-    public GuildRoom playGuildMatch(List<Long> starters, Map<Long, Integer> gameDataVersions, GuildMatchStore store) {
-        Mode mode = Mode.GUILD_WAR;
+    public GuildRoom playGuildMatch(Mode mode, List<Long> starters, Map<Long, Integer> gameDataVersions, GuildMatchStore store) {
+        if (!mode.isClosed()) {
+            throw new IllegalArgumentException(mode + " isn't a guild mode");
+        }
         List<Long> locked = new ArrayList<>();
         try {
             List<Long> notReady = new ArrayList<>();

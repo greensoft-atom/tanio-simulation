@@ -1,5 +1,6 @@
 package io.tanio.lobby.guild.domain;
 
+import io.tanio.game.data.Mode;
 import java.time.Instant;
 import java.util.UUID;
 import javax.persistence.Entity;
@@ -25,6 +26,8 @@ import org.hibernate.annotations.Type;
 public class GuildMatch {
 
     public static final String RULES_KILLS = "KILLS";
+    /** Guild Clash: points for kills and for holding the centre (D178). */
+    public static final String RULES_CLASH = "CLASH";
     public static final String STATS_NORMAL = "NORMAL";
     /** End reasons of the lobby; the others are those of the room (GOAL, TIME, FORFEIT, VOID, DRAIN). */
     public static final String NO_ROOM = "NO_ROOM";
@@ -69,7 +72,7 @@ public class GuildMatch {
         GuildMatch m = new GuildMatch();
         m.kind = kind;
         m.playersPerSide = playersPerSide;
-        m.ruleSet = RULES_KILLS;
+        m.ruleSet = kind == GuildMatchKind.CLASH ? RULES_CLASH : RULES_KILLS;
         m.statPolicy = STATS_NORMAL;
         m.rated = rated;
         m.paid = paid;
@@ -82,6 +85,11 @@ public class GuildMatch {
 
     public boolean isFriendly() {
         return kind == GuildMatchKind.CHALLENGE;
+    }
+
+    /** The mode of its room: GUILD_CLASH for a clash, else GUILD_WAR. */
+    public Mode mode() {
+        return kind == GuildMatchKind.CLASH ? Mode.GUILD_CLASH : Mode.GUILD_WAR;
     }
 
     public void reserved(int node, String roomId, Instant now) {

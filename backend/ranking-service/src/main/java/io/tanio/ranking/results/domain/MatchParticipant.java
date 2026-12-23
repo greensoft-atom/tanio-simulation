@@ -41,6 +41,10 @@ public class MatchParticipant extends AssignedIdEntity<MatchParticipant.Key> {
     @Column(name = "play_seconds")
     private int seconds;
     private Instant endedAt;
+    /** Guild Clash (D178): the place of its side, sides alike share one; null in other modes and after VOID or DRAIN. */
+    private Integer place;
+    /** Guild Clash: the points of its side. */
+    private Integer teamScore;
 
     /** @param life a final life, checked with {@link LifeResult#problem} */
     public static MatchParticipant of(LifeResult life) {
@@ -56,6 +60,8 @@ public class MatchParticipant extends AssignedIdEntity<MatchParticipant.Key> {
         p.kills = part.getKills();
         p.seconds = part.getSeconds();
         p.endedAt = part.getEndedAt();
+        p.place = part.getPlace();
+        p.teamScore = part.getTeamScore();
         return p;
     }
 

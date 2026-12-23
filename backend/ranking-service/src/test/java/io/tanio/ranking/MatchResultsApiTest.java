@@ -22,6 +22,7 @@ class MatchResultsApiTest extends ApiTest {
 
     private static final int BLUE = 1;
     private static final int RED = 2;
+    private static final int GREEN = 3;
 
     @Autowired
     List<NightlyCheck> checks;
@@ -65,6 +66,9 @@ class MatchResultsApiTest extends ApiTest {
         assertThat(recorded.at("/participants/0/guildId").asLong()).isEqualTo(77L);
         assertThat(recorded.at("/participants/0/kills").asInt()).isEqualTo(4);
         assertThat(recorded.at("/participants/2/won").asBoolean()).isFalse();
+        assertThat(recorded.at("/participants/0/place").isIntegralNumber()).as("no place outside a Guild Clash").isFalse();
+        assertThat(recorded.at("/participants/0/teamScore").isIntegralNumber()).isFalse();
+        assertThat(count("match_participant WHERE account_id = ? AND place IS NULL AND team_score IS NULL", blue)).isEqualTo(1);
 
         JsonNode won = payload(blueLife);
         assertThat(won.get("qualified").asBoolean()).isTrue();
@@ -178,6 +182,33 @@ class MatchResultsApiTest extends ApiTest {
         played(challenge);
         assertThat(count("leaderboard_entry WHERE subject_id = ?", friend)).as("a challenge is on no board (D165)").isZero();
         assertThat(payload(challenge).get("friendly").asBoolean()).as("and counts for no quest").isTrue();
+    }
+
+    @Test
+    void aGuildClashPassesThePlacesAndThePointsOfTheSidesOn() throws Exception {
+        UUID match = UUID.randomUUID();
+        long blue = newAccount();
+        long red = newAccount();
+        long green = newAccount();
+        Instant end = minutesAgo(2);
+        played(finalLife(blue, part(match, end, BLUE, BLUE).guildMatchId(45L).players(3).place(1).teamScore(100).build())
+                        .mode("GUILD_CLASH").build(),
+                finalLife(red, part(match, end, BLUE, RED).guildMatchId(45L).players(3).place(2).teamScore(40).build())
+                        .mode("GUILD_CLASH").build(),
+                finalLife(green, part(match, end, BLUE, GREEN).guildMatchId(45L).players(3).place(2).teamScore(40).build())
+                        .mode("GUILD_CLASH").build());
+
+        assertThat(db.queryForMap("SELECT place, team_score FROM match_participant WHERE account_id = ?", red))
+                .containsEntry("place", 2).containsEntry("team_score", 40);
+        JsonNode recorded = json.readTree(db.queryForObject("SELECT payload FROM outbox WHERE type = 'MatchRecorded'"
+                + " AND event_id = UUID_TO_BIN(?)", String.class, match.toString()));
+        assertThat(recorded.get("mode").asText()).isEqualTo("GUILD_CLASH");
+        assertThat(recorded.at("/participants/0/place").asInt()).as("Blue").isEqualTo(1);
+        assertThat(recorded.at("/participants/0/teamScore").asInt()).isEqualTo(100);
+        assertThat(recorded.at("/participants/2/place").asInt()).as("Green shares the 2nd place").isEqualTo(2);
+        Answer details = get(ADMIN, "/admin/ranking/matches/{id}", match.toString());
+        assertThat(details.at("players.1.place").asInt()).isEqualTo(2);
+        assertThat(details.at("players.1.teamScore").asInt()).isEqualTo(40);
     }
 
     @Test

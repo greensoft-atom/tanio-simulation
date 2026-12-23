@@ -80,6 +80,8 @@ CREATE TABLE match_participant (
   kills        INT NOT NULL,                            -- all its lives
   play_seconds INT NOT NULL,                            -- active seconds in the match
   ended_at     DATETIME(3) NOT NULL,                    -- of the match
+  place        INT NULL,                                -- Guild Clash: the place of its side (1-4, shared when alike)
+  team_score   INT NULL,                                -- Guild Clash: the points of its side
   PRIMARY KEY (match_id, account_id),
   KEY ix_account_id_ended_at (account_id, ended_at),
   CONSTRAINT fk_match_participant_match_id FOREIGN KEY (match_id) REFERENCES match_result(match_id) ON DELETE CASCADE

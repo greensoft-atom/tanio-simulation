@@ -36,11 +36,14 @@ public class MatchDetails {
         long score;
         int kills;
         int seconds;
+        /** Guild Clash: the place and the points of its side; null in other modes. */
+        Integer place;
+        Integer teamScore;
     }
 
     static MatchDetails of(MatchRecord m, List<MatchParticipant> participants) {
         List<Player> players = participants.stream().map(p -> new Player(p.getAccountId(), p.getTeam(), p.getGuildId(), p.getWon(),
-                p.isQualified(), p.getScore(), p.getKills(), p.getSeconds())).collect(Collectors.toList());
+                p.isQualified(), p.getScore(), p.getKills(), p.getSeconds(), p.getPlace(), p.getTeamScore())).collect(Collectors.toList());
         return new MatchDetails(m.getMatchId().toString(), m.getMode(), m.getNode(), m.getRoomId(), m.getStartedAt(), m.getEndedAt(),
                 m.getEndReason(), m.getWinner() == null ? 0 : m.getWinner(), m.isCounted(), m.getReceivedAt(), players);
     }

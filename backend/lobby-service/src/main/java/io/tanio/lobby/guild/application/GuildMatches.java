@@ -74,7 +74,7 @@ public class GuildMatches {
         List<Long> accountIds;
     }
 
-    /** A stored guild match: what its room needs. The sides in team order (Blue, Red). */
+    /** A stored guild match: what its room needs. The sides in team order (Blue, Red, Green, Purple). */
     @Value
     public static class Created {
         long guildMatchId;
@@ -92,17 +92,23 @@ public class GuildMatches {
     }
 
     /**
-     * Stores a new guild match (CREATED) after the checks of the database, under the locks of the two guilds: both active, every
-     * starter a member of its side's guild for guild.treasury-member-hours. A ranked war is rated (and may pay) while the two guilds
-     * had fewer than guild-war.rated-per-pair rated wars this game day. An accepted challenge becomes ACCEPTED in the same transaction.
+     * Stores a new guild match (CREATED) after the checks of the database, under the locks of its guilds: all active, every starter a
+     * member of its side's guild for guild.treasury-member-hours. A ranked war is rated (and may pay) while the two guilds had fewer
+     * than guild-war.rated-per-pair rated wars this game day; a clash is never rated and may pay (D179). An accepted challenge
+     * becomes ACCEPTED in the same transaction.
      *
-     * @param sides       Blue first: the squad that waited longer, or the guild that challenged
-     * @param challengeId the challenge that the second side accepts (CHALLENGE), else null (RANKED)
+     * @param mode        GUILD_WAR (2 sides) or GUILD_CLASH (3 or 4)
+     * @param sides       Blue first: the squad that waited longest, or the guild that challenged
+     * @param challengeId the challenge that the second side accepts (CHALLENGE), else null (RANKED or CLASH)
      * @throws GuildWarNotReady with the starters that can't play
      * @throws ApiException     GUILD_CHALLENGE_GONE
      */
-    public Created create(List<Side> sides, Long challengeId) {
-        GuildMatchKind kind = challengeId == null ? GuildMatchKind.RANKED : GuildMatchKind.CHALLENGE;
+    public Created create(Mode mode, List<Side> sides, Long challengeId) {
+        GuildMatchKind kind = mode == Mode.GUILD_CLASH ? GuildMatchKind.CLASH
+                : challengeId == null ? GuildMatchKind.RANKED : GuildMatchKind.CHALLENGE;
+        if (sides.size() < mode.fewestSides() || sides.size() > mode.teams() || kind == GuildMatchKind.CLASH && challengeId != null) {
+            throw new IllegalArgumentException(sides.size() + " sides for " + mode + (challengeId == null ? "" : ", a challenge"));
+        }
         return transactions.run(() -> {
             Instant now = guilds.now();
             for (Long guildId : new TreeSet<>(sides.stream().map(Side::getGuildId).collect(Collectors.toList()))) {
@@ -115,8 +121,9 @@ public class GuildMatches {
             GuildChallenge challenge = challengeId == null ? null : challenge(challengeId, sides, now);
             boolean rated = kind == GuildMatchKind.RANKED && matches.ratedWarsSince(sides.get(0).getGuildId(), sides.get(1).getGuildId(),
                     gameDay.start(gameDay.of(now))) < settings.ratedPerPair();
-            GuildMatch match = matches.saveAndFlush(GuildMatch.created(kind, sides.get(0).getAccountIds().size(), rated, rated,
-                    now.plusSeconds(matchSeconds()), now));
+            boolean paid = rated || kind == GuildMatchKind.CLASH;
+            GuildMatch match = matches.saveAndFlush(GuildMatch.created(kind, sides.get(0).getAccountIds().size(), rated, paid,
+                    now.plusSeconds(matchSeconds(mode)), now));
             for (int i = 0; i < sides.size(); i++) {
                 Side side = sides.get(i);
                 int team = i + 1;
@@ -129,8 +136,8 @@ public class GuildMatches {
             if (challenge != null) {
                 challenge.accepted(match.getId());
             }
-            log.info("Guild match {} ({}, {} v {}, {}) made: guilds {}", match.getId(), kind, match.getPlayersPerSide(),
-                    match.getPlayersPerSide(), rated ? "rated" : "not rated", sides.stream().map(Side::getGuildId)
+            log.info("Guild match {} ({}, {} sides of {}, {}) made: guilds {}", match.getId(), kind, sides.size(),
+                    match.getPlayersPerSide(), rated ? "rated" : paid ? "paid" : "not rated", sides.stream().map(Side::getGuildId)
                             .collect(Collectors.toList()));
             return new Created(match.getId(), match.isFriendly(), sides);
         });
@@ -178,7 +185,7 @@ public class GuildMatches {
     public Optional<Room> roomOf(long accountId) {
         return transactions.run(() -> matches.openOf(accountId))
                 .filter(m -> m.getNode() != null && m.getRoomId() != null)
-                .map(m -> new Room(m.getId(), Mode.GUILD_WAR, m.getNode(), m.getRoomId())); // every kind until Guild Clash (4h)
+                .map(m -> new Room(m.getId(), m.mode(), m.getNode(), m.getRoomId()));
     }
 
     /**
@@ -295,9 +302,9 @@ public class GuildMatches {
         return sides.findByGuildMatchIdOrderByTeam(guildMatchId).stream().map(GuildMatchSide::getGuildId).collect(Collectors.toList());
     }
 
-    /** The start, the warm-up, the time limit, the overtime and the end screen of a Guild War room. */
-    private long matchSeconds() {
-        ModeRules rules = gameData.mode(Mode.GUILD_WAR);
+    /** The start, the warm-up, the time limit, the overtime and the end screen of a room of the mode. */
+    private long matchSeconds(Mode mode) {
+        ModeRules rules = gameData.mode(mode);
         ModeRules.Match match = rules.getMatch();
         return (long) rules.getGuildMatch().getWarmUpSeconds() + match.getTimeLimitSeconds() + match.getOvertimeSeconds()
                 + match.getIntermissionSeconds();

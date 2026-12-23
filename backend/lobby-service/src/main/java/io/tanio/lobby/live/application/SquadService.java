@@ -22,8 +22,8 @@ import io.tanio.lobby.social.application.CardService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -34,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import javax.annotation.PostConstruct;
 import javax.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
@@ -44,15 +45,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * The squad messages of the lobby socket (guild-battles.md §4, lobby.md §11, D175): open, join, leave, kick, ready, close, queue,
- * unqueue and accept. The squads are in {@link SquadBook}; here are the checks that need the guild, the settings and the sockets, the
- * pushes, and the start of a guild match for two squads: on a thread of its own, so the timer of the sockets never waits for the
- * calls of a start (MySQL, a game-server). The timer still reads the guild directory and the cards, like it does for the parties.
+ * The squad messages of the lobby socket (guild-battles.md §4, lobby.md §11, D175, D179): open, join, leave, kick, ready, close,
+ * queue (Guild War or Guild Clash), unqueue and accept. The squads are in {@link SquadBook}; here are the checks that need the guild,
+ * the settings and the sockets, the pushes, and the start of a guild match for its squads: on a thread of its own, so the timer of
+ * the sockets never waits for the calls of a start (MySQL, a game-server). The timer still reads the guild directory and the cards,
+ * like it does for the parties.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SquadService {
+
+    /** The modes with a queue of squads (D179). */
+    private static final Set<Mode> QUEUES = Collections.unmodifiableSet(EnumSet.of(Mode.GUILD_WAR, Mode.GUILD_CLASH));
 
     private final SquadBook book;
     private final Sockets sockets;
@@ -110,16 +115,16 @@ public class SquadService {
                     push(book.close(me));
                     break;
                 case "squad.queue":
-                    push(queue(me));
+                    push(queue(me, queueMode(data)));
                     break;
                 case "squad.unqueue":
                     push(book.unqueue(me));
                     break;
                 case "squad.accept":
                     long challengeId = PartyService.id(data, "challengeId");
-                    SquadBook.Pair pair = accept(me, challengeId);
+                    SquadBook.Group group = accept(me, challengeId);
                     sockets.ok(socket, rid, null); // first: the squads are STARTING then
-                    submit(pair, challengeId);
+                    submit(group, challengeId);
                     return;
                 default:
                     throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Unknown message type " + type);
@@ -174,20 +179,27 @@ public class SquadService {
         book.socketClosed(accountId, now);
     }
 
-    /** Every second: the leavers, the end of the queue hours, and the pairs of the queue, whose start is handed to the start thread. */
+    /** Every second: the leavers, the end of the queue hours, and the groups of the queues, whose start goes to the start thread. */
     void tick(Instant now) {
-        boolean queueOpen = switches.isOpen(Mode.GUILD_WAR) && settings.isQueueOpen(now);
+        Set<Mode> open = EnumSet.noneOf(Mode.class);
+        if (settings.isQueueOpen(now)) {
+            for (Mode mode : QUEUES) {
+                if (switches.isOpen(mode)) {
+                    open.add(mode);
+                }
+            }
+        }
         SquadBook.Tick tick = book.tick(now, sockets::isOnline, account -> {
             GuildDirectory.Membership m = directory.of(account);
             return m == null ? 0 : m.getGuildId();
-        }, queueOpen);
+        }, open);
         push(tick.getOutcome());
-        for (SquadBook.Pair pair : tick.getPairs()) {
-            submit(pair, null);
+        for (SquadBook.Group group : tick.getGroups()) {
+            submit(group, null);
         }
     }
 
-    /** By a leader or vice who may play guild wars: a squad of 5 (ranked or a challenge) or 10 (a challenge). */
+    /** By a leader or vice who may play guild wars: a squad of 5 (the queues or a challenge) or 10 (a challenge). */
     private SquadBook.Outcome open(long me, int size) {
         if (size != GuildWarSettings.RANKED_SIZE && size != GuildWarSettings.MAX_SIZE) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "size: " + GuildWarSettings.RANKED_SIZE + " or "
@@ -200,28 +212,38 @@ public class SquadService {
         return book.open(guild.getGuildId(), me, size, clock.instant());
     }
 
-    /** The ranked queue: squads of 5, while GUILD_WAR is on and in the hours of guild-war.open-hours. */
-    private SquadBook.Outcome queue(long me) {
+    /** squad.queue {mode}: GUILD_WAR (the ranked queue, also without a mode) or GUILD_CLASH. */
+    private static Mode queueMode(JsonNode data) {
+        JsonNode mode = data.path("mode");
+        Mode queue = mode.isMissingNode() || mode.isNull() ? Mode.GUILD_WAR : Mode.ofName(mode.asText());
+        if (queue == null || !QUEUES.contains(queue)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "mode: one of " + QUEUES);
+        }
+        return queue;
+    }
+
+    /** The queue of the mode: squads of 5, while the mode is on and in the hours of guild-war.open-hours. */
+    private SquadBook.Outcome queue(long me, Mode mode) {
         SquadBook.Snapshot squad = book.of(me);
         if (squad == null || squad.getOpener() != me) {
             throw new ApiException(HttpStatus.CONFLICT, "GUILD_SQUAD_NOT_OPENER", "Only the player who opened the squad may do this");
         }
         if (squad.getSize() != GuildWarSettings.RANKED_SIZE) {
-            throw new ApiException(HttpStatus.CONFLICT, "GUILD_SQUAD_SIZE", "Ranked guild wars are " + GuildWarSettings.RANKED_SIZE
-                    + " against " + GuildWarSettings.RANKED_SIZE + "; a squad of " + squad.getSize() + " plays challenges");
+            throw new ApiException(HttpStatus.CONFLICT, "GUILD_SQUAD_SIZE", "The queues are for squads of " + GuildWarSettings.RANKED_SIZE
+                    + "; a squad of " + squad.getSize() + " plays challenges");
         }
         Instant now = clock.instant();
-        if (!switches.isOpen(Mode.GUILD_WAR)) {
-            throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode GUILD_WAR is closed now");
+        if (!switches.isOpen(mode)) {
+            throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is closed now");
         }
         if (!settings.isQueueOpen(now)) {
-            throw new ApiException(HttpStatus.CONFLICT, "GUILD_WAR_QUEUE_CLOSED", "The ranked queue is closed at this hour");
+            throw new ApiException(HttpStatus.CONFLICT, "GUILD_WAR_QUEUE_CLOSED", "The guild queues are closed at this hour");
         }
-        return book.queue(me, matches.ratingOf(squad.getGuildId()), now);
+        return book.queue(me, mode, mode == Mode.GUILD_WAR ? matches.ratingOf(squad.getGuildId()) : 0, now);
     }
 
     /** A challenge to my guild: my squad and the challenger's, both full and ready, start a friendly guild match. */
-    private SquadBook.Pair accept(long me, long challengeId) {
+    private SquadBook.Group accept(long me, long challengeId) {
         GuildDirectory.Membership guild = player(me);
         ChallengeInfo challenge = challenges.openTo(challengeId, guild.getGuildId());
         if (!switches.isOpen(Mode.GUILD_WAR)) {
@@ -244,25 +266,26 @@ public class SquadService {
     }
 
     /**
-     * The two squads are STARTING: their phones see it, and the start thread does the rest. Whatever happens there, the squads don't
-     * stay STARTING (and the timer ends a start that hangs after 2 minutes).
+     * The squads are STARTING: their phones see it, and the start thread does the rest. Whatever happens there, the squads don't stay
+     * STARTING (and the timer ends a start that hangs after 2 minutes).
      *
-     * @param challengeId the accepted challenge, null for a ranked war
+     * @param challengeId the accepted challenge, null for a ranked war or a clash
      */
-    private void submit(SquadBook.Pair pair, Long challengeId) {
-        pushSquad(pair.getBlue());
-        pushSquad(pair.getRed());
+    private void submit(SquadBook.Group group, Long challengeId) {
+        for (SquadBook.Snapshot squad : group.getSquads()) {
+            pushSquad(squad);
+        }
         try {
             starter.execute(() -> {
                 try {
-                    start(pair, challengeId);
+                    start(group, challengeId);
                 } catch (Throwable t) { // a bug or an Error: the squads must not stay STARTING
-                    log.error("Guild war: the start of squads {} and {} broke", pair.getBlue().getSquadId(), pair.getRed().getSquadId(), t);
-                    push(book.failed(pair, Collections.<Long>emptySet(), false));
+                    log.error("Guild match: the start of squads {} broke", squadIds(group), t);
+                    push(book.failed(group, Collections.<Long>emptySet(), false));
                 }
             });
         } catch (RejectedExecutionException e) { // the lobby stops
-            push(book.failed(pair, Collections.<Long>emptySet(), true));
+            push(book.failed(group, Collections.<Long>emptySet(), true));
         }
     }
 
@@ -272,9 +295,14 @@ public class SquadService {
      * whose starters got no ticket is VOID (NO_ROOM or START_FAILED). Once the tickets are signed the match is played, whatever
      * fails after that: a phone without its match.found gets back in with /play.
      */
-    void start(SquadBook.Pair pair, Long challengeId) {
-        List<Long> starters = new ArrayList<>(pair.getBlue().getMembers());
-        starters.addAll(pair.getRed().getMembers());
+    void start(SquadBook.Group group, Long challengeId) {
+        List<Long> starters = new ArrayList<>();
+        List<GuildMatches.Side> sides = new ArrayList<>();
+        for (SquadBook.Snapshot squad : group.getSquads()) {
+            starters.addAll(squad.getMembers());
+            sides.add(new GuildMatches.Side(squad.getGuildId(), squad.getMembers()));
+        }
+        Mode mode = group.getMode();
         Map<Long, Integer> versions = new HashMap<>();
         for (Long account : starters) {
             LiveSocket socket = sockets.byAccount(account);
@@ -282,15 +310,13 @@ public class SquadService {
                 versions.put(account, socket.getGameDataVersion());
             }
         }
-        List<GuildMatches.Side> sides = Arrays.asList(new GuildMatches.Side(pair.getBlue().getGuildId(), pair.getBlue().getMembers()),
-                new GuildMatches.Side(pair.getRed().getGuildId(), pair.getRed().getMembers()));
         long[] stored = {0};
         PlayService.GuildRoom room;
         try {
-            room = play.playGuildMatch(starters, versions, new PlayService.GuildMatchStore() {
+            room = play.playGuildMatch(mode, starters, versions, new PlayService.GuildMatchStore() {
                 @Override
                 public NodeApi.Lineup store() {
-                    GuildMatches.Created created = matches.create(sides, challengeId);
+                    GuildMatches.Created created = matches.create(mode, sides, challengeId);
                     stored[0] = created.getGuildMatchId();
                     return lineup(created);
                 }
@@ -309,14 +335,14 @@ public class SquadService {
                     log.error("Guild match {}: not started, and it can't be made VOID now; the timeout does it", stored[0], again);
                 }
             }
-            failed(pair, e);
+            failed(group, e);
             return;
         }
-        SquadBook.Outcome playing = book.playing(pair, room.getGuildMatchId(), clock.instant());
-        log.info("Guild match {} ({}): squads {} and {} of guilds {} and {} in room {} on node {}", room.getGuildMatchId(),
-                challengeId == null ? "ranked" : "challenge " + challengeId,
-                pair.getBlue().getSquadId(), pair.getRed().getSquadId(), pair.getBlue().getGuildId(), pair.getRed().getGuildId(),
-                room.getRoomId(), room.getNode().getId());
+        SquadBook.Outcome playing = book.playing(group, room.getGuildMatchId(), clock.instant());
+        log.info("Guild match {} ({} {}): squads {} of guilds {} in room {} on node {}", room.getGuildMatchId(), mode,
+                challengeId == null ? "from the queue" : "challenge " + challengeId, squadIds(group),
+                group.getSquads().stream().map(SquadBook.Snapshot::getGuildId).collect(Collectors.toList()), room.getRoomId(),
+                room.getNode().getId());
         for (Map.Entry<Long, PlayAnswer> answer : room.getAnswers().entrySet()) {
             try {
                 sockets.push(answer.getKey(), "match.found", answer.getValue()); // first: the phones connect at once
@@ -331,7 +357,7 @@ public class SquadService {
         }
     }
 
-    private void failed(SquadBook.Pair pair, RuntimeException e) {
+    private void failed(SquadBook.Group group, RuntimeException e) {
         List<Long> notReady = Collections.emptyList();
         String code;
         String message;
@@ -344,21 +370,24 @@ public class SquadService {
             code = ((ApiException) e).getCode();
             message = e.getMessage();
         } else {
-            log.error("Guild war: the start of squads {} and {} failed", pair.getBlue().getSquadId(), pair.getRed().getSquadId(), e);
+            log.error("Guild match: the start of squads {} failed", squadIds(group), e);
             code = "PLAY_UNAVAILABLE";
             message = "The guild match can't be started now. Try again in a few seconds";
         }
-        log.info("Guild war: squads {} and {} can't start: {} {}", pair.getBlue().getSquadId(), pair.getRed().getSquadId(), code,
-                message);
-        SquadBook.Outcome back = book.failed(pair, new HashSet<>(notReady), !notReady.isEmpty());
-        for (SquadBook.Snapshot squad : new SquadBook.Snapshot[] {pair.getBlue(), pair.getRed()}) { // the reason, then the squads
+        log.info("Guild match: squads {} can't start: {} {}", squadIds(group), code, message);
+        SquadBook.Outcome back = book.failed(group, new HashSet<>(notReady), !notReady.isEmpty());
+        for (SquadBook.Snapshot squad : group.getSquads()) { // the reason, then the squads
             List<Long> own = new ArrayList<>(notReady);
             own.retainAll(squad.getMembers());
-            boolean other = own.isEmpty() && !notReady.isEmpty(); // only the other guild's players can't play: none of them named
+            boolean other = own.isEmpty() && !notReady.isEmpty(); // only other guilds' players can't play: none of them named
             sockets.push(squad.getMembers(), "squad.failed", new Failed(code,
-                    other ? "Players of the other guild can't play now" : message, own));
+                    other ? "Players of another guild can't play now" : message, own));
         }
         push(back);
+    }
+
+    private static List<Long> squadIds(SquadBook.Group group) {
+        return group.getSquads().stream().map(SquadBook.Snapshot::getSquadId).collect(Collectors.toList());
     }
 
     private static NodeApi.Lineup lineup(GuildMatches.Created created) {
@@ -405,11 +434,12 @@ public class SquadService {
             CardInfo card = found.get(member);
             members.add(new Member(card != null ? card : CardInfo.unknown(member), squad.getReady().contains(member)));
         }
-        return new SquadInfo(squad.getSquadId(), squad.getGuildId(), squad.getOpener(), squad.getSize(), squad.getState(), members,
-                squad.getQueuedAt(), squad.getGuildMatchId(), squad.getCreatedAt());
+        return new SquadInfo(squad.getSquadId(), squad.getGuildId(), squad.getOpener(), squad.getSize(), squad.getState(),
+                squad.getMode() == null ? null : squad.getMode().name(), members, squad.getQueuedAt(), squad.getGuildMatchId(),
+                squad.getCreatedAt());
     }
 
-    /** squad {squadId, guildId, opener, size, state, members [{card, ready}], queuedAt, guildMatchId, createdAt}. */
+    /** squad {squadId, guildId, opener, size, state, mode, members [{card, ready}], queuedAt, guildMatchId, createdAt}. */
     @Value
     public static class SquadInfo {
         long squadId;
@@ -418,6 +448,8 @@ public class SquadService {
         int size;
         /** FORMING, QUEUED, STARTING or PLAYING. */
         String state;
+        /** The queue or the match: GUILD_WAR or GUILD_CLASH; null while FORMING. */
+        String mode;
         List<Member> members;
         /** Only while QUEUED. */
         Instant queuedAt;

@@ -295,7 +295,7 @@ by place are the lobby's (`guild-battles.md` §2–§6, step 4h part 4).
 | Places | every final life (also an empty one and that of a player who left) has `match.place` and `match.teamScore`, the points of its side: the winner is 1st; every other side comes after the winner and the sides ahead of it, a side still in ahead of a side that is out, else more points ahead, so sides alike share a place (1, 2, 2, 4). After `VOID` or `DRAIN`: no place |
 | Counted | as in §9: a played match that isn't friendly |
 | Protocol | mode 8; `ModeState.teams`: the sides of the lineup, `score` = points; `ModeState.goal` = 100; `ModeState.dominators`: the centre. No new message, the game data version stays |
-| Switch | `mode.GUILD_CLASH.enabled` (starts at 0): the lobby opens clashes only from part 4 on, and only while it is on |
+| Switch | `mode.GUILD_CLASH.enabled` (starts at 0): the lobby's clash queue (step 4h part 4, D179, `lobby.md` §11) is open only while it is on |
 
 **As built (step 4h part 3, D178)**: `ModeRules.Clash` and its checks (also `domination.holdAllSeconds` 0 only in Guild Clash),
 `mode/Dominators` (the dominators of Domination and of the centre, taken out of `DominationMode`; `release` for a side that is

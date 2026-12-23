@@ -1,8 +1,9 @@
 # Results, Statistics and Leaderboards
 
-Status: **v1.6** (2026-12-23, R31, R33, R35, D117, D118, D133, D134, D171–D174), **built in step 2e** of Phase 2, matches in step 4e,
-`MatchRecorded` and the guild tags (§6) in step 4f, guild matches in step 4g. Service `ranking-service`, port 8130, database
-`tanio_ranking`. Where results come from: `realtime-and-rooms.md` §9. Columns: `backend/ranking-service/db/schema.sql`.
+Status: **v1.7** (2026-12-23, R31, R33, R35, D117, D118, D133, D134, D171–D174, D179), **built in step 2e** of Phase 2, matches in
+step 4e, `MatchRecorded` and the guild tags (§6) in step 4f, guild matches in step 4g, the places of a Guild Clash in step 4h. Service
+`ranking-service`, port 8130, database `tanio_ranking`. Where results come from: `realtime-and-rooms.md` §9. Columns:
+`backend/ranking-service/db/schema.sql`.
 
 **In one sentence**: ranking-service keeps every life that was played, counts statistics and boards from it, and tells
 player-service what each player gets.
@@ -208,7 +209,7 @@ transaction, the player locked first:
 | Player | `GET /api/v1/me/match-results?cursor=&limit=` | own matches of the last 35 days, newest first (§11) |
 | Admin | `GET /api/v1/admin/ranking/players/{id}/results?cursor=` | the lives with node, room, killer, match id, the items used and arrival time; empty final lives too |
 | Admin | `GET /api/v1/admin/ranking/players/{id}/match-results?cursor=` | the player's matches, as the player sees them |
-| Admin | `GET /api/v1/admin/ranking/matches/{matchId}` | one match: node, room, start, end, reason, winner, counted, arrival, and every player (team, guild, won, qualified, score, kills, seconds). 400 `VALIDATION_FAILED` for a broken id, 404 `MATCH_NOT_FOUND` |
+| Admin | `GET /api/v1/admin/ranking/matches/{matchId}` | one match: node, room, start, end, reason, winner, counted, arrival, and every player (team, guild, won, qualified, score, kills, seconds; in a Guild Clash its side's place and points). 400 `VALIDATION_FAILED` for a broken id, 404 `MATCH_NOT_FOUND` |
 | Admin | `POST /api/v1/admin/ranking/players/{id}/clear-boards` | `{reason}`: deletes the player's board entries of all periods |
 | Admin | status, settings, dead events | the common admin endpoints of every service (`administration.md` §4.1) |
 | Game-server | `POST /internal/results` | §3 |
@@ -257,18 +258,19 @@ part** (`realtime-and-rooms.md` §9): match id, start, end, end reason (`GOAL`, 
 `VOID`), winner (0 = none), `counted`, the team, and the kills, exp earned and active seconds of all the player's lives of the match,
 `qualified` and `won`, `players`: how many final lives the match has (1–255, step 4f, D172; empty from an older game-server: the
 life counts, the lobby gets nothing for the match), and `guildMatchId` in a guild match (step 4g, D174; `match_result.guild_match_id`).
-A Guild Clash part also has `place` and `teamScore` (step 4h part 3, D178): ranking checks them (`MatchPart.problem`); storing
-them and passing them on comes in part 4.
+A Guild Clash part also has `place` and `teamScore` (step 4h part 3, D178): ranking checks them (`MatchPart.problem`), stores them
+in `match_participant.place` and `team_score` and passes them on in `MatchRecorded` (step 4h part 4, D179; change file
+`2026-12-23_match_places.sql`); empty in every other mode.
 `LifeResult.problem` takes a match part only with `MATCH_END`.
 
 | Step | What ranking does, in the transaction of the life (§3) |
 |---|---|
 | `match_result` | stored once per match id (`INSERT … ON DUPLICATE KEY UPDATE match_id = match_id`, nothing changes): the first final life writes it, `received_at` is its arrival |
-| `match_participant` | one row per final life: team, guild, `won` (empty for a draw), `qualified`, score = exp earned, kills, seconds, the match's end |
+| `match_participant` | one row per final life: team, guild, `won` (empty for a draw), `qualified`, score = exp earned, kills, seconds, the match's end; in a Guild Clash its side's place and points |
 | `player_stats` | `wins` + 1 for a qualified win; an empty final life adds no game |
 | Boards | `wins` + 1 in the 4 periods for a qualified win; an empty final life writes no score; a life of a friendly guild match (`LifeResult.friendly`) writes nothing (D174) |
 | `ResultRecorded` | carries `qualified` and `won`: the win bonus of player-service (§7), the match quests (`liveops.md` §2), the guild exp per win (`guild.md` §7.1); and `friendly` for every life of a friendly guild match, which no quest counts (D174) |
-| `MatchRecorded` | step 4f (D172): when the stored final lives of a counted match (from step 4g also of any guild match, with its `guildMatchId`, D174) reach its `players`, one event to the lobby with the match id as event id: mode, end, end reason, winner and each participant's account, team, guild, `won`, `qualified`, kills and seconds; the guild stats and treasury (`guild.md` §3). The insert of `match_result` holds that row's lock until the commit, so of two final lives at the same moment the second one counts both |
+| `MatchRecorded` | step 4f (D172): when the stored final lives of a counted match (from step 4g also of any guild match, with its `guildMatchId`, D174) reach its `players`, one event to the lobby with the match id as event id: mode, end, end reason, winner and each participant's account, team, guild, `won`, `qualified`, kills and seconds (in a Guild Clash also `place` and `teamScore`, 4h); the guild stats and treasury (`guild.md` §3). The insert of `match_result` holds that row's lock until the commit, so of two final lives at the same moment the second one counts both |
 
 `GET /me/match-results` lists for each match: id, mode, start, end, end reason, winner, `counted`, the team, the outcome (`WON`,
 `LOST`, `DRAW`, or `NONE` for a match that was stopped or not played: `DRAIN`, `VOID`), `qualified`, score, kills and seconds. The outcome says who won also
