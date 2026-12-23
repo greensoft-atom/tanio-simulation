@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +26,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 /**
- * What the contests (module contest, D184) read of the guilds: the order of a season, the guild matches of a season, members and
- * badges. Reads only, in the caller's transaction if it has one; the treasury income is {@link GuildTreasury#contestPrize}.
+ * What the contests (module contest, D184, D185) read of the guilds: the order of a season, the guild matches of a season, members,
+ * badges, active guilds. Reads only, in the caller's transaction if it has one, except {@link #lockForPoints} (the guild's lock for the
+ * counting of points events); the treasury income is {@link GuildTreasury#contestPrize}.
  */
 @Service
 @RequiredArgsConstructor
@@ -77,6 +79,23 @@ public class GuildsForContests {
     /** The guild's starters who played a rated guild match that FINISHED in [from, to). */
     public List<Long> ratedPlayers(long guildId, Instant from, Instant to) {
         return matches.ratedPlayersOf(guildId, from, to).stream().map(Number::longValue).collect(Collectors.toList());
+    }
+
+    /**
+     * For a points event (D185): locks the guild's row (as the guild exp does for the same life) and says whether the player's life
+     * counts for it: an active guild of at least this level, and the player a member of it since joinedBy and still.
+     */
+    public boolean lockForPoints(long guildId, long accountId, Instant joinedBy, int minLevel) {
+        Guild guild = guilds.lockById(guildId).filter(Guild::isActive).orElse(null);
+        if (guild == null || guild.getLevel() < minLevel) {
+            return false;
+        }
+        return members.findById(accountId).filter(m -> m.getGuildId() == guildId && !m.getJoinedAt().isAfter(joinedBy)).isPresent();
+    }
+
+    /** Which of these guilds are active. */
+    public Set<Long> activeOf(Collection<Long> guildIds) {
+        return guilds.findAllById(guildIds).stream().filter(Guild::isActive).map(Guild::getId).collect(Collectors.toSet());
     }
 
     /** The guild of a player, if it is in one. */

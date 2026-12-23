@@ -7,6 +7,8 @@ import io.tanio.common.error.ApiException;
 import io.tanio.lobby.contest.domain.Contest;
 import io.tanio.lobby.contest.domain.ContestEntry;
 import io.tanio.lobby.contest.domain.ContestEntryRepository;
+import io.tanio.lobby.contest.domain.ContestMemberScore;
+import io.tanio.lobby.contest.domain.ContestMemberScoreRepository;
 import io.tanio.lobby.contest.domain.ContestPrize;
 import io.tanio.lobby.contest.domain.ContestPrizeRepository;
 import io.tanio.lobby.contest.domain.ContestPrizes;
@@ -33,15 +35,18 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
- * The contests for the players (guild-battles.md §5, D184): the list (running, coming, the last 10 ended) and one contest with its
- * rules, prizes, standings and my guild. Drafts are nobody's business but the admin's. The order of a running season is read at most
- * every 30 s per lobby (it reads every season row), and gives my guild's place too, also beyond the first 100.
+ * The contests for the players (guild-battles.md §5, D184, D185): the list (running, coming, the last 10 ended) and one contest with
+ * its rules, prizes, standings, my guild and (a points event) my points. Drafts are nobody's business but the admin's. The order of a
+ * running season is read at most every 30 s per lobby (it reads every season row), and gives my guild's place too, also beyond the
+ * first 100.
  */
 @Service
 @RequiredArgsConstructor
 public class ContestViews {
 
     static final Duration FRESH = Duration.ofSeconds(30);
+    /** The first 100 of a running points event are read again after this time. */
+    static final Duration POINTS_FRESH = Duration.ofSeconds(10);
     static final int ENDED = 10;
     private static final List<ContestStatus> OPEN = Arrays.asList(ContestStatus.REGISTRATION, ContestStatus.RUNNING,
             ContestStatus.CLOSING);
@@ -50,6 +55,7 @@ public class ContestViews {
     private final ContestRepository contests;
     private final ContestEntryRepository entries;
     private final ContestPrizeRepository prizes;
+    private final ContestMemberScoreRepository scores;
     private final GuildsForContests guilds;
     private final Contests admin;
     private final ContestEngine engine;
@@ -59,6 +65,8 @@ public class ContestViews {
     private final Clock clock;
     /** The order of a running season by its key, with its time and the minimum of wars it was read with. */
     private final Map<String, SeasonOrder> orders = new ConcurrentHashMap<>();
+    /** The standings of a running points event by its id, with their time. */
+    private final Map<Long, PointsTop> tops = new ConcurrentHashMap<>();
 
     /** A contest in a list. */
     @Value
@@ -95,15 +103,20 @@ public class ContestViews {
         List<ContestStanding> standings;
         /** Null without a guild, before the contest counts and after a cancel. */
         MyGuild myGuild;
+        /** A points event: my points, for the guild of my first points (0 before them); else null. */
+        Long myPoints;
     }
 
     /** My guild in a contest. */
     @Value
     public static class MyGuild {
         long guildId;
-        /** Null while it isn't placed (a season: fewer ranked wars than needed). */
+        /**
+         * Null while it isn't placed (a season: fewer ranked wars than needed; a points event: no points). A running points event beyond
+         * the first 100: counted among all guilds with more points, also those that are gone.
+         */
         Integer place;
-        /** A season: its season rating, 0 without one. */
+        /** A season: its season rating, 0 without one; a points event: the points of its best members. */
         long points;
         Integer rankedWars;
         GuildTier tier;
@@ -117,6 +130,12 @@ public class ContestViews {
         /** Boxes for its members who took part (a season: who played a rated war in it). */
         boolean box;
         Instant paidAt;
+    }
+
+    @Value
+    private static class PointsTop {
+        Instant readAt;
+        List<ContestStanding> rows;
     }
 
     @Value
@@ -151,17 +170,23 @@ public class ContestViews {
             }
             List<ContestStanding> standings = Collections.emptyList();
             MyGuild mine = null;
-            if (c.getType() == ContestType.SEASON && c.getStatus() == ContestStatus.RUNNING) {
+            boolean running = c.getStatus() == ContestStatus.RUNNING;
+            boolean closed = c.getStatus() == ContestStatus.CLOSING || c.getStatus() == ContestStatus.FINISHED;
+            Long guildId = running || closed ? guilds.guildOf(me).orElse(null) : null;
+            if (c.getType() == ContestType.SEASON && running) {
                 List<SeasonRow> order = seasonOrder(c.getSeasonKey());
                 standings = admin.seasonStandings(c, order);
-                Long guildId = guilds.guildOf(me).orElse(null);
                 mine = guildId == null ? null : inSeason(c, order, guildId);
-            } else if (c.getType() == ContestType.SEASON && c.getStatus() != ContestStatus.CANCELLED) {
+            } else if (c.getType() == ContestType.POINTS && running) {
+                standings = pointsTop(c);
+                mine = guildId == null ? null : inPoints(c, standings, guildId);
+            } else if (c.getType() != ContestType.TOURNAMENT && closed) {
                 standings = admin.placed(c);
-                Long guildId = guilds.guildOf(me).orElse(null);
                 mine = guildId == null ? null : placed(c, guildId);
             }
-            return new ContestView(card(c), json.tree(c.getRules()), json.tree(c.getPrizes()), standings, mine);
+            Long myPoints = c.getType() != ContestType.POINTS ? null
+                    : scores.findById(new ContestMemberScore.Key(c.getId(), me)).map(ContestMemberScore::getPoints).orElse(0L);
+            return new ContestView(card(c), json.tree(c.getRules()), json.tree(c.getPrizes()), standings, mine, myPoints);
         });
     }
 
@@ -187,6 +212,22 @@ public class ContestViews {
         return rows;
     }
 
+    /**
+     * The first 100 of a running points event, read again after {@link #POINTS_FRESH}: an index read, but players may look often. Two
+     * requests at once may both read it; that's cheap.
+     */
+    private List<ContestStanding> pointsTop(Contest c) {
+        Instant now = clock.instant();
+        PointsTop cached = tops.get(c.getId());
+        if (cached != null && now.isBefore(cached.getReadAt().plus(POINTS_FRESH))) {
+            return cached.getRows();
+        }
+        List<ContestStanding> rows = Collections.unmodifiableList(admin.pointsStandings(c));
+        tops.values().removeIf(t -> !now.isBefore(t.getReadAt().plus(POINTS_FRESH))); // events that nobody looks at any more
+        tops.put(c.getId(), new PointsTop(now, rows));
+        return rows;
+    }
+
     private boolean fresh(SeasonOrder order) {
         return order != null && clock.instant().isBefore(order.getReadAt().plus(FRESH)) && order.getMinWars() == settings.seasonMinWars();
     }
@@ -208,15 +249,33 @@ public class ContestViews {
                 null);
     }
 
+    /** A running points event: the place among the first 100, else counted (see {@link MyGuild#place}). */
+    private MyGuild inPoints(Contest c, List<ContestStanding> top, long guildId) {
+        for (ContestStanding s : top) {
+            if (s.getGuild().getGuildId() == guildId) {
+                return new MyGuild(guildId, s.getPlace(), s.getPoints(), null, null, null, s.getTreasuryBlue(), s.isBox(), null);
+            }
+        }
+        long points = entries.findById(new ContestEntry.Key(c.getId(), guildId)).map(ContestEntry::getPoints).orElse(0L);
+        if (points <= 0) {
+            return new MyGuild(guildId, null, 0, null, null, null, 0, false, null);
+        }
+        int place = (int) (entries.countByContestIdAndPointsGreaterThan(c.getId(), points)
+                + entries.countByContestIdAndPointsAndGuildIdLessThan(c.getId(), points, guildId)) + 1;
+        ContestPrizes rules = ContestPrizes.read(json.tree(c.getPrizes()), c.getType());
+        return new MyGuild(guildId, place, points, null, null, null, rules.blue(place, null), rules.getBox() != null, null);
+    }
+
     private MyGuild placed(Contest c, long guildId) {
         ContestEntry entry = entries.findById(new ContestEntry.Key(c.getId(), guildId)).orElse(null);
         if (entry == null || entry.getFinalPlace() == null) {
-            return new MyGuild(guildId, null, 0, null, null, null, 0, false, null);
+            return new MyGuild(guildId, null, entry == null ? 0 : entry.getPoints(), null, null, null, 0, false, null);
         }
         ContestPrize prize = prizes.findById(new ContestPrize.Key(c.getId(), guildId)).orElse(null);
-        SeasonRow row = guilds.seasonRows(c.getSeasonKey(), Collections.singletonList(guildId)).get(guildId);
+        boolean isSeason = c.getType() == ContestType.SEASON;
+        SeasonRow row = isSeason ? guilds.seasonRows(c.getSeasonKey(), Collections.singletonList(guildId)).get(guildId) : null;
         return new MyGuild(guildId, entry.getFinalPlace(), entry.getPoints(), row == null ? null : row.getRankedWars(),
-                GuildTier.of((int) entry.getPoints()), null, prize == null ? 0 : prize.getTreasuryBlue(),
+                isSeason ? GuildTier.of((int) entry.getPoints()) : null, null, prize == null ? 0 : prize.getTreasuryBlue(),
                 prize != null && prize.getBoxReward() != null, prize == null ? null : prize.getPaidAt());
     }
 

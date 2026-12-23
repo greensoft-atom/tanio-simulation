@@ -1,6 +1,7 @@
 package io.tanio.common.events;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import lombok.Value;
 
@@ -24,4 +25,9 @@ public class SystemNewsRequested {
     Instant publishAt;
     /** Empty: never. */
     Instant expireAt;
+    /**
+     * The keys of earlier posts that end when this one arrives (their expireAt becomes now), like contest-12-open with the cancel of
+     * contest 12; also when this post exists already. Empty or null (older events): none.
+     */
+    List<String> ends;
 }

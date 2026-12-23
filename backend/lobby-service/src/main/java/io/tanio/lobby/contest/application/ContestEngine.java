@@ -10,6 +10,7 @@ import io.tanio.common.events.Outbox;
 import io.tanio.lobby.contest.domain.Contest;
 import io.tanio.lobby.contest.domain.ContestEntry;
 import io.tanio.lobby.contest.domain.ContestEntryRepository;
+import io.tanio.lobby.contest.domain.ContestMemberScoreRepository;
 import io.tanio.lobby.contest.domain.ContestPrize;
 import io.tanio.lobby.contest.domain.ContestPrizeRepository;
 import io.tanio.lobby.contest.domain.ContestPrizes;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
@@ -37,6 +39,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -46,7 +49,8 @@ import org.springframework.stereotype.Service;
  * <ol>
  * <li>while contests are on, the SEASON contest of the running season is made (season_key is unique)</li>
  * <li>a RUNNING contest whose end has come closes: its places and one prize row per placed guild, with CLOSING, in one transaction.
- *     A season waits until no guild match made before its end is open (its result may still count), at most close-after-minutes</li>
+ *     A season waits until no guild match made before its end is open (its result may still count), at most close-after-minutes; a
+ *     points event closes 10 min after its window</li>
  * <li>prize rows, at most 200 a run, one transaction each: the treasury income (reason CONTEST), a box event per player who took
  *     part, notify CONTEST_PRIZE to the guild's members; a guild that is gone gets nothing; paid_at in both cases</li>
  * <li>a CLOSING contest without unpaid rows: FINISHED, with the news post of its first three</li>
@@ -61,10 +65,13 @@ public class ContestEngine {
     static final String PRIZE_NOTICE = "CONTEST_PRIZE";
     private static final int PRIZE_ROWS = 200;
     private static final int CONTESTS = 10;
+    /** A points event closes this long after its window: results of matches that ended inside it may still be on their way. */
+    static final Duration POINTS_CLOSE_AFTER = Duration.ofMinutes(10);
 
     private final ContestRepository contests;
     private final ContestEntryRepository entries;
     private final ContestPrizeRepository prizes;
+    private final ContestMemberScoreRepository scores;
     private final GuildsForContests guilds;
     private final GuildTreasury treasury;
     private final ContestSettings settings;
@@ -127,12 +134,14 @@ public class ContestEngine {
 
     /** @return the contests that closed now (CLOSING) */
     public int closeDue(Instant now) {
+        List<Contest> due = new ArrayList<>(contests.findByTypeAndStatusAndEndsAtLessThanEqualOrderByEndsAt(ContestType.SEASON,
+                ContestStatus.RUNNING, now, PageRequest.of(0, CONTESTS)));
+        due.addAll(contests.findByTypeAndStatusAndEndsAtLessThanEqualOrderByEndsAt(ContestType.POINTS, ContestStatus.RUNNING,
+                now.minus(POINTS_CLOSE_AFTER), PageRequest.of(0, CONTESTS)));
         int closed = 0;
-        List<Contest> due = contests.findByTypeAndStatusAndEndsAtLessThanEqualOrderByEndsAt(ContestType.SEASON, ContestStatus.RUNNING,
-                now, PageRequest.of(0, CONTESTS));
         for (Contest c : due) {
             try {
-                if (closeSeason(c, now)) {
+                if (c.getType() == ContestType.SEASON ? closeSeason(c, now) : closePoints(c, now)) {
                     closed++;
                 }
             } catch (RuntimeException e) {
@@ -172,6 +181,37 @@ public class ContestEngine {
             contest.closing();
             log.info("Contest {} ({}): CLOSING, {} guilds placed{}", contest.getId(), contest.getSeasonKey(), rows.size(),
                     late ? ", " + settings.closeAfter().toMinutes() + " min after its end" : "");
+            return true;
+        });
+    }
+
+    /**
+     * The close of a points event (§5.2), {@link #POINTS_CLOSE_AFTER} after its window, so late results still count: the active
+     * guilds with points, by points, then the guild id; a guild that is gone is out. Each placed guild gets its place's blue gems and
+     * the box of the contest if it has one. The lock waits for the counting that runs now (it reads the status with a shared lock).
+     */
+    private boolean closePoints(Contest c, Instant now) {
+        return transactions.run(() -> {
+            Contest contest = contests.lockById(c.getId()).orElseThrow(IllegalStateException::new);
+            if (contest.getStatus() != ContestStatus.RUNNING) {
+                return false;
+            }
+            ContestPrizes rules = ContestPrizes.read(json.tree(contest.getPrizes()), ContestType.POINTS);
+            String box = rules.getBox() == null ? null : rules.getBox().toJson().toString();
+            List<ContestEntry> all = entries.findByContestIdAndPointsGreaterThanOrderByPointsDescGuildIdAsc(contest.getId(), 0,
+                    Pageable.unpaged());
+            Set<Long> active = guilds.activeOf(all.stream().map(ContestEntry::getGuildId).collect(Collectors.toList()));
+            List<ContestPrize> rows = new ArrayList<>();
+            for (ContestEntry e : all) {
+                Integer place = active.contains(e.getGuildId()) ? rows.size() + 1 : null;
+                e.closed(place);
+                if (place != null) {
+                    rows.add(ContestPrize.of(contest.getId(), e.getGuildId(), place, rules.blue(place, null), box));
+                }
+            }
+            prizes.saveAll(rows);
+            contest.closing();
+            log.info("Contest {} (points): CLOSING, {} guilds placed, {} gone", contest.getId(), rows.size(), all.size() - rows.size());
             return true;
         });
     }
@@ -230,12 +270,18 @@ public class ContestEngine {
         return true;
     }
 
-    /** Who took part: in a season the guild's starters who played a rated war that ended in it. */
+    /**
+     * Who took part: in a season the guild's starters who played a rated war that ended in it; in a points event the players with
+     * points for the guild (also one who left it since).
+     */
     private List<Long> playersOf(Contest contest, long guildId) {
-        if (contest.getType() != ContestType.SEASON) {
-            return new ArrayList<>(); // points events and tournaments: steps 5e and 5f
+        if (contest.getType() == ContestType.SEASON) {
+            return guilds.ratedPlayers(guildId, contest.getStartsAt(), contest.getEndsAt());
         }
-        return guilds.ratedPlayers(guildId, contest.getStartsAt(), contest.getEndsAt());
+        if (contest.getType() == ContestType.POINTS) {
+            return scores.accountsOf(contest.getId(), guildId).stream().map(Number::longValue).collect(Collectors.toList());
+        }
+        return new ArrayList<>(); // tournaments: step 5f
     }
 
     /** @return the contests that ended now (FINISHED) */

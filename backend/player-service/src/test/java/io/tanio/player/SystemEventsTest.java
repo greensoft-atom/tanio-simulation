@@ -54,6 +54,23 @@ class SystemEventsTest extends ApiTest {
         assertThat(events(systemNews(key + "w", "EVENT", "{'en': 'A'}", "{'en': 'B'}", null, past)).getBody().get("refused"))
                 .as("it came after its end: done, not shown").isEmpty();
         assertThat(count("news WHERE source_key = ?", key + "w")).isZero();
+
+        String open = event(-NEXT_CONTEST.incrementAndGet(), "SystemNewsRequested", "{'sourceKey': '" + key + "-open',"
+                + " 'category': 'EVENT', 'title': {'en': 'A weekend'}, 'body': {'en': 'Points'}, 'pinned': false, 'publishAt': null,"
+                + " 'expireAt': null}");
+        String cancel = event(-NEXT_CONTEST.incrementAndGet(), "SystemNewsRequested", "{'sourceKey': '" + key + "-cancel',"
+                + " 'category': 'EVENT', 'title': {'en': 'Cancelled'}, 'body': {'en': 'No prizes'}, 'pinned': false, 'publishAt': null,"
+                + " 'expireAt': null, 'ends': ['" + key + "-open', 'no-such-key']}");
+        assertThat(events(open).getBody().get("refused")).isEmpty();
+        assertThat(count("news WHERE source_key = ? AND expire_at IS NULL", key + "-open")).isEqualTo(1);
+        assertThat(events(cancel).getBody().get("refused")).as("a key that isn't there ends nothing").isEmpty();
+        assertThat(count("news WHERE source_key = ? AND expire_at <= ?", key + "-open", clock.instant())).as("ended by the cancel")
+                .isEqualTo(1);
+        assertThat(count("news WHERE source_key = ? AND expire_at IS NULL", key + "-cancel")).isEqualTo(1);
+        news.readAgain();
+        JsonNode shown = send(MockMvcRequestBuilders.get("/api/v1/news"), null).getBody();
+        assertThat(shown.get("items")).noneMatch(n -> n.get("title").asText().equals("A weekend"))
+                .anyMatch(n -> n.get("title").asText().equals("Cancelled"));
     }
 
     @Test

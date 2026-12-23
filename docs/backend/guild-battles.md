@@ -163,14 +163,14 @@ DRAFT → REGISTRATION (tournament) → RUNNING → CLOSING → FINISHED
 
 | Rule | Value |
 |---|---|
-| Switch | `contest.enabled` (0 at the start): while 0 no contest is made or published (`CONTEST_OFF`); contests already running go on to their end. The seasons in the guild data (§5.1) don't depend on it |
+| Switch | `contest.enabled` (0 at the start): while 0 the lobby makes no season contest and nothing is published (`CONTEST_OFF`; drafts can be made, step 5e); contests already running go on to their end. The seasons in the guild data (§5.1) don't depend on it |
 | Who | the admin makes points events and tournaments (`DRAFT`, then `publish`); the lobby makes the season contest itself |
 | Prizes | `contest.prizes` JSON: blue gems per place (`places`, a list) and per tier (season), and an optional `box` (a reward as in `liveops.md` §3) with `boxDays` (14). Checked when it is saved |
 | News | system posts with the keys `contest-<id>-open` (publish), `-cancel` and `-end`; the aggregate is minus the contest id (D181) |
 | Players | `GET /social/contests` (running, coming and the last 10 ended) and `GET /social/contests/{id}` (rules, prizes, standings or bracket, my guild) |
 | Admin | `GET`, `POST /contests` · `PUT /contests/{id}` (a draft: everything; running: name and prizes) · `POST /contests/{id}/publish` · `…/cancel` (no prizes) · `GET /contests/{id}/standings`; tournaments also `POST /contests/{id}/bracket/{round}/{slot}/decide` · `…/replay` (`administration.md` §4.5) |
 | Pushes | `notify` with `CONTEST_*` kinds to the guilds that take part; broad news as system posts |
-| Schema | `contest_entry`: the index `(contest_id, points)`; `contest_bracket`: `status` (`WAITING`, `DUE`, `PLAYING`, `DECIDED`) and `decided_at` (a decided slot without a winner: both out); `contest_prize` stays one row per guild (the season's tier and top-10 prizes added up) |
+| Schema | `contest_entry`: the index `(contest_id, points)` (in 5e `(contest_id, points DESC, guild_id)`); `contest_bracket`: `status` (`WAITING`, `DUE`, `PLAYING`, `DECIDED`) and `decided_at` (a decided slot without a winner: both out); `contest_prize` stays one row per guild (the season's tier and top-10 prizes added up) |
 
 **As built (step 5d part 1, D184)**: the engine, the season contest, the admin endpoints and the admin page's Contests screen.
 Part 2 adds the player endpoints (below).
@@ -243,6 +243,18 @@ Example: "Domination weekend: most kills by guild members, Friday to Sunday".
 | Guild points | `contest_entry.points` = the sum of its `topMembers` best members, written again with each result of the guild under the lock of its `contest_entry` row |
 | The close | 10 min after the window: the active guilds placed by points, then the guild id; prizes by place (§6: 5,000 · 3,000 · 2,000 · 1,000 for 4th–10th); a box for every member with points of a placed guild |
 | Publish | `DRAFT` → `RUNNING` (counting only inside the window) with the news post `contest-<id>-open`; cancel: no prizes |
+
+**As built (step 5e, D185)**:
+
+| Part | As built |
+|---|---|
+| Admin | `POST /contests {type: POINTS, name, rules, prizes?, minGuildLevel?, startsAt, endsAt, reason}` makes a draft, also while contests are off (only the publish needs the switch); without prizes the default ones (§6), level 1 to 20. `PUT` changes all of a draft, of a published contest only the name and prizes (`CONTEST_NOT_DRAFT`); the same window sent again isn't checked. `POST /contests/{id}/publish` (`CONTEST_OFF`, `CONTEST_NOT_DRAFT`, a window that is over) moves a start that isn't 10 s ahead to the next whole minute after that, so every guild has the whole window and the post shows it (`administration.md` §4.5); the admin page has the form and the button |
+| Rules | `modes` (each once), `perKill`, `perWin`, `perThousandScore` 0 to 10,000 each and not all 0, `topMembers` 1 to 50 (10); unknown parts are refused with their name |
+| A result | in the transaction of `ResultRecorded`, after the guild exp: for each running points event (the list is read again after 10 s: only its id, window, level and rules) whose modes and window have the life. The guild row is locked (the lock of the guild exp) and the player and the level checked under it (a life that brings the guild to the level counts); then the contest's status is read with a shared lock, so a close or cancel waits for the counting that runs and none counts after them. A contest whose rules can't be read is skipped with an error in the log, so the guild exp of the life goes on. One life gives at most 1,000,000,000 points |
+| Points | `contest_member_score` gets the points of the life for the guild of the player's first points (`INSERT … ON DUPLICATE KEY UPDATE`, for another guild nothing changes); `contest_entry.points` is the sum of its `topMembers` best, written again under the guild's lock (not the entry row's: with the guild's, two lives of a guild never cross) |
+| Standings | running: the first 100 active guilds by points, then the guild id, with the prize of each place, read in the order of the index `(contest_id, points DESC, guild_id)` (change file `2026-12-23_contest_entry_order.sql`) and kept 10 s for the players; my guild beyond the first 100 is counted among all guilds with more points (gone ones too, so it may be a little lower); `myPoints` of the player. From the close: the places as written |
+| The close | 10 min after the window (`ContestEngine`, one transaction): the active guilds with points get their places, a guild that is gone is `OUT`; one prize row per placed guild; the box for every player with points for it (also one who left it since). Then the pay and the end as for a season (§5): `notify CONTEST_PRIZE`, the news post `contest-<id>-end` with the first three, or "No guild was placed." |
+| Cancel | no prizes; the post `contest-<id>-cancel` ends the post of the start (`ends`, `liveops.md` §4). A name changed after the publish isn't in the post of the start |
 
 ### 5.3 Tournament
 

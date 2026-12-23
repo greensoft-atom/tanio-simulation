@@ -50,6 +50,12 @@ public class ContestPrizes {
                 Collections.unmodifiableMap(tiers), null, DEFAULT_BOX_DAYS);
     }
 
+    /** The default prizes of a points event (§6): 5,000, 3,000, 2,000, then 1,000 to the 10th; no box. */
+    public static ContestPrizes pointsDefault() {
+        return new ContestPrizes(Arrays.asList(5_000L, 3_000L, 2_000L, 1_000L, 1_000L, 1_000L, 1_000L, 1_000L, 1_000L, 1_000L),
+                Collections.emptyMap(), null, DEFAULT_BOX_DAYS);
+    }
+
     /**
      * Reads and checks the format above; anything else is refused, so a typing mistake is seen when the contest is saved, not when a
      * guild gets nothing. player-service checks the box again when it makes the boxes.

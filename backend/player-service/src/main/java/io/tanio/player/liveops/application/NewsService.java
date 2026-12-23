@@ -105,7 +105,7 @@ public class NewsService {
 
     /**
      * A post of a service (D181), published at once or at its time, in the transaction of the event inbox: once per source key, so
-     * the same event again (or another one with its key) changes nothing.
+     * the same event again (or another one with its key) changes nothing. The posts of its {@code ends} keys end now (D185).
      *
      * @return false if a post with this key exists already, or if it is over (it came after its expireAt)
      * @throws ApiException NEWS_INVALID for a post that can't be shown: the event is refused
@@ -115,6 +115,10 @@ public class NewsService {
         String key = wanted.getSourceKey();
         if (key == null || key.trim().isEmpty() || key.length() > SOURCE_KEY_LENGTH) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "NEWS_INVALID", "sourceKey: 1 to " + SOURCE_KEY_LENGTH + " characters");
+        }
+        if (wanted.getEnds() != null) {
+            // first, and also when this post exists already: the same event again ends nothing new; one that starts later never shows
+            wanted.getEnds().forEach(ended -> news.findBySourceKey(ended).ifPresent(n -> n.endedBySystem(clock.instant())));
         }
         if (news.existsBySourceKey(key)) {
             return false;

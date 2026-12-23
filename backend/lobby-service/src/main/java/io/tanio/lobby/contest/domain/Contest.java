@@ -72,6 +72,47 @@ public class Contest {
         return c;
     }
 
+    /** A points event (§5.2) that an admin makes: a draft until it is published. */
+    public static Contest points(String name, String rules, String prizes, int minGuildLevel, Instant startsAt, Instant endsAt,
+            long createdBy, Instant now) {
+        Contest c = new Contest();
+        c.type = ContestType.POINTS;
+        c.name = name;
+        c.rules = rules;
+        c.prizes = prizes;
+        c.statPolicy = StatPolicy.NORMAL;
+        c.minGuildLevel = minGuildLevel;
+        c.startsAt = startsAt;
+        c.endsAt = endsAt;
+        c.status = ContestStatus.DRAFT;
+        c.createdBy = createdBy;
+        c.createdAt = now;
+        return c;
+    }
+
+    /** A draft gets new rules, a new level or a new window; null keeps it. */
+    public void changedDraft(String newRules, Integer newMinGuildLevel, Instant newStartsAt, Instant newEndsAt) {
+        if (newRules != null) {
+            rules = newRules;
+        }
+        if (newMinGuildLevel != null) {
+            minGuildLevel = newMinGuildLevel;
+        }
+        if (newStartsAt != null) {
+            startsAt = newStartsAt;
+        }
+        if (newEndsAt != null) {
+            endsAt = newEndsAt;
+        }
+    }
+
+    /** A points event: it counts inside its window, from this start on (not before the publish); players see it. */
+    public void published(Instant now, Instant countsFrom) {
+        status = ContestStatus.RUNNING;
+        publishedAt = now;
+        startsAt = countsFrom;
+    }
+
     /** An admin changes the name or the prizes; null keeps it. */
     public void changed(String newName, String newPrizes) {
         if (newName != null) {

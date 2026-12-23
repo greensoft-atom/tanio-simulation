@@ -3,11 +3,17 @@ package io.tanio.lobby.contest.application;
 import io.tanio.common.events.SystemNewsRequested;
 import io.tanio.lobby.contest.domain.Contest;
 import io.tanio.lobby.contest.domain.ContestType;
+import io.tanio.lobby.contest.domain.PointsRules;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * The system posts of the contests (liveops.md §4, D181, D184), in English and Korean. Keys: season-S3 for the end of a season,
@@ -18,6 +24,9 @@ final class ContestNews {
     static final String CATEGORY = "EVENT";
     static final Duration SHOWN = Duration.ofDays(14);
     private static final String[] EN_PLACES = {"1st", "2nd", "3rd"};
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
+    private static final Map<String, String> EN_MODES = modes("2 Teams", "4 Teams", "Tag", "Domination");
+    private static final Map<String, String> KO_MODES = modes("2팀전", "4팀전", "태그전", "점령전");
 
     private ContestNews() {
     }
@@ -40,18 +49,61 @@ final class ContestNews {
             ko.append(". 상금은 길드 금고로 지급되었습니다.");
         }
         return new SystemNewsRequested(key, CATEGORY, texts(name.get("en") + ": the results", korean(name) + ": 결과"),
-                texts(en.toString(), ko.toString()), false, null, now.plus(SHOWN));
+                texts(en.toString(), ko.toString()), false, null, now.plus(SHOWN), null);
     }
 
+    /** The start of a points event: its window and what counts; shown until its end. */
+    static SystemNewsRequested opened(Contest contest, Map<String, String> name, PointsRules rules) {
+        String window = TIME.format(contest.getStartsAt()) + " – " + TIME.format(contest.getEndsAt()) + " UTC";
+        String en = window + ". Guild points for " + counted(rules, "kills", "wins", "score") + " in "
+                + rules.getModes().stream().map(m -> EN_MODES.getOrDefault(m, m)).collect(Collectors.joining(", ")) + ". The best "
+                + rules.getTopMembers() + " members of each guild count.";
+        String ko = window + ". " + rules.getModes().stream().map(m -> KO_MODES.getOrDefault(m, m)).collect(Collectors.joining(", "))
+                + "에서 " + counted(rules, "처치", "승리", "점수") + "로 길드 점수를 얻습니다. 길드마다 상위 " + rules.getTopMembers()
+                + "명의 점수가 합산됩니다.";
+        return new SystemNewsRequested(openKey(contest), CATEGORY, texts(name.get("en"), korean(name)), texts(en, ko), false, null,
+                contest.getEndsAt(), null);
+    }
+
+    /** "kills, wins and score": the parts that give points. */
+    private static String counted(PointsRules rules, String kills, String wins, String score) {
+        List<String> parts = new ArrayList<>();
+        if (rules.getPerKill() > 0) {
+            parts.add(kills);
+        }
+        if (rules.getPerWin() > 0) {
+            parts.add(wins);
+        }
+        if (rules.getPerThousandScore() > 0) {
+            parts.add(score);
+        }
+        return String.join(", ", parts);
+    }
+
+    /** The cancel; the post of the start (a points event) ends with it. */
     static SystemNewsRequested cancelled(Contest contest, Map<String, String> name, Instant now) {
         return new SystemNewsRequested("contest-" + contest.getId() + "-cancel", CATEGORY, texts(name.get("en") + ": cancelled",
                 korean(name) + ": 취소"), texts("This contest is cancelled. It gives no prizes.",
-                "이 대회는 취소되었습니다. 상품은 지급되지 않습니다."), false, null, now.plus(SHOWN));
+                "이 대회는 취소되었습니다. 상품은 지급되지 않습니다."), false, null, now.plus(SHOWN),
+                Collections.singletonList(openKey(contest)));
+    }
+
+    private static String openKey(Contest contest) {
+        return "contest-" + contest.getId() + "-open";
     }
 
     /** The Korean name, or the English one if the contest has none. */
     private static String korean(Map<String, String> name) {
         return name.getOrDefault("ko", name.get("en"));
+    }
+
+    private static Map<String, String> modes(String teams2, String teams4, String tag, String domination) {
+        Map<String, String> names = new HashMap<>();
+        names.put("TEAMS2", teams2);
+        names.put("TEAMS4", teams4);
+        names.put("TAG", tag);
+        names.put("DOMINATION", domination);
+        return names;
     }
 
     private static Map<String, String> texts(String en, String ko) {

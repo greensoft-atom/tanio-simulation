@@ -79,6 +79,14 @@ public class News {
         this.updatedAt = now;
     }
 
+    /** The sender ends it (SystemNewsRequested.ends): not shown from now on; one that ended earlier keeps its time. */
+    public void endedBySystem(Instant now) {
+        if (expireAt == null || expireAt.isAfter(now)) {
+            expireAt = now;
+            updatedAt = now;
+        }
+    }
+
     public boolean isVisible(Instant now) {
         return status == NewsStatus.PUBLISHED && !publishAt.isAfter(now) && (expireAt == null || expireAt.isAfter(now));
     }

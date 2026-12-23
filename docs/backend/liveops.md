@@ -102,6 +102,9 @@ the recent order."
   any post. The lobby is the first sender (the contests); the aggregate of the event is minus the contest id, apart from the
   accounts and guilds, so a post that can't be shown (refused until it is `DEAD`) holds back only the later posts of its contest.
   A post that comes after its `expireAt` is dropped.
+- **Step 5e (D185)**: the event may name `ends`, the keys of earlier posts that end when it arrives (their `expireAt` becomes now,
+  also when the event's own post exists already): the cancel of a points event ends the post of its start, `contest-<id>-open`.
+  Older events without it end nothing. Deploy player-service before the lobby, or the open post stays until the event's end.
 
 ## 5. Admin tooling
 

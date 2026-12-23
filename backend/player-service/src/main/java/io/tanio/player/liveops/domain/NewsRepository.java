@@ -2,6 +2,7 @@ package io.tanio.player.liveops.domain;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +16,8 @@ public interface NewsRepository extends JpaRepository<News, Long> {
     List<News> published(@Param("now") Instant now, Pageable limit);
 
     boolean existsBySourceKey(String sourceKey);
+
+    Optional<News> findBySourceKey(String sourceKey);
 
     /** Every item, newest first, for the admin. */
     @Query("select n from News n where n.id < :beforeId order by n.id desc")

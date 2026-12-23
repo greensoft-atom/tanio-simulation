@@ -23,8 +23,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * docs/backend/administration.md, section 4.5, step 5d: guild contests (D184). The lobby makes the season contest itself; points
- * events and tournaments (POST, publish) come in steps 5e and 5f.
+ * docs/backend/administration.md, section 4.5, steps 5d and 5e: guild contests (D184, D185). The lobby makes the season contest itself;
+ * the admin makes points events (a draft, then publish); tournaments come in step 5f.
  */
 @Tag(name = "admin: contests")
 @RestController
@@ -46,18 +46,33 @@ public class AdminContestController {
         return contests.details(id);
     }
 
-    @Operation(summary = "The first 100 places: of a running season the order now with the prize it would get; from the close the"
-            + " places as written, with the prize and when it was paid")
+    @Operation(summary = "The first 100 places: running, the order now with the prize it would get; from the close the places as"
+            + " written, with the prize and when it was paid")
     @GetMapping("/{id}/standings")
     List<ContestStanding> standings(@PathVariable("id") long id) {
         return contests.standings(id);
     }
 
-    @Operation(summary = "A new name or new prizes of a contest that hasn't ended (CONTEST_ENDED from its close on)")
+    @Operation(summary = "A new points event, a draft: players see it from its publish on")
+    @PostMapping
+    ContestInfo create(@CurrentAccount Long adminId, @Valid @RequestBody ContestCreateRequest request, HttpServletRequest http) {
+        return contests.create(AdminCall.of(adminId, http, request), request.getType(), request.form());
+    }
+
+    @Operation(summary = "A change of a contest that hasn't ended (CONTEST_ENDED from its close on): a draft everything, else only"
+            + " the name and the prizes (CONTEST_NOT_DRAFT)")
     @PutMapping("/{id}")
     ContestInfo change(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ContestChangeRequest request,
             HttpServletRequest http) {
-        return contests.change(AdminCall.of(adminId, http, request), id, request.getName(), request.getPrizes());
+        return contests.change(AdminCall.of(adminId, http, request), id, request.form());
+    }
+
+    @Operation(summary = "Publish a draft points event: it runs (counting inside its window) with a news post; CONTEST_OFF while"
+            + " contest.enabled is 0")
+    @PostMapping("/{id}/publish")
+    ContestInfo publish(@CurrentAccount Long adminId, @PathVariable("id") long id, @Valid @RequestBody ReasonRequest request,
+            HttpServletRequest http) {
+        return contests.publish(AdminCall.of(adminId, http, request), id);
     }
 
     @Operation(summary = "Cancel a contest that hasn't ended: no places, no prizes; a news post unless it was a draft. A cancelled"

@@ -46,6 +46,12 @@ public class ContestEntry extends AssignedIdEntity<ContestEntry.Key> {
         return e;
     }
 
+    /** The close of a points event: its place, or out (a guild that is gone). */
+    public void closed(Integer place) {
+        finalPlace = place;
+        status = place == null ? ContestEntryStatus.OUT : ContestEntryStatus.ACTIVE;
+    }
+
     @Override
     public Key getId() {
         return new Key(contestId, guildId);

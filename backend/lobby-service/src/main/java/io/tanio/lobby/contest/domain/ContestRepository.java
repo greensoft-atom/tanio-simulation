@@ -23,6 +23,32 @@ public interface ContestRepository extends JpaRepository<Contest, Long> {
     List<Contest> findByTypeAndStatusAndEndsAtLessThanEqualOrderByEndsAt(ContestType type, ContestStatus status, Instant now,
             Pageable limit);
 
+    /** A running points event, as the counting reads it: its other columns aren't read, so a row changed by hand can't stop it. */
+    interface RunningPoints {
+        Long getId();
+
+        Instant getStartsAt();
+
+        Instant getEndsAt();
+
+        int getMinGuildLevel();
+
+        String getRules();
+    }
+
+    /** For the counting of points events: the running ones. */
+    @Query("select c.id as id, c.startsAt as startsAt, c.endsAt as endsAt, c.minGuildLevel as minGuildLevel, c.rules as rules"
+            + " from Contest c where c.type = io.tanio.lobby.contest.domain.ContestType.POINTS"
+            + " and c.status = io.tanio.lobby.contest.domain.ContestStatus.RUNNING order by c.id")
+    List<RunningPoints> runningPoints();
+
+    /**
+     * The status as it is now, with a shared lock: a close that runs now (it locks the row) is waited for, and none starts before the
+     * caller's transaction ends.
+     */
+    @Query(nativeQuery = true, value = "SELECT status FROM contest WHERE id = :id FOR SHARE")
+    String statusForShare(@Param("id") long id);
+
     /** For the check of season.first-day: the lobby made a season contest. */
     boolean existsByType(ContestType type);
 

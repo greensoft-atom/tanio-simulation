@@ -329,7 +329,7 @@ CREATE TABLE contest_entry (
   registered_at DATETIME(3) NOT NULL,
   PRIMARY KEY (contest_id, guild_id),
   KEY ix_guild_id (guild_id),
-  KEY ix_contest_id_points (contest_id, points),  -- the standings of a points event
+  KEY ix_contest_id_points (contest_id, points DESC, guild_id),  -- the standings of a points event, in their order
   CONSTRAINT fk_contest_entry_contest_id FOREIGN KEY (contest_id) REFERENCES contest(id)
 );
 
