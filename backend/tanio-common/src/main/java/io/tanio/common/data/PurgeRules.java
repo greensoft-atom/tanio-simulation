@@ -33,5 +33,7 @@ public class PurgeRules {
          * values that begin with a digit can be deleted, so other marks ("-" for overall quests) stay.
          */
         private boolean dayText;
+        /** Rows per statement, each with its own commit; fewer where a row takes others with it (ON DELETE CASCADE). */
+        private int rows = 1_000;
     }
 }

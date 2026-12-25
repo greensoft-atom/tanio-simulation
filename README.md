@@ -69,14 +69,14 @@ Phase 5, guild contests, is built (done 2026-12-23; D180–D186; steps and targe
 | 5e ✔ | points events: the admin's draft and publish, points from the lives of guild members, the 10 best members of each guild count, prizes by place (§5.2; D185) |
 | 5f ✔ | tournaments: the admin's draft and the registration, rosters, the check-in, the seeds and the bracket (part 1); the squads and matches started by the lobby, the best-of-3 final, places and prizes, the admin's decide and replay (part 2) (§5.3; D186) |
 
-Phase 6, launch readiness, is being built (designed 2026-12-25; D187; steps and targets in
-`docs/backend/architecture.md` §7); ✔ = built:
+Phase 6, launch readiness, is built (done 2026-12-25; D187–D193; steps and targets in `docs/backend/architecture.md` §7;
+the owner's launch steps in [operations.md](docs/backend/operations.md) §11); ✔ = built:
 
 | Step | What |
 |---|---|
 | 6a ✔ | the room reserve: rooms kept free for the tournament games of the next 10 min ([guild-battles.md](docs/backend/guild-battles.md) §5.3; D188) |
-| 6b | a review of the whole system, each finding fixed or answered (D187) |
-| 6c | the data kept and cleaned, the launch checklist (D187) |
+| 6b ✔ | a review of the whole system, each finding fixed or answered: identity and player, ranking and game-server (part 1), the lobby, the contests and the admin page (part 2), operations, scripts and nginx (part 3), then a review of those fixes (D189–D191, D193) |
+| 6c ✔ | the data kept and cleaned: a keep time for every growing table, the nightly guild purge, at most 1,000 rows per statement; the launch checklist ([database.md](docs/backend/database.md) §7, [operations.md](docs/backend/operations.md) §11; D192) |
 
 ## Dev quick start on the dev server (fully offline)
 

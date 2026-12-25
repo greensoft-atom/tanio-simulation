@@ -150,7 +150,8 @@ ssl-mode=REQUIRED
    Last: `chown root:tanio` and `chmod 0640` for `tanio.properties`, `tanio.env` and the two `.pem` files.
 
 8. nginx 1.18: `install -d /etc/nginx/tanio`; copy `nginx/upstreams-prod.conf` of the release there once (it names the instances
-   of this host; add the operators' IPs for the admin API and the web page `/admin/`). `nginx/nginx.conf.example` of the release
+   of this host; add the operators' IPs for the admin API and the web page `/admin/`; keep `keepalive_timeout 30s`, below
+   Tomcat's 60 s, so no request goes out on a connection that Tomcat is just closing, D193). `nginx/nginx.conf.example` of the release
    shows the main file (D191): `worker_connections 16384` and `worker_rlimit_nofile 65536` (the package's 1024 would refuse
    players), `include /etc/nginx/tanio/tanio-common.conf;` and `include /etc/nginx/tanio/upstreams-prod.conf;` inside `http {}`,
    port 80 only sending to 443, and `include /etc/nginx/tanio/tanio-routes.conf;` inside the `server {}` with TLS 1.2 and 1.3 on
@@ -373,3 +374,20 @@ RHEL 9 rehearsal in Docker (`build-and-offline.md` §6), after the owner's OK.
 | Monthly restore test | Dump size | Time | Who |
 |---|---|---|---|
 | 2026-12-23 (rehearsal) | 66 KB | 8 s | assistant |
+
+## 11. Launch checklist (step 6c, D192)
+
+The owner's steps from an empty production host to the first players, in this order. Each row points to where it is explained.
+
+| # | Step | Where |
+|---|---|---|
+| 1 | The facts only the owner has: `uname -m` and `nginx -V` of the production host; the country of most players, its time zone in `tanio.game-day.zone` of every service (never changed after the first game day) and the currencies; the real payment API (until it is built: `tanio.payment.gateway=none`) | `open-questions.md` §2, `liveops.md` §1 |
+| 2 | The RHEL 9 rehearsal (needs the OK for Docker on the dev server), or the same steps once on the production host before it opens | §10 |
+| 3 | The first installation: the MySQL host, the app host, nginx from `nginx/nginx.conf.example` (the certificate, the server name) with the admin IPs in `upstreams-prod.conf`, `tanio deploy … --new-databases`. A new database is made from `schema.sql` and `seed.sql`, so no change file is needed; change files are only for databases made before the release that brought them (`tanio deploy` applies them in the order of `order.txt`, §4). A lobby database from before step 4f also needs `POST /admin/lobby/guilds/send-cards` once (D173) | §3, §4 |
+| 4 | The first admin: register the account with the client (or `POST /api/v1/auth/register`), then `role = 'ADMIN'` by SQL; log in again | `administration.md` §3 |
+| 5 | A backup and a restore into a scratch database, once: `sudo tanio backup`, then `tanio restore` as in §8 to a test name. The copy of the backups to another host, pulled from there by another user | §7, §8 |
+| 6 | The load test on the production host, before players come (the targets of D119 and Phase 3) | `load-test.md`, D135 |
+| 7 | The settings, on the admin page (Switches) or with `PUT /admin/<service>/settings/{name}`: `season.first-day` in ranking and the lobby (the same Monday, before the first match); `client.min-version`; the modes the client has (`mode.FFA.enabled` 1, the others 0 until the client shows them); `bots.enabled`, `bots.fill-to`; `guild-war.open-hours`; `contest.enabled` 0 until there are real guilds and tuned guild wars (D180); `contest.room-reserve-minutes` 10; `payment.enabled` 0 until the real payment API runs (with `tanio.payment.gateway=none` every gem order fails). Every other setting keeps its start value from `seed.sql`; the list with the meanings: `database-schema.md` §2 | `administration.md` §4, §5, §7, `database-schema.md` §2 |
+| 8 | The content: shop offers, quests, daily login rules, campaigns, the catalog of phrases, emotes and commands, a welcome news post | `administration.md` §4.3, `liveops.md` |
+| 9 | Open: `maintenance` 0 in identity, then `sudo tanio status` (every line `healthy`) and the logs for an hour | §6, §9 |
+| 10 | Every day after that: §6. A release: ranking and player-service before the lobby; not during a tournament | §4 |

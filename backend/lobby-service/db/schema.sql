@@ -213,7 +213,7 @@ CREATE TABLE guild_stats (
 );
 
 -- Points per week and per season. A new period starts with a new row, so nothing has to be set to 0 on Monday.
--- Kept: weekly rows 13 weeks, seasons forever.
+-- Kept: weekly rows 13 weeks (the nightly guild purge), seasons forever.
 CREATE TABLE guild_points (
   guild_id    BIGINT NOT NULL,
   period_key  VARCHAR(10) COLLATE ascii_bin NOT NULL,  -- 2026-W51 or S3
@@ -383,8 +383,9 @@ CREATE TABLE contest_prize (
   CONSTRAINT fk_contest_prize_contest_id FOREIGN KEY (contest_id) REFERENCES contest(id)
 );
 
--- Kept: forever (a few hundred rows per day). The unique key stops the scheduler from creating the same bracket match
--- twice. Outside a contest its columns are empty, and MySQL allows any number of empty keys.
+-- A few hundred rows per day. Kept: ended matches 400 days (the nightly guild purge, with their sides and players), the
+-- matches of contests forever. The unique key stops the scheduler from creating the same bracket match twice. Outside a contest
+-- its columns are empty, and MySQL allows any number of empty keys.
 CREATE TABLE guild_match (
   id               BIGINT NOT NULL AUTO_INCREMENT,                           -- guildMatchId
   kind             VARCHAR(16) COLLATE ascii_bin NOT NULL,                   -- RANKED, CHALLENGE, CLASH, CONTEST
@@ -412,6 +413,7 @@ CREATE TABLE guild_match (
   UNIQUE KEY uq_contest_id_bracket_round_bracket_slot_game_no_attempt (contest_id, bracket_round, bracket_slot, game_no, attempt),
   KEY ix_status_scheduled_at (status, scheduled_at),
   KEY ix_status_deadline_at (status, deadline_at),
+  KEY ix_created_at (created_at),
   CONSTRAINT fk_guild_match_contest_id FOREIGN KEY (contest_id) REFERENCES contest(id)
 );
 

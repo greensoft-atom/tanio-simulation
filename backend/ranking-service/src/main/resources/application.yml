@@ -22,4 +22,5 @@ tanio.events.receivers:
 tanio.purge.rules:
   inbox: {table: processed_event, time: processed_at, days: 14}
   results: {table: life_result, time: ended_at, days: 35}
-  matches: {table: match_result, time: ended_at, days: 35} # its match_participant rows go with it (ON DELETE CASCADE)
+  # its match_participant rows go with it (ON DELETE CASCADE): 40 matches of up to 24 players (TEAMS4) are at most 1,000 rows
+  matches: {table: match_result, time: ended_at, days: 35, rows: 40}

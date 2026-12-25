@@ -22,17 +22,15 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
  * The guild boards (guild-battles.md §4, §5.1, D165(6), D175, D182) from the lobby's own tables: {@code rating} (active guilds with a
  * rated war, by the Elo rating of this season), {@code week} and {@code season-points} (guild points of this game week or season).
  * The top 100 with their tiers, read again after 30 s.
+ * Old weekly rows go every night ({@link GuildPurge}).
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GuildBoards {
@@ -42,8 +40,6 @@ public class GuildBoards {
     public static final String SEASON_POINTS = "season-points";
     public static final int ROWS = 100;
     static final Duration FRESH = Duration.ofSeconds(30);
-    /** Weekly points are kept 13 weeks (database-schema.md §6.3). */
-    static final int KEEP_WEEKS = 13;
 
     private final Guilds guilds;
     private final GuildStatsRepository stats;
@@ -98,20 +94,6 @@ public class GuildBoards {
         GuildBoard fresh = transactions.run(() -> read(board, period, season, now));
         cache.put(board, fresh);
         return fresh;
-    }
-
-    /** Every night: weekly points older than 13 weeks go (the purge job of tanio-common needs a time column; they have a week). */
-    @Scheduled(cron = "0 40 3 * * *", zone = "UTC")
-    void purge() {
-        String oldest = GameDay.weekKey(gameDay.of(clock.instant()).minusWeeks(KEEP_WEEKS));
-        try {
-            int removed = transactions.run(() -> points.purgeWeeks(oldest));
-            if (removed > 0) {
-                log.info("Guild boards: {} weekly rows before {} removed", removed, oldest);
-            }
-        } catch (RuntimeException e) {
-            log.warn("Guild boards: the purge of weeks before {} failed, the next night tries again: {}", oldest, e.toString());
-        }
     }
 
     private GuildBoard read(String board, String period, int season, Instant now) {

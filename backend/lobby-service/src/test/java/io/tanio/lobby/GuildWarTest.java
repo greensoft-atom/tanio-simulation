@@ -333,6 +333,9 @@ class GuildWarTest extends ApiTest {
         assertDone(events(result(UUID.randomUUID(), room.getGuildMatchId(), 2, "GOAL", part(red.members.get(0), 2, 8, 300),
                 part(blue.members.get(0), 1, 1, 300))));
         assertThat(status(room.getGuildMatchId())).isEqualTo("FINISHED");
+        assertThatThrownBy(() -> matches.create(Mode.GUILD_WAR, Arrays.asList(blue.side(), red.side()), challengeId))
+                .as("its match is over, and the challenge can't start a second one").isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo("GUILD_CHALLENGE_GONE"));
         assertThat(rating(blue)).as("friendly: no rating, points, treasury or exp").isNull();
         assertThat(weekPoints(red)).isZero();
         assertThat(treasury(red)).isZero();

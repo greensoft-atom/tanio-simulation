@@ -79,13 +79,31 @@ public interface GuildMatchRepository extends JpaRepository<GuildMatch, Long> {
             + " AND s.guild_id = :guildId AND m.status = 'FINISHED' AND p.played")
     List<Number> contestPlayersOf(@Param("contestId") long contestId, @Param("guildId") long guildId);
 
-    /** For the admin: the guild matches of a guild, newest first, below an id. */
     /** Of these guilds, the ones with an open guild match. Few matches are open, so the status key finds them, then the sides. */
     @Query(nativeQuery = true, value = "SELECT DISTINCT s.guild_id FROM guild_match m JOIN guild_match_side s ON s.guild_match_id = m.id"
             + " WHERE m.status IN ('CREATED', 'RESERVED') AND s.guild_id IN (:guildIds)")
     List<Number> guildsWithOpenMatch(@Param("guildIds") Collection<Long> guildIds);
 
+    /** For the admin: the guild matches of a guild, newest first, below an id. */
     @Query(nativeQuery = true, value = "SELECT m.* FROM guild_match m JOIN guild_match_side s ON s.guild_match_id = m.id"
             + " WHERE s.guild_id = :guildId AND m.id < :before ORDER BY m.id DESC LIMIT :rows")
     List<GuildMatch> ofGuild(@Param("guildId") long guildId, @Param("before") long before, @Param("rows") int rows);
+
+    /**
+     * For the nightly purge (D192): ended matches outside contests, made before the cut, oldest first. Forced to ix_created_at: with
+     * few rows MySQL takes the contest key (contest_id IS NULL), which would read nearly every match.
+     */
+    @Query(nativeQuery = true, value = "SELECT id FROM guild_match FORCE INDEX (ix_created_at) WHERE created_at < :cut"
+            + " AND contest_id IS NULL AND status IN ('FINISHED', 'VOID') ORDER BY created_at LIMIT :rows")
+    List<Number> endedBefore(@Param("cut") Instant cut, @Param("rows") int rows);
+
+    /** The purge's first lock, as every change of a guild match locks its row first: these, if still ended and outside contests. */
+    @Query(nativeQuery = true, value = "SELECT id FROM guild_match WHERE id IN (:ids) AND contest_id IS NULL"
+            + " AND status IN ('FINISHED', 'VOID') ORDER BY id FOR UPDATE")
+    List<Number> lockEnded(@Param("ids") Collection<Long> ids);
+
+    /** The purge's last step, after the players and the sides of these matches. */
+    @Modifying
+    @Query(nativeQuery = true, value = "DELETE FROM guild_match WHERE id IN (:ids)")
+    int deleteByIds(@Param("ids") Collection<Long> ids);
 }

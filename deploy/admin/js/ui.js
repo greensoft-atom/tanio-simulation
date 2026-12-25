@@ -237,8 +237,10 @@ function valueOf(field, node) {
     if (text === '') {
       return null;
     }
-    // A time without a zone is UTC, as everywhere on the server; the browser would read it as its own time (D190).
-    const utc = text.includes('T') && !/(Z|[+-]\d\d:?\d\d)$/i.test(text) ? text + 'Z' : text;
+    // A time without a zone is UTC, as everywhere on the server; the browser would read it as its own time (D190). A space
+    // between the day and the time, as people type it, counts as the T. A day alone is UTC already.
+    const typed = text.trim().replace(/^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)/, '$1T$2');
+    const utc = typed.includes('T') && !/(Z|[+-]\d\d:?\d\d)$/i.test(typed) ? typed + 'Z' : typed;
     if (Number.isNaN(Date.parse(utc))) {
       throw new Error((field.label || field.name) + ': a time like 2027-01-04T10:00:00Z (UTC)');
     }

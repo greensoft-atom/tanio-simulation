@@ -16,3 +16,4 @@
 2026-12-23_tournaments.sql
 2026-12-23_guild_tournament_index.sql
 2026-12-25_room_reserve.sql
+2026-12-25_guild_match_purge.sql

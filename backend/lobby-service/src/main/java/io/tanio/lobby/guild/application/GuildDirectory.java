@@ -29,8 +29,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * guild mate and the ticket ask here, without a query. The lobby runs as one instance (D137), so this is the whole truth.
  *
  * <p>Loaded at the start and every 10 minutes; after each commit that changed a guild, the changed members are read again from the
- * database (if that fails, again every 5 s). Reading and writing happen under one lock, so a late refresh can never put back an older
- * state: whoever reads last read the newest commit.
+ * database (if that fails, again every 5 s). A refresh reads and writes under one lock, so a late refresh can never put back an older
+ * state: whoever reads last read the newest commit. The retry reads outside the lock (a database that is down must not hold up
+ * the chat and the squads) and keeps only what no newer read of the same account replaced meanwhile.
  * It runs before the pushes of the same commit ({@link Order}), so a kicked member loses the guild channel at once.
  */
 @Slf4j
@@ -43,13 +44,19 @@ public class GuildDirectory {
 
     private final Map<Long, Entry> byAccount = new HashMap<>();
     private final Map<Long, Set<Long>> byGuild = new HashMap<>();
-    /** Accounts whose refresh failed: they have no guild until {@link #retry} reads them again, within seconds. */
-    private final Set<Long> unread = new HashSet<>();
+    /**
+     * Accounts whose refresh failed, with the number of that read: they have no guild until {@link #retry} reads them again, within
+     * seconds.
+     */
+    private final Map<Long, Long> unread = new HashMap<>();
+    /** Counts the reads (load, refresh), so the retry sees whether a newer read of an account came while it read. */
+    private long reads;
 
     /** At the start, and every 10 minutes, to be sure. */
     @PostConstruct
     synchronized void load() {
         List<ActiveMember> rows = transactions.run(members::allActive);
+        reads++;
         byAccount.clear();
         byGuild.clear();
         unread.clear();
@@ -68,14 +75,31 @@ public class GuildDirectory {
 
     /** Every 5 s: the accounts of a refresh that failed, so a short database error costs their guild seconds, not 10 minutes. */
     @Scheduled(fixedDelay = 5_000, initialDelay = 5_000)
-    synchronized void retry() {
-        if (unread.isEmpty()) {
+    void retry() {
+        Map<Long, Long> todo;
+        synchronized (this) {
+            if (unread.isEmpty()) {
+                return;
+            }
+            todo = new HashMap<>(unread);
+        }
+        List<ActiveMember> rows;
+        try {
+            rows = members.activeOf(todo.keySet());
+        } catch (RuntimeException e) {
+            log.warn("Guild members of {} accounts not read again: {}", todo.size(), e.toString());
             return;
         }
-        try {
-            readAgain(new HashSet<>(unread));
-        } catch (RuntimeException e) {
-            log.warn("Guild members of {} accounts not read again: {}", unread.size(), e.toString());
+        synchronized (this) {
+            Set<Long> still = new HashSet<>();
+            todo.forEach((id, read) -> {
+                if (read.equals(unread.get(id))) { // no load or refresh of it since: this read is the newest
+                    still.add(id);
+                }
+            });
+            unread.keySet().removeAll(still);
+            still.forEach(this::remove);
+            rows.stream().filter(row -> still.contains(row.getAccountId())).forEach(this::put);
         }
     }
 
@@ -93,16 +117,17 @@ public class GuildDirectory {
     }
 
     private void readAgain(Set<Long> ids) {
+        long read = ++reads;
         List<ActiveMember> rows;
         try {
             rows = ids.isEmpty() ? Collections.emptyList() : members.activeOf(ids);
         } catch (RuntimeException e) {
             ids.forEach(this::remove); // rather no guild for a few seconds than the rights of a kicked member
-            unread.addAll(ids);
+            ids.forEach(id -> unread.put(id, read));
             throw e;
         }
         ids.forEach(this::remove);
-        unread.removeAll(ids);
+        unread.keySet().removeAll(ids);
         rows.forEach(this::put);
     }
 

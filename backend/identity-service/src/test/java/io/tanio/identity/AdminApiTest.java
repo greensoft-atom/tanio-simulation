@@ -50,8 +50,12 @@ class AdminApiTest extends ApiTest {
         Answer next = get("/admin/identity/accounts?username=user_&limit=2&cursor=" + page.text("nextCursor"), admin.getAccessToken());
         assertThat(next.getBody().at("/items/0/id").asLong()).isEqualTo(first.getId());
         assertThat(get("/admin/identity/accounts?username=" + first.getName(), admin.getAccessToken()).text("items.0.username")).startsWith(first.getName());
-        assertThat(get("/admin/identity/accounts?username=u%25r", admin.getAccessToken()).getBody().get("items")).as("% is no wildcard").isEmpty();
-        assertThat(get("/admin/identity/accounts?username=userx", admin.getAccessToken()).getBody().get("items")).as("_ is no wildcard").isEmpty();
+        assertThat(get("/admin/identity/accounts?username=u%25r", admin.getAccessToken()).getBody().get("items"))
+                .as("% is no letter of a name: nothing, without a query").isEmpty();
+        String noUnderscore = "userz" + System.nanoTime() % 1_000_000;
+        assertThat(register(noUnderscore).getStatus()).isEqualTo(201);
+        assertThat(get("/admin/identity/accounts?username=user_&limit=1", admin.getAccessToken()).text("items.0.username"))
+                .as("_ is no wildcard: the newest account, " + noUnderscore + ", isn't found").startsWith("user_");
         Answer other = get("/admin/identity/accounts?username=t%C3%A4nk", admin.getAccessToken());
         assertThat(other.getStatus()).as("not an error of MySQL").isEqualTo(200);
         assertThat(other.getBody().get("items")).isEmpty();

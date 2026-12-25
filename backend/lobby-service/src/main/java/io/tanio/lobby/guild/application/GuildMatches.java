@@ -178,6 +178,7 @@ public class GuildMatches {
         return transactions.run(() -> {
             Instant now = guilds.now();
             lockSides(sides);
+            checkNoOpenMatch(sides); // a war it started before the check-in may still play; an earlier attempt of the game is over
             checkMembers(sides, now);
             int attempt = (int) matches.countByContestIdAndBracketRoundAndBracketSlotAndGameNo(game.getContestId(), game.getRound(),
                     game.getSlot(), game.getGameNo()) + 1;
@@ -435,7 +436,8 @@ public class GuildMatches {
 
     /**
      * One open guild match per guild: a squad closed while it played, and a new one of the guild started (the guild row is locked,
-     * so two starts of a guild come one after the other). A tournament game is the tournament's business, so not here.
+     * so two starts of a guild come one after the other). Tournament games too: a war started before the check-in may still play;
+     * the tournament's own open game is VOID before a decide or a replay stores another.
      */
     private void checkNoOpenMatch(List<Side> sides) {
         List<Long> ids = sides.stream().map(Side::getGuildId).collect(Collectors.toList());

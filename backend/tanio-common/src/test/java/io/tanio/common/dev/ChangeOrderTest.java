@@ -2,13 +2,19 @@ package io.tanio.common.dev;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -49,9 +55,52 @@ class ChangeOrderTest {
         order("2026-12-30_b.sql", "2026-12-30_a.sql", "2026-12-31_c.sql", "2026-12-30_a.sql");
         assertThatThrownBy(() -> DevTool.orderedChangeFiles(folder)).hasMessageContaining("twice");
         order("2026-12-30_b.sql", "2026-12-30_a.sql", "2026-12-31_c.sql", "2026-12-31_d.sql");
-        assertThatThrownBy(() -> DevTool.orderedChangeFiles(folder)).hasMessageContaining("names 2026-12-31_d.sql");
+        assertThatThrownBy(() -> DevTool.orderedChangeFiles(folder)).hasMessageContaining("names 2026-12-31_d.sql, which isn't there");
         Files.delete(folder.resolve("order.txt"));
         assertThatThrownBy(() -> DevTool.orderedChangeFiles(folder)).hasMessageContaining("order.txt is missing");
+    }
+
+    /** The build and tanio deploy read order.txt the same way, so a release that the build lets through is never stopped by the deploy. */
+    @Test
+    void tanioDeployReadsOrderTxtLikeTheBuild() throws Exception {
+        Path script = BACKEND.resolveSibling("deploy").resolve("bin/tanio");
+        assumeTrue(Files.isExecutable(Paths.get("/bin/bash")), "no bash here (Windows): the dev server runs it");
+        Files.write(folder.resolve("2026-12-30_b.sql"), new byte[0]);
+        Files.write(folder.resolve("2026-12-30_a.sql"), new byte[0]);
+        String inOrder = "2026-12-30_b.sql 2026-12-30_a.sql";
+        assertThat(both(script, "# comment", "2026-12-30_b.sql", "", "  ", "2026-12-30_a.sql")).isEqualTo(inOrder);
+        assertThat(both(script, "2026-12-30_b.sql\r", "2026-12-30_a.sql\r")).as("Windows line ends").isEqualTo(inOrder);
+        assertThat(both(script, "2026-12-30_b.sql ", "2026-12-30_a.sql")).as("a space after the name").isEqualTo("refused");
+        assertThat(both(script, "  # comment", "2026-12-30_b.sql", "2026-12-30_a.sql")).as("a comment not in column 1")
+                .isEqualTo("refused");
+        assertThat(both(script, "2026-12-30_b.sql 2026-12-30_a.sql")).as("two names on a line").isEqualTo("refused");
+        assertThat(both(script, "2026-12-30_b.sql")).as("a file not listed").isEqualTo("refused");
+        assertThat(both(script, "2026-12-30_b.sql", "2026-12-30_a.sql", "2026-12-30_b.sql")).as("twice").isEqualTo("refused");
+        assertThat(both(script, "2026-12-30_b.sql", "2026-12-30_a.sql", "2026-12-30_c.sql")).as("missing").isEqualTo("refused");
+    }
+
+    /** Writes order.txt and asks both: the names in order, or "refused"; a different answer fails the test. */
+    private String both(Path script, String... lines) throws Exception {
+        Files.write(folder.resolve("order.txt"), String.join("\n", lines).concat("\n").getBytes(StandardCharsets.UTF_8));
+        String java;
+        try {
+            java = String.join(" ", DevTool.orderedChangeFiles(folder));
+        } catch (IllegalStateException e) {
+            java = "refused";
+        }
+        String text = new String(Files.readAllBytes(script), StandardCharsets.UTF_8);
+        int start = text.indexOf("\nordered_changes() {") + 1;
+        String function = text.substring(start, text.indexOf("\n}\n", start) + 3);
+        Process bash = new ProcessBuilder("/bin/bash", "-c", "set -euo pipefail; die() { echo \"$*\" >&2; exit 1; }\n" + function
+                + "ordered_changes \"$1\"", "bash", folder.toString()).start();
+        String out;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(bash.getInputStream(), StandardCharsets.UTF_8))) {
+            out = reader.lines().map(line -> line.substring(line.lastIndexOf('/') + 1)).collect(Collectors.joining(" "));
+        }
+        assertThat(bash.waitFor(10, TimeUnit.SECONDS)).isTrue();
+        String deploy = bash.exitValue() == 0 ? out : "refused";
+        assertThat(deploy).as("tanio deploy, for " + Arrays.asList(lines)).isEqualTo(java);
+        return java;
     }
 
     private void order(String... lines) throws IOException {

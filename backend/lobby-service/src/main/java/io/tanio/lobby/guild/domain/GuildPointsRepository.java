@@ -44,8 +44,8 @@ public interface GuildPointsRepository extends JpaRepository<GuildPoints, GuildP
             + " order by p.rating desc, p.rankedWars desc, p.guildId")
     List<GuildPoints> seasonOrder(@Param("season") String season, @Param("minWars") int minWars, Pageable limit);
 
-    /** Weekly rows are kept 13 weeks (database-schema.md §6.3); week keys sort like their weeks. */
+    /** Weekly rows are kept 13 weeks (database.md §7); week keys sort like their weeks, and season keys (S3) after them. */
     @Modifying
-    @Query(nativeQuery = true, value = "DELETE FROM guild_points WHERE period_key LIKE '____-W__' AND period_key < :oldest LIMIT 10000")
-    int purgeWeeks(@Param("oldest") String oldest);
+    @Query(nativeQuery = true, value = "DELETE FROM guild_points WHERE period_key LIKE '____-W__' AND period_key < :oldest LIMIT :rows")
+    int purgeWeeks(@Param("oldest") String oldest, @Param("rows") int rows);
 }

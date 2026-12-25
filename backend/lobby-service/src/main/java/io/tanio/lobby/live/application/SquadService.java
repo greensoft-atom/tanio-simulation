@@ -353,6 +353,7 @@ public class SquadService {
     void start(SquadBook.Group group, Long challengeId) {
         if (!book.isStarting(group)) {
             log.info("Guild match: the start of squads {} is over already (2 minutes, or a squad changed)", squadIds(group));
+            push(book.failed(group, Collections.<Long>emptySet(), true)); // the other squads don't wait for their 2 minutes
             return;
         }
         TournamentGames.Key game = group.getGame();
@@ -400,6 +401,7 @@ public class SquadService {
             });
         } catch (StaleStart e) {
             log.info("Guild match: the start of squads {} ended before its match was stored", squadIds(group));
+            push(book.failed(group, Collections.<Long>emptySet(), true));
             return;
         } catch (RuntimeException e) {
             if (stored[0] != 0) {

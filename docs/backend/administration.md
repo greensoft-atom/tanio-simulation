@@ -365,7 +365,7 @@ A current Chrome, Edge or Firefox; nothing is loaded from the internet, so it wo
 | Dangerous actions | ban, a new password, nickname reset, kick, clear from the boards, disband, break a party, refuse an order: a red button and a question first; gifts, accepting an order, a notice and a switch ask too |
 | Nothing of a player runs as code | every text goes in with `textContent`; links are only `#/…` of the page; the build checks it (`AdminPageTest`: no `innerHTML`, no inline script or style, no address of another site, `fetch` only in `api.js`, every import exists) |
 | Headers | `Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `no-cache` |
-| Times | a time field without a zone is UTC, as on the server (the browser would read it as its own time, D190); the labels say UTC |
+| Times | a time field without a zone is UTC, as on the server (the browser would read it as its own time, D190); a space may stand for the `T` (`2027-01-04 10:00`, D193); the labels say UTC |
 | The login | only accounts with the role `ADMIN`; `clientVersion` 999.0.0, so `client.min-version` never stops an admin, and an admin can log in during maintenance (D106); the login history shows `admin web page` |
 
 The Swagger page of each service stays for what the page doesn't have; in production only through the SSH tunnel of §3.

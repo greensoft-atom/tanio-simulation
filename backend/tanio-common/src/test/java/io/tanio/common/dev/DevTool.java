@@ -314,7 +314,8 @@ public final class DevTool {
 
     /**
      * The change files of a folder in the order of its order.txt (database.md §3), as tanio deploy applies them: files of one day can't
-     * rely on their names. Every .sql file is listed once, and every listed file is there.
+     * rely on their names. Every .sql file is listed once, and every listed file is there. A line is empty, a comment that begins with #
+     * (in its first column), or exactly one file name: the same rules as ordered_changes of deploy/bin/tanio.
      *
      * @throws IllegalStateException what is wrong
      */
@@ -327,13 +328,15 @@ public final class DevTool {
             throw new IllegalStateException(order + " is missing");
         }
         List<String> listed = new ArrayList<>();
-        for (String line : Files.readAllLines(order, StandardCharsets.UTF_8)) {
-            String name = line.trim();
-            if (name.isEmpty() || name.startsWith("#")) {
+        for (String name : Files.readAllLines(order, StandardCharsets.UTF_8)) {
+            if (name.trim().isEmpty() || name.startsWith("#")) {
                 continue;
             }
-            if (!name.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]+\\.sql") || !Files.isRegularFile(folder.resolve(name))) {
-                throw new IllegalStateException(order + " names " + name + ", which isn't a change file there");
+            if (!name.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]+\\.sql")) {
+                throw new IllegalStateException("a line of " + order + " isn't one change file name: '" + name + "'");
+            }
+            if (!Files.isRegularFile(folder.resolve(name))) {
+                throw new IllegalStateException(order + " names " + name + ", which isn't there");
             }
             if (listed.contains(name)) {
                 throw new IllegalStateException(order + " lists " + name + " twice");

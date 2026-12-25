@@ -4,10 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.tanio.common.data.NightlyCheck;
+import io.tanio.common.data.PurgeJob;
+import io.tanio.common.data.PurgeRules;
 import io.tanio.game.result.LifeResult;
 import io.tanio.game.result.MatchPart;
 import io.tanio.test.Answer;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +31,32 @@ class MatchResultsApiTest extends ApiTest {
 
     @Autowired
     List<NightlyCheck> checks;
+    @Autowired
+    PurgeJob purge;
+    @Autowired
+    PurgeRules rules;
+
+    /** Each match takes its players with it (ON DELETE CASCADE): 40 matches per statement, so at most 1,000 rows (D192). */
+    @Test
+    void oldMatchesGoWithTheirPlayers() {
+        purge.run(); // what other tests left
+        Timestamp old = Timestamp.from(clock.instant().minus(Duration.ofDays(36)).truncatedTo(ChronoUnit.MILLIS));
+        db.update("INSERT INTO match_result (match_id, mode, node, room_id, started_at, ended_at, end_reason, counted, received_at)"
+                + " WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120)"
+                + " SELECT UUID_TO_BIN(UUID()), 'FFA', 1, 'old-1', ?, ?, 'TIME', TRUE, ? FROM n", old, old, old);
+        db.update("INSERT INTO match_participant (match_id, account_id, team, qualified, score, kills, play_seconds, ended_at)"
+                + " SELECT m.match_id, a.id, 1, TRUE, 0, 0, 60, m.ended_at FROM match_result m, (SELECT 1 AS id UNION ALL SELECT 2) a"
+                + " WHERE m.room_id = 'old-1'");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM match_participant WHERE ended_at = ?", Long.class, old)).isEqualTo(240);
+        assertThat(rules.getRules().get("matches").getRows()).as("PurgeJobTest: the rule's rows are the LIMIT").isEqualTo(40);
+
+        purge.run();
+
+        assertThat(db.queryForObject("SELECT last_result FROM job_lock WHERE name = 'purge'", String.class))
+                .matches(".*\\bmatches 120\\b.*");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM match_result WHERE room_id = 'old-1'", Long.class)).isZero();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM match_participant WHERE ended_at = ?", Long.class, old)).isZero();
+    }
 
     @Test
     void theFinalLivesOfAMatchGiveTheMatchItsPlayersAndTheirWins() throws Exception {

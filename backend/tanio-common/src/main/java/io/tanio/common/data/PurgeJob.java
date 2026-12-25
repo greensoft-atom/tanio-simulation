@@ -18,9 +18,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 @RequiredArgsConstructor
 public class PurgeJob {
 
-    /** A commit after every step, so the job never blocks the game for long. */
-    private static final int ROWS_PER_STEP = 1_000;
-
     private final PurgeRules rules;
     private final JdbcTemplate jdbc;
     private final JobRunner jobs;
@@ -46,10 +43,15 @@ public class PurgeJob {
         return (failed.isEmpty() ? "" : "FAILED: " + failed + ". ") + "Deleted rows: " + String.join(", ", deleted);
     }
 
+    /** A commit after every step of {@code rows} rows (1,000 unless the rule says less), so the job never blocks the game for long. */
     private long purge(PurgeRules.Rule rule) {
+        int rows = rule.getRows();
+        if (rows < 1) {
+            throw new IllegalStateException("rows must be 1 or more: " + rows);
+        }
         String sql = "DELETE FROM " + rule.getTable() + " WHERE " + rule.getTime() + " < ?"
                 + (rule.isDayText() ? " AND " + rule.getTime() + " >= '0'" : "") // the same range of the index
-                + (rule.getOnly() == null ? "" : " AND (" + rule.getOnly() + ")") + " LIMIT " + ROWS_PER_STEP;
+                + (rule.getOnly() == null ? "" : " AND (" + rule.getOnly() + ")") + " LIMIT " + rows;
         Instant cut = clock.instant().minus(Duration.ofDays(rule.getDays()));
         Object oldest = rule.isDayText() ? LocalDateTime.ofInstant(cut, ZoneOffset.UTC).toLocalDate().toString() : Timestamp.from(cut);
         long sum = 0;
@@ -57,7 +59,7 @@ public class PurgeJob {
         do {
             step = jdbc.update(sql, oldest);
             sum += step;
-        } while (step == ROWS_PER_STEP);
+        } while (step == rows);
         return sum;
     }
 }

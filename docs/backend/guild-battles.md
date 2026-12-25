@@ -419,6 +419,9 @@ A contest prize has a unique key `(contest_id, guild_id)`, so it's paid once.
 **As built (step 4g part 2, D175)**: the states are `CREATED` (stored), `RESERVED` (its room is open), `FINISHED` and `VOID`; there
 is no `PLAYING`, as the lobby doesn't hear when the warm-up ends. Every change locks the match row first, so a match ends once.
 The room is marked in the match (`RESERVED`) before any starter gets a ticket; a match that an admin ended meanwhile gives none.
+**One open match per guild** (D190, D193): a match of any kind, a tournament game too, is stored only while none of its guilds
+has a `CREATED` or `RESERVED` one, checked under the guild locks; else the starters of the busy guild lose their ready. Ended
+matches outside contests are deleted 400 days after they were made, those of contests never (`database.md` §7, D192).
 
 | End | `end_reason` |
 |---|---|

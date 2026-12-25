@@ -311,20 +311,31 @@ unpack() { # file
 }
 
 # The change files of a folder in the order of its order.txt (database.md §3): files of one day can't rely on their names. Every
-# .sql file must be listed once, and every listed file must be there.
+# .sql file must be listed once, and every listed file must be there. A line is empty, a comment that begins with # (in its first
+# column), or exactly one file name. The build reads it the same way (DevTool; ChangeOrderTest runs this function too).
 ordered_changes() { # changes folder
   local folder=$1 listed name
   [ -d "$folder" ] || return 0
   [ -f "$folder/order.txt" ] || die "$folder/order.txt is missing"
-  listed=$(grep -v '^#' "$folder/order.txt" | tr -d '\r' | grep -v '^[[:space:]]*$' || true)
+  listed=$(tr -d '\r' < "$folder/order.txt" | grep -v '^#' | grep -v '^[[:space:]]*$' || true)
+  while IFS= read -r name; do
+    [ -z "$name" ] || [[ "$name" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]+\.sql$ ]] \
+      || die "a line of $folder/order.txt isn't one change file name: '$name'"
+  done <<< "$listed"
   [ -z "$(sort <<< "$listed" | uniq -d)" ] || die "$folder/order.txt lists a file twice"
   for name in $(find "$folder" -maxdepth 1 -name '*.sql' -printf '%f\n'); do
-    grep -qxF "$name" <<< "$listed" || die "the change file $name isn't in $folder/order.txt"
+    grep -qxF "$name" <<< "$listed" || die "the change file $name isn't in $folder/order.txt: add it at the end"
   done
   for name in $listed; do
-    [[ "$name" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]+\.sql$ ]] || die "a change file with a bad name in order.txt: $name"
     [ -f "$folder/$name" ] || die "$folder/order.txt names $name, which isn't there"
     echo "$folder/$name"
+  done
+}
+
+check_orders() { # release folder: every order.txt, before anything changes (nginx gets the new files first)
+  local pair
+  for pair in $SCHEMAS; do
+    ordered_changes "$1/db/${pair%%:*}/changes" > /dev/null
   done
 }
 
@@ -517,6 +528,7 @@ deploy_unpacked() { # version [options]: only from deploy, with its lock
     return 0
   fi
   keep_going deploy "$version"
+  check_orders "$OPT/releases/$version"
   install_nginx "$OPT/releases/$version"
   apply_changes "$OPT/releases/$version"
   install_units "$OPT/releases/$version"

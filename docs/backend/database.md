@@ -76,7 +76,8 @@ backend/<service>/db/
 
 **Steps**: edit `schema.sql` → write the change file if a database with data must be kept, and add its name at the end of
 `changes/order.txt` (D191: files of one day can't rely on their names; the release and `tanio deploy` refuse a file that isn't
-listed, and `ChangeOrderTest` finds it in the build) → change the Java side
+listed, and `ChangeOrderTest` finds it in the build; a line is empty, a `#` comment in its first column, or exactly one file
+name, read the same way by both, D193) → change the Java side
 (entity → repository → DTO → service) → reset the dev database and start the service. A new table also gets one line in
 `database-schema.md`; columns aren't repeated there.
 
@@ -305,11 +306,35 @@ numbers marked ~ are estimates.
 | all tables per account | | forever | 500,000 accounts | ~1,200 | 0.6 GB |
 | **Total** | | | | | **about 26 GB** |
 
+Other tables that grow (step 6c, D192); the numbers are estimates (~) for the same planning load:
+
+| Table | Rows per day | Kept | Rows | How |
+|---|---|---|---|---|
+| `auth_session` (identity) | ~5,000 new devices | 30 days after the last use, then 30 more; at most 20 per account (D189) | ~0.5 million | purge rule |
+| `idempotent_request` (player, lobby) | a few thousand | 2 days | small | purge rules |
+| `friend_request`, `guild_join_request`, `guild_invite` (lobby) | a few thousand | 30 days; 1 day after the end | small | purge rules |
+| `match_result`, `match_participant` (ranking) | ~5,000 matches, ~50,000 players | 35 days | ~2 million | purge rule, 40 matches per statement (up to 24 players each in TEAMS4): the players go with their match (`ON DELETE CASCADE`) |
+| `ccu_history` (lobby) | 1,440 per node | 400 days | ~1.2 million with 2 nodes | purge rule |
+| `player_daily` (player) | ~20,000 | 60 days | ~1.2 million | purge rule |
+| `guild_daily`, `guild_payout_daily` (lobby) | ~2,000 each | 35 days | ~70,000 each | purge rules |
+| `guild_treasury_tx`, `guild_payout` (lobby) | ~10,000, ~2,000 | 13 months; admin corrections for ever | ~5 million | purge rules |
+| `guild_challenge` (lobby) | ~500 | 90 days | ~45,000 | purge rule |
+| `guild_points` (lobby) | weekly rows of the active guilds | weeks 13 weeks, seasons for ever (one row per guild and season) | ~100,000 | the nightly guild purge (job `guild-purge`, 03:40 UTC): 1,000 rows per statement |
+| `guild_match`, `guild_match_side`, `guild_match_player` (lobby) | ~300 matches, ~4,000 rows together | ended matches 400 days; open ones and those of contests for ever | ~1.6 million | the nightly guild purge: per step the 50 oldest ended matches outside contests (key `ix_created_at`), locked, then their players, sides and the matches |
+| `contest*` (lobby) | a few contests a month; a points event ~20,000 `contest_member_score` rows | for ever | ~0.5 million per year | none: the history of the contests, made by admins |
+| `purchase`, `payment_order`, `payment_event` (player) | ~5,000 | for ever | ~2 million per year | none: the proof of each purchase and the `limit_per_account` |
+| `admin_audit` (all) | a few hundred | for ever | small | none: every admin action |
+
+Every other table has one row per account, guild or period (for example `player_stats`, `guild_member`, `guild_cooldown`), or
+rows that only admins add (settings, rules, the catalog, news, bans): it doesn't grow with the play.
+
 - **No partitions** (D66). MySQL wants the partition column in every unique key, which would break our protection
   against duplicates. They aren't needed either: a nightly job deletes one day of results (300,000 rows) in 27 s.
-- **Purge job**: every night at 04:00 UTC, one per schema, in steps of 1,000 rows with a commit after each step. Each
-  kept-for-a-while table has an index on its time column. Which table, which column and how many days: `tanio.purge.rules` in the
-  YAML files, for example `outbox: {table: outbox, time: created_at, days: 3, only: "status = 'SENT'"}`. A new rule needs no code.
+- **Purge job**: every night at 04:00 UTC, one per schema, in steps of 1,000 rows with a commit after each step (fewer where a
+  row takes others with it: `rows` of the rule). Each kept-for-a-while table has an index on its time column. Which table, which
+  column and how many days: `tanio.purge.rules` in the YAML files, for example
+  `outbox: {table: outbox, time: created_at, days: 3, only: "status = 'SENT'"}`. A new rule needs no code.
+  Rows without a time, or in more than one table, need code: the lobby's job `guild-purge` (`GuildPurge`, D192).
 - Why 35 days for results: a season has 28 days, so a season board can be recalculated completely.
 - **Binlog**: about 2 GB per day (4.3 KB per result measured, plus the rest), 28 GB for 14 days. **Full backup**:
   about 4 GB, 60 GB for 14 days. Together with the copied binlog that's about 90 GB on the app host, so it needs 200

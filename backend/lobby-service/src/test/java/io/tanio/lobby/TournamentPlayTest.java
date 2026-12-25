@@ -302,6 +302,14 @@ class TournamentPlayTest extends TournamentTestBase {
         stranger.add(t.get(2).members.get(4));
         assertThatThrownBy(() -> games.store(new TournamentGames.Key(id, 1, 0, 1), Arrays.asList(new GuildMatches.Side(t.get(0).guildId,
                 t.get(0).members), new GuildMatches.Side(t.get(3).guildId, stranger)))).isInstanceOf(GuildWarNotReady.class);
+        db.update("INSERT INTO guild_match (kind, players_per_side, rule_set, rated, paid, status, created_at)"
+                + " VALUES ('RANKED', 5, 'KILLS', TRUE, TRUE, 'RESERVED', NOW(3))");
+        long war = db.queryForObject("SELECT MAX(id) FROM guild_match", Long.class);
+        db.update("INSERT INTO guild_match_side (guild_match_id, team, guild_id) VALUES (?, 1, ?)", war, t.get(3).guildId);
+        assertThatThrownBy(() -> games.store(new TournamentGames.Key(id, 1, 0, 1), sides(t.get(0), t.get(3))))
+                .as("a war started before the check-in still plays").isInstanceOf(GuildWarNotReady.class)
+                .hasMessageContaining("plays a guild match already");
+        db.update("UPDATE guild_match SET status = 'FINISHED' WHERE id = ?", war);
         assertThat(slot(id, 1, 0)).isEqualTo("DUE - 0-0");
         assertThat(count("guild_match WHERE contest_id = ?", id)).isZero();
 
