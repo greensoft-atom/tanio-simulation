@@ -329,7 +329,7 @@ class GuildWarTest extends ApiTest {
         assertThat(nodes.node(2).lineups.get(1).isFriendly()).isTrue();
         assertThat(challengeStatus(challengeId)).isEqualTo("ACCEPTED");
         assertThatThrownBy(() -> matches.create(Mode.GUILD_WAR, Arrays.asList(blue.side(), red.side()), challengeId))
-                .hasMessageContaining("challenge");
+                .as("accepted, and both guilds play it").hasMessageContaining("plays a guild match already");
         assertDone(events(result(UUID.randomUUID(), room.getGuildMatchId(), 2, "GOAL", part(red.members.get(0), 2, 8, 300),
                 part(blue.members.get(0), 1, 1, 300))));
         assertThat(status(room.getGuildMatchId())).isEqualTo("FINISHED");
@@ -548,6 +548,18 @@ class GuildWarTest extends ApiTest {
         assertThat(endReason(id)).isEqualTo("TIMEOUT");
         assertDone(events(result(UUID.randomUUID(), id, 1, "GOAL", part(blue.members.get(0), 1, 5, 300))));
         assertThat(rating(blue)).as("too late").isNull();
+    }
+
+    @Test
+    void aGuildPlaysOneGuildMatchAtATime() throws Exception {
+        Team blue = team();
+        Team red = team();
+        Team green = team();
+        start(blue, red, null);
+        assertThatThrownBy(() -> matches.create(Mode.GUILD_WAR, Arrays.asList(green.side(), blue.side()), null))
+                .as("its squad was closed while it played, and a new one started").isInstanceOf(GuildWarNotReady.class)
+                .hasMessageContaining("plays a guild match already")
+                .satisfies(e -> assertThat(((GuildWarNotReady) e).getAccountIds()).isEqualTo(blue.members));
     }
 
     @Test

@@ -85,6 +85,8 @@ public class TournamentRunner {
     static final Duration OPEN_BEFORE = Duration.ofMinutes(3);
     /** A slot's game is due at least this long after the slots before it were decided, and a final's next game after its last. */
     static final Duration GAP = Duration.ofMinutes(3);
+    /** Squads that open later than this after their time (the engine was away) get a new due time with their full time (D190). */
+    static final Duration LATE_OPEN = Duration.ofMinutes(2);
     /** From this long after the due time both squads start with 60 % of their places ready. */
     static final Duration FEWER_AFTER = Duration.ofMinutes(2);
     /** This long after the due time without a start the readiness decides. */
@@ -300,6 +302,7 @@ public class TournamentRunner {
             return null;
         }
         Pass p = new Pass(c, now);
+        guilds.keepInTournament(contestId, now); // a tournament late against its plan keeps its guilds busy (D190)
         for (ContestBracket b : p.all) {
             if (b.getStatus() == BracketStatus.PLAYING) {
                 playing(p, b);
@@ -330,8 +333,7 @@ public class TournamentRunner {
         if (!last.isPresent() || last.get().getGameNo() != b.gameNo()) {
             log.warn("Contest {}: round {} slot {} plays game {} without its guild match: due again", b.getContestId(), b.getRound(),
                     b.getSlot(), b.gameNo());
-            b.due();
-            p.changes++;
+            afresh(p, b);
             return;
         }
         ContestGameState game = last.get();
@@ -401,7 +403,11 @@ public class TournamentRunner {
             }
             return;
         }
-        if (!p.now.isBefore(b.getStartsAt().minus(OPEN_BEFORE))) {
+        Instant opens = b.getStartsAt().minus(OPEN_BEFORE);
+        if (!p.now.isBefore(opens)) {
+            if (p.now.isAfter(opens.plus(LATE_OPEN))) { // the engine was away: the squads still get their full time
+                b.scheduled(p.now.plus(OPEN_BEFORE));
+            }
             b.due();
             p.changes++;
             p.soon.add(b);

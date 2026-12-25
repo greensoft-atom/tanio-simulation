@@ -28,8 +28,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * The members of the active guilds in memory, with role and tag (D154): the guild channel, broadcasts, party invites, joining a
  * guild mate and the ticket ask here, without a query. The lobby runs as one instance (D137), so this is the whole truth.
  *
- * <p>Loaded at the start and every 10 minutes; after each commit that changed a guild, the changed members are read again from the database. Reading and
- * writing happen under one lock, so a late refresh can never put back an older state: whoever reads last read the newest commit.
+ * <p>Loaded at the start and every 10 minutes; after each commit that changed a guild, the changed members are read again from the
+ * database (if that fails, again every 5 s). Reading and writing happen under one lock, so a late refresh can never put back an older
+ * state: whoever reads last read the newest commit.
  * It runs before the pushes of the same commit ({@link Order}), so a kicked member loses the guild channel at once.
  */
 @Slf4j
@@ -42,13 +43,16 @@ public class GuildDirectory {
 
     private final Map<Long, Entry> byAccount = new HashMap<>();
     private final Map<Long, Set<Long>> byGuild = new HashMap<>();
+    /** Accounts whose refresh failed: they have no guild until {@link #retry} reads them again, within seconds. */
+    private final Set<Long> unread = new HashSet<>();
 
-    /** At the start, and every 10 minutes: that repairs a refresh that failed because the database didn't answer. */
+    /** At the start, and every 10 minutes, to be sure. */
     @PostConstruct
     synchronized void load() {
         List<ActiveMember> rows = transactions.run(members::allActive);
         byAccount.clear();
         byGuild.clear();
+        unread.clear();
         rows.forEach(this::put);
         log.debug("Guilds: {} members of {} guilds in memory", rows.size(), byGuild.size());
     }
@@ -62,6 +66,19 @@ public class GuildDirectory {
         }
     }
 
+    /** Every 5 s: the accounts of a refresh that failed, so a short database error costs their guild seconds, not 10 minutes. */
+    @Scheduled(fixedDelay = 5_000, initialDelay = 5_000)
+    synchronized void retry() {
+        if (unread.isEmpty()) {
+            return;
+        }
+        try {
+            readAgain(new HashSet<>(unread));
+        } catch (RuntimeException e) {
+            log.warn("Guild members of {} accounts not read again: {}", unread.size(), e.toString());
+        }
+    }
+
     @Order(Ordered.HIGHEST_PRECEDENCE)
     @TransactionalEventListener
     public void changed(GuildNews.Updated news) {
@@ -72,14 +89,20 @@ public class GuildDirectory {
     public synchronized void refresh(long guildId, Collection<Long> accounts) {
         Set<Long> ids = new HashSet<>(accounts);
         ids.addAll(byGuild.getOrDefault(guildId, Collections.emptySet())); // a new tag, a disbanded guild
+        readAgain(ids);
+    }
+
+    private void readAgain(Set<Long> ids) {
         List<ActiveMember> rows;
         try {
             rows = ids.isEmpty() ? Collections.emptyList() : members.activeOf(ids);
         } catch (RuntimeException e) {
-            ids.forEach(this::remove); // rather no guild for a while than the rights of a kicked member; the reload repairs it
+            ids.forEach(this::remove); // rather no guild for a few seconds than the rights of a kicked member
+            unread.addAll(ids);
             throw e;
         }
         ids.forEach(this::remove);
+        unread.removeAll(ids);
         rows.forEach(this::put);
     }
 

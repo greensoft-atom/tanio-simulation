@@ -62,6 +62,9 @@ export async function one(main, [id]) {
   box.append(details(info));
   if (info.type === 'TOURNAMENT') {
     await tournament(main, path, info);
+    if (info.status === 'CLOSING' || info.status === 'FINISHED') {
+      await standings(main, path, info); // the places and prizes from the close
+    }
   } else {
     await standings(main, path, info);
   }

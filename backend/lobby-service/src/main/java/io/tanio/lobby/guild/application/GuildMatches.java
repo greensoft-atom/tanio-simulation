@@ -142,6 +142,7 @@ public class GuildMatches {
         return transactions.run(() -> {
             Instant now = guilds.now();
             lockSides(sides);
+            checkNoOpenMatch(sides);
             checkMembers(sides, now);
             GuildChallenge challenge = challengeId == null ? null : challenge(challengeId, sides, now);
             RuleSet ruleSet = challenge == null ? RuleSet.defaultOf(mode) : challenge.getRuleSet();
@@ -430,6 +431,17 @@ public class GuildMatches {
             throw GuildChallenges.gone();
         }
         return c;
+    }
+
+    /**
+     * One open guild match per guild: a squad closed while it played, and a new one of the guild started (the guild row is locked,
+     * so two starts of a guild come one after the other). A tournament game is the tournament's business, so not here.
+     */
+    private void checkNoOpenMatch(List<Side> sides) {
+        List<Long> ids = sides.stream().map(Side::getGuildId).collect(Collectors.toList());
+        for (Number busy : matches.guildsWithOpenMatch(ids)) {
+            throw new GuildWarNotReady(accountsOf(sides, busy.longValue()), "The guild " + busy + " plays a guild match already");
+        }
     }
 
     private static List<Long> accountsOf(List<Side> sides, long guildId) {

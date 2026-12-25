@@ -81,6 +81,8 @@ class TournamentTest extends TournamentTestBase {
         assertThat(change(id, "{'startsAt': '" + closes.plus(Duration.ofMinutes(20)) + "'}").at("error.message").asText())
                 .contains("at least 30 min before startsAt");
         assertThat(change(id, "{'rules': " + RULES + "}").getStatus()).isEqualTo(200);
+        assertThat(change(id, "{'prizes': {'places': [9, 8, 7, 6]}}").at("error.message").asText()).as("both semi-final losers are 3rd")
+                .contains("place 4 needs the prize of place 3");
         assertThat(audit("CONTEST_UPDATE", id)).contains("\"maxGuilds\": 16");
 
         assertThat(publish(id).errorCode()).as("contests are off").isEqualTo("CONTEST_OFF");

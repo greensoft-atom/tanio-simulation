@@ -351,6 +351,10 @@ public class SquadService {
      * squads, and the module contest stores it.
      */
     void start(SquadBook.Group group, Long challengeId) {
+        if (!book.isStarting(group)) {
+            log.info("Guild match: the start of squads {} is over already (2 minutes, or a squad changed)", squadIds(group));
+            return;
+        }
         TournamentGames.Key game = group.getGame();
         List<Long> starters = new ArrayList<>();
         List<GuildMatches.Side> sides = new ArrayList<>();
@@ -373,6 +377,9 @@ public class SquadService {
             room = play.playGuildMatch(mode, starters, versions, new PlayService.GuildMatchStore() {
                 @Override
                 public GuildMatches.Created store() {
+                    if (!book.isStarting(group)) {
+                        throw new StaleStart(); // no match for squads that formed again meanwhile
+                    }
                     GuildMatches.Created created = game == null ? matches.create(mode, sides, challengeId) : games.store(game, sides);
                     if (created == null) {
                         throw new ApiException(HttpStatus.CONFLICT, "CONTEST_GAME_DECIDED", "This tournament game is decided");
@@ -391,6 +398,9 @@ public class SquadService {
                     return game != null;
                 }
             });
+        } catch (StaleStart e) {
+            log.info("Guild match: the start of squads {} ended before its match was stored", squadIds(group));
+            return;
         } catch (RuntimeException e) {
             if (stored[0] != 0) {
                 boolean noRoom = e instanceof ApiException && "PLAY_NO_ROOM".equals(((ApiException) e).getCode());
@@ -482,10 +492,25 @@ public class SquadService {
         }
     }
 
+    /**
+     * Never throws: the cards come from MySQL, and the squad has changed in memory anyway. A start must go on (D189), and the next
+     * change or hello sends the squad again.
+     */
     private void pushSquad(SquadBook.Snapshot squad) {
-        Set<Long> to = new LinkedHashSet<>(directory.members(squad.getGuildId()));
-        to.addAll(squad.getMembers());
-        sockets.push(new ArrayList<>(to), "squad", info(squad));
+        try {
+            Set<Long> to = new LinkedHashSet<>(directory.members(squad.getGuildId()));
+            to.addAll(squad.getMembers());
+            sockets.push(new ArrayList<>(to), "squad", info(squad));
+        } catch (RuntimeException e) {
+            log.warn("Squad {} of guild {} not sent: {}", squad.getSquadId(), squad.getGuildId(), e.toString());
+        }
+    }
+
+    /** The squads of a start formed again before its match was stored. */
+    private static final class StaleStart extends RuntimeException {
+        StaleStart() {
+            super("the start is over", null, false, false);
+        }
     }
 
     private SquadInfo info(SquadBook.Snapshot squad) {

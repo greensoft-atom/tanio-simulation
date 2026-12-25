@@ -43,7 +43,7 @@ export async function one(main, [id]) {
       confirm: values => values.quantity + ' of item ' + values.itemId + ' for player ' + id + '?',
       send: (values, key) => api.change('POST', player + '/items', values, key), done: again}),
     actionForm({title: 'A gift box (the normal way to say sorry)', button: 'Give the box', needsKey: true, fields: [
-      {name: 'reward', type: 'json', value: {blue: 100}}, {name: 'expiresAt', label: 'expiresAt (empty = never)', type: 'datetime'}],
+      {name: 'reward', type: 'json', value: {blue: 100}}, {name: 'expiresAt', label: 'expiresAt, UTC (empty = never)', type: 'datetime'}],
       confirm: values => 'A box with ' + JSON.stringify(values.reward) + ' for player ' + id + '?',
       send: (values, key) => api.change('POST', player + '/boxes', values, key), done: again}),
     actionForm({title: 'Reset the nickname', button: 'Reset', danger: true, confirm: () => 'Give player ' + id + ' a name like Tank12345?',

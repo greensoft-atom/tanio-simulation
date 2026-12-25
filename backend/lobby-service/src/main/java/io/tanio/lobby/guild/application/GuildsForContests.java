@@ -14,6 +14,7 @@ import io.tanio.lobby.guild.domain.GuildPointsRepository;
 import io.tanio.lobby.guild.domain.GuildRepository;
 import io.tanio.lobby.guild.domain.GuildStatus;
 import io.tanio.lobby.guild.domain.GuildTier;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
@@ -44,6 +45,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class GuildsForContests {
 
     private static final List<GuildMatchStatus> OPEN = Arrays.asList(GuildMatchStatus.CREATED, GuildMatchStatus.RESERVED);
+    /** A guild of a running tournament is busy at least this far ahead. */
+    static final Duration KEEP_BUSY = Duration.ofMinutes(60);
+    /** ... and gets this much more each time, so the update writes only now and then. */
+    static final Duration KEEP_STEP = Duration.ofMinutes(10);
 
     private final GuildPointsRepository points;
     private final GuildMatchRepository matches;
@@ -148,6 +153,14 @@ public class GuildsForContests {
         Long other = guilds.tournamentIdOf(guildId).orElse(null);
         throw new ApiException(HttpStatus.CONFLICT, "GUILD_IN_TOURNAMENT", "The guild plays in tournament " + other
                 + ": it can't check in to another one");
+    }
+
+    /**
+     * Each run of a tournament (D190): its guilds stay busy at least {@link #KEEP_BUSY} ahead, also when it runs later than its plan.
+     * Writes about every 10 minutes; the rows in the order of the tournament's key, so by guild id. @return how many
+     */
+    public int keepInTournament(long contestId, Instant now) {
+        return guilds.keepInTournament(contestId, now.plus(KEEP_BUSY).plus(KEEP_STEP), now.plus(KEEP_BUSY));
     }
 
     /** The guild is out of the tournament, or withdrew: it may queue and challenge again. */

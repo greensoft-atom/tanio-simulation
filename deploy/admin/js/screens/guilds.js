@@ -101,8 +101,13 @@ export async function match(main, [id]) {
   main.append(card('Starters', table(players, [{key: 'accountId', cell: row => link(String(row.accountId), '#/player/'
     + row.accountId)}, REST])));
   if (info.status === 'CREATED' || info.status === 'RESERVED') {
-    main.append(card('Actions', actionForm({title: 'Void (no rating, no rewards; a later result changes nothing)', button: 'Void',
-      danger: true, confirm: () => 'Void guild match ' + id + '? Nobody gets rating or rewards from it.',
-      send: values => api.change('POST', path + '/void', values), done: showAgain})));
+    // A tournament game that is VOID is won by the better seed (D190): its contest page decides or plays the slot again instead.
+    const contest = info.kind === 'CONTEST';
+    main.append(card('Actions', actionForm({title: contest
+      ? 'Void a tournament game: the better seed wins it. To choose the winner or play it again, use decide or replay on the contest'
+      : 'Void (no rating, no rewards; a later result changes nothing)', button: 'Void',
+    danger: true, confirm: () => 'Void guild match ' + id + '? ' + (contest ? 'The better seed wins this tournament game.'
+      : 'Nobody gets rating or rewards from it.'),
+    send: values => api.change('POST', path + '/void', values), done: showAgain})));
   }
 }

@@ -237,10 +237,12 @@ function valueOf(field, node) {
     if (text === '') {
       return null;
     }
-    if (Number.isNaN(Date.parse(text))) {
-      throw new Error((field.label || field.name) + ': a time like 2027-01-04T10:00:00Z');
+    // A time without a zone is UTC, as everywhere on the server; the browser would read it as its own time (D190).
+    const utc = text.includes('T') && !/(Z|[+-]\d\d:?\d\d)$/i.test(text) ? text + 'Z' : text;
+    if (Number.isNaN(Date.parse(utc))) {
+      throw new Error((field.label || field.name) + ': a time like 2027-01-04T10:00:00Z (UTC)');
     }
-    return new Date(text).toISOString();
+    return new Date(utc).toISOString();
   }
   return text === '' ? null : text;
 }

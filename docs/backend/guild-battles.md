@@ -142,8 +142,8 @@ DRAFT → REGISTRATION (tournament only) → RUNNING → FINISHED
                                        ↘ CANCELLED
 ```
 
-Each step is a conditional `UPDATE … WHERE status = ?`, and all contest state is in MySQL. After a lobby
-restart the scheduler continues where it stopped, and no step runs twice.
+Each step locks the contest row (or a prize row) and checks its status before it changes anything, and all contest state is in
+MySQL. After a lobby restart the scheduler continues where it stopped, and no step runs twice.
 
 **Phase 5 design (step 5d, D184)**: the engine is one job in the lobby, `ContestJob`, every 30 s under the job lock `contests` (held at
 most 1 min, so another start of the lobby takes over soon), with a bounded piece of work per run (200 rows); the starts of tournament
@@ -177,11 +177,11 @@ Part 2 adds the player endpoints (below).
 
 | Part | As built |
 |---|---|
-| Engine | `ContestEngine`, run by `ContestJob` every 30 s (`tanio.lobby.contests-every`) under the job lock `contests`. Per run: the season contest, at most 10 contests to close, 200 prize rows to pay and 10 contests to finish. Each step locks the contest row or the prize row and checks its status first; a step that fails waits for the next run without holding up the others |
+| Engine | `ContestEngine`, run by `ContestJob` every 30 s (`tanio.lobby.contests-every`) under the job lock `contests`. Per run: the season contest, at most 10 contests to close, 200 prize rows to pay and 10 contests to finish. Each step locks the contest row or the prize row and checks its status first; a step that fails waits for the next run without holding up the others. The pay locks its prize row, then the guild: no transaction locks a guild and then a prize row, so this exception to the order (`database.md` §5) can't deadlock |
 | Pay | the treasury income `CONTEST` with the contest id as the reference, once per guild and contest (the ledger's unique key), outside the daily cap; the box `ContestRewardIssued {contestId, reward, expiresAt}` (paid + `boxDays`) per player; `notify CONTEST_PRIZE {contestId, name, place, treasuryBlue, box}` to the members of an active guild |
 | News | the end: title "(name): the results", the first three as "[TAG] Name" ("No guild was placed." without), shown 14 days; the cancel: "(name): cancelled". The Korean texts use the English name if the contest has no Korean one |
 | Admin | `GET /contests?limit=&cursor=` · `GET /contests/{id}` (with `prizeRows`, `prizesPaid`) · `PUT /contests/{id} {name?, prizes?, reason}` · `POST /contests/{id}/cancel {reason}` · `GET /contests/{id}/standings` (the first 100 places) (`administration.md` §4.5). From the close on, a contest can't change (`CONTEST_ENDED`) |
-| Prizes | checked when saved: `places` at most 100, every value 0 to 1,000,000 blue gems, `tiers` only in a season, a `box` that gives something within player-service's limits, `boxDays` 1 to 60; unknown parts are refused with their name |
+| Prizes | checked when saved: `places` at most 100, every value 0 to 1,000,000 blue gems (a tournament: the places 3–4, 5–8, 9–16 … tie, so each group has one value, D190), `tiers` only in a season, a `box` that gives something within player-service's limits, `boxDays` 1 to 60; unknown parts are refused with their name |
 | Settings | `contest.enabled` (0/1, 0 at the start), `contest.close-after-minutes` (30, 0–1440), `contest.season-min-wars` (10, 1–1000); change file `2026-12-23_contests.sql` |
 | Players (part 2) | `GET /social/contests`: running (also `CLOSING`), coming (`REGISTRATION`, or not started) and the last 10 ended; `GET /social/contests/{id}`: rules, prizes, the first 100 and my guild (its place, or the ranked wars it still needs). A running season's whole order is read again after 30 s (one copy per season), so a guild sees its place also beyond the first 100. Players see a contest from `published_at` on (a season contest at once): drafts, also cancelled ones, are hidden (`CONTEST_NOT_FOUND`) (`http-api.md`) |
 
@@ -261,7 +261,7 @@ Example: "Domination weekend: most kills by guild members, Friday to Sunday".
 - 8, 16 or 32 guilds, single elimination, 5 v 5 or 10 v 10. Each round is one match; the final is best of 3.
 - **Registration**: the leader or a vice registers starters plus up to 3 substitutes. The roster locks
   when registration closes. A player can be on only one guild's roster per tournament.
-- **Check-in**: in the last 15 min before the start. Guilds that don't check in lose their place to
+- **Check-in**: from 20 to 5 min before the start. Guilds that don't check in lose their place to
   the waiting list.
 - **Bracket**: seeded by rating. If there are fewer guilds than places, the top seeds skip round 1.
   Fewer than 4 guilds → the tournament is cancelled.
@@ -305,7 +305,7 @@ themselves"), so a player who is away doesn't hold a place.
 | Part | As built |
 |---|---|
 | Runner | `TournamentRunner`, in every run of the engine (step "the tournaments", every 30 s) and after the end of each of its games (after the commit, on its own thread): one transaction per `RUNNING` tournament with its row locked first, every slot in the order of the rounds. A slot is `WAITING` → `DUE` → `PLAYING` → `DECIDED`; its `starts_at` is the due time of its next game |
-| Waiting | with both guilds: `DUE` 3 min before its time. A side that stays empty (the slot before it ended without a winner): the other guild goes on as by a bye, or nobody |
+| Waiting | with both guilds: `DUE` 3 min before its time; more than 2 min late (the engine was away) its time moves to 3 min from now, so the squads get their full time (D190). A side that stays empty (the slot before it ended without a winner): the other guild goes on as by a bye, or nobody. Each run keeps the guilds of a running tournament busy at least 60 min ahead (`tournament_until`), also when it runs later than its plan |
 | Squads | for each `DUE` slot the lobby opens a squad for each guild (`lobby.md` §11): it has no opener (`opener` 0) and its `tournament` part; only the roster joins (`GUILD_SQUAD_ROSTER`), up to `playersPerSide`; a member leaves, and a leader or a vice may kick. A squad of the guild that forms or waits in a queue closes (`squad.gone CONTEST`); one that starts or plays keeps it from opening until the next run. The roster hears `notify CONTEST_MATCH_SOON`. After a restart of the lobby the squads of the due slots open again, and their times count from the lobby's start. The check-in takes the guild's squad out of its queue |
 | Start | in the squad tick (every second): both squads full and ready start; from 2 min after the due time both with 60 % ready (3 of 5, 6 of 10), and only the ready members play. The guild match is `CONTEST` with the tournament's rule set, stat policy and size; Blue is the slot's side A. It is stored only while its slot is `DUE` for that game (else `squad.failed CONTEST_GAME_DECIDED`), and the slot is `PLAYING`. A start that fails (no room, the mode `GUILD_WAR` off) is `DUE` again and the squads try again 20 s later |
 | No start | 3 min after the due time (or the lobby's start, if later): a guild with 60 % ready wins the game; neither: the slot is over (in the final the guild with more wins goes on, else nobody); both: they wait, and 10 min after the due time the better seed (the lower seed number) wins the game |

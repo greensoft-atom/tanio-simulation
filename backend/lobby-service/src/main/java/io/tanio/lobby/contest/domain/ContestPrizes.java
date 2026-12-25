@@ -140,6 +140,22 @@ public class ContestPrizes {
         return new ContestPrizes(Collections.unmodifiableList(places), Collections.unmodifiableMap(tiers), box, boxDays);
     }
 
+    /**
+     * A tournament places the losers of a round together (both semi-final losers 3rd, the quarter-final losers 5th, …), so the places
+     * 3–4, 5–8, 9–16, … share the prize of their first place; another number inside a group would never be paid (D190).
+     *
+     * @throws IllegalArgumentException with the reason for the admin
+     */
+    public void checkTournamentTies() {
+        for (int place = 4; place <= places.size(); place++) {
+            int first = Integer.highestOneBit(place - 1) + 1;
+            if (!places.get(place - 1).equals(places.get(first - 1))) {
+                throw new IllegalArgumentException("prizes.places: in a tournament the places " + first + "–" + (2 * first - 2)
+                        + " tie, so place " + place + " needs the prize of place " + first + " (" + places.get(first - 1) + ")");
+            }
+        }
+    }
+
     /** The blue gems of a placed guild: its place's and its tier's (a season), added up. */
     public long blue(int place, GuildTier tier) {
         long byPlace = place >= 1 && place <= places.size() ? places.get(place - 1) : 0;

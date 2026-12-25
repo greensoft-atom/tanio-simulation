@@ -80,6 +80,11 @@ public interface GuildMatchRepository extends JpaRepository<GuildMatch, Long> {
     List<Number> contestPlayersOf(@Param("contestId") long contestId, @Param("guildId") long guildId);
 
     /** For the admin: the guild matches of a guild, newest first, below an id. */
+    /** Of these guilds, the ones with an open guild match. Few matches are open, so the status key finds them, then the sides. */
+    @Query(nativeQuery = true, value = "SELECT DISTINCT s.guild_id FROM guild_match m JOIN guild_match_side s ON s.guild_match_id = m.id"
+            + " WHERE m.status IN ('CREATED', 'RESERVED') AND s.guild_id IN (:guildIds)")
+    List<Number> guildsWithOpenMatch(@Param("guildIds") Collection<Long> guildIds);
+
     @Query(nativeQuery = true, value = "SELECT m.* FROM guild_match m JOIN guild_match_side s ON s.guild_match_id = m.id"
             + " WHERE s.guild_id = :guildId AND m.id < :before ORDER BY m.id DESC LIMIT :rows")
     List<GuildMatch> ofGuild(@Param("guildId") long guildId, @Param("before") long before, @Param("rows") int rows);

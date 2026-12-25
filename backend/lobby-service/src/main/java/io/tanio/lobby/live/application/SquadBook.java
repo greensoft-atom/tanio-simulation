@@ -400,6 +400,12 @@ public class SquadBook {
         return FIRST_GAP + STEP * Math.max(0, wait.getSeconds() / STEP_EVERY.getSeconds());
     }
 
+    /** The start may still go on: every squad of the group is there, in this start, and STARTING (not over its 2 minutes). */
+    synchronized boolean isStarting(Group group) {
+        List<Squad> found = found(group);
+        return found.size() == group.getSquads().size() && found.stream().allMatch(s -> s.state == State.STARTING);
+    }
+
     /** The guild match of the squads is played: PLAYING. A squad that is gone or formed again meanwhile is skipped. */
     synchronized Outcome playing(Group group, long guildMatchId, Instant now) {
         Outcome outcome = new Outcome();

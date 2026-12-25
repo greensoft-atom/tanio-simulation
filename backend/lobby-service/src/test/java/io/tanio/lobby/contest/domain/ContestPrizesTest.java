@@ -39,6 +39,18 @@ class ContestPrizesTest {
     }
 
     @Test
+    void theTiedPlacesOfATournamentShareOnePrize() throws Exception {
+        ContestPrizes.tournamentDefault().checkTournamentTies();
+        read("{'places': [9, 8, 7, 7, 6, 6, 6, 6, 5]}", ContestType.TOURNAMENT).checkTournamentTies();
+        assertThatThrownBy(() -> read("{'places': [9, 8, 7, 6]}", ContestType.TOURNAMENT).checkTournamentTies())
+                .hasMessageContaining("the places 3–4 tie, so place 4 needs the prize of place 3 (7)");
+        assertThatThrownBy(() -> read("{'places': [9, 8, 7, 7, 6, 6, 6, 5]}", ContestType.TOURNAMENT).checkTournamentTies())
+                .hasMessageContaining("the places 5–8 tie, so place 8");
+        assertThatThrownBy(() -> read("{'places': [9, 8, 7, 7, 6, 6, 6, 6, 5, 4]}", ContestType.TOURNAMENT).checkTournamentTies())
+                .hasMessageContaining("the places 9–16 tie, so place 10");
+    }
+
+    @Test
     void anythingElseIsRefusedWithItsReason() {
         refused("[]", "an object");
         refused("{'place': [1]}", "'place' isn't known");

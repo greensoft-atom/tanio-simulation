@@ -35,7 +35,8 @@ export async function one(main, [id]) {
   const answer = card(null);
   answer.hidden = true;
   main.append(card('Actions',
-    actionForm({title: 'Ban', button: 'Ban', danger: true, fields: [{name: 'until', label: 'until (empty = for ever)', type: 'datetime'}],
+    actionForm({title: 'Ban', button: 'Ban', danger: true,
+      fields: [{name: 'until', label: 'until, UTC (empty = for ever)', type: 'datetime'}],
       confirm: () => 'Ban account ' + id + '? The player leaves the game at once.',
       send: values => api.change('POST', path + '/ban', values), done: again}),
     actionForm({title: 'Unban', button: 'Unban', send: values => api.change('POST', path + '/unban', values), done: again}),

@@ -36,6 +36,11 @@ public interface GuildRepository extends JpaRepository<Guild, Long> {
     @Query("update Guild g set g.tournamentId = null, g.tournamentUntil = null where g.id = :guildId and g.tournamentId = :contestId")
     int leaveTournament(@Param("guildId") long guildId, @Param("contestId") long contestId);
 
+    /** A running tournament (D190): its guilds that are busy for less than "soon" are busy until "until". */
+    @Modifying
+    @Query("update Guild g set g.tournamentUntil = :until where g.tournamentId = :contestId and g.tournamentUntil < :soon")
+    int keepInTournament(@Param("contestId") long contestId, @Param("until") Instant until, @Param("soon") Instant soon);
+
     /** The end or the cancel of a tournament: every guild in it is free again. */
     @Modifying
     @Query("update Guild g set g.tournamentId = null, g.tournamentUntil = null where g.tournamentId = :contestId")

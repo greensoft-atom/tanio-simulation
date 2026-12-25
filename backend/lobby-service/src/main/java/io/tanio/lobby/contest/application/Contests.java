@@ -468,7 +468,11 @@ public class Contests {
 
     private static ContestPrizes prizes(JsonNode prizes, ContestType type) {
         try {
-            return ContestPrizes.read(prizes, type);
+            ContestPrizes read = ContestPrizes.read(prizes, type);
+            if (type == ContestType.TOURNAMENT) {
+                read.checkTournamentTies();
+            }
+            return read;
         } catch (IllegalArgumentException e) {
             throw invalid(e.getMessage());
         }

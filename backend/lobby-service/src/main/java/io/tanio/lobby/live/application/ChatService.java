@@ -59,14 +59,14 @@ public class ChatService {
             return;
         }
         long me = socket.getAccountId();
+        if (!count(me, clock.instant())) { // first: the receivers may need the blocks from MySQL
+            sockets.error(socket, rid, "CHAT_TOO_OFTEN", MAX_MESSAGES + " quick chats and emotes in " + WINDOW.getSeconds() + " s");
+            return;
+        }
         String to = data.path("to").asText("");
         Receivers receivers = receivers(me, to);
         if (receivers == null) {
             sockets.error(socket, rid, "VALIDATION_FAILED", "to: friend:<accountId> of a friend, or party or guild when you are in one");
-            return;
-        }
-        if (!count(me, clock.instant())) {
-            sockets.error(socket, rid, "CHAT_TOO_OFTEN", MAX_MESSAGES + " quick chats and emotes in " + WINDOW.getSeconds() + " s");
             return;
         }
         Object message = phrase ? new Phrase(me, receivers.channel, id) : new Emote(me, receivers.channel, id);

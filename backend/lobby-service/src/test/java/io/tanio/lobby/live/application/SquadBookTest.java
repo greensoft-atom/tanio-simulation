@@ -151,8 +151,10 @@ class SquadBookTest {
         queued(2, 1000, T0);
         SquadBook.Group pair = book.tick(T0, online, guildOf, OPEN).getGroups().get(0);
         assertThat(book.tick(T0.plus(SquadBook.STARTING_LIMIT).minusSeconds(1), online, guildOf, OPEN).getOutcome().changed).isEmpty();
+        assertThat(book.isStarting(pair)).isTrue();
         assertThat(squads(book.tick(T0.plus(SquadBook.STARTING_LIMIT), online, guildOf, OPEN).getOutcome()))
                 .hasSize(2).allMatch(s -> s.contains(":FORMING:"));
+        assertThat(book.isStarting(pair)).as("so the start thread stores no match").isFalse();
         assertThat(book.playing(pair, 79, T0).changed).as("a late start finds nobody STARTING").isEmpty();
         assertThat(book.of(100).getState()).isEqualTo("FORMING");
     }

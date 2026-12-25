@@ -266,6 +266,29 @@ class TournamentPlayTest extends TournamentTestBase {
     }
 
     @Test
+    void aSlotThatOpensLateGetsItsFullTimeAndTheGuildsOfALateTournamentStayBusy() throws Exception {
+        List<Team> t = teams(4);
+        Instant starts = startsIn();
+        long id = seated(t, starts, null);
+        at(starts.plus(Duration.ofMinutes(5))); // the engine was away since the seating
+        Instant before = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        engine.run();
+        assertThat(slot(id, 1, 0)).isEqualTo("DUE - 0-0");
+        assertThat(db.queryForObject("SELECT starts_at FROM contest_bracket WHERE contest_id = ? AND round = 1 AND slot = 0",
+                Timestamp.class, id).toInstant()).as("3 min from the run").isBetween(before.plus(Duration.ofMinutes(3)),
+                clock.instant().plus(Duration.ofMinutes(3)));
+        at(clock.instant().plus(Duration.ofMinutes(5)));
+        engine.run();
+        assertThat(slot(id, 1, 0)).as("before, the readiness decided at once: neither came").isEqualTo("DUE - 0-0");
+
+        db.update("UPDATE guild SET tournament_until = ? WHERE tournament_id = ?", Timestamp.from(clock.instant().plusSeconds(600)), id);
+        engine.run();
+        assertThat(db.queryForObject("SELECT MIN(tournament_until) FROM guild WHERE tournament_id = ?", Timestamp.class, id).toInstant())
+                .as("busy an hour ahead and more").isAfter(clock.instant().plus(Duration.ofMinutes(60)));
+        assertThat(tournamentOf(t.get(0))).isEqualTo(id);
+    }
+
+    @Test
     void aGameIsStoredOnlyWhileItsSlotIsDueAndAStartWithoutARoomTriesAgain() throws Exception {
         List<Team> t = teams(4);
         Instant starts = startsIn();
