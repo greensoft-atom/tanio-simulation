@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Thu Dec 17 21:21:17 ICT 2026
+jakarta.xml.bind-api-2.3.3.jar>central=
+jakarta.xml.bind-api-2.3.3-sources.jar>central=
+jakarta.xml.bind-api-2.3.3.pom>central=

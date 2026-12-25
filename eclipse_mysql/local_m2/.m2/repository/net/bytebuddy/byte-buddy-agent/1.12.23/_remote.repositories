@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Thu Dec 17 21:22:02 ICT 2026
+byte-buddy-agent-1.12.23-sources.jar>central=
+byte-buddy-agent-1.12.23.jar>central=
+byte-buddy-agent-1.12.23.pom>central=

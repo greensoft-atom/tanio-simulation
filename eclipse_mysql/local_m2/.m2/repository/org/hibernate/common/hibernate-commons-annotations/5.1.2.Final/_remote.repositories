@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Thu Dec 17 21:20:21 ICT 2026
+hibernate-commons-annotations-5.1.2.Final.jar>central=
+hibernate-commons-annotations-5.1.2.Final-sources.jar>central=
+hibernate-commons-annotations-5.1.2.Final.pom>central=

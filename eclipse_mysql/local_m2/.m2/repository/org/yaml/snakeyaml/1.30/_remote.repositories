@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Thu Dec 17 21:21:03 ICT 2026
+snakeyaml-1.30.jar>central=
+snakeyaml-1.30-sources.jar>central=
+snakeyaml-1.30.pom>central=

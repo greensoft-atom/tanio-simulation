@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Thu Dec 17 21:19:05 ICT 2026
+hibernate-validator-6.2.5.Final.jar>central=
+hibernate-validator-6.2.5.Final-sources.jar>central=
+hibernate-validator-6.2.5.Final.pom>central=

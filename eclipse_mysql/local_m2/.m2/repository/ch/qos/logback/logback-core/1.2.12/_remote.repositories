@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Thu Dec 17 21:20:56 ICT 2026
+logback-core-1.2.12-sources.jar>central=
+logback-core-1.2.12.jar>central=
+logback-core-1.2.12.pom>central=

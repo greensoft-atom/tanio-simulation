@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Thu Dec 17 21:19:03 ICT 2026
+tomcat-embed-el-9.0.83-sources.jar>central=
+tomcat-embed-el-9.0.83.jar>central=
+tomcat-embed-el-9.0.83.pom>central=
