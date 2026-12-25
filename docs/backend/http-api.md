@@ -1,7 +1,7 @@
 # HTTP API
 
-Status: **DESIGN v4.0 (draft), part of it exists**. v4.0 adds the endpoints of Phase 2 (R31): `POST /play`, boards and statistics.
-JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
+Status: **v4.1** (2026-12-25, R43: checked against the code). Every endpoint in this file is built (Phases 1–6). v4.0 added the
+endpoints of Phase 2 (R31): `POST /play`, boards and statistics. JSON over HTTP(S) at `/api/v1`, routed by nginx to the owning
 service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 
 ## Conventions
@@ -23,7 +23,8 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 - **`expectedPrice`**: the client sends the price that the player saw. If it changed in the meantime, the answer is
   409 `SHOP_PRICE_CHANGED` and nothing is paid. Then load the page again.
 - Integers for currency. ISO-8601 UTC times. Cursor pagination (`limit`, `cursor`).
-- Unity 2019 can use either `JsonUtility` or Newtonsoft JSON. Payloads avoid top-level arrays.
+- The Unity client reads and writes this JSON with the generated code of the C# library (`csharp-client.md` §3), not with
+  `JsonUtility` or Newtonsoft. Payloads avoid top-level arrays.
 - Rate limits: nginx `limit_req` per IP (stricter on `/auth/**`). Per account in the services only where it matters: the lock after
   wrong passwords, 20 devices, 5 open orders, the chat (`lobby.md`).
 - An OpenAPI/Swagger UI per service on dev (springdoc) is the contract for the client team.
@@ -33,8 +34,8 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 | Part | State |
 |---|---|
 | `/auth` | register, login, refresh, logout, password, own devices, own logins, deleting the account. `GET /config` |
-| `/me` | `GET /me` (without the guild summary: it comes with the guild), `PUT /me/nickname`, `PUT /me/birthday` |
-| players | `GET /players/{id}`: the public card |
+| `/me` | `GET /me` (without the guild: that is `GET /social/guild` and `hello` of the lobby socket), `PUT /me/nickname`, `PUT /me/birthday` |
+| players | `GET /players/{id}`: the public card, with the guild |
 | rules | `GET /progression/rules` |
 | cannon | `GET /me/features`, `POST /me/features/{feature}/upgrade` |
 | wallet | `GET /me/wallet`, `GET /me/wallet/history`, `POST /me/wallet/convert` |
@@ -42,10 +43,13 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
 | inventory | `GET /me/inventory`, `PUT /me/loadout` |
 | tank classes | `GET /me/tank-classes`, `POST /me/tank-classes/{classId}/unlock` |
 | payment | `GET /payments/products`, `POST /payments/orders`, `POST /payments/orders/{orderId}/confirm`, `POST /payments/callback` |
+| quests, rewards, news | `GET /me/quests`, `POST /me/quests/{questId}/claim`, `GET /me/rewards`, `POST /me/rewards/{boxId}/claim`, `GET /news`, `GET /news/{id}` (step 4a, 4b) |
+| ranking | `GET /leaderboards/{board}`, `GET /me/matches`, `GET /me/match-results`, `GET /me/stats`, `GET /players/{id}/stats` (Phase 2, step 4e) |
+| lobby | `POST /play`; friends, blocks, search, catalog, guilds, treasury, Guild War and contests under `/social/**` (Phases 3–5); the socket `/ws/lobby` (`lobby.md`) |
 | admin | the endpoints marked in `administration.md` §4 |
 
-Everything else in this file is the plan. The exact fields are on the Swagger page of each service:
-`http://localhost:8110/swagger-ui.html` (identity), `:8120` (player).
+The exact fields are on the Swagger page of each service on dev (`tanio.swagger=true`):
+`http://localhost:8110/swagger-ui.html` (identity), `:8120` (player), `:8130` (ranking), `:8140` (lobby).
 
 | Error code | HTTP | Meaning |
 |---|---|---|
@@ -99,6 +103,11 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `SETTING_WRONG_TYPE`, `SETTING_WRONG_VALUE`, `SHOP_OFFER_INVALID` | 400 | only admin endpoints. The message says what is wrong |
 | `PAYMENT_WRONG_STATUS` | 409 | only admin endpoints: only an order in `REVIEW` can be accepted or refused |
 | `ITEM_CANT_BE_TAKEN`, `CLASS_HAS_CHILDREN` | 409 | only admin endpoints: an exp box was opened already; another unlocked class needs this one |
+| `CAMPAIGN_NOT_FOUND` · `MATCH_NOT_FOUND` | 404 | only admin endpoints: no such campaign · no such match in ranking |
+| `CAMPAIGN_INVALID` · `BOX_INVALID` · `NEWS_INVALID` · `QUEST_INVALID` | 400 | only admin endpoints: a campaign, a gift box, a news item or a quest breaks a rule (`administration.md` §4.3). The message says which |
+| `QUEST_OBJECTIVE_NOT_READY` · `QUEST_MODE_NOT_READY` | 400 | only admin endpoints: no result counts for this objective yet (`GUILD_WINS`, `PLAY_GUILD_MATCHES`) · no game data file for this mode |
+| `QUEST_CODE_TAKEN` | 409 | only admin endpoints: another quest has this code |
+| `BOARD_NOT_FOUND` | 404 | `GET /leaderboards/{board}`: the boards are `score`, `kills`, `wins` and `level` |
 | `PLAY_GAME_DATA_MISMATCH` | 409 | `POST /play`: no game-server has the game data version of this client. An old client must be updated |
 | `PLAY_MODE_CLOSED` | 409 | `POST /play`: an admin switched this mode off, or a guild mode: played only in guild matches (D174); a starter of an open guild match gets a ticket back into its room (D175) |
 | `PLAY_GUILD_MATCH_OVER` | 409 | `POST /play` of a guild mode: the room of your guild match takes nobody any more (its end screen, or it is gone) |
@@ -220,7 +229,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 
 | Area | Method & path | Purpose |
 |---|---|---|
-| Profile | `GET /me` | nickname#tag, `nextNicknameChange` (empty = now), `birthday` (empty until set), level, grade, exp / exp to next, free feature points, class choices left, cannon level and stars, wallet (blue, red), VIP level, loadout. Later: guild summary |
+| Profile | `GET /me` | nickname#tag, `nextNicknameChange` (empty = now), `birthday` (empty until set), level, grade, exp / exp to next, free feature points, class choices left, cannon level and stars, wallet (blue, red), VIP level, loadout. No guild: that is in `GET /social/guild` and in `hello` of the lobby socket |
 | | `PUT /me/nickname` | `{nickname}` → `{nickname, tag, nextNicknameChange}`. Rules: D108. The first change at once, then every 30 days. The tag stays if it's free for the new name. The same name again changes nothing |
 | | `PUT /me/birthday` | `{month, day}` → `{month, day}`. Once; the same date again changes nothing. 29 February is possible |
 | | `GET /players/{id}` | public card: `{accountId, nickname, tag, level, grade, cannon: {level, stars}, vipLevel, look: {avatarId, cannonShapeId, skinId}, guild}`; `guild` = `{id, name, tag, level}` or null (step 4f, `guild.md` §9). Deleted accounts: 404 |
@@ -248,11 +257,11 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 
 ## ranking-service: results, stats, leaderboards
 
-Built in Phase 2 (`ranking.md`). Unknown board, mode or period: 400 `VALIDATION_FAILED`.
+Built in Phase 2 (`ranking.md`). Unknown board: 404 `BOARD_NOT_FOUND`. Unknown mode or period: 400 `VALIDATION_FAILED`.
 
 | Method & path | Purpose |
 |---|---|
-| `GET /leaderboards/{board}?mode=&period=day\|week\|season\|all&limit=` | top N (50, at most 100) + my entry and rank (`ranking.md` §5.4). Boards: `score`, `kills`, `wins` (per mode; `wins` in match modes, step 4e), `level`; later `guild`, `guild_rating`. Each entry has `guildTag` (step 4f; empty = none) |
+| `GET /leaderboards/{board}?mode=&period=day\|week\|season\|all&limit=` | top N (50, at most 100) + my entry and rank (`ranking.md` §5.4). Boards: `score`, `kills`, `wins` (per mode; `wins` in match modes, step 4e), `level`. The guild boards are in the lobby (`GET /social/guild-boards`, below). Each entry has `guildTag` (step 4f; empty = none) |
 | `GET /me/matches?cursor=&limit=` | own lives of the last 35 days, newest first (without the empty final lives of matches) |
 | `GET /me/match-results?cursor=&limit=` | own matches of the last 35 days, newest first: outcome `WON`/`LOST`/`DRAW`, `qualified`, team, score, kills, seconds (`ranking.md` §11, step 4e) |
 | `GET /me/stats` · `GET /players/{id}/stats` (nginx sends both to ranking-service) | totals per mode and in all: games, wins, kills, deaths, best score, play time |
@@ -321,7 +330,7 @@ Phase 5 (contests, `guild-battles.md` §5):
 
 ## Internal endpoints (`/internal/**`, blocked by nginx, `X-Internal-Token`)
 
-Listed in `services.md` §2: battle profile, reservations, status, switches, sessions, kick, results, presence, the guild fee
+Listed in `services.md` §2: battle profile, reservations, status, switches, sessions, kick, results, the guild fee
 (`POST /internal/players/{id}/guild-fee`, step 3e, `guild.md` §7.1) and `/internal/events` for outbox delivery. System news
 comes as the event `SystemNewsRequested` (Phase 5, D181), not through an endpoint. The game-server's endpoints:
 `realtime-and-rooms.md` §10.

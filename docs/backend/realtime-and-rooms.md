@@ -1,8 +1,9 @@
 # Realtime: Game Server and Rooms
 
-Status: **v6.0** (2026-12-23, R31–R35, D111–D135, D171–D174): the game-server of Phase 2, match rooms in step 4e, battle commands in
-4f, closed Guild War rooms in 4g. Built: the library `tanio-game` (step 2a), the game-server with rooms, the tick, FFA, the internal
-API and the spool (step 2b, D121–D128), the bots (step 2c, D129, D130), and the lobby that places players (step 2d, D131, D132).
+Status: **v6.1** (2026-12-25, R31–R35, R43, D111–D135, D171–D178, D183): the game-server of Phase 2, match rooms in step 4e,
+battle commands in 4f, closed Guild War rooms in 4g, Tag, Maze and Guild Clash rooms in 4h, the rule set `DOMINATION` in 5c.
+Built: the library `tanio-game` (step 2a), the game-server with rooms, the tick, FFA, the internal API and the spool (step 2b,
+D121–D128), the bots (step 2c, D129, D130), the lobby that places players (step 2d, D131, D132), and all eight modes (steps 3c–4h).
 Load-tested with 2,000 players in step 2f (`load-test.md`, D135). The wire protocol is in `game-protocol.md`. Game rules:
 `tank-classes.md`, `movement-and-physics.md`, `progression.md` §2, `game-modes.md`. Every number here is a starting value in a
 settings file or in game data; the load test and playtests tune them.
@@ -17,8 +18,9 @@ players talk to it over one WebSocket; results leave through a file on disk to r
   Netty; there's no Tomcat in the game-server (D112).
 - `ws://` (D15, D16). The channel carries no secret: the ticket is valid 30 s, works once and only on its node. `wss://` can be
   switched on later in nginx without a change in the game-server.
-- **nginx**: one `location = /ws/game/<n>` per node in the environment file, with `proxy_http_version 1.1`, the `Upgrade` and
-  `Connection` headers, `proxy_read_timeout 60s` and `proxy_buffering off`. No query strings are logged.
+- **nginx**: one `location ~ ^/ws/game/(?<game_node>[0-9]+)$` for all nodes (`deploy/nginx/tanio-routes.conf`) that passes to
+  the upstream `tanio_game_<n>` of the environment file (`upstreams-prod.conf`: one per node), with `proxy_http_version 1.1`, the
+  `Upgrade` and `Connection` headers, `proxy_read_timeout 60s` and `proxy_buffering off`. No access log, so no query strings.
 - **TCP_NODELAY** on every player socket, so a small packet leaves at once and doesn't wait for the next one.
 
 ## 2. Protocol
@@ -78,7 +80,7 @@ created by a reservation ──▶ OPEN ⇄ FULL ──▶ (no human for 60 s) �
 | **`Leave` in a fight** | if the tank took damage from a tank in the last 10 s, it stays like after a lost connection until 10 s pass without damage, then the life ends with `LEFT` (`game-protocol.md` §2) |
 | **Empty room** | when the last human leaves, the bots leave too. The room closes after 60 s without a human, so a quick return finds it |
 | **Drain** (deploy, `tanio drain`) | no new reservations. Running rooms play on until they're empty, at most `drain-minutes` (15). Players get `Notice` 5 min and 1 min before the end, then the lives end with `DRAIN` and the results are written |
-| **Closed rooms** (guild matches, Phase 4) | the reservation carries the guild match, both squads and the rules. Only listed accounts may join; the room closes after one match (`guild-battles.md` §7) |
+| **Closed rooms** (guild matches, Phase 4) | the reservation carries the guild match, its squads (2; Guild Clash 3 or 4) and the rule set. Only listed accounts may join; the room closes after one match (`guild-battles.md` §7) |
 | **Room id** | `<node>-<number>`, for example `1-17`. Room state lives only in its game-server (D3) |
 
 ## 5. Room implementation
@@ -95,21 +97,24 @@ io.tanio.gameserver                 (packages from top to bottom; each uses only
   GameServerApplication
   config/   GameServerProperties, GameServerConfig (wiring), GameServerLifecycle (start, stop in order), NodeTimers, GameJson
   net/      NettyServer (one port), Session (one WebSocket: size, limits, decode → room inbox), InternalHttpHandler (token),
-            RateLimits
+            RateLimits, IoDelay (§5.2)
   api/      InternalApi (/internal/** as plain Java), ApiResponse
   room/     RoomManager (rooms of the node, Hello checks, drain), Room (one world, its players, the tick), RoomWorker (the 50 ms
-            loop), Player, Connection (what a room needs of a connection), Reservation, Admission, RoomStatus, WorkerStatus
-  match/    Match (phases and books of a match room, step 4e)
+            loop), Player, Connection (what a room needs of a connection), Reservation, Admission, RoomStatus, WorkerStatus,
+            NodeSettings, TickTimes
+  match/    Match (phases and books of a match room, step 4e), Lineup (the sides of a guild match, step 4g)
   lobby/    GameSwitches (set by the lobby). The lobby polls status and sessions; the node never calls it (D131)
   result/   LifeResults (builds a result), ResultSpool (files + sending), ResultSender, HttpResultSender
   view/     ViewState (what one player knows), PacketBuilder, Leaderboard, RoomInfo
   bot/      Bots (who joins and leaves, the room's entry point), BotBrain (the input of a bot), Bot (the mind of one bot),
             BotPlan (how a bot spends its skill points)
   sim/      Simulation (steps 2–11), InputSystem, WeaponSystem, MovementSystem, ProjectileSystem, CollisionSystem, DamageSystem,
-            HealthSystem, ProgressionSystem, SpawnSystem, Lives, TankStats (stat formula), Motion
-  mode/     GameMode, FfaMode, TeamsMode, DominationMode, MatchGoal (what a match room asks of its mode), ModeTank
-  world/    World, Tank, Profile, Bullets, Shapes, Gems, DroneSwarm, SpatialGrid, ContactSet, InputBuffer, WorldEvents, EndedLife,
-            ViewBox (what a tank can see; bots use it too)
+            HealthSystem, BaseSystem (bases, walls), ItemSystem (equipment), ProgressionSystem, SpawnSystem, Lives,
+            TankStats (stat formula), Motion, Sweep
+  mode/     GameMode, FfaMode (FFA, Maze), TeamsMode (2 and 4 Teams), TagMode, DominationMode, GuildWarMode, GuildClashMode,
+            Dominators, MatchGoal (what a match room asks of its mode), ModeTank
+  world/    World, Tank, Profile, Bullets, Shapes, Gems, Mines, Walls (Maze), DroneSwarm, SpatialGrid, ContactSet, InputBuffer,
+            IntList, WorldEvents, EndedLife, ViewBox (what a tank can see; bots use it too)
 ```
 
 - `world`, `sim`, `mode` and `bot` are plain Java: no Netty, no Spring, no clock of their own. A test can build a world, give it inputs
@@ -258,7 +263,7 @@ every check: `game-data.md`.
 | `battle.json` | exp for each battle level 1–70, skill points per level, 10 points per stat, size growth, health per level, respawn level, protection 10 s, regeneration after 5 s, kill exp 25 %, bot kill 50 %, bullet lifetime and range, contact costs and pushes | `game-data.json` and `movement-and-physics.md` §4 |
 | `buffs.json` | 4 buffs with their factors | `progression.md` §2.4 |
 | `shapes.json` | 3 shape types: health, exp, size, share | `client-protocol.md` §5 |
-| `modes/ffa.json` | map size, seats, soft cap, shapes, gems, respawn times, spawn distances, bots | §3 |
+| `modes/*.json` | one file per mode (8): map size, seats, soft cap, shapes, gems, respawn times, spawn distances, bots; teams, match, dominators, guild match, Maze walls where the mode has them | §3, `game-modes.md` |
 | `bot-names.json` | about 200 names for bots | new |
 
 - The **formulas** (movement, bullet path, drones) are code, the same in Java and C#, described in `movement-and-physics.md` §10. The
@@ -268,7 +273,8 @@ every check: `game-data.md`.
 - `version.json` is the `gameDataVersion` of `Welcome`, of the node status and of `GET /api/v1/config` (D112). During a release the
   nodes are updated one after the other, so for some minutes they have different versions; the lobby places a client only on a node
   with the client's version (`lobby.md` §4.1).
-- player-service reads the same `classes.json` (`TankClasses` of `tanio-game`), identity-service the same `version.json`.
+- player-service and lobby-service read all the same files (`GameData` of `tanio-game`), identity-service the same `version.json`
+  (`game-data.md` §1).
 
 ## 8. Bots (`game-modes.md` §5) ✔ step 2c (D129, D130)
 
@@ -398,12 +404,13 @@ The dominators of Domination are tanks of the room but count neither as humans n
 | `tanio.game.drain-minutes` | 15 | |
 | `tanio.game.protocol.min-version` | 1 | oldest protocol version accepted (`game-protocol.md` §3.6) |
 | `tanio.game.slow-tick-warn` | 25ms | a tick of one room that takes longer is logged as WARN (at most once per 10 s per room) |
-| `tanio.game.spool-dir` | `/var/lib/tanio/spool/game-server-<node>` | §9 |
+| `tanio.game.spool-dir` | `${TANIO_SPOOL_DIR:../local/spool}/game-server-<node>`; production `/var/lib/tanio/spool/game-server-<node>` | §9 |
 | `tanio.ranking.url` | `http://127.0.0.1:8130,…` | the first that answers is used. The game-server never calls the lobby: the lobby polls (D131) |
 | `tanio.game.ticket-secret`, `tanio.internal-token` | (secret file) | at least 32 characters; the same in lobby. Without them the server doesn't start |
 
 **Switches that admins change while the game runs** are in lobby's `setting` table and are sent to every game-server (D116):
-`mode.FFA.enabled`, `bots.enabled`, `bots.fill-to`. If the lobby is down, the game-server keeps the last values.
+`mode.<MODE>.enabled` of all eight modes, `bots.enabled`, `bots.fill-to`. If the lobby is down, the game-server keeps the last
+values.
 
 **Status and logs**:
 

@@ -1,6 +1,6 @@
 # Movement and Physics: Client Analysis
 
-Status: **EXTRACTED** (client facts, §1–§9) plus rules for our server (§10). Source: C# scripts in
+Status: **EXTRACTED** (client facts, §1–§9) plus rules for our server (§10, checked 2026-12-25, R43). Source: C# scripts in
 `docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp`, and the values saved in the
 scenes, prefabs and `ProjectSettings`. Requirements R10 and R20 (second check against the client, 2026-12-20: all values were
 correct; recoil, the Agility bug, frame-rate effects and the multiplayer hit flow were added). Classes, barrels and firepower:
@@ -207,7 +207,13 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
 
 ## 10. Rules for our server and the new client
 
-1. **Tank movement**, per tick of 0.05 s, the same code in Java and C# so the client can predict its own tank:
+The server's Java code of these rules is built and is the reference: `Motion` (rules 1 and 19), `WeaponSystem` (recoil, rule 10),
+`ProjectileSystem` (bullets and drones, rules 2, 12, 15; the distance in `BattleRules`) in `backend/game-server` and
+`backend/tanio-game`. The C# code of the game client for its prediction (movement, recoil, bullets, drones, walls) is **still
+to be written in the game**: the C# library only reads and writes the messages and doesn't simulate (`csharp-client.md` §6).
+
+1. **Tank movement**, per tick of 0.05 s, the same code in Java and C# (C#: still to write, above) so the client can predict its
+   own tank:
 
    ```
    target   = direction × strength × 0.44 × Move stat
@@ -262,7 +268,7 @@ Their start level has a bug, too. Details: `client-code-flows.md` §9.
     both damages are applied first, then deaths are resolved. Kills, exp and gems go only to the life that fired, so a bullet of
     an ended life gives no credit.
 19. **Walls** (Maze, D177): after the move of rule 1 and before the border clamp, the tank's circle is pushed out of the wall
-    cells it overlaps. The same code in Java and C#; `Motion.pushOutOfWalls` is the reference, line by line:
+    cells it overlaps. The same code in Java and C# (C#: still to write); `Motion.pushOutOfWalls` is the reference, line by line:
 
     ```
     two passes; each pass: rows rowOf(z + r) … rowOf(z − r), in each the columns colOf(x − r) … colOf(x + r), at the pass start

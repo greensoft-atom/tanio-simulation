@@ -1,11 +1,12 @@
 # Administration: Admin API, Database, Server
 
-Status: **v2.8** (2026-12-23, R24–R35, D93–D175). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
+Status: **v2.9** (2026-12-25, R24–R35, R43, D93–D193). Confirmed by the owner up to v1.5; v1.6 adds the plan for Phase 2 (§4.4, §4.5,
 §8), v1.7 the commands for game-servers (§4.6), v1.8 `tanio bots`, v1.9 the lobby's game-server part (§4.5, step 2d), v2.0 the
 ranking part (§4.4, step 2e), v2.1 the plan for Phase 3 (§4.3, §4.5, §8; D136), v2.2 boxes, campaigns and news (§4.3, step 4a,
 D159), v2.3 quests (§4.3, step 4b, D160), v2.4 the web page (§7, step 4c, D161), v2.5 matches (§4.4, §5, §7, step 4e, D171),
 v2.6 the guild treasury (§4.5, §5, §7, step 4f, D172), v2.7 battle commands and guild cards (§4.5, §5, §7, step 4f, D173), v2.8
-Guild War: guild matches, challenges, squads (§4.5, §5, §7, step 4g, D175).
+Guild War: guild matches, challenges, squads (§4.5, §5, §7, step 4g, D175); then contests (§4.5, §7, steps 5d–5f, D184–D186)
+and the room reserve (§4.5, step 6a, D188); v2.9 the check against the code (R43). Phases 1–6 are built.
 ✔ = coded and tested; the rest is the plan (§8). How the code is built: `code-guide.md`. All database rules: `database.md`.
 
 **In one sentence**: everything that touches a player goes through the admin API; numbers of the game that change rarely are
@@ -74,7 +75,7 @@ still works for up to 30 minutes.
 
 ## 4. The endpoints
 
-All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game, 9 more for guild contests in Phase 5.
+All paths start with `/api/v1/admin/<service>`. 6 endpoints in every service (§4.1) and 76 more, 11 of them for guild contests.
 
 ### 4.1 In every service (written once, in `tanio-common`)
 
@@ -82,15 +83,16 @@ All paths start with `/api/v1/admin/<service>`. 45 endpoints for the public game
 |---|---|
 | ✔ `GET /status` | version, start time, last result of every job, waiting and dead events |
 | ✔ `GET /audit?targetType=&targetId=&adminId=` | what admins did |
-| ✔ `GET /settings` | all switches with their values (identity, player, lobby) |
+| ✔ `GET /settings` | all switches with their values (identity, player, ranking, lobby) |
 | ✔ `PUT /settings/{name}` | `{value, reason}`. Refused: an unknown name, another type (text instead of a number), a negative number (`SETTING_WRONG_TYPE`), a value that breaks a rule of the service (`SETTING_WRONG_VALUE`, for example `season.first-day`) |
 | ✔ `GET /events?status=DEAD` | events that another service refused 20 times, with the reason. Also `WAITING`, `PENDING`, `SENT` |
 | ✔ `POST /events/{id}/retry` | `{reason}`: send a dead event again, after the cause is repaired |
 
-The switches: maintenance and lowest client version (identity), exchange rate, limits and bonus cap (player), open modes, bots, guild
-war hours (lobby). The list is in `database-schema.md` §2. A change works after at most 60 seconds, without a restart.
+The switches: maintenance and lowest client version (identity), exchange rate, limits, bonus cap and battle exp (player), the season
+start (ranking and lobby), open modes, bots, guild war hours, guild and contest numbers (lobby). The list is in
+`database-schema.md` §2. A change works after at most 60 seconds, without a restart.
 
-`maintenance` (0 or 1) and `client.min-version` work since 2026-12-22 (D106); the switches of lobby work when lobby exists.
+`maintenance` (0 or 1) and `client.min-version` work since 2026-12-22 (D106); the switches of the lobby since step 2d (D131).
 
 ### 4.2 identity: accounts ✔
 
@@ -98,7 +100,7 @@ war hours (lobby). The list is in `database-schema.md` §2. A change works after
 |---|---|
 | `GET /accounts?username=&status=` | search |
 | `GET /accounts/{id}` | status, created, last login, devices, bans, the last 20 logins |
-| `POST /accounts/{id}/ban` | `{reason, until?}`. Ends all sessions. A ban with an end is lifted by a job within a minute. The other services get an event: `player-service` refuses every change from then on; later lobby disconnects and the boards hide the player |
+| `POST /accounts/{id}/ban` | `{reason, until?}`. Ends all sessions. A ban with an end is lifted by a job within a minute. The other services get an event: `player-service` refuses every change from then on; the lobby closes the socket (4403) and ends the player's game (`lobby.md` §4.4); the boards hide the player (`ranking.md` §5.5) |
 | `POST /accounts/{id}/unban` | `{reason}` |
 | `POST /accounts/{id}/logout` | `{reason}`: ends all sessions, for example after a stolen phone |
 | `POST /accounts/{id}/password` | `{reason}` → a new random password, shown **once**. We have no e-mail address of a player, so this is the only help for a forgotten password. It also ends the lock after too many wrong passwords. The password is never in the audit. The player should change it with `POST /auth/password` |
@@ -152,7 +154,7 @@ still booked.
 weight, sort, enabled}`. **Code, kind, objective, mode, target, reward and `prevQuestId` are fixed** once the quest exists, because
 players have started it: for another one make a new quest and switch this one off. Title (≤ 60), lowest level, weight (1–1,000), sort
 and the switch can change; `PUT` takes the `GET` answer with a `reason`; an empty mode is every mode. The code is unique (`QUEST_CODE_TAKEN`, so a double click makes one
-quest). Refused: an objective that no result feeds yet (`QUEST_OBJECTIVE_NOT_READY`: matches in 4e, guilds in 4g), a mode without a
+quest). Refused: an objective that no result feeds yet (`QUEST_OBJECTIVE_NOT_READY`: the two guild objectives), a mode without a
 game data file (`QUEST_MODE_NOT_READY`), `REACH_PLAYER_LEVEL` and `LOGIN_DAYS` as daily quests or with a mode, a target above the
 highest battle or player level (also as the lowest level), a daily quest of more than 1,440 minutes, a predecessor that isn't a
 switched-on overall quest. The lowest level counts for overall quests too. Rewards like boxes. Switched off: it isn't drawn any more and
@@ -218,14 +220,14 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 | `GET /parties` · `POST /parties/{id}/break` ✔ | parties in memory, the oldest first (leader, members with card and presence, created) · `{reason}`: end a party, every member gets `party.gone BROKEN`; answer `{broken}` (false: no such party, and no audit row); audit `PARTY_BREAK` |
 | `GET /guilds?query=` · `GET /guilds/{id}` ✔ | search by id, name or tag prefix, every status, the newest first, at most 50 · the guild with status, exp, leader, created and disbanded time, members (account, role, joined), open requests and invites |
 | `POST /guilds/{id}/rename` ✔ | `{name?, tag?, reason}` for a bad name: the format rules and taken names are checked, not the blocked words (an admin chooses the new one). A new tag reaches the tanks with their next ticket; audit `GUILD_RENAME` with the old and new values |
-| `GET /guilds/{id}/treasury?limit=&cursor=` ✔ | the balance, today's income, the daily cap and the ledger, newest first: delta, balance after, reason (`MATCH`, `PAYOUT`, `ADMIN`, `DISBAND`), reference, and for a payout the receiver and the phrase (step 4f, `guild.md` §8). Also of a disbanded guild |
+| `GET /guilds/{id}/treasury?limit=&cursor=` ✔ | the balance, today's income, the daily cap and the ledger, newest first: delta, balance after, reason (`MATCH`, `GUILD_MATCH`, `CONTEST`, `PAYOUT`, `ADMIN`, `DISBAND`), reference, and for a payout the receiver and the phrase (step 4f, `guild.md` §8). Also of a disbanded guild |
 | `POST /guilds/{id}/treasury` ✔ | `{amount, reason}` with an `Idempotency-Key`: + or − (at most 1,000,000), never below 0 (`GUILD_TREASURY_TOO_LOW`), only an active guild; a ledger row `ADMIN` with the audit id; audit `GUILD_TREASURY`. Answer: the treasury as `GET` |
 | `POST /guilds/{id}/leader` ✔ | `{accountId, reason}`: a new leader from the members, for example when the leader is gone and nobody claims it; the old leader becomes a member; audit `GUILD_LEADER` |
 | `POST /guilds/{id}/disband` ✔ | `{reason}`: every member leaves at once, without the 24 h wait; name and tag are free again; what is left in the treasury is written off (`DISBAND`); audit `GUILD_DISBAND`. A guild that waits for its fee (`CREATING`) is removed; check the leader's wallet history first (§5) |
 | `GET /guilds/{id}/matches?limit=&cursor=` · `GET /guilds/{id}/challenges` ✔ | Guild War (step 4g, D175): the guild matches of a guild, newest first: kind, rule set and stat policy (5c), rated, paid, status, node and room, the result's match id (`GET /ranking/matches/{matchId}`), deadline, end reason, the sides (guild, kills, place, rating before and after, treasury income) · the 50 newest challenges that it sent or got, with status and match, rule set, stat policy and time (5c, D183) |
 | `GET /guild-matches/{id}` · `POST /guild-matches/{id}/void` ✔ | one guild match with its sides and starters (played, kills, seconds) · `{reason}`: end an open match as `VOID` (`ADMIN`) without rating or rewards; a later result changes nothing in the lobby; its squads form again. `GUILD_MATCH_ENDED` for a match that ended; audit `GUILD_MATCH_VOID` with the guilds. A tournament game that is `VOID` is won by the better seed: the page warns, and the contest's decide or replay is the better choice (D190) |
 | `GET /squads` · `POST /squads/{id}/break` ✔ | the Guild War squads in memory, the oldest first (guild, opener, size, state, members with card and ready, queued since, guild match; a tournament squad: opener 0 and its `tournament`, D186) · `{reason}`: end a squad, every member gets `squad.gone BROKEN` and the guild `squad.closed`; a match it plays goes on; answer `{broken}`; audit `SQUAD_BREAK` |
-| `POST /guilds/send-cards` ✔ | `{reason, leavers?}`: sends every active and disbanded guild and the members of the active ones to player-service and ranking again (`GuildChanged`, `GuildMembershipChanged`, `guild.md` §9), one transaction per guild; `leavers: true` also sends "in no guild" for every player who left a guild since step 4f (many events: after a rollback of the lobby or a restored database). Answer `{guilds, members, leavers}`; audit `GUILD_CARDS`. **Once after deploying step 4f**; harmless to repeat |
+| `POST /guilds/send-cards` ✔ | `{reason, leavers?}`: sends every active and disbanded guild to player-service and ranking again (`GuildChanged`), and the members of the active ones to player-service (`GuildMembershipChanged`; ranking gets the guild with the card, `ProfileChanged`; `guild.md` §9), one transaction per guild; `leavers: true` also sends "in no guild" for every player who left a guild since step 4f (many events: after a rollback of the lobby or a restored database). Answer `{guilds, members, leavers}`; audit `GUILD_CARDS`. **Once after deploying step 4f**; harmless to repeat |
 | `GET /contests?limit=&cursor=` · `GET /contests/{id}` ✔ | contests (step 5d, D184) of every status, newest first: type, season key, name, status, stat policy, times, rules and prizes · one contest, with `prizeRows` (one per placed guild, from the close on) and `prizesPaid` |
 | `POST /contests` ✔ | `{type, name, rules, prizes?, minGuildLevel?, startsAt, endsAt, reason}` (step 5e, D185): a new points event, a `DRAFT` that players don't see; also while contests are off. `type` is `POINTS` or `TOURNAMENT` (the lobby makes the season contest). The rules, prizes (default: §6 of `guild-battles.md`), level (1–20, default 1) and window (at most 14 days, not over) are checked and saved in their normal form. Answer: the contest as `GET`; audit `CONTEST_CREATE` |
 | `POST /contests` (a tournament) ✔ | `{type: TOURNAMENT, name, rules {playersPerSide 5 \| 10, ruleSet? KILLS \| DOMINATION, statPolicy? EQUAL \| NORMAL}, maxGuilds 8 \| 16 \| 32, registrationOpensAt, registrationClosesAt, startsAt, prizes?, minGuildLevel?, reason}` (step 5f, D186): a draft. The registration closes at least 30 min before the start and isn't over; the start is at most 60 days ahead; `endsAt` follows from the start and size (the last game of the final) and is refused. Default prizes 10,000 · 6,000 · 3,000 × 2 · 1,500 × 4. The publish opens the registration (`REGISTRATION`, the post `contest-<id>-open` until the start); a registration that is over is refused |
@@ -379,10 +381,10 @@ The Swagger page of each service stays for what the page doesn't have; in produc
 | ✔ 3a | shop, exp and levels, tank classes | items, offers, purchases |
 | ✔ 3b | payment, nightly checks | orders: list, details, accept, refuse; the switch `payment.enabled` |
 | ✔ 3c | config, maintenance, own devices, deleting the account, nickname | the switches `maintenance` and `client.min-version`; nickname reset |
-| 4a | Phase 2: game-server, bots, `/play`, results, boards | rooms, online, players per minute, kick; switches `mode.FFA.enabled`, `bots.enabled`, `bots.fill-to`; results of a player, clear boards; `season.first-day`, `battle.*` |
-| 4b | Phase 3: lobby socket, friends, party, 2 Teams, equipment, guilds (D136) | notices, sockets, friends, catalog, parties, `mode.TEAMS2.enabled`, battle uses, guilds |
+| ✔ 4a | Phase 2: game-server, bots, `/play`, results, boards | rooms, online, players per minute, kick; switches `mode.FFA.enabled`, `bots.enabled`, `bots.fill-to`; results of a player, clear boards; `season.first-day`, `battle.*` |
+| ✔ 4b | Phase 3: lobby socket, friends, party, 2 Teams, equipment, guilds (D136) | notices, sockets, friends, catalog, parties, `mode.TEAMS2.enabled`, battle uses, guilds |
 | ✔ 5 | quests, reward boxes, news | boxes, quests, campaigns, news; the web page (§7) |
-| 6 | contests | contests |
+| ✔ 6 | Phase 4 and 5: other modes, guild treasury, Guild War, contests | guild matches, squads, treasury, contests (§4.5) |
 
 ## 9. Not planned on purpose
 

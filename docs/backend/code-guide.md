@@ -1,7 +1,7 @@
 # Code Guide: Structure, Layers and Patterns
 
-Status: **v2.12** (2026-12-22, R23–R33). It describes the code in `backend/`. What isn't written yet is marked **planned**. Why the
-services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
+Status: **v2.13** (2026-12-25, R23–R33, R43). It describes the code in `backend/`, built in Phases 1–7. What isn't written yet
+is marked **planned**. Why the services are cut like this: `services.md`. How to run everything in Eclipse: `windows-eclipse.md`.
 
 **In one sentence**: a few separate services, each with its own database; inside a service there are modules by topic; inside a
 module there are three or four simple layers.
@@ -9,11 +9,11 @@ module there are three or four simple layers.
 ## 1. The whole system
 
 ```
- Unity client ──► nginx ──┬─► identity-service ─► tanio_identity    accounts, login, tokens          started
-                          ├─► player-service   ─► tanio_player      profile, levels, gems, shop      started
-                          ├─► ranking-service  ─► tanio_ranking     results, stats, leaderboards     started
-                          ├─► lobby-service    ─► tanio_social      friends, guilds, matchmaking     started
-                          └─► game-server ×N      (no database)     rooms, movement, bullets, hits   started
+ Unity client ──► nginx ──┬─► identity-service ─► tanio_identity    accounts, login, tokens          built
+                          ├─► player-service   ─► tanio_player      profile, levels, gems, shop      built
+                          ├─► ranking-service  ─► tanio_ranking     results, stats, leaderboards     built
+                          ├─► lobby-service    ─► tanio_social      friends, guilds, matchmaking     built
+                          └─► game-server ×N      (no database)     rooms, movement, bullets, hits   built
 
  tanio-common = a library inside every service. It isn't a service and has no business rules.
 ```
@@ -47,7 +47,7 @@ There are **two kinds of services**, and they are built differently:
          ▼
        MySQL
 
- infra                adapters for everything outside MySQL: the payment API now, clients of other services later
+ infra                adapters for everything outside MySQL: the payment API, the clients of other services
  config                Spring settings and beans of the service
 ```
 
@@ -70,10 +70,10 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 
 | Module, top first | Topic | Tables | State |
 |---|---|---|---|
-| `events` | handles events of other services: account created, banned; later "life finished" | | **started** |
-| `admin` | everything an admin can do (`administration.md`) | | **started** |
+| `events` | handles events of other services: account created, banned, a life finished (`ResultRecorded`), guild copies and payouts, contest boxes, system news | | **exists** |
+| `admin` | everything an admin can do (`administration.md`) | | **exists** |
 | `me` | answers that need several modules: own profile, public card. Creates a new player | | **exists** |
-| `liveops` | login calendar, quests, reward boxes, news | `player_login_calendar`, `daily_login_rule`, `quest_def`, `player_quest`, `reward_campaign`, `reward_box`, `news` | **started** |
+| `liveops` | login calendar, quests, reward boxes, news | `player_login_calendar`, `daily_login_rule`, `quest_def`, `player_quest`, `reward_campaign`, `reward_box`, `news` | **exists** |
 | `payment` | orders for real money, the messages of the payment API | `payment_product`, `payment_order`, `payment_event` | **exists** |
 | `shop` | offers, purchases, inventory, loadout; giving rewards (`RewardService`); equipment used in battle (`BattleUses`) | `loadout`, `item_def`, `shop_offer`, `purchase`, `inventory`, `inventory_tx` | **exists** |
 | `progression` | cannon features, exp and level-up, tank classes, daily limits | `player_level_rule`, `player_feature`, `player_tank_class`, `feature_rule`, `player_daily` | **exists** |
@@ -84,8 +84,8 @@ fixed order, and **a module may only call modules below it** (D91). So there can
 
 **What one module may use of another**: its `…Service` classes and the read-only objects they return (`WalletInfo`, `WalletEntry`,
 `CannonInfo`), never a repository or an entity. There's one exception, the entity `Player`: every change of a player starts with
-locking this row, so everybody needs it. Four simple enums are also shared: `Currency`, `WalletReason`, `UnlockSource` and
-`OrderStatus`. The list is in `CodeRules`.
+locking this row, so everybody needs it. Some simple enums are also shared, for example `Currency`, `WalletReason`, `UnlockSource`
+and `OrderStatus`. The whole list (11, also enums of `liveops` and of the lobby's `guild`) is `SHARED_WORDS` in `CodeRules`.
 
 **Account id or `Player`?** A service often has the same read twice, and the parameter says who calls it:
 
@@ -98,20 +98,21 @@ locking this row, so everybody needs it. Four simple enums are also shared: `Cur
 - Because all modules are in one service and one database, one transaction can change all of them. Example: buying an upgrade
   changes gems and the feature level together.
 - `identity-service` is small and has two modules: `admin` above `account`.
-- `lobby-service` has eight, top first: `events` (a ban kicks the player and closes its socket; `ProfileChanged`; guild exp from
-  `ResultRecorded`), `admin` (players online, rooms, kick, sockets, notices, friendships, guilds, contests), `contest` (step 5d: the
-  contest engine; it reads the guilds through `GuildsForContests` and pays through `GuildTreasury`), `live` (step 3a: the socket
-  `/ws/lobby`, presence, the pushes), `play` (`/play`: room choice, ticket; the battle profile from player-service over HTTP),
-  `guild` (step 3e: guilds, members, requests, invites, guild exp), `social` (step 3a: player cards, friends, requests, blocks,
-  search) and `game` (the game-servers: polling, who plays where, `ccu_history`). Calls to other servers are interfaces in
-  `application` (`NodeApi`, `BattleProfiles`, `GuildFees`) with the HTTP code in `infra`, so the tests use fakes; only
-  `LobbySocketTest` opens a port, for the socket.
+- `lobby-service` has eight, top first: `events` (a ban kicks the player and closes its socket; `ProfileChanged`; guild exp and
+  points events from `ResultRecorded`; treasury income and guild match results from `MatchRecorded`), `admin` (players online,
+  rooms, kick, sockets, notices, friendships, guilds, contests), `contest` (step 5d: the contest engine; it reads the guilds
+  through `GuildsForContests` and pays through `GuildTreasury`), `live` (step 3a: the socket `/ws/lobby`, presence, the pushes),
+  `play` (`/play`: room choice, ticket; the battle profile from player-service over HTTP), `guild` (step 3e: guilds, members,
+  requests, invites, guild exp), `social` (step 3a: player cards, friends, requests, blocks, search) and `game` (the
+  game-servers: polling, who plays where, `ccu_history`). Calls to other servers are interfaces in `application` (`NodeApi`,
+  `BattleProfiles`, `GuildFees`) with the HTTP code in `infra`, so the tests use fakes; only `LobbySocketTest` (the socket) and
+  the tests of the HTTP code (`StubHttp`, a small web server) open a port.
 - A module that must not know a higher one tells it through a Spring event: `social` publishes `FriendNews`, `guild` publishes
   `GuildNews`, and `live` pushes them with `@TransactionalEventListener` after the commit, so nothing is pushed for a change that
   was rolled back. `GuildDirectory` (the members in memory) listens first (`@Order`), so a push already sees the new members.
-- `ranking-service` (step 2e) has five: `events` (`ProfileChanged`), `admin` (lives of a player, clear boards), `results` (`POST
-  /internal/results`, own lives), `stats` (sums per mode) and `boards` (leaderboards, the copy of the public card). Its writes are
-  single `INSERT … ON DUPLICATE KEY UPDATE` rows, so no row is locked first (`ranking.md` §3).
+- `ranking-service` (step 2e) has five: `events` (`ProfileChanged`, `GuildChanged`), `admin` (lives of a player, clear boards),
+  `results` (`POST /internal/results`, own lives), `stats` (sums per mode) and `boards` (leaderboards, the copy of the public
+  card). Its writes are single `INSERT … ON DUPLICATE KEY UPDATE` rows, so no row is locked first (`ranking.md` §3).
 - The test `CodeRulesTest` checks the order and the layers in every build. If somebody breaks a rule, the build stops and says:
   `WalletService.java: io.tanio.player.shop.application.LoadoutService: the module wallet may only use modules below it`.
 
@@ -194,9 +195,8 @@ locking this row, so everybody needs it. Four simple enums are also shared: `Cur
 
 ### 5.2 Planned
 
-| Pattern | For what |
-|---|---|
-| **Game loop, spatial grid, one thread per room** | game-server (§8) |
+Nothing at the moment. The game loop, the spatial grid and one thread per room, planned here before Phase 2, are built in the
+game-server (§8).
 
 ### 5.3 Not used on purpose
 
@@ -319,8 +319,8 @@ It has no layers like the web services, because it has other problems: it must b
 - **One thread owns a room**, so the game code needs no locks. Every public method of `Room` only puts a task into its inbox.
 - **One class per system** (`MovementSystem`, `WeaponSystem`, …), always in the same order. They are plain Java: a test builds a
   `World`, gives it inputs and runs ticks (`SimKit`, `RoomKit`).
-- **Packages instead of layers**, from top to bottom: `config`, `net`, `api`, `room`, `lobby`, `result`, `view`, `bot`, `sim`,
-  `mode`, `world`. A package uses only packages below it. Netty only in `net`, Spring only in `config` and the main class, no
+- **Packages instead of layers**, from top to bottom: `config`, `net`, `api`, `room`, `match`, `lobby`, `result`, `view`, `bot`,
+  `sim`, `mode`, `world`. A package uses only packages below it. Netty only in `net`, Spring only in `config` and the main class, no
   `tanio-common`. `CodeRulesTest` checks this (D127).
 - **No garbage in the tick**: bullets are arrays per field, contacts a set of `long`s, packets a reused `PacketWriter`.
 - Results leave through files (`ResultSpool`) to `ranking-service`; if it's down, they wait.
@@ -358,8 +358,8 @@ Details: `realtime-and-rooms.md` §5. The shared library `tanio-game` (step 2a):
 The file `backend/lombok.config` belongs to the code: with it, Jackson can read our `@Value` classes back from JSON (events, stored
 answers).
 
-**Time**: the database and the JVM always work in UTC (`TanioData` sets it, D102). Times are `Instant`. Only the game day has a zone, so
-never write `LocalDate.now()`, always `gameDay.today()`.
+**Time**: the database and the JVM always work in UTC (`TanioData` sets it, D102). Times are `Instant`. Only the game day has a
+zone, so never write `LocalDate.now()`, always `gameDay.today()`.
 
 At the start, Hibernate compares the entities with the tables (`ddl-auto: validate`). If a column is missing, the service stops with a
 clear message.
@@ -373,17 +373,17 @@ clear message.
 | Structure of the code | `CodeRulesTest` | in use: layers, module order, forbidden imports, unclear transactions, `@Data` in requests. It also notices a service that isn't in the lists |
 | Routes of nginx | `RoutesTest` | in use (step 4e): every endpoint of a controller reaches its own service through `deploy/nginx/tanio-routes.conf`, chosen the way nginx chooses; `/internal/` stays closed. A new path that an older location catches stops the build |
 | Structure of the database | `3 db check all` | in use, by hand after a change (`database.md` §3.2) |
-| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, `PaymentApiTest`, `AdminPaymentApiTest`, `NightlyCheckTest`, `AccessApiTest`, `MyAccountApiTest`, `ProfileApiTest`, two `EventsTest` | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
+| Whole service with a real MySQL | `AuthApiTest`, `AdminApiTest`, `SecretsTest`, `PlayerApiTest`, `CannonApiTest`, `WalletApiTest`, `ShopApiTest`, `TankClassApiTest`, `AdminShopApiTest`, `PaymentApiTest`, `AdminPaymentApiTest`, `NightlyCheckTest`, `AccessApiTest`, `MyAccountApiTest`, `ProfileApiTest`, three `EventsTest`; the same kind in ranking and lobby (`ResultsApiTest`, `PlayApiTest`, `GuildApiTest`, …) | in use: real requests through security, controller, service and database, also parallel ones. `TestClock` jumps 30 days ahead instead of waiting |
 | game-server without network (milliseconds) | `FormulaTest`, `ContactTest`, `WorldTest` (simulation), `BotsTest` (bots in a world: fill, farm, hunt, run, border, drones, leave, same seed), `RoomTest`, `BotRoomTest`, `PacketFlowTest` (rooms with fake connections: every packet is read back and checked against a client model; bots join, die and leave), `ResultSpoolTest`, `RateLimitsTest`, `InternalApiTest` | in use |
 | game-server with network | `NettyServerTest`: a real server on a free port, a Netty WebSocket client and HTTP calls | in use |
-| Load test with 2,000 test players | game-server | planned (Phase 2, step 2f) |
+| Load test with 2,000 test players | `backend/loadtest` against the real services, `env/loadtest.sh` | done in step 2f (`load-test.md`); once more on the production host before the public test |
 
 **Test tools for all services** are in the project `tanio-test`: `ServiceTest` (starts the service, sends requests, also many at the
 same moment), `TestDatabase`, `TestClock`. Each service has a small `ApiTest` on top of it that knows how its users log in. A new test
 class extends `ApiTest`, nothing else is needed.
 
-The tests with MySQL use their own databases (`tanio_test_identity`, `tanio_test_player`), made new at every start. So your dev data
-stays. If MySQL isn't running, these tests are skipped and the build says so.
+The tests with MySQL use their own databases (`tanio_test_<service>`, for example `tanio_test_player`), made new at every start.
+So your dev data stays. If MySQL isn't running, these tests are skipped and the build says so.
 
 ## 11. Known weak points
 

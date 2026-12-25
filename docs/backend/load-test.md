@@ -1,7 +1,8 @@
 # Load test (step 2f)
 
-Status: **DESIGN v1.0** (2026-12-22, R33, D135). Part of Phase 2 (`architecture.md` §7). The targets are D119; the tests below
-step 2f are in `realtime-and-rooms.md` §12.
+Status: **v1.1** (2026-12-25, R33, R43, D135): built and run on the dev server (§5); the run on the production host is still
+open (§5.4). Part of Phase 2 (`architecture.md` §7). The targets are D119; the tests below step 2f are in
+`realtime-and-rooms.md` §12.
 
 **In one sentence**: a Java program plays like 2,000 phones against the real services on the dev server for 30 minutes, measures
 what each phone gets, reads the game-servers' status, and at the end checks every life against `life_result`.
@@ -46,7 +47,8 @@ Variables for `start`:
 | `SERVICE_NICE` | 10 | identity, player, ranking and lobby run with this niceness, so a burst of them can't starve the game-servers; in production the game-server units get the higher CPU weight (§5, D135). 0: all the same |
 
 JVM of a game-server: `-Xms2g -Xmx2g -XX:+UseG1GC -XX:MaxGCPauseMillis=10`, plus the GC log. The services get `-Xmx512m`. The
-first run shows if this is right; the result goes into the systemd units of Phase 3.
+runs confirmed it (§5.3); in production `tanio run` starts the game-servers the same way, the services with 512 MB or 1 GB
+(`operations.md` §3).
 
 ## 3. The test program (`backend/loadtest`)
 

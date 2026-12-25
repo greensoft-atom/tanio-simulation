@@ -1,7 +1,8 @@
 # LiveOps: Quests, Rewards, News
 
-Status: **DESIGN v1.5**. Implements D33–D35, D59, D60, D81, D82, D159 and D160 (requirements R7, R12, R16). Rewards and news (§3, §4)
-are built (step 4a, D159, D167; as built: §6), quests (§2) too (step 4b, D160, D168; as built: §7). Service: `player-service`, module
+Status: **v1.6** (2026-12-25, R43: checked against the code). Implements D33–D35, D59, D60, D81, D82, D159 and D160 (requirements
+R7, R12, R16). Rewards and news (§3, §4) are built (step 4a, D159, D167; as built: §6), quests (§2) too (step 4b, D160, D168;
+as built: §7), system posts in step 5a (§4, D181). Service: `player-service`, module
 `liveops`, schema `tanio_player`. Quest progress and reward claims change the wallet, exp and
 inventory in **the same transaction**, which is why they live next to the economy (`services.md`).
 Numbers marked **(default)** are starting values.
@@ -93,8 +94,8 @@ the recent order."
   request; the ETag is made from each answer. `GET /news/{id}` returns the full body.
 - Admin: `POST/PUT /api/v1/admin/player/news` (`administration.md` §4.3). Posts can be scheduled with
   `publish_at`.
-- System posts (Phase 5): services create news through `POST /internal/news`, for example season results from ranking-service
-  or contest announcements. Until then admins write every item.
+- System posts (Phase 5): the plan was an endpoint `POST /internal/news`; it was built as an event instead (below). The lobby
+  sends them for the contests; every other post is written by an admin.
 - **Built in step 5a (D181)**: a system post is the event `SystemNewsRequested {sourceKey, category, title, body, pinned,
   publishAt?, expireAt?}` (title and body in English and Korean), not an HTTP call: the sender writes it in the transaction of
   the change it tells about, and the outbox delivers it when player-service is back. player-service writes it `PUBLISHED` with
@@ -133,7 +134,7 @@ file, because they change rarely. First with the Swagger page or curl, from step
 | Definitions | `QuestDefs` keeps every quest, also switched-off ones, for 60 s; an admin change reads them again at once on that instance. The lists of a player's rows take each quest by id, and one that an instance hasn't read yet comes from the database. The fixed part never changes, so an old copy has at most an old title, order or switch: an overall quest that was just switched off can show on another instance for up to a minute |
 | Daily set | at the first contact of a game day (`GET /me/quests`, a claim, or the first result that ends on this day), under the player lock: `quest.daily-count` + the VIP extra are drawn by weight, without repeats, from the enabled daily quests up to the player's level, read from the database at the draw, and written together. No rows yet = no set yet |
 | Progress | `ResultRecordedHandler` → `BattleRewards.give` (skips banned players and lives older than 13 days) → `QuestService.record`, in the same transaction; the inbox keeps a life from counting twice. A life counts for the game day on which it ended, a moment in the future counts for today. A mode filter must equal the life's mode. Progress stops at the goal. A life of a friendly guild match (`friendly`, a challenge) counts for no quest; `REACH_BATTLE_LEVEL` counts no life of a guild mode, where every life starts at level 15, and its mode filter can't name one (`QUEST_INVALID`) (D174) |
-| Match quests | step 4e (D171): `PLAY_MATCHES` + 1 for a qualified final life of a match, `WIN_MATCHES` + 1 for a qualified won one (`ranking.md` §11). Their mode filter may only name a match mode (`DOMINATION`) or stay empty, else `QUEST_INVALID`. `GUILD_WINS` and `PLAY_GUILD_MATCHES` stay `QUEST_OBJECTIVE_NOT_READY` until Guild War (4g) |
+| Match quests | step 4e (D171): `PLAY_MATCHES` + 1 for a qualified final life of a match, `WIN_MATCHES` + 1 for a qualified won one (`ranking.md` §11). Their mode filter may only name a match mode (`TAG`, `DOMINATION`, `GUILD_WAR`, `GUILD_CLASH`) or stay empty, else `QUEST_INVALID`. `GUILD_WINS` and `PLAY_GUILD_MATCHES` are still `QUEST_OBJECTIVE_NOT_READY`: Guild War (4g) was built without them, so no result counts for them yet |
 | Overall quests | open = enabled, the player's level at least the lowest level, and the predecessor completed. A row is written with the first progress. A chain goes on from the result after the one that completed its predecessor. `REACH_PLAYER_LEVEL` and `LOGIN_DAYS` are set at every read and claim, until nothing changes, so a high level completes several of a chain at once |
 | Login days | a read of the quests counts today as a login day, like a read of the boxes (§6) |
 | Claim | with an `Idempotency-Key` (a repeat gets the first answer) → player lock → today's daily row or the open overall row → not claimed (`QUEST_CLAIMED`) → completed (`QUEST_NOT_DONE`) → `RewardService.give` with `QUEST` and `<quest id>:<period>`; daily quests with the VIP bonus on gems |
@@ -141,4 +142,4 @@ file, because they change rarely. First with the Swagger page or curl, from step
 | Old rows | purge rule `daily-quests`: daily rows after 14 days. With `day-text` the job compares `period_key` as a day in text and deletes only values that begin with a digit, so the overall rows (`-`) stay without a second condition |
 | Settings | `quest.daily-count` (5, 0 to 20) |
 | Start pool | `seed.sql` and the change file `2026-12-23_quests.sql`: 12 daily quests of 30 blue + 100 exp, 6 of them from level 1; the chains level 10 → 25 → 50, login days 7 → 30 → 100 and kills 100 → 1,000 → 10,000 (200, 500, 1,000 blue) |
-| Tests | `QuestApiTest` (14, also parallel reads and claims), `QuestDrawTest` (3), `PlayerQuestTest` (3), and the purge in `PlayerApiTest`. A test that would start in the last 5 minutes of a game day moves the shared clock past midnight first |
+| Tests | `QuestApiTest` (15, also parallel reads and claims), `QuestDrawTest` (4), `PlayerQuestTest` (3), and the purge in `PlayerApiTest`. A test that would start in the last 5 minutes of a game day moves the shared clock past midnight first |

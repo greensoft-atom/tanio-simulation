@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Make the package for a Windows PC without internet: var/windows/tanio-windows-pack.zip
 # It contains the Maven libraries, Lombok and the committed code. Guide: docs/backend/windows-eclipse.md
-#   windows-pack.sh          everything (about 200 MB), needed once and after every new library
-#   windows-pack.sh code     only the code: var/windows/tanio-code.bundle, for later updates
+#   windows-pack.sh          everything (about 1.1 GB), needed once and after every new library
+#   windows-pack.sh code     only the code (about 880 MB, with the installers in eclipse_mysql/): var/windows/tanio-code.bundle
 set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 OUT="$TANIO_HOME/var/windows"; mkdir -p "$OUT"
@@ -16,13 +16,11 @@ repo, settings, out = sys.argv[1:4]
 readme = "\r\n".join([
     "Package for developing tanio on Windows without internet",
     "",
-    "1. Copy the folder .m2 into your user folder, so that this exists:",
-    "     C:\\Users\\<you>\\.m2\\settings.xml",
-    "     C:\\Users\\<you>\\.m2\\repository",
-    "   If you already have a settings.xml there, make a copy of it first.",
-    "2. Close Eclipse. Double-click lombok.jar, choose your Eclipse folder, then Install / Update.",
-    "3. Get the code:  git clone -b main tanio-code.bundle C:\\work\\tanio-simulation",
-    "4. Go on with C:\\work\\tanio-simulation\\docs\\backend\\windows-eclipse.md",
+    "1. Get the code: open a command window in this folder and type",
+    "     git clone -b main tanio-code.bundle C:\\work\\tanio-simulation",
+    "2. Go on with C:\\work\\tanio-simulation\\docs\\backend\\getting-started.md, section 4.",
+    "   It installs Eclipse and MySQL from the folder eclipse_mysql of the code, and uses the",
+    "   folder .m2 and lombok.jar of this package. More detail: windows-eclipse.md",
     ""])
 files = 0
 with zipfile.ZipFile(os.path.join(out, "tanio-windows-pack.zip"), "w", zipfile.ZIP_DEFLATED) as z:

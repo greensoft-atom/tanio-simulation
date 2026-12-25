@@ -1,16 +1,18 @@
 # Lobby (Social, Presence, Matchmaking)
 
-Status: **DESIGN v4.2** (2026-12-23, R31, R33, R35). Service: `lobby-service` (`services.md`). Implements D22, D26, D27, D40–D42, D44,
-D52, D111, D115, D116, D131, D132, D135–D141, D146–D149, D154–D156. Phase 2 built the matchmaking of §4.1–§4.4 and the list of §5
-(step 2d, D131, D132), changed after the load test (D135). Phase 3 built the socket, presence, friends, chat and the party (§2, §3,
-§7–§10; steps 3a and 3b, D146–D149) and the guilds (`guild.md` §7, step 3e, D154, D155). Phase 4 built the guild squads and their
-queues (§11; steps 4g and 4h, D175, D179). Waiting queues (§4), the contests and most notifications come in Phase 5.
+Status: **v4.3** (2026-12-25, R31, R33, R35, R43: checked against the code). Service: `lobby-service` (`services.md`). Implements
+D22, D26, D27, D40–D42, D44, D52, D111, D115, D116, D131, D132, D135–D141, D146–D149, D154–D156. Phase 2 built the matchmaking of
+§4.1–§4.4 and the list of §5 (step 2d, D131, D132), changed after the load test (D135). Phase 3 built the socket, presence, friends,
+chat and the party (§2, §3, §7–§10; steps 3a and 3b, D146–D149) and the guilds (`guild.md` §7, step 3e, D154, D155). Phase 4 built
+the guild squads and their queues (§11; steps 4g and 4h, D175, D179), Phase 5 the challenges at a time and the tournament squads
+with their notifications (§3, §11; D183, D186), Phase 6 the room reserve (§4.4, D188). The waiting queue of §4 was not built: Tag
+and Domination are match rooms that a player joins with `/play` (`game-modes.md` §8).
 
 ## 1. What the lobby does
 
 | Feature | Details |
 |---|---|
-| **Presence** | ONLINE (in lobby) · AWAY · IN_GAME (mode) · OFFLINE (§7); IN_QUEUE (mode) with the waiting queues of Phase 4. Pushed to friends and party members on change; guild members see it in `GET /social/guild` (D154) |
+| **Presence** | ONLINE (in lobby) · AWAY · IN_GAME (mode) · OFFLINE (§7); no IN_QUEUE, as there is no waiting queue (§4). Pushed to friends and party members on change; guild members see it in `GET /social/guild` (D154) |
 | **Login activity** | identity-service records every login attempt (`login_history`); lobby records every online period (`presence_session`: connect/disconnect time, IP, client version, disconnect reason) |
 | **Friends** | request / accept / decline / remove / block; list shows live presence |
 | **Party** (temporary) | up to 4 members, with a leader; invite / join / leave / kick / transfer; play together; same team in team modes. In FFA: same room, but no protection from each other. Memory only; gone on logout (D52, §10) |
@@ -18,8 +20,8 @@ queues (§11; steps 4g and 4h, D175, D179). Waiting queues (§4), the contests a
 | **Guild squads, challenges, contests** | `guild-battles.md`: 5 or 10 members form a squad for a guild vs guild match. Squads are memory only; scheduled matches and contests are stored |
 | **Quick chat** | **predefined phrases** only, by id: no free text, so no moderation needed. Channels: friend (direct), party, guild, in-game room/team (sent via game-server) |
 | **Emoticons** | by id; same channels as quick chat; shown above the tank in game |
-| **Notifications** | Phase 3: friend request, party invite, guild invite/request/accepted/kicked, friend online (as `presence`), match found, notices of an admin. Later: guild payout, squad opened, guild challenge, contest registration and match start, reward box available, news posted, account warning |
-| **Matchmaking** | room reservation and join tickets (§4.1, Phase 2); party placement and joining a friend (§10, Phase 3); waiting queues for match modes (§4, Phase 4) |
+| **Notifications** | Phase 3: friend request, party invite, guild invite/request/accepted/kicked, friend online (as `presence`), match found, notices of an admin. Phases 4–5: squads (as `squad`), guild challenges, the contest prize and the start of a tournament game (§3). Later: guild payout, reward box available, news posted, account warning |
+| **Matchmaking** | room reservation and join tickets (§4.1, Phase 2); party placement and joining a friend (§10, Phase 3); match modes through `/play` too, and the guild squads' own queues (§4, §11, Phase 4) |
 
 Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled) are stored in MySQL; the client loads them with
 `GET /social/catalog` and loads them again when `hello` shows a new version (§9).
@@ -41,6 +43,7 @@ Catalogs of phrases and emoticons (id, key, localized text/sprite name, enabled)
 |---|---|---|
 | 4400 | a message that can't be read, or more than 4 KB | reports a bug, reconnects |
 | 1009 | a frame over 8 KB: Tomcat closes it before the lobby reads it | reports a bug, reconnects |
+| 1003 | a binary frame: the lobby takes only text | reports a bug, reconnects |
 | 4401 | the token expired | refreshes, reconnects |
 | 4403 | banned or deleted | goes to the login |
 | 4408 | 45 s silence | reconnects |
@@ -95,8 +98,9 @@ emotes and the party are socket messages. A change made over REST is pushed over
 
 ## 4. Matchmaking
 
-Endless modes (FFA, 2 Teams) place at once: one player with `/play` (§4.1), a party with `party.play` (§10). The waiting queue below is
-for the match modes of Phase 4 (Tag, Domination, guild battles):
+Every mode places at once: one player with `/play` (§4.1), a party with `party.play` (§10), also the match modes Tag and
+Domination. The waiting queue below was the plan for the match modes and is **not built**: a match room takes players at any time
+and starts a match when each team has enough humans (D163, `game-modes.md` §8). Guild squads have their own queues (§11).
 
 ```
 queue.join(mode) → MatchQueue[mode] (party = one unit with size k)
@@ -114,10 +118,11 @@ Matcher tick (every 500 ms):
   matter when there are enough players. Bots don't count as players and never take a seat from a human.
 - **Soft cap**: the lobby places players into a room only up to 18 humans (FFA, `modes/ffa.json`; 2 Teams: 9 per team). The last 2
   of the 20 seats are for joining a friend (§10).
-- FFA-like modes don't need waiting: a player is placed at once (§4.1).
-- Tag and Domination start with 12 players, or with 8 after 60 s of waiting. Others can join while the match runs.
+- No player waits in a queue: a player is placed at once (§4.1). Only guild squads queue (§11).
+- Tag and Domination: a match starts when each team has 3 humans (`minHumans` of the mode file); players join at any time, and
+  in the intermission they wait for the next match (D163).
 - Team modes are balanced by team size first, then by the sum of player levels. A party (e.g.
-  guild members queueing together) always lands on one team.
+  guild members playing together) always lands on one team.
 - **One tank per account** (D115): a player who still has a tank in a game, or a ticket that wasn't used yet, gets a ticket for the
   same node and room, and the new connection takes the tank over. So equipment counts and rewards can't be used twice. The same rule
   brings a player who dropped out of a guild match back into it.
@@ -239,8 +244,8 @@ The lobby asks every node for its sessions every second (§4.3; D131: the game-s
 `player_card` (copy of nickname, avatar, level; filled by events) · `friendship` (two rows per friendship, at most 200 friends) ·
 `friend_request` · `block` · `presence_session` · `ccu_history` · `chat_phrase` · `emoticon` · `guild_command` · guild tables
 (`guild.md` §6) · guild match and contest tables (`guild-battles.md` §9) ·
-`setting` (`mode.<MODE>.enabled`, `bots.enabled`, `bots.fill-to`, opening hours) · `outbox` /
-`processed_event`. All columns: `database-schema.md` §6.
+`setting` (`mode.<MODE>.enabled`, `bots.enabled`, `bots.fill-to`, opening hours, guild and contest numbers: `database-schema.md` §2) ·
+`outbox` / `processed_event`. All columns: `database-schema.md` §6.
 
 Parties, guild squads, queues and live presence are **memory only** (D3). After a lobby restart, clients
 reconnect; parties are recreated by the client from the last party state it received, or rebuilt

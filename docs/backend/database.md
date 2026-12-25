@@ -1,6 +1,7 @@
 # Database (MySQL 8.0.28)
 
-Status: **DESIGN v4.6** (the treasury and the guild copies, step 4f). Implements D3, D21, D66–D73, D92, D95, D96 and D105.
+Status: **v4.7** (2026-12-25, R43: checked against the code). Built in Phases 1–6; v4.6 added the treasury and the guild copies
+(step 4f). Implements D3, D21, D66–D73, D92, D95, D96 and D105.
 Reviewed and tested on MySQL 8.0.28 (`database-review.md`).
 
 | Doc | Content |
@@ -22,14 +23,14 @@ One MySQL server with four schemas. Each schema belongs to one service, and only
  │ tanio_identity  │  │ tanio_player      │   │ tanio_ranking    │   │ tanio_social       │
  │ login, sessions │  │ profile, gems,    │   │ results, stats,  │   │ friends, guilds,   │
  │ bans            │  │ shop, quests, news│   │ leaderboards     │   │ guild wars,contests│
- │ 9 tables        │  │ 32 tables         │   │ 12 tables        │   │ 37 tables          │
+ │ 9 tables        │  │ 34 tables         │   │ 13 tables        │   │ 38 tables          │
  └─────────────────┘  └───────────────────┘   └──────────────────┘   └────────────────────┘
 
  events (outbox → HTTP → inbox):
-   identity ──▶ player, ranking, lobby      account created, banned, deleted
+   identity ──▶ player, lobby               account created (only to player), banned, deleted
    player   ──▶ ranking, lobby              nickname, avatar, level, VIP changed
    ranking  ──▶ player, lobby               result of a life, result of a match
-   lobby    ──▶ player, ranking             guild changed, payout, rating, contest prize
+   lobby    ──▶ player, ranking             guild changed (both), member joined or left, payout, contest prize, system news
 ```
 
 Rules:
@@ -123,7 +124,7 @@ tanio_player:
 Each database notes its applied files in the small table `schema_change`. This is only a notebook, not a migration tool: nothing runs
 by itself, and you can still change everything by hand.
 
-**Production**, at every release with a database change:
+**Production**, at every release with a database change. `tanio deploy` does this by itself (below); these are the steps by hand:
 
 | # | Where | What |
 |---|---|---|
@@ -138,7 +139,8 @@ mysqldump --no-tablespaces --no-data tanio_player > player.sql
 mysqldump --no-tablespaces --no-create-info tanio_player schema_change >> player.sql
 ```
 
-In Phase 3 the script `tanio` does the steps 1, 3 and 4 with one command.
+Since step 3f `tanio deploy` does it with one command (`operations.md` §4): it reads `schema_change`, needs a dump of the last
+26 hours, runs the missing files in the order of `changes/order.txt` and notes each one. Steps 1, 2 and 5 stay a good check by hand.
 
 ### 3.3 Changing a big table while the game runs (8.0.28)
 
@@ -260,8 +262,9 @@ relay (one instance, holds job_lock "outbox:<receiver>") every 0.5 s:
    done → SENT     refused → WAITING, later events of the same account wait too     receiver down → everything waits
 ```
 
-**This is in the code** (`tanio-common`, package `events`). Today identity sends `AccountRegistered` and `AccountStatusChanged` to
-player. Lobby and ranking are added as receivers in the class `AccountEvents` when these services exist.
+**This is in the code** (`tanio-common`, package `events`). Identity sends `AccountRegistered` to player and `AccountStatusChanged`
+to player and lobby (the class `AccountEvents`). Ranking gets no event from identity: a ban reaches it with `ProfileChanged` of
+player (`ranking.md` §6).
 
 - **One row per receiver**: if lobby is down, player still gets its events.
 - **The addresses** are in `application.yml` or `tanio.properties`, for example
@@ -447,7 +450,8 @@ After the purge, at 04:30 UTC, the job `nightly-checks` compares numbers that mu
 the status page shows how many each check found. It never repairs anything by itself (D105).
 
 **In the code**: wallets, payments, events, battle uses and guilds (step 3e: `member_count` and the leader of active guilds, no
-members in a disbanded guild, no guild that waits for its fee for an hour; step 4f: the treasury).
+members in a disbanded guild, no guild that waits for its fee for an hour; step 4f: the treasury), and matches in ranking (step 4f,
+D172). The check of `player.guild_id` is not built.
 Each is a bean of the type `NightlyCheck`; a new check needs no other change.
 
 | Check | Must be |
@@ -455,8 +459,9 @@ Each is a bean of the type `NightlyCheck`; a new check needs no other change.
 | `wallet.balance` | = `balance_after` of the newest ledger row. Only if that row is younger than the shortest purge time of `wallet_tx` (35 days), because newer rows of an inactive player may be deleted already. 1,000 players per query |
 | `guild.treasury_blue` | = `balance_after` of the newest treasury row, as for the wallet only if that row is younger than the purge time (400 days); a guild made since then without rows has 0 (step 4f) |
 | `guild.member_count` | = number of `guild_member` rows; exactly one `LEADER`, the one of `leader_id` |
-| `player.guild_id` | = `guild_member` (compared through the internal API) |
+| `player.guild_id` | = `guild_member` (compared through the internal API). Not built |
 | outbox | no `DEAD` rows, no `PENDING` rows older than 10 min |
+| matches (ranking) | every counted match and every guild match of the last 2 days has all its final lives (`players`) an hour after its end; else the lobby never got `MatchRecorded` (`ranking.md` §10) |
 | payments | no `REVIEW` orders, no `CREATED` orders older than 1 h, no message of the last day that a person must clear up (`economy-and-shop.md` §3) |
 | battle uses | no player with `battle.missing-alert` (10) or more items used in battle without owning them in the last day (`economy-and-shop.md` §4.1). A few are normal; many look like a trick |
 
@@ -473,4 +478,4 @@ reads the unique key of `wallet_tx` only, so the time grows with the rows per pl
 | 4 | ✔ done 2026-12-22: `env/mysql-dev.sh` has the isolation level, lock timeout and binlog of production (D110) |
 | 5 | ✔ done 2026-12-22: the nightly checks of §11 for wallets, payments and events |
 | 6 | ✔ done 2026-12-22: nginx sends `/api/v1/players/{id}/stats` to ranking-service |
-| 7 | Production (Phase 3, with the release scripts): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 |
+| 7 | ✔ done in step 3f (D157), tried on RHEL 9 in Docker on 2026-12-25 (D194): users of §4, `my.cnf` of §9, backup units and `tanio restore` of §10 (`operations.md` §3, §7, §8) |

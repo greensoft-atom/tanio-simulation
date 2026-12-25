@@ -1,8 +1,8 @@
 # Client Assets and Data: Screens, Skins, Colours, Sounds, Saved Data
 
-Status: **EXTRACTED** (client facts, §1–§7) plus the work list for our client (§8). Requirement R11. Source: the Unity
-project in `docs/mobile-client/assetripper/ExportedProject`. Numbers as data: `docs/mobile-client/extracted/game-data.json`.
-How the code works: `client-code-flows.md`.
+Status: **EXTRACTED** (client facts, §1–§7) plus the work list for our client (§8, checked 2026-12-25, R43). Requirement R11.
+Source: the Unity project in `docs/mobile-client/assetripper/ExportedProject`. Numbers as data:
+`docs/mobile-client/extracted/game-data.json`. How the code works: `client-code-flows.md`.
 
 ## 1. The project
 
@@ -21,7 +21,7 @@ How the code works: `client-code-flows.md`.
 | Main | name field (16 characters), Play, **Play Online (hidden)**, Settings, Shop, Upgrade Stats, Tutorial, Leaderboard, In-App | login, profile, wallet |
 | Settings | music, sound; hidden: difficulty, server region | – |
 | Game | top-10 list, own name and score, health bar, exp bar with level, two joysticks, 8 stat bars with plus buttons, free points, 4 class buttons, 4 buff buttons, stars | room protocol (`realtime-and-rooms.md`) |
-| Game over | score, best score, "new high score", restart, home, rate, share, free gems, revive | life result (`ResultRecorded`) |
+| Game over | score, best score, "new high score", restart, home, rate, share, free gems, revive | `LifeEnd` of the game socket (`game-protocol.md` §5.2); the server stores the result (`ResultRecorded`) |
 | Shop selection | Classic / Awesome / Stylish, each with "% owned" | catalog, inventory |
 | Shop | 3 columns of skins with price and lock, gem balance | catalog, purchase |
 | Upgrade Stats | 8 rows with price, stars, "max stats" offer | cannon features (`progression.md` §4) |
@@ -58,7 +58,8 @@ How the body moves: no mark = the whole tank turns with the aim · ◦ = only th
 - The **id is the key everywhere**: saved data, the model under `Mesh/Bodies/<id>`, the old network field `BODY.NAME`. Hat ids
   start with `Hat_`. Keep the ids, also the misspelled ones (`Hambuger`, `Hat_Moden2`), and show a corrected name.
 - An unknown id shows the Default body, so an old client survives a new skin.
-- In our shop they're one category, `SKIN`, with one slot (`economy-and-shop.md` §4). In the protocol one byte is enough.
+- In our shop they're one category, `SKIN`, with one slot (`economy-and-shop.md` §4). In the protocol a look is its item code
+  (`SKIN_<id>`: `str skin` of `RosterAdd`, `game-protocol.md` §5.1).
 - **The client has no cannon styles and no avatar pictures.** For the start (D55), the 50 skin pictures of
   the shop are our avatars, and the cannon shapes are new colours and materials on the existing cannon. Real new shapes can follow.
 
@@ -140,14 +141,14 @@ numbers, log them in our services.
 
 | # | Change | Why |
 |---|---|---|
-| 1 | Switch the online button on and replace `ConnectionScreen`, `MessageHandler`, `MultiplayerController`, `NetworkUtils` with our WebSocket client | online is hidden, SmartFox is removed |
+| 1 | Switch the online button on and replace `ConnectionScreen`, `MessageHandler`, `MultiplayerController`, `NetworkUtils` with our C# library (`csharp-client.md`, built in Phase 7). It already has every REST call, the tokens and their refresh, the lobby socket with its reconnect, and the game socket with every message. The game still calls `Poll` of both sockets every frame, sends an input every step, draws, and predicts its own tank (#3) | online is hidden, SmartFox is removed |
 | 2 | `MultiplayerScene` becomes the only game scene. Remove the single-player start from `MainScene`, or keep it as offline training | server authority (D5) |
-| 3 | The own tank uses the movement formula of `movement-and-physics.md` §10. Remove damage, death, exp and level decisions | server decides |
-| 4 | Login, lobby and all screens from §2 that don't exist | new features |
+| 3 | The own tank uses the movement formula of `movement-and-physics.md` §10, written in C# in the game with the Java code as the reference (the library doesn't simulate). Remove damage, death, exp and level decisions | server decides |
+| 4 | Login, lobby and all screens from §2 that don't exist. Their calls and pushes are in the library (`TanioApi`, `LobbyConnection`); the screens are new work | new features |
 | 5 | Shop, wallet, upgrades and skins read from the API; delete the `PlayerPrefs` keys of §7 | cheating, change of phone |
 | 6 | Team marker | §4 |
 | 7 | Sound for other players' shots, in 3D like the AI tanks | they're silent online |
-| 8 | Don't end the game when the app goes to the background; reconnect instead | phones |
+| 8 | Don't end the game when the app goes to the background; reconnect instead. The lobby socket reconnects by itself. After `GameClosed` with `Lost` the tank waits 30 s: the game calls `POST /play` again and makes a new `GameConnection` (`csharp-client.md` §6) | phones |
 | 9 | Remove the test keys L, M, O, F | cheating |
 | 10 | Free list for bullets, more effect objects, shapes drawn from the server's list | performance with 20 tanks |
 | 11 | Remove the unused plugins of §1 | Unity 2019, smaller app |

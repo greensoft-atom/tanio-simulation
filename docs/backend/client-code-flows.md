@@ -1,8 +1,8 @@
 # Client Code Flows: How the Original Game Works Inside
 
-Status: **EXTRACTED** (client facts, §1–§11) plus rules for our game (§12). Requirement R11. Source: the C# scripts in
-`docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp` and the values saved in the scenes.
-`File.cs:123` means line 123 of that file.
+Status: **EXTRACTED** (client facts, §1–§11) plus rules for our game (§12, checked 2026-12-25, R43). Requirement R11.
+Source: the C# scripts in `docs/mobile-client/assetripper/ExportedProject/Assets/Scripts/Assembly-CSharp` and the values saved
+in the scenes. `File.cs:123` means line 123 of that file.
 
 | Topic | Where |
 |---|---|
@@ -280,12 +280,14 @@ everything from player level + 10 on (:378), and then the AI tank starts at leve
 
 1. **Health**: one rule for all classes, `base + 10 × (level − 1)`. Simple starts with 60 as in the original, and the odd
    extra 10 after a class choice disappears.
-2. **Respawn level** = max(1, floor((level − 1) / 2)), calculated by the server.
+2. **Respawn level** = max(start level, floor((level − 1) / 2)), calculated by the server. The start level of a room is 1, in
+   Guild War and Guild Clash 15 (`game-modes.md` §9, §12); after the end of a match the next life starts at the start level.
 3. **Exp and gems are saved for every ending of a life**: death, leaving, disconnect, server stop. The result event
    (`ResultRecorded`) is written when the life ends, whatever the reason.
 4. **Order of the bonuses**: ours is a percentage on class base + skill points, before the buff (`progression.md` §4.2), not the fixed
    amount after the buff. The example in §6 shows why.
-5. **Spawn check** on the server with all shapes, tanks and mines of the room, not only the visible ones.
+5. **Spawn check** on the server with all shapes, gems and tanks of the room (and the walls in Maze), not only the visible ones.
+   Mines don't count. After many tries the tanks don't count either, so a place is always found (`SpawnSystem.tankPlace`).
 6. **Hit results come from the server.** The client may show its own bullet hitting at once (effect only). Damage, death and
    exp wait for the server.
 7. **Exp curve**: keep the original with its steps. It's proven and gives fast progress at the start.

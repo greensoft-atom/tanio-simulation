@@ -1,7 +1,8 @@
 # Progression in Diagrams
 
-Status: **DESIGN v1**, confirmed numbers (R16, D74–D82). The same rules as in `progression.md` and `economy-and-shop.md`, as
-pictures. If a picture and a rule differ, the rule in those files is right.
+Status: **v1.1** (2026-12-25, R43: the exp of a life as built, D117), confirmed numbers (R16, D74–D82), built in player-service
+and the game-server. The same rules as in `progression.md` and `economy-and-shop.md`, as pictures. If a picture and a rule
+differ, the rule in those files is right.
 
 **How to see the diagrams**: GitHub shows them directly. In VS Code, open the preview with `Ctrl+Shift+V`.
 
@@ -76,8 +77,8 @@ If the new life starts at level 15 or higher, the class choice comes back at onc
 
 ```mermaid
 flowchart LR
-  L["One life<br/>score ÷ 20 + 15 per kill + 5 per minute<br/>at most 600"] --> X["Player exp"]
-  W["Match won<br/>+100"] --> X
+  L["One life<br/>battle exp earned ÷ 16 + 5 per active minute<br/>at most 600"] --> X["Player exp"]
+  W["Match won (qualified)<br/>+100, not in the 600"] --> X
   Q["Daily quest<br/>+100 each"] --> X
   B["Exp box from the shop<br/>500, 2,000 or 6,000"] --> X
   R["Reward box<br/>events"] --> X
@@ -91,7 +92,10 @@ flowchart LR
   class X,U level
 ```
 
-A kill of a bot counts 5 instead of 15. One result can give more than one level-up. Level and exp are never lost.
+There's no fixed exp per kill (D117): a kill gives battle exp (25 % of (the victim's battle exp + 10), for a bot half of it), and
+that counts in "battle exp earned". The exp that a respawn keeps isn't earned again. The numbers are settings
+(`battle.score-per-exp` 16, `battle.exp-per-minute` 5, `battle.exp-cap` 600, `battle.win-bonus-exp` 100). One result can give
+more than one level-up. Level and exp are never lost.
 
 ## 4. One player level-up: a point, or a grade with a gift
 

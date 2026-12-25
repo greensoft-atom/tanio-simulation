@@ -18,7 +18,7 @@ earlier proposal.
 | Q7 | Several game titles? | No, one title | D48 |
 | Q8 | Names and languages? | Private username, `nickname#1234`; English + Korean | D49 |
 | Q9 | Code conventions? | `io.tanio`, Spring Data JPA + Lombok, separate request and response DTOs, English | D50 |
-| Q10 | nginx modules in production? | Only standard modules + `ssl`; the deploy script checks them | D51 |
+| Q10 | nginx modules in production? | Only standard modules + `ssl`; the owner checks them once with `nginx -V` (`operations.md` §11), and deploy runs `nginx -t` | D51 |
 | Q11 | Keep the party as well as the guild? | Yes, 2–4 players, temporary | D52 |
 | Q12 | What does the class choice every 15 levels unlock? | One class for good, usable in every match from then on; **one choice as a start gift** | D53 |
 | Q13 | Progression and economy numbers? | Confirmed as proposed; nothing is ever lost; no respec in v1 | D54 |
@@ -56,4 +56,4 @@ These are facts, not design choices. None of them stops the work now; the last c
 | 2 | OK to install Docker Engine on the dev server (system-wide) | **answered (R38)**: yes, installed; the RHEL 9 rehearsal is done (`operations.md` §10.2, D194) | — |
 | 3 | Documentation of the real payment API | our contract (D56) with the dev stub | selling gems. In production nobody can buy gems until this is connected |
 | 4 | Country of most players, and the currencies to sell in | UTC, USD | launch |
-| 5 | Who makes new art: more cannon shapes, team bases, bot and VIP icons | recolours of the existing models | Phase 3 (bases), later for the rest |
+| 5 | Who makes new art: more cannon shapes, team bases, bot and VIP icons | recolours of the existing models | the first public test (the team bases of Phase 3 are built in the server), later for the rest |

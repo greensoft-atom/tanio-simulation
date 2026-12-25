@@ -1,7 +1,8 @@
 # Guild (persistent team)
 
-Status: **DESIGN v1.6**, §7 as built in step 3e (D154–D156), the win exp in step 4e (D171), the treasury (§3, §8) in step 4f (D172),
-battle commands and the tags on cards and boards (§4, §9) in step 4f, part 2 (D173).
+Status: **v1.7** (2026-12-25, R43), all built: §7 in step 3e (D154–D156), the win exp in step 4e (D171), the treasury (§3, §8)
+in step 4f (D172), battle commands and the tags on cards and boards (§4, §9) in step 4f, part 2 (D173), the guild boards with
+the guild battles (steps 4g and 5b, D175, D182).
 Implements D27, D52, D57 and D144
 (requirements R7, R12). Service: `lobby-service`, module `guild`, schema `tanio_social`. Numbers marked **(default)** are starting
 values in config/seed data. Phase 3 builds the part in §7 (step 3e).
@@ -38,9 +39,10 @@ over `/ws/lobby` (`guild.updated`).
 - **Guild exp** comes from members' **team-mode** results (2 Teams, 4 Teams, Tag, Domination):
   +10 per member win, +1 per member kill **(default)**. Guild level 1–20 (table
   `guild_level_rule`), 1,000 × level exp to the next one **(default)**, 190,000 in total.
-- **Stats** (`guild_stats`): matches, wins, kills, member play time, season points.
-- **Guild leaderboard** (ranking-service): board `guild` by season points and by weekly points, and board
-  `guild_rating` by guild war rating.
+- **Stats** (`guild_stats`): matches, wins, kills, member play time, rating, ranked wars; guild points per week and season in
+  `guild_points`.
+- **Guild boards** (lobby-service, not ranking-service): `GET /social/guild-boards?board=rating|week|season-points`: by the
+  guild war rating, the guild points of this game week, or of this season (`guild-battles.md` §4, §5.1).
   The game-server copies `guildId` from the join ticket into each result, and guild names arrive
   through the `GuildChanged` event.
 
@@ -114,7 +116,7 @@ Events consumed: `ResultRecorded` (→ guild exp) and `MatchRecorded` (→ stats
 | Part | Phase 3 | Later |
 |---|---|---|
 | Membership (§1) | everything: create (level 10, 500 blue through player-service, the steps of `database.md` §5), join policy and lowest level, requests and invites, roles, leave and kick with the 24 h wait, transfer, the claim after 14 inactive days, disband, member cap by level, one guild per player | |
-| Level and exp (§2) | guild exp from 2 Teams: +1 per kill of a player's tank by a member (`ResultRecorded` to lobby, with the guild id from the ticket); bots don't count | +10 per qualified win of a member in a match mode (built in step 4e); stats and boards (`guild`, `guild_rating`) with guild battles, Phase 4 |
+| Level and exp (§2) | guild exp from 2 Teams: +1 per kill of a player's tank by a member (`ResultRecorded` to lobby, with the guild id from the ticket); bots don't count | +10 per qualified win of a member in a match mode (built in step 4e); stats and the boards `rating`, `week` and `season-points` in the lobby with the guild battles (steps 4g and 5b) |
 | Treasury (§3) | none: without income from matches there's nothing to pay out | balance, ledger, payouts by the leader (`GuildPayoutIssued` → player), admin corrections, income from the match modes (Domination first, `game-modes.md` §4): built in step 4f (§8) |
 | Commands and broadcasts (§4) | broadcasts (leader and vices, 1 per 10 s) and the guild channel for quick chat and emotes, both over the lobby socket | battle commands in the rooms of team modes: built in step 4f (§9) |
 | Matchmaking (§5) | a guild party plays together like any party (`lobby.md` §10); guild mates can invite each other to a party and join each other in a room | squads (`guild-battles.md`), Phase 4 |
@@ -141,7 +143,7 @@ Events consumed: `ResultRecorded` (→ guild exp) and `MatchRecorded` (→ stats
 
 A kicked member or a member who left loses the guild channel and broadcasts at once: the lobby checks the membership in memory. Its
 tag stays on its tank until its next ticket, and the guild exp of a result counts only if the player is still a member when the result
-arrives. Without battle commands the game-server needs no news about guilds.
+arrives. The game-server needs no news about guilds: the guild, the tag and the role (for battle commands, §9) come in the ticket.
 
 ## 8. The treasury as built (step 4f, D172)
 
@@ -163,7 +165,7 @@ arrives. Without battle commands the game-server needs no news about guilds.
 |---|---|
 | Catalog | `guild_command` (id 1–255, code, text `{en, ko}`, `needsPing`, sort, enabled) is the third list of `GET /social/catalog` (`commands`), with the same version and the same admin switch (`PUT /admin/lobby/catalog/commands/{id}`). Start: 10 commands; 1–3 need a point |
 | Who | the ticket's `grole`: `LEADER` or `VICE` of a guild. A member, a player without a guild, a ticket of an older lobby: the command is dropped. The newest ticket counts: a takeover (a reconnect) brings the new role, if its guild is still the tank's; the guild and the tag of the tank stay for the visit (D155) |
-| Where | only in team modes (2 Teams, 4 Teams, Domination); in FFA it is dropped. The receivers are the tanks of the same guild **and** the same team in that room, the sender too. Bots never get or give one |
+| Where | only in modes with teams (2 Teams, 4 Teams, Tag, Domination, Guild War, Guild Clash); in FFA and Maze it is dropped. The receivers are the tanks of the same guild **and** the same team in that room, the sender too. Bots never get or give one |
 | Message | client `0x13 GuildCommand {u8 commandId, u8 flags, pos point}`, server `0x76 GuildOrder {u8 tankId, u8 commandId, u8 flags, pos point}` in the chat group of the packet (`game-protocol.md` §4, §5.1, §7). Bit 0 of `flags` = with a point; a point outside the map is moved to its edge; without it the point is 0, 0. The server doesn't check the id against the catalog (as with phrases); command 0 is dropped |
 | Rate | 1 per 3 s per connection, and it counts in the 10 commands per second |
 | Copies | lobby sends `GuildChanged {name, tag, level, version}` (aggregate = the guild) to player-service and ranking when a guild becomes active (the fee is paid), is renamed, goes up a level, or is disbanded (tag null). They keep it in `guild_card` |

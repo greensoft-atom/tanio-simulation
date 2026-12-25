@@ -555,6 +555,7 @@ namespace Tanio.Client.Tests
             await c.Open();
             c.Socket(1).SendGate = new TaskCompletionSource<bool>();
             Task waiting = c.Lobby.ChatQuickAsync(LobbyTo.Party, 1);
+            await c.Until(() => c.Socket(1).Busy, "the send waits at the gate"); // else the Close may come first, on a busy machine
             c.Socket(1).Close(4410, "admin");
             await c.Until(() => c.Got.OfType<LobbyReconnecting>().Any(), "the end");
             await Task.Delay(20);

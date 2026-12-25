@@ -2,7 +2,7 @@ package io.tanio.player.liveops.domain;
 
 /**
  * What a quest counts (liveops.md §2.1, D160). Most count the results of lives; REACH_PLAYER_LEVEL and LOGIN_DAYS are states of the
- * account, set when the quests are read or claimed. The objectives of guild matches come with the step that gives such results.
+ * account, set when the quests are read or claimed. The two objectives of guild matches aren't counted yet (NOT_YET).
  */
 public enum QuestObjective {
 
@@ -25,9 +25,9 @@ public enum QuestObjective {
     PLAY_MATCHES(Counts.SUM),
     /** Qualified matches that the player's team won. */
     WIN_MATCHES(Counts.SUM),
-    /** Step 4g. */
+    /** Not counted yet: Guild War (step 4g) was built without it, so the admin API refuses it. */
     PLAY_GUILD_MATCHES(Counts.NOT_YET),
-    /** Step 4g. */
+    /** Not counted yet, like PLAY_GUILD_MATCHES. */
     GUILD_WINS(Counts.NOT_YET);
 
     /** How the progress grows. */

@@ -5,7 +5,10 @@ Game backend for a diep.io-style multiplayer mobile tank game. The Unity client
 realtime protocol (WebSocket) and an HTTP API for profile, progression, gems and shop, guilds,
 quests, rewards, news and leaderboards.
 
-Stack: Java 1.8.0_292 · MySQL 8.0.28 · nginx 1.18 (http only) · RHEL 9 · Maven (offline) · systemd.
+Stack: Java 1.8.0_292 · MySQL 8.0.28 · nginx 1.18 (only the `http` modules, no `stream`) · RHEL 9 · Maven (offline) · systemd.
+
+**New here? Start with [docs/backend/getting-started.md](docs/backend/getting-started.md)**: the project in five minutes,
+then to-do lists for your role (Windows and Eclipse, the dev server, the Unity client, admin and operator).
 
 - Design docs: [docs/backend/](docs/backend/README.md)
 - Owner's requirements (verbatim): [docs/backend/requirements-log.md](docs/backend/requirements-log.md)
@@ -34,7 +37,7 @@ game-server ([realtime-and-rooms.md](docs/backend/realtime-and-rooms.md)), resul
 | 2e | `backend/ranking-service`: results, statistics, leaderboards; player-service gives exp and gems for every life |
 | 2f | `backend/loadtest`: 2,000 test players against the real services, and the tuning it showed ([load-test.md](docs/backend/load-test.md)) |
 
-Phase 3, lobby and guilds, is designed (D136–D145; steps and targets in `docs/backend/architecture.md` §7); ✔ = built:
+Phase 3, lobby and guilds, is built (designed in D136–D145; steps and targets in `docs/backend/architecture.md` §7); ✔ = built:
 
 | Step | What |
 |---|---|
@@ -45,7 +48,8 @@ Phase 3, lobby and guilds, is designed (D136–D145; steps and targets in `docs/
 | 3e ✔ | guilds: create with the fee, join, roles, the claim, guild channel and broadcasts, guild exp from 2 Teams, `[TAG]` in rooms ([guild.md](docs/backend/guild.md) §7; D154–D156) |
 | 3f ✔ | release file, `tanio deploy` and rollback, systemd units, backups, the binlog copy, `tanio restore`, runbooks; rehearsed on the dev server ([operations.md](docs/backend/operations.md); D157). The RHEL 9 rehearsal in Docker is done (2026-12-25, D194). Still open: the load test on the production host; then the first public test |
 
-Phase 4, LiveOps and the other modes, is designed (D158–D166; steps and targets in `docs/backend/architecture.md` §7); ✔ = built:
+Phase 4, LiveOps and the other modes, is built (designed in D158–D166; steps and targets in `docs/backend/architecture.md` §7);
+✔ = built:
 
 | Step | What |
 |---|---|
@@ -100,6 +104,8 @@ env/db.sh setup           # once, and after new code: settings and keys in backe
 env/db.sh reset all       # create the four dev databases (deletes their data)
 env/db.sh check all       # compare them with the schema.sql files
 env/build-all.sh          # offline build of all backend projects -> backend/dist
+NODES="1" env/loadtest.sh start   # the whole game: 4 services + game-server 1, through nginx :8080 (stop: env/loadtest.sh stop)
 ```
 
-Details: [docs/backend/build-and-offline.md](docs/backend/build-and-offline.md)
+Details: [docs/backend/build-and-offline.md](docs/backend/build-and-offline.md); step by step for a beginner:
+[docs/backend/getting-started.md](docs/backend/getting-started.md) §6

@@ -1,6 +1,6 @@
 # Results, Statistics and Leaderboards
 
-Status: **v1.7** (2026-12-23, R31, R33, R35, D117, D118, D133, D134, D171–D174, D179), **built in step 2e** of Phase 2, matches in
+Status: **v1.8** (2026-12-25, R31, R33, R35, R43, D117, D118, D133, D134, D171–D174, D179), **built in step 2e** of Phase 2, matches in
 step 4e, `MatchRecorded` and the guild tags (§6) in step 4f, guild matches in step 4g, the places of a Guild Clash in step 4h. Service
 `ranking-service`, port 8130, database `tanio_ranking`. Where results come from: `realtime-and-rooms.md` §9. Columns:
 `backend/ranking-service/db/schema.sql`.
@@ -82,7 +82,7 @@ empty final life (battle level 0: the player was dead or waiting at the end of t
 | `kills` | the sum of kills in the period, bots not counted | mode | day, week, season, all time |
 | `level` | player level; at the same level, who reached it first | — | all time, read from `player_card` |
 | `wins` | the sum of qualified won matches in the period (§11) | mode | day, week, season, all time |
-| later | `guild`, `guild_rating` | | |
+| guild boards | not here: the lobby has them (`GET /social/guild-boards`: rating, guild points of the week or the season) | guild | |
 
 Bots never appear: they write no results. Equal values: who reached the value first is higher (`reached_at`).
 
@@ -167,9 +167,9 @@ others can see: nickname, look, level, VIP level, and a change of the account st
 place**: `ProfileService` remembers the version when it locks the player, and just before the commit it writes `ProfileChanged` into
 the outbox if the version rose. So no code path can forget it. A new player sends its first card when it's created. The guild
 comes the same way (D173): lobby tells player-service (`GuildMembershipChanged`), whose new `guild_id` raises the version, so the
-card in ranking has one version for all its fields. The same event
-goes to lobby later (`services.md` §2). Players created before step 2e have no card until their next visible change; on a dev
-database `db reset` fixes that (there is no production data yet).
+card in ranking has one version for all its fields. The same event goes to lobby too, for its `player_card` (`lobby.md` §8).
+Players created before step 2e have no card until their next visible change; on a dev database `db reset` fixes that (there is no
+production data yet).
 
 **Why the ban comes through player-service** and not straight from identity: player-service already puts the status events in
 order (the time decides, D95), and one sender with one version number can't be mixed up. With two senders, a ban that arrived before
@@ -222,7 +222,7 @@ transaction, the player locked first:
 | Table | Change | Why |
 |---|---|---|
 | `life_result` | new columns `earned BIGINT` and `active_seconds INT`; the comment of `end_reason` lists `KILLED`, `LEFT`, `DISCONNECTED`, `KICKED`, `DRAIN`, `ROOM_ERROR` | rewards and statistics need them (§7) |
-| `player_card` | `total_exp` is replaced by `level_reached_at DATETIME(3) NULL`; the index becomes `(hidden, level DESC, level_reached_at)`, and `(deleted, hidden)` is new; new `deleted BOOLEAN`. The table comment: filled by `ProfileChanged` (and `GuildMembershipChanged` in Phase 4), `hidden` included | order of the level board (D118). The total exp changes with every life; sending it each time would be an event per life for one board |
+| `player_card` | `total_exp` is replaced by `level_reached_at DATETIME(3) NULL`; the index becomes `(hidden, level DESC, level_reached_at)`, and `(deleted, hidden)` is new; new `deleted BOOLEAN`. The table comment: filled by `ProfileChanged`, `hidden` included (from step 4f also the guild, D173) | order of the level board (D118). The total exp changes with every life; sending it each time would be an event per life for one board |
 | `setting` | new, the common table | `season.first-day` |
 
 **Changes for Phase 4** (step 4e; change file `2026-12-23_matches.sql`): `match_result` gets `counted` and `received_at`;

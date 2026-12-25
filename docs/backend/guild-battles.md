@@ -1,7 +1,9 @@
 # Guild Battles and Contests
 
-Status: **DESIGN v1.5**; Guild War is built (step 4g, D174, D175), Guild Clash too (step 4h, D178, D179): its room, queue and
-rewards by place. The contests, the rule sets and the challenges at a time are designed for Phase 5 (D180–D186).
+Status: **v1.6** (2026-12-25, R43), all built: Guild War (step 4g, D174, D175), Guild Clash with its queue and rewards by place
+(step 4h, D178, D179), the seasons (step 5b, D182), the rule sets, equal stats and challenges at a time (step 5c, D183), the
+contests (steps 5d–5f, D184–D186) and the room reserve (step 6a, D188). A "Phase 5 design" part is the plan; the "As built" part
+after it says what the code does where they differ.
 Implements D40–D43, D61 (requirements R8, R12) and D165. Service: `lobby-service`, modules `guild` (matches, rating, boards),
 `live` (squads) and `contest`, schema `tanio_social`. The battles themselves run in game-server rooms (`game-modes.md` §9).
 Numbers marked **(default)** are starting values in config/seed data.
@@ -12,7 +14,7 @@ Numbers marked **(default)** are starting values in config/seed data.
 |---|---|---|---|
 | **Ranked Guild War** | 2 guilds, 5 v 5 | a guild squad queues; matched by guild rating | rating, season, guild exp, treasury |
 | **Guild Challenge** | 2 guilds, 5 v 5 or 10 v 10 | one guild challenges another, now or at an agreed time | nothing (friendly), only match history |
-| **Guild Clash** | 4 guilds, 5 players each | a guild squad queues | guild points, guild exp, treasury |
+| **Guild Clash** | 4 guilds (or 3 after a wait), 5 players each | a guild squad queues | guild points, guild exp, treasury |
 | **Contest: Season** | all guilds | automatic, from Ranked Guild Wars | season prizes |
 | **Contest: Points event** | all guilds | automatic while the event runs, in the modes the admin chose | event prizes |
 | **Contest: Tournament** | registered guilds, knockout bracket | fixed schedule | tournament prizes |
@@ -53,7 +55,7 @@ Two new modes in game-server, `GUILD_WAR` and `GUILD_CLASH` (`game-modes.md`). A
 
 **As built (step 4g part 1, D174)**: the Guild War room with the `KILLS` rule set, `game-modes.md` §9. A forfeit counts, so the
 lobby can take rating from the side that didn't come; a challenge (`friendly`) never counts. The `DOMINATION` rule set and equal
-stats come with the contests (Phase 5).
+stats came in step 5c (below).
 
 **As built (step 4h part 3, D178)**: the Guild Clash room, `game-modes.md` §12. It opens with 3 or 4 sides; with 3 the 4th team
 stays empty. A side short at the end of the warm-up plays on with 0 points while two or more sides are there (only one: it wins by
@@ -398,8 +400,9 @@ CREATED → RESERVED (room held) → PLAYING → FINISHED
                                          ↘ VOID
 ```
 
-1. The lobby inserts `guild_match` and calls `POST /internal/reservations` with a `lineup`: guildMatchId, `friendly`, and per
-   side its team, guild and starters (`realtime-and-rooms.md` §10). The rule set and the start level are those of the mode file.
+1. The lobby inserts `guild_match` and calls `POST /internal/reservations` with a `lineup`: guildMatchId, `friendly`, `ruleSet`,
+   and per side its team, guild and starters (`realtime-and-rooms.md` §10). The rule set comes from the lineup (D183; without
+   one the mode's own, `KILLS` or `CLASH`); the start level and the other numbers are those of the mode file.
 2. At the end every final life carries the `guildMatchId` to ranking-service. ranking-service stores the match and publishes
    `MatchRecorded` with it, also for a match that didn't count (`VOID`, `DRAIN`, friendly). A room that nobody entered has no
    final life and sends nothing: the lobby's timeout ends that match as `VOID` (D165(5)). Each life of a friendly match has
@@ -409,9 +412,9 @@ CREATED → RESERVED (room held) → PLAYING → FINISHED
 
 | Failure | Handling |
 |---|---|
-| The game-server crashes during a match | no result ever arrives. The lobby sees the restarted node in its status poll, waits 2 min for a spooled result, then sets VOID. No rating or rewards. Tournament matches are replayed at once (Phase 5 design, D186: the better seed advances, an admin may replay) |
+| The game-server crashes during a match | no result ever arrives. The lobby's timeout (`TIMEOUT`, below) sets VOID 10 min after the match deadline. No rating or rewards. A tournament game that ends VOID goes to the better seed; an admin may play the slot again (`replay`, §5.3) |
 | The result is late (ranking was down) | it's spooled and arrives later. After 10 min past the match deadline the match is VOID; a later result doesn't change rating, treasury or bracket, but players keep their personal rewards |
-| The lobby restarts | queues and open squads are lost and reopened by the leader. Running matches go on, and scheduled matches and brackets continue from MySQL |
+| The lobby restarts | queues and open squads are lost and reopened by the leader (the squads of due tournament games open again by themselves). Running matches go on, and scheduled matches and brackets continue from MySQL |
 | No room capacity at tournament time | avoided: the other modes open no new room on the Guild War nodes while their free rooms are no more than the tournament games due in the next 10 min (step 6a, D188); a start without a room tries again (D186) |
 
 A contest prize has a unique key `(contest_id, guild_id)`, so it's paid once.
@@ -432,8 +435,8 @@ matches outside contests are deleted 400 days after they were made, those of con
 | No result 10 min after the deadline (start + warm-up + time limit + overtime + end screen) | `TIMEOUT`: a job every minute; a crashed node, a lost result. A later result changes nothing in the lobby |
 | An admin, `POST /admin/lobby/guild-matches/{id}/void {reason}` | `ADMIN`, with an audit row |
 
-The first row of the failure table is built only as the timeout: the lobby doesn't watch node restarts for guild matches. A
-starter who drops gets back in with `POST /play {mode: GUILD_WAR}` (`lobby.md` §11).
+The lobby doesn't watch node restarts for guild matches: the timeout ends such a match (the first row). A starter who drops
+gets back in with `POST /play {mode: GUILD_WAR}` (`lobby.md` §11).
 
 ## 8. Capacity
 
@@ -446,7 +449,7 @@ All columns: `database-schema.md` §6.2 and §6.3.
 
 | Table | Content |
 |---|---|
-| `guild_stats`, `guild_points`, `guild_daily` | rating; points per week and season; daily limits (2,000 blue, 10 paid matches) |
+| `guild_stats`, `guild_points`, `guild_daily` | rating; points per week and season; daily limits (income up to `guild.treasury-daily-cap`, 1,000 blue; `guild-war.paid-matches`, 10 paid matches) |
 | `guild_match`, `guild_match_side`, `guild_match_player` | one guild match, its 2–4 sides, its players. `rated` and `paid` are decided at the start |
 | `guild_challenge` | challenges between two guilds |
 | `contest`, `contest_entry`, `contest_roster` | contest, registered guilds, locked rosters |
@@ -455,7 +458,7 @@ All columns: `database-schema.md` §6.2 and §6.3.
 
 Events published: `ContestRewardIssued` (→ player: reward box); the guild boards come from the lobby's own tables (D165), so
 there is no `GuildRatingChanged`. Events consumed: `MatchRecorded`, `ResultRecorded`. Contest announcements and results are posted
-as news through `POST /internal/news` (Phase 5: the event `SystemNewsRequested`, D181).
+as news with the event `SystemNewsRequested` to player-service (D181); there is no `/internal/news` call.
 
 ## 10. Not in v1
 

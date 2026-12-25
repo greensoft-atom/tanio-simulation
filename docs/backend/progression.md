@@ -1,6 +1,7 @@
 # Progression: Levels, Grades, Cannon Features, Tank Classes
 
-Status: **DESIGN v2.1**. In the code: player level (§3), cannon features (§4.1), class unlocks (§4.3). The rest is the plan.
+Status: **v2.2** (2026-12-25, R43), built: the battle progression (§2, game-server), the player level (§3), cannon features
+(§4.1), the bonus in battle (§4.2), class unlocks (§4.3), cannon stars (§4.4) and Level Up (§5, step 3d).
 Implements D19, D28, D44, D53, D54 and D74–D82 (requirements R3, R7, R12, R15, R16).
 
 - All flows as diagrams: `progression-diagrams.md`. Why these numbers, and how fast players get there: `progression-plan.md`.
@@ -44,9 +45,9 @@ a band:
 Examples: level 2 needs 6 exp in total, level 5 needs 56, level 15 needs 591, level 45 needs 12,727. The first level-up
 of each band is cheap again (level 9 → 10 costs 50 exp, 10 → 11 only 23). The full table for levels 1–70 is in
 `docs/mobile-client/extracted/game-data.json`; how it feels in play: `client-code-flows.md` §5.
-Exp sources (server rules): Cube 10, Pyramid 25, IcoSphere 150. A tank kill gives a share of the
-victim's exp (the rule is in `client-protocol.md`). The `Level Up` equipment adds levels directly
-(§5, `economy-and-shop.md` §4).
+Exp sources (server rules): Cube 10, Pyramid 25, IcoSphere 150. A tank kill gives 25 % of (the victim's exp + 10), a bot
+half of it (`battle.json` part `exp`, `game-data.md` §3.3; the rule of the old client, `client-protocol.md`). The `Level Up`
+equipment adds levels directly (§5, `economy-and-shop.md` §4).
 
 After a death the new life starts at level `max(1, floor((level − 1) / 2))`, for example 10 → 4, 30 → 14, 31 → 15, 70 → 34.
 The player gets the exp and the skill points of that level and starts as Simple (`client-code-flows.md` §4).
@@ -152,7 +153,8 @@ Base stats, per-point stats and barrels of all 31 classes are in `tank-classes.m
 - 80 points + 19 gifts = 99 level-ups. The 8 features × 10 levels need exactly 80 points, so no point is left over.
 - All of this is one row per level in `player_level_rule(level, grade, exp_to_next, feature_points, class_choices, reward)`.
 - The gift is credited at once (ledger reason `LEVEL_REWARD`). In the code: `LevelService.addExp`.
-  The event `PlayerLeveledUp {level, grade}` comes with the lobby.
+  There's no level-up event: a new level raises `profile_version`, and `ProfileChanged` (with the level) goes to ranking and
+  the lobby.
 
 ### 3.3 Rounds of 10 levels
 

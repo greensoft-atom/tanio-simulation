@@ -1,9 +1,10 @@
 # Services and Domains (DDD)
 
-Status: **DESIGN v4.1** (2026-12-23; the events of the treasury and of the guild copies, D172, D173; guild matches in `MatchRecorded`,
-D174; the places of a Guild Clash in it, D179). Implements D23, D91, D95, D111, D112 and D120: domain-driven, separately buildable and
-deployable projects, **without** a complex microservice setup. There's no message broker, no service mesh and no container platform:
-five Spring Boot / Netty processes, one MySQL server, and nginx.
+Status: **v4.2** (2026-12-25, R43: checked against the code of Phases 1–7; earlier: the events of the treasury and of the guild
+copies, D172, D173; guild matches in `MatchRecorded`, D174; the places of a Guild Clash in it, D179). Implements D23, D91, D95,
+D111, D112 and D120: domain-driven, separately buildable and deployable projects, **without** a complex microservice setup.
+There's no message broker, no service mesh and no container platform: five Spring Boot / Netty processes, one MySQL server, and
+nginx.
 
 ## 1. Bounded contexts → deployable services
 
@@ -39,12 +40,14 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 
 ```
                       ┌──────────── nginx (public :80 / :443) ─────────────┐
- client ── HTTPS/HTTP ┤ /api/v1/auth/**            → identity-service       │
+ client ── HTTPS/HTTP ┤ /api/v1/auth/**, /api/v1/config → identity-service   │
                       │ /api/v1/me/**, /players/**, /shop/**, /progression/**,
                       │ /payments/**, /news         → player-service
-                      │ /api/v1/social/** (incl. guild) → lobby-service (REST)
+                      │ /api/v1/social/** (incl. guild), /api/v1/play → lobby-service (REST)
                       │ /api/v1/admin/<service>/** → that service (nginx IP allow-list)
-                      │ /api/v1/leaderboards/**, /matches/** → ranking-service
+                      │ /admin/ (the web admin page, plain files) → nginx itself (IP allow-list)
+                      │ /api/v1/leaderboards/**, /me/matches, /me/match-results, /me/stats,
+                      │ /players/{id}/stats        → ranking-service
  client ── WS ────────┤ /ws/lobby                  → lobby-service (JSON)    │
  client ── WS ────────┤ /ws/game/{node}            → game-server {node} (binary)
                       └─ /internal/** and /actuator/** are blocked publicly ─┘
@@ -74,13 +77,12 @@ in which party, who's ready), and it pushes "match found" over the lobby WebSock
 | `AccountRegistered` | identity | player: create the player (if the first request hasn't done it yet); the new player sends its first `ProfileChanged` |
 | `AccountStatusChanged` (banned/deleted) | identity | lobby: kick from the game, disconnect, hide · player: block changes, then `ProfileChanged` with the new status (ranking gets the ban this way, `ranking.md` §6). Deleted: the leader role moves on, friends and nickname are removed |
 | `ProfileChanged` (nickname, tag, avatar, level, VIP, status, `profileVersion`, `guildId` from 4f) | player | ranking, lobby (3a): update the copy of the card. Sent whenever `profile_version` rises (`ranking.md` §6) |
-| `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason, equipment used, guildId, qualified, won, friendly). Event id = lifeId | ranking | player: equipment out of the inventory, exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); quest progress, not for a `friendly` life (D160, D174) · lobby/guild (only lives with a guild): guild exp (3e) |
-| `MatchRecorded` (per counted match and per guild match: matchId, mode, end, end reason, winner, participants with team, guild, won, qualified, kills, seconds; `guildMatchId` from 4g, D174; in a Guild Clash the side's `place` and `teamScore` from 4h, D179). Event id = matchId | ranking | lobby/guild: guild stats, treasury income of the team modes (4f; a guild match pays by its own rules: the guild match, rating, points, 4g; a clash by place, 4h); later contest progress |
+| `ResultRecorded` (per life/match: score, earned exp, kills, bot kills, shapes, gems, active seconds, mode, end reason, equipment used, guildId, qualified, won, friendly). Event id = lifeId | ranking | player: equipment out of the inventory, exp (→ level, grade, gem gift), blue gems for the arena gems (`ranking.md` §7); quest progress, not for a `friendly` life (D160, D174) · lobby/guild (only lives with a guild): guild exp (3e), the points of running points events (5e, D185) |
+| `MatchRecorded` (per counted match and per guild match: matchId, mode, end, end reason, winner, participants with team, guild, won, qualified, kills, seconds; `guildMatchId` from 4g, D174; in a Guild Clash the side's `place` and `teamScore` from 4h, D179). Event id = matchId | ranking | lobby/guild: guild stats, treasury income of the team modes (4f; a guild match pays by its own rules: the guild match, rating, points, 4g; a clash by place, 4h; a tournament game by its guild match, 5f, D186) |
 | `PlayerLeveledUp` (level, grade) | player | lobby: notify friends (optional) |
 | `GuildChanged` (name, tag, level, version) | lobby | ranking: tags on the boards · player: profile card (step 4f, D173) |
 | `GuildMembershipChanged` (guild id or null, version) | lobby | player: `player.guild_id`, sent on to ranking in `ProfileChanged` (step 4f, D173) |
 | `GuildPayoutIssued` (payoutId, guildId, blue, phraseId). Aggregate = the account | lobby | player: credit blue gems (`GUILD_PAYOUT`, once per payout id) |
-| `GuildRatingChanged` (guildId, rating, tier, points) | lobby | ranking: guild boards |
 | `ContestRewardIssued` (contestId, reward, expiresAt; the account is the aggregate; 5a, D181) | lobby | player: create a reward box (source `CONTEST`, once per player and contest) |
 | `SystemNewsRequested` (sourceKey, category, title, body, pinned, publishAt?, expireAt?, ends?; the aggregate is minus the id of what it tells about, a contest; 5a, D181, D185) | lobby (later any service) | player: a `SYSTEM` news post, once per `sourceKey`; the posts of the `ends` keys end now |
 
@@ -93,7 +95,9 @@ its eventId in the **same** transaction. Details (one row per receiver, lists, r
 `ProfileChanged` to lobby (3a), the equipment used in `ResultRecorded` (3d), `ResultRecorded` to lobby with the guild id (3e)
 (D136). Phase 4 adds `MatchRecorded` from ranking to lobby and `GuildPayoutIssued` from lobby to player with the treasury (4f, D172),
 `GuildChanged` to player and ranking, `GuildMembershipChanged` to player and `guildId` in `ProfileChanged` (4f, D173).
-The other events come with their features.
+Phase 5 adds `ContestRewardIssued` and `SystemNewsRequested` from lobby to player (5a, D181) and the points events from
+`ResultRecorded` (5e, D185). `PlayerLeveledUp` isn't built yet. There is no `GuildRatingChanged`: the lobby serves the guild
+boards from its own tables (D165).
 An event class only gets new fields, never other meanings, because during a release old and new versions run together (D95).
 
 ## 3. Project layout (one main project, separate services, D83)
@@ -186,5 +190,5 @@ Rules:
 | Lobby WebSocket | Spring WebSocket (raw, JSON frames) |
 | Game realtime | Netty 4.1.115 (WebSocket, binary; `/internal` on the same port), Spring Boot core only for settings and logs |
 | Boilerplate | Lombok |
-| Cache | Caffeine 2.9 (Java 8 line) |
-| Tests | JUnit 5, Mockito, AssertJ; integration tests against the dev MySQL (no Docker) |
+| Cache | no cache library: `Cached` of `tanio-common` for rule tables (60 s) and plain maps with a time, for example the boards of ranking (30 s). Caffeine 2.9 is only in the offline repository |
+| Tests | JUnit 5, AssertJ, fakes written by hand (no Mockito in the code); integration tests against the dev MySQL (no Docker) |

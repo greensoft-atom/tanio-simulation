@@ -34,7 +34,7 @@ public class AdminQuestController {
     }
 
     @Operation(summary = "A new quest. The code is unique, so a second click gives 409 QUEST_CODE_TAKEN. A mode must be one that the"
-            + " game-server has (QUEST_MODE_NOT_READY); match and guild objectives come later (QUEST_OBJECTIVE_NOT_READY)")
+            + " game-server has (QUEST_MODE_NOT_READY); the two guild match objectives aren't counted yet (QUEST_OBJECTIVE_NOT_READY)")
     @PostMapping
     QuestInfo create(@CurrentAccount Long adminId, @Valid @RequestBody QuestRequest request, HttpServletRequest http) {
         return content.createQuest(AdminCall.of(adminId, http, request), request.toChange());

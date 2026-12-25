@@ -31,7 +31,7 @@ than one column. After a change of a column there's nothing to do here. A new ta
 | `BINARY(16)` | `UUID` | ids made outside MySQL (events, lives, matches) |
 | `JSON` | `String` + `@Column(columnDefinition = "json")` | rewards, texts per language, settings. The only type that needs an annotation |
 
-- **Modes**: `FFA`, `TEAMS_2`, `TEAMS_4`, `TAG`, `MAZE`, `DOMINATION`, `GUILD_WAR`, `GUILD_CLASH`.
+- **Modes**: `FFA`, `TEAMS2`, `TEAMS4`, `TAG`, `MAZE`, `DOMINATION`, `GUILD_WAR`, `GUILD_CLASH`.
 - **Period keys** (`VARCHAR(10)`): `2026-12-15` (day), `2026-W51` (ISO week), `S3` (season), `all`, `-` (no period).
 
 ## 2. Common tables
@@ -53,9 +53,9 @@ The same table in several schemas. The library `tanio-common` works with them, s
 | Schema | Settings |
 |---|---|
 | identity | `client.min-version` ("1.0.0"), `maintenance` (0 or 1). The game data version comes from the files of `tanio-game` (D112) |
-| player | `convert.red-to-blue` (10), `pickup.blue-per-gem` (5), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit), `vip.points-per-red` (10), `payment.enabled` (1), `nickname.change-days` (30), `battle.score-per-exp` (16), `battle.exp-per-minute` (5), `battle.exp-cap` (600) (player exp per life, `ranking.md` §7) |
+| player | `convert.red-to-blue` (10), `pickup.blue-per-gem` (5), `pickup.daily-cap-blue` (300), `bonus.cap-pct` (25), `cannon.levels-per-star` (16), `exp-box.daily-limit` (0 = no limit), `vip.points-per-red` (10), `payment.enabled` (1), `nickname.change-days` (30), `battle.score-per-exp` (16), `battle.exp-per-minute` (5), `battle.exp-cap` (600) (player exp per life, `ranking.md` §7), `battle.win-bonus-exp` (100), `battle.missing-alert` (10), `reward.birthday-blue` (300), `quest.daily-count` (5) |
 | ranking | `season.first-day` (a text like `"2026-12-21"`, a Monday): the first day of season 1. **Set it before the launch and never change it later** (`ranking.md` §5.2); the lobby has the same row (D182) |
-| social | `mode.<MODE>.enabled` (one row per mode, 0/1), `bots.enabled` (0/1), `bots.fill-to`, `guild-war.open-hours`, `season.first-day` (ranking's value, D182), `contest.enabled` (0/1, 0 at the start), `contest.close-after-minutes`, `contest.season-min-wars` (D184), `contest.room-reserve-minutes` (10, 0 = no room reserve, D188) |
+| social | `mode.<MODE>.enabled` (one row per mode, 0/1), `bots.enabled` (0/1), `bots.fill-to` (8), `guild-war.open-hours`, `guild-war.rated-per-pair` (3), `guild-war.paid-matches` (10), `guild.create-blue` (500), `guild.create-level` (10), `guild.exp-per-kill` (1), `guild.exp-per-win` (10), `guild.treasury-blue-per-member` (20), `guild.treasury-blue-per-kill` (1), `guild.treasury-min-members` (2), `guild.treasury-daily-cap` (1,000), `guild.treasury-member-hours` (24), `guild.payout-daily-cap` (1,000), `season.first-day` (ranking's value, D182), `contest.enabled` (0/1, 0 at the start), `contest.close-after-minutes`, `contest.season-min-wars` (D184), `contest.room-reserve-minutes` (10, 0 = no room reserve, D188) |
 
 ## 3. `tanio_identity` (identity-service)
 
@@ -230,8 +230,8 @@ rules:  chat_phrase · emoticon · guild_command · guild_level_rule
 | `vip_rule` | 6 | `economy-and-shop.md` §7 |
 | `item_def` + `shop_offer` | 143 + 140 | start catalog, `economy-and-shop.md` §4. The free cannon shape, avatar and skin have no offer |
 | `payment_product` | 6 | `economy-and-shop.md` §3 |
-| `quest_def` | about 30 | not yet, to be written in Phase 4 |
+| `quest_def` | 21 | `liveops.md` §7 (step 4b): 12 daily quests and 3 overall chains of 3 |
 | `daily_login_rule` | 7 | `liveops.md` §3 |
 | `guild_level_rule` | 20 | `guild.md` §1–3. Exp to the next level: 1,000 × level |
 | `chat_phrase`, `emoticon` · `guild_command` | 20, 12 · 10 | `lobby.md` §9 (step 3b) · the battle commands (step 4f, `guild.md` §9) |
-| `setting` | 13 | §2 |
+| `setting` | 47 (identity 2, player 16, ranking 1, social 28) | §2 |

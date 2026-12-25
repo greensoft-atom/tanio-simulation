@@ -1,8 +1,9 @@
 # Game data files
 
-Status: **v1.1**, built in step 2a (D112, D120); the parts of the team, match and guild modes in steps 3c–4g (D150, D170, D171,
-D174). The rules of a battle as numbers: classes, levels, movement, bullets, drones, buffs,
-shapes and modes. The formulas that use them are code (`movement-and-physics.md` §10); this page says what each number means.
+Status: **v1.2** (2026-12-25, R43), built in step 2a (D112, D120); the parts of the team, match and guild modes in steps 3c–4g
+(D150, D170, D171, D174), of Tag, Maze and Guild Clash in step 4h (D176–D178), the rule set `DOMINATION` in step 5c (D183).
+The rules of a battle as numbers: classes, levels, movement, bullets, drones, buffs, shapes and modes. The formulas that use
+them are code (`movement-and-physics.md` §10); this page says what each number means.
 
 ## 1. Where they are and who reads them
 
@@ -11,7 +12,8 @@ The files are in `backend/tanio-game/src/main/resources/gamedata`. The client sh
 | Reader | What it reads | When |
 |---|---|---|
 | game-server | everything, through `GameData.load()` | at the start; a broken file stops the start |
-| player-service | `classes.json`, through `TankClasses.load()` (the tree for unlocks, the shop and the rules for the client) | at the start |
+| player-service | everything, through `GameData.load()`: the class tree for unlocks, the shop and the rules for the client, the modes for quests (D160) | at the start; a broken file stops the start |
+| lobby-service | everything, through `GameData.load()`: the seats and soft caps of the modes, the class ids and the equipment limits for the tickets | at the start; a broken file stops the start |
 | identity-service | `version.json`, through `GameData.readVersion()`, for `gameDataVersion` in `GET /api/v1/config` | at the start |
 
 The files never change while a process runs. A change is a release (§2).
@@ -109,8 +111,9 @@ One object per class, in the order of the protocol class id, every parent before
 
 ### 3.5 `modes/<mode>.json`
 
-A mode can be played only if its file exists and the game-server has its code: `ffa.json`, `teams2.json`, `teams4.json`,
-`domination.json` and `guild-war.json` (the name of the mode in lower case, `_` as `-`).
+A mode can be played only if its file exists and the game-server has its code. All eight have both: `ffa.json`, `teams2.json`,
+`teams4.json`, `tag.json`, `maze.json`, `domination.json`, `guild-war.json` and `guild-clash.json` (the name of the mode in
+lower case, `_` as `-`).
 
 | Field | Meaning |
 |---|---|
@@ -122,11 +125,13 @@ A mode can be played only if its file exists and the game-server has its code: `
 | `gems`, `gemRespawnSeconds` | gems on the map; a taken gem comes back after `min` to `max` seconds |
 | `tankSpawn` | a free place: nothing within `freeDistance`, no tank within `tankDistance`; after `tries` tries `tankDistanceLater` |
 | `bots` | `allowed` in this mode, and a new bot every `joinSeconds` (`min` to `max`). How many: the switch `bots.fill-to` |
-| `teams` | team modes only: seats and soft cap per team, a base per team (`team` 1, 2, … in order, a rectangle), base damage and heal per second (`game-modes.md` §6) |
+| `teams` | team modes only: seats and soft cap per team, a base per team (`team` 1, 2, … in order, a rectangle), base damage and heal per second (`game-modes.md` §6); `spawnAreas` (Tag only, then damage and heal 0): the bases are only where a team spawns, not safe (`game-modes.md` §10) |
 | `match` | match modes only: `timeLimitSeconds`, `intermissionSeconds`, `minHumans`, `minActiveSeconds`, `forfeitSeconds`, `overtimeSeconds` (0: a tie at the limit is a draw at once; Guild War 120) (`game-modes.md` §8, §9) |
 | `domination` | Domination, the centre of Guild Clash, and Guild War for its `DOMINATION` rule set (D183): the dominators and how they change hands (`game-modes.md` §8, §9, §12) |
 | `guildMatch` | the guild modes only (closed rooms, D174): `warmUpSeconds`, `startLevel` (every life; a respawn keeps half the level, but at least this), `respawnDelaySeconds`, `showUpPercent` (the share of a side that must be connected at the end of the warm-up) (`game-modes.md` §9) |
 | `kills` | Guild War only: `perPlayer`, the kills that win per starter of the larger side (6: 5 v 5 → 30) |
+| `clash` | Guild Clash only: `pointsPerKill` (1), `secondsPerPoint` (5 s of holding the centre for a point), `goal` (100) (`game-modes.md` §12) |
+| `maze` | Maze only: `cellSize` (u) and `rows`, one string per row from the top of the map, `#` a wall, `.` open (`game-modes.md` §11) |
 
 ### 3.6 `bot-names.json`
 
@@ -144,7 +149,7 @@ all, for example `battle.json: drones.offsets needs one offset per place on the 
 | `battle.json` | every part present; `max` 2–255; bands growing, the last one ends at `max` − 1; one skill-point number per level, none at level 1, not more points than the stats can take; 3 rising class-choice levels and the buff level within 2–max; respawn factor 0 to under 1; sizes and times above 0, nothing negative; shares 0–1; drone offsets −1 to 1, at least one per place of the largest drone count |
 | `buffs.json` | 1–254 buffs, index = position, bonuses not negative and at least one above 0 |
 | `shapes.json` | 1–255 types, index = position, health and size above 0, shares add up to 1 |
-| `modes/*.json` | `mode` matches the file; border inside the map, half size at most 500; 1–200 seats, soft cap ≤ seats; up to 65,535 shapes and 255 gems; `tankDistanceLater` ≤ `tankDistance`, at least one try; ranges with 0 ≤ min ≤ max. `modes/ffa.json` must exist. Each part only and always in its modes (`teams` in the team modes, `match` in the match modes, `domination`, `guildMatch`, `kills`; `domination` may also be in Guild War, D183); a match mode has teams and no bots; `overtimeSeconds` 0–600; `warmUpSeconds` 5–120, `startLevel` 1 to `levels.max`, `respawnDelaySeconds` 0–30, `showUpPercent` 1–100, `kills.perPlayer` 1–100; a guild mode has respawns |
+| `modes/*.json` | `mode` matches the file; border inside the map, half size at most 500; 1–200 seats, soft cap ≤ seats; up to 65,535 shapes and 255 gems; `tankDistanceLater` ≤ `tankDistance`, at least one try; ranges with 0 ≤ min ≤ max. `modes/ffa.json` must exist. Each part only and always in its modes (`teams` in the team modes, `match` in the match modes, `domination`, `guildMatch`, `kills`, `clash`, `maze`; `domination` may also be in Guild War, D183); a match mode has teams and no bots; `overtimeSeconds` 0–600; `warmUpSeconds` 5–120, `startLevel` 1 to `levels.max`, `respawnDelaySeconds` 0–30, `showUpPercent` 1–100, `kills.perPlayer` 1–100; a guild mode has respawns; `teams.spawnAreas` only in Tag; `clash`: `pointsPerKill` 1–10, `secondsPerPoint` 1–60, `goal` 10–1,000; `maze`: the checks of `game-modes.md` §11 |
 | `bot-names.json` | §3.6 |
 | `version.json` | 1 or more |
 
@@ -155,7 +160,7 @@ all, for example `battle.json: drones.offsets needs one offset per place on the 
 | `GameData` | all files together, loaded and checked once; shared by all rooms |
 | `TankClasses`, `TankClass`, `Barrel`, `DroneSet` | the class tree with its battle values |
 | `BattleRules`, `Levels` | `battle.json`; `Levels` makes the exp table, skill points, respawn level |
-| `Buff`, `ShapeType`, `ModeRules`, `Mode` | the other files; `Mode` is the list of all modes, also of those without a file yet |
+| `Buff`, `ShapeType`, `ModeRules`, `Mode`, `RuleSet` | the other files; `Mode` is the list of all eight modes (each has a file), `RuleSet` the rule sets of a guild match (`KILLS`, `DOMINATION`, `CLASH`) |
 | `Stats`, `Stat` | eight numbers by stat; the order is the stat id |
 
 Tests: `GameDataTest` (the files and the client values), `BrokenGameDataTest` (broken files give clear messages).

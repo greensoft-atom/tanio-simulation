@@ -1,8 +1,8 @@
 # Backend Architecture (overview)
 
-Status: **DESIGN v4.2** (2026-12-22), after decisions D1–D145 (`decisions.md`; owner's words in `requirements-log.md`). Phases 1
-and 2 are done (§7); the load test of Phase 2 is in `load-test.md`. Phase 3 is designed (D136–D145). `open-questions.md` lists the
-few facts that are still missing.
+Status: **v4.3** (2026-12-25, R43), after decisions D1–D198 (`decisions.md`; owner's words in `requirements-log.md`). Phases 1
+to 7 are built (§7); the load test of Phase 2 is in `load-test.md`. Still open: the load test on the production host, then the
+first public test (§7, step 3f). `open-questions.md` lists the few facts that are still missing.
 
 | Topic | Doc |
 |---|---|
@@ -124,8 +124,9 @@ All of it, the first installation and the runbooks: `operations.md` (D145, D157)
 
 ## 6. Operations without a metrics stack (D11)
 
-- `/actuator/health` per process (localhost). `GET /internal/status` on game-servers and lobby
-  (CCU, rooms, tick p99, queue sizes, spool backlog).
+- `/actuator/health` per web service, `/internal/health` per game-server (localhost). `GET /internal/status` on game-servers
+  (players, rooms, tick p99, I/O delay, spool backlog); the lobby has no `/internal/status`: its view of the nodes is
+  `GET /api/v1/admin/lobby/rooms` and `…/online`.
 - An admin API on each service (`administration.md`): status page, accounts, players, gems, shop content, switches, guilds.
   Every change is audited.
 - `ccu_history` (one row per node per minute, written by lobby) for capacity trends. Plain text logs with the requestId (web
@@ -138,13 +139,14 @@ All of it, the first installation and the runbooks: `operations.md` (D145, D157)
 In every phase, the admin endpoints are built together with their feature (`administration.md` §8).
 
 0. **Foundations**: offline toolchain ✔, dev MySQL ✔, main POM + shared library ✔, schema and start data of all databases ✔,
-   Eclipse on Windows ✔ (`windows-eclipse.md`), game data extracted from client assets.
-1. **Identity + Player** (done 2026-12-22): register ✔, login ✔, own profile ✔, refresh/logout ✔, events between services ✔, wallet and
-   VIP points ✔, cannon upgrades ✔, exp and level-up ✔, class unlocks ✔, catalog, shop, inventory, loadout ✔, admin endpoints for all of
-   these ✔, payment orders with a test payment ✔, nightly checks of balances and payments ✔, `GET /config` with maintenance and lowest
-   client version ✔, own devices, own logins, deleting the account ✔, nickname, birthday, public card, rules for the client ✔.
-2. **Realtime core** (designed 2026-12-22, D111–D119): protocol, game-server, FFA with bots, tickets, results → ranking → rewards,
-   load test at 2,000 CCU. Six steps, each with its tests and admin part:
+   Eclipse on Windows ✔ (`windows-eclipse.md`), game data extracted from client assets ✔ (the files of step 2a, `game-data.md`).
+1. **Identity + Player** (done 2026-12-22): register ✔, login ✔, own profile ✔, refresh/logout ✔, events between services ✔, wallet
+   and VIP points ✔, cannon upgrades ✔, exp and level-up ✔, class unlocks ✔, catalog, shop, inventory, loadout ✔, admin endpoints for
+   all of these ✔, payment orders with a test payment ✔, nightly checks of balances and payments ✔, `GET /config` with maintenance
+   and lowest client version ✔, own devices, own logins, deleting the account ✔, nickname, birthday, public card, rules for the
+   client ✔.
+2. **Realtime core** (designed 2026-12-22, D111–D119; done 2026-12-22, D120–D135): protocol, game-server, FFA with bots, tickets,
+   results → ranking → rewards, load test at 2,000 CCU. Six steps, each with its tests and admin part:
 
    | Step | What | Admin part | Done when |
    |---|---|---|---|
@@ -152,7 +154,7 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | 2b ✔ | game-server: Netty, connections, rooms and workers, the tick with all systems of FFA, view and packets, spool, drain (`realtime-and-rooms.md`) | status, drain, kick (`/internal/**`, `env/tanio.sh`) | the formula tests give the client's numbers; room and connection tests. Done 2026-12-22 (D121–D128) |
    | 2c ✔ | bots (`realtime-and-rooms.md` §8) | switches `bots.enabled`, `bots.fill-to`; `tanio bots` until the lobby runs | a room with one test player fills up to 8 tanks; bots farm, hunt and flee. Done 2026-12-22 (D129) |
    | 2d ✔ | lobby-service with matchmaking only (`lobby.md` §4.1–§4.4), battle profile in player-service, nginx routes | players online, rooms, player place, kick, `mode.<MODE>.enabled`, players per minute | login → `/play` → play through nginx; a second connection takes the tank over. Done 2026-12-22 (D131) |
-   | 2e ✔ | ranking-service (`ranking.md`), events `ResultRecorded`, `ProfileChanged`, `AccountStatusChanged` to ranking and lobby, rewards in player-service | results of a player, clear boards, `season.first-day`, `battle.*` | a life gives exp and gems within 2 s and shows on the boards; ranking down for a minute loses nothing. Done 2026-12-22 (D133, D134) |
+   | 2e ✔ | ranking-service (`ranking.md`), events `ProfileChanged` (player → ranking) and `ResultRecorded` (ranking → player); `AccountStatusChanged` goes from identity to player and lobby, and ranking learns of a ban through `ProfileChanged` (`ranking.md` §6); rewards in player-service | results of a player, clear boards, `season.first-day`, `battle.*` | a life gives exp and gems within 2 s and shows on the boards; ranking down for a minute loses nothing. Done 2026-12-22 (D133, D134) |
    | 2f ✔ | load test (`load-test.md`, the program `backend/loadtest`), tuning | `env/loadtest.sh` | the targets below are met. Done 2026-12-22 (D135): met where a node has cores of its own, as on the production host; the test runs again on that host before the public test |
 
    **Targets of the load test** (D119), 2,000 simulated players for 30 minutes, about 100 FFA rooms:
@@ -168,9 +170,10 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | Errors | no ERROR in any log, no protocol error |
 
    At the end of Phase 2 the client team can play against the dev server with the new client.
-3. **Lobby + Guild, first public test** (designed 2026-12-22, D136–D145, changed after the review of the design): six steps, each
-   with its tests and admin part. Not in Phase 3: waiting queues and match modes, the guild treasury, battle commands, guild boards
-   and battles (Phase 4–5).
+3. **Lobby + Guild, first public test** (designed 2026-12-22, D136–D145, changed after the review of the design; built
+   2026-12-23, D146–D157; still open: the load test on the production host, then the public test): six steps, each with its
+   tests and admin part. Not in Phase 3: waiting queues and match modes, the guild treasury, battle commands, guild boards and
+   battles (Phase 4–5).
 
    | Step | What | Admin part | Done when |
    |---|---|---|---|
@@ -193,8 +196,9 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | Release | deploy and rollback on the RHEL 9 rehearsal without losing a result; the nightly backup restores |
 
    At the end: a public test with FFA + 2 Teams (D47).
-4. **LiveOps + other modes** (designed 2026-12-23, D158–D166): eight steps, each with its tests and admin part. Every new mode
-   starts switched off (`mode.<MODE>.enabled` 0). Not in Phase 4: contests, scheduled challenges, system news (Phase 5).
+4. **LiveOps + other modes** (designed 2026-12-23, D158–D166; done 2026-12-23, D167–D179): eight steps, each with its tests and
+   admin part. Every new mode starts switched off (`mode.<MODE>.enabled` 0). Not in Phase 4: contests, scheduled challenges,
+   system news (Phase 5).
 
    | Step | What | Admin part | Done when |
    |---|---|---|---|

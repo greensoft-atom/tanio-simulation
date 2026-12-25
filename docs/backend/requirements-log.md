@@ -591,3 +591,14 @@ for http call, what about using UnityWebRequest?
 Answer: yes, for the game. It uses the phone's own network stack, needs no extra code in the build and is Unity's own API. It
 works only on the main thread, so the transport moves each call there. The tests on the dev server, where there is no Unity, use
 `HttpClient` behind the same `IHttpTransport` (`csharp-client.md` §1, §7).
+
+## R43 · 2026-12-25: a guide for beginners, and a check of all docs
+
+```text
+Please check all docs and write all needs for new beginners for this project in detail and in kindly and easy to read and easy to follow to dos.
+```
+
+Answer: a new page, `getting-started.md`: the project in five minutes, the words, a path per role (Windows and Eclipse, the dev
+server, the Unity client, admin and operator), to-do lists with what you should see, the first changes, the rules, how work goes
+from the offline PC back to the dev server, problems and which doc answers what. Every doc was checked against the code by four
+independent readers; what was out of date is corrected (D198).

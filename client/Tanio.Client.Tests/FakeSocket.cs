@@ -27,6 +27,12 @@ namespace Tanio.Client.Tests
         readonly byte[] buffer = new byte[64 * 1024];
         int sending;
 
+        /// <summary>A send (or a close) is under way now: with <see cref="SendGate"/>, a send waits at the gate.</summary>
+        public bool Busy
+        {
+            get { return Volatile.Read(ref sending) > 0; }
+        }
+
         public async Task ConnectAsync(string url, int timeoutSeconds, CancellationToken cancel)
         {
             Url = url;

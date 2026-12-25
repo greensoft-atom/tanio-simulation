@@ -177,7 +177,7 @@ The client is **largely authoritative**. The original server mostly relayed:
 - The server owns only shapes (HP, positions), diamonds (positions) and room membership.
 
 An unmodified client can't be made fully server-authoritative. The server can still validate,
-clamp and rate-limit (see `architecture.md` §6).
+clamp and rate-limit (see `architecture.md` §4 and `realtime-and-rooms.md` §6).
 
 ## 7. Client quirks the server must work around
 

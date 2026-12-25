@@ -1,10 +1,11 @@
 # Game Modes
 
-Status: **DESIGN v4.0**. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order, bots), D142 (2 Teams in detail, §6),
-D162 (4 Teams, §7; built in step 4d, D170), D163 (match rooms and Domination, §8; built in step 4e, D171), D165 (Guild War
-rooms, §9; built in step 4g, D174) and D166 (Tag, §10; built in step 4h, D176; Maze, §11, D177; Guild Clash rooms, §12, D178).
-Mode rules are data (`gamedata/modes/*.json`) plus one `GameMode` strategy class per mode in game-server. Numbers are starting values,
-tuned by playtests.
+Status: **v4.1** (2026-12-25, R43), all eight modes built. Implements D20, D26 (no Sandbox), D40 (guild modes), D47 (order,
+bots), D142 (2 Teams in detail, §6; built in step 3c, D150), D162 (4 Teams, §7; built in step 4d, D170), D163 (match rooms and
+Domination, §8; built in step 4e, D171), D165 (Guild War rooms, §9; built in step 4g, D174; the rule set `DOMINATION` in step
+5c, D183) and D166 (Tag, §10; built in step 4h, D176; Maze, §11, D177; Guild Clash rooms, §12, D178).
+Mode rules are data (`gamedata/modes/*.json`) plus a `GameMode` class in game-server (some modes share one, §2). Numbers are
+starting values, tuned by playtests.
 
 ## 1. Mode list
 
@@ -16,8 +17,8 @@ tuned by playtests.
 | **Tag** | 2 | 20 | 400 × 400 | a match: ends when one team holds all players, or after 10 min (larger team wins) | a killed player respawns **in the killer's team** | yes, plus a win bonus |
 | **Maze** | none | 16 | 320 × 320, a grid of walls (§11) | endless | yes | yes |
 | **Domination** | 2 | 20 | 480 × 480, 4 dominators | a match: a team controlling all 4 dominators for 60 s, or holding the most at 15 min | yes, in the team base | yes, plus a win bonus |
-| **Guild War** | 2 guilds | 10 (5 + 5), up to 20 (10 + 10) in challenges and tournaments | 400 × 400, a base per guild | a match: first to 30 kills (10 v 10: 60), or the most kills at 10 min, then 2 min overtime (§9; the Domination rule set comes later) | yes, after 5 s, in the guild's base | yes, plus guild rewards |
-| **Guild Clash** | 4 guilds | 20 (4 × 5) | 480 × 480, a base per guild, 1 dominator in the centre | a match: first to 100 points or 10 min | yes, in the guild's base | yes, plus guild rewards |
+| **Guild War** | 2 guilds | 10 (5 + 5), up to 20 (10 + 10) in challenges and tournaments | 400 × 400, a base per guild | a match: first to 30 kills (10 v 10: 60), or the most kills at 10 min, then 2 min overtime; or the rule set `DOMINATION` in challenges and tournaments (§9) | yes, after 5 s, in the guild's base | yes, plus guild rewards |
+| **Guild Clash** | 3 or 4 guilds | 20 (4 × 5) | 480 × 480, a base per guild, 1 dominator in the centre | a match: first to 100 points or 10 min | yes, in the guild's base | yes, plus guild rewards |
 
 Guild War and Guild Clash are **closed** matches: each side is one guild's squad. Ranked wars, challenges,
 tournaments and the other contests are described in `guild-battles.md`.
@@ -31,22 +32,34 @@ damage in the last 10 s and respawns at full HP for that team, shooting at enemi
 ## 2. Mode engine in game-server
 
 ```java
-interface GameMode {
-    ModeConfig config();                         // sizes, map, team count, rewards on/off
-    TeamId assignTeam(Room room, JoinRequest j); // balance; parties stay together
-    Vec2 spawnPoint(Room room, Tank tank);       // base / random free point
-    boolean canDamage(Tank a, Entity b);         // friendly-fire rules
-    void onKill(Room room, Tank killer, Tank victim);   // Tag: switch victim's team
-    void onTick(Room room, long tick);           // dominators, base defense, timers
-    Optional<MatchEnd> checkEnd(Room room);      // Tag/Domination: winner; others: never
+interface GameMode {                              // mode/GameMode, as built
+    Mode mode();
+    boolean enemies(int tankA, int tankB);        // friendly fire: things of two tanks hurt each other only if true
+    void step(World world);                       // the mode's step of every tick: dominators, tags, points
+    List<ModeTank> newTanks();                    // tanks of the mode itself: the dominators (default: none)
+    void tankHit(Tank victim, Tank attacker, double amount);    // damage by a team, for the dominators (default: nothing)
+    boolean keepsAlive(Tank victim, Tank killer);               // a dominator changes hands instead of dying (default: false)
+    static GameMode of(Mode mode, World world, int starters, RuleSet ruleSet);   // the class of a mode, below
 }
 ```
+
+| Class | Modes |
+|---|---|
+| `FfaMode` | FFA and Maze (the walls are in the world, `World.walls`) |
+| `TeamsMode` | 2 Teams and 4 Teams |
+| `TagMode`, `DominationMode`, `GuildWarMode`, `GuildClashMode` | one mode each; `DominationMode` also plays Guild War by the rule set `DOMINATION` |
+
+The team of a new tank is chosen by the room at the reservation (`Room.teamFor`), the spawn place by `sim/SpawnSystem`; base
+defense is `sim/BaseSystem`. The four match modes also implement `MatchGoal` (`winnerNow`, `winnerAtTime`, `score`, `goal`,
+`place`, `overtime`), and `match/Match` keeps the phases and the books (§8).
 
 - Equipment (`economy-and-shop.md` §4.1) works in every mode (D58), except in contests with equal stats. Mines and
   camouflage respect teams: teammates see them, enemies don't.
 - Endless modes (FFA, Teams, Maze) report a **life result** per life.
 - Match modes (Tag, Domination, Guild War, Guild Clash) also report a **match result** (team, win/loss, duration, guildId
-  per participant) when the match ends. Team results feed guild exp and treasury (`guild.md` §3). The room then resets and starts a new match after a 15 s intermission.
+  per participant) when the match ends. Team results feed guild exp and treasury (`guild.md` §3). An open match room (Tag,
+  Domination) then starts a new match after a 15 s intermission; a guild room (Guild War, Guild Clash) closes after its end
+  screen (§9).
 - Maze walls are a static grid of the mode file: tanks are pushed out of them, shots end at them. The game-server sends
   the grid in the Welcome packet, so a new layout needs no new client (§11, D177).
 
@@ -90,9 +103,9 @@ arrive.
 
 | Rule | Value **(default)** |
 |---|---|
-| Modes | FFA and 2 Teams. Never in match modes, guild modes or contests |
+| Modes | FFA, 2 Teams and 4 Teams (`bots.allowed` in the mode file). Never in Maze, match modes, guild modes or contests |
 | Number | a room with at least 1 human is filled up to **8 tanks**. A room without humans has no bots |
-| When humans join | a bot that dies doesn't come back while the room has 8 or more tanks. So bots normally don't disappear in front of a player. A room has at most `seats` (20) tanks: if a human joins a full room, the bot with the lowest level leaves at once (D129) |
+| When humans join | a bot that dies doesn't come back while the room has 8 or more tanks. So bots normally don't disappear in front of a player. A room has at most `seats` (20; 4 Teams 24) tanks: if a human joins a full room, the bot with the lowest level leaves at once (D129) |
 | 2 Teams | a new bot goes to the smaller team |
 | Strength | the same rules as a player: starts at level 1, earns exp, same damage and speed. No hidden help, no persistent bonus, no equipment |
 | Behaviour | the state table in `movement-and-physics.md` §9 |

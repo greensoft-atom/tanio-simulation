@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Tells the other services what happened to an account. Always part of the transaction of the change itself.
- * When ranking-service exists, it is added here.
+ * ranking-service isn't a receiver: it learns of a ban through ProfileChanged of player-service (ranking.md §6).
  */
 @Component
 @RequiredArgsConstructor

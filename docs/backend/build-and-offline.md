@@ -1,13 +1,15 @@
 # Dev Environment, Offline Build and Release
 
-Status: **IMPLEMENTED** for the toolchain, dev MySQL, offline repository and the build (2026-12-15). Deployment
-scripts are still to do. This file describes the **dev server**. Working on Windows with Eclipse: `windows-eclipse.md`.
+Status: **IMPLEMENTED, v1.1** (2026-12-25, R43): the toolchain, dev MySQL, offline repository and the build (2026-12-15), the
+release file and the deployment scripts (step 3f, §5), the RHEL 9 rehearsal in Docker (D194, §6). This file describes the
+**dev server**. Working on Windows with Eclipse: `windows-eclipse.md`.
 
 ## 1. Workspace layout
 
 ```
 tanio-simulation/
   backend/                 Maven projects (services.md §3). local/ and dist/ in it are not in git
+  client/                  the C# library for the Unity client (csharp-client.md §2); client/dist/ is not in git
   docs/                    design docs + decompiled client
   env/
     env.sh                 source it: JAVA_HOME, MAVEN_HOME, PATH, MAVEN_ARGS (offline)
@@ -18,11 +20,19 @@ tanio-simulation/
     build-all.sh           offline build of all backend projects → backend/dist
     m2-fill.sh             ONLINE: refill .m2repo, then verify the offline build with both Maven versions
     windows-pack.sh        package for a Windows PC without internet → var/windows
+    release.sh             <version> [--no-build]: the release file → backend/dist (§5)
+    tanio.sh               deploy/bin/tanio on the dev server: status, drain, kick, bots (operations.md)
+    loadtest.sh            start | run | stop   (the load test, load-test.md §2)
+    client.sh              gen | test | live | pack   (the C# client, csharp-client.md)
+    rhel9-rehearsal.sh     up | install | new-target | shell | down | save   (§6), with its files in rhel9/
     maven/settings.xml           offline settings (used by every build)
     maven/settings-online.xml    used only by m2-fill.sh
     maven/warmup/pom.xml         inventory of every third-party library/plugin
+  deploy/                  what a release takes to the app host: bin/tanio, lib/, systemd/, admin/ (the web page) (operations.md)
   deploy/nginx/            routing + common nginx config shared by dev and production, prod upstreams
-  tools/       (not in git)  jdk8u292/  apache-maven-3.9.9/  apache-maven-3.6.3/  mysql-8.0.28/  nginx-1.18.0/  _downloads/ (verified originals)
+  tools/       (not in git)  jdk8u292/  apache-maven-3.9.9/  apache-maven-3.6.3/  mysql-8.0.28/  nginx-1.18.0/
+                             _downloads/ (verified originals)
+                             dotnet/ and nuget/ (the .NET SDK for env/client.sh)  docker/ (the saved images of §6)
   .m2repo/     (not in git)  offline Maven repository (~190 MB)
   var/         (not in git)  mysql data, nginx logs/temp/self-signed cert, passwords
 ```
@@ -68,7 +78,7 @@ in its own project folder, as Eclipse does.
 
 - User-local mysqld (no root/system install), data in `var/mysql/data`, bound to `127.0.0.1:3306`.
 - Settings close to production: `utf8mb4_0900_ai_ci`, `time_zone=+00:00`, `max_connections=300`,
-  slow log at 200 ms, binlog off (dev).
+  slow log at 200 ms, binlog on (kept 3 days, to practise a restore to a point in time; production: 14 days).
 - The four schemas `tanio_identity`, `tanio_player`, `tanio_ranking` and `tanio_social` are created by `env/db.sh reset all`.
   All services use one dev user, `tanio_dev`; its password is in `backend/local/tanio.properties`. In production each service
   has its own user (`database.md` §4). The root password is in `var/mysql/root.password`.
@@ -87,8 +97,9 @@ in its own project folder, as Eclipse does.
 - Verified: `/internal/**` and `/actuator/**` → 404; each `/api/v1/**` route reaches the right
   service port; `/ws/lobby` and `/ws/game/{n}` are upgraded; `stream {}` is rejected.
 - Not started at boot: run `env/nginx-dev.sh start` after a reboot. We use only standard
-  `http` modules, plus `ssl` for https (D51). `tanio deploy` checks `nginx -V` and runs `nginx -t` before it switches; without the
-  `ssl` module, production runs with http only.
+  `http` modules, plus `ssl` for https (D51). `tanio deploy` runs `nginx -t` before it reloads nginx; it doesn't read `nginx -V`:
+  the owner checks the modules once on the production host (`operations.md` §11). Without the `ssl` module, production runs with
+  http only.
 
 ## 4. Offline Maven (D8)
 
@@ -106,7 +117,8 @@ in its own project folder, as Eclipse does.
 Pinned lines (Java 8): Spring Boot **2.7.18** (Spring 5.3, Security 5.7, Hibernate 5.6, Tomcat 9,
 HikariCP 4.0.3, Jackson 2.13, Logback 1.2), Netty **4.1.115.Final**, Connector/J **8.0.33**, Nimbus
 JOSE+JWT **9.37.3**, springdoc **1.8.0**, Caffeine **2.9.3**, Lombok (Boot managed), JUnit 5 +
-Mockito 4. No Flyway (D21), no Testcontainers (no Docker in builds).
+Mockito 4. Caffeine and Mockito are in `.m2repo` but not used by the code yet. No Flyway (D21), no Testcontainers (no Docker in
+builds).
 
 The enforcer rules in `backend/pom.xml` fail any build that uses Java ≠ 1.8, Maven < 3.6.3, unpinned
 plugins, or non-converging dependency versions.

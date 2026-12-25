@@ -1,6 +1,6 @@
 # Tank Classes ("cannon upgrades"): Client Analysis and Extracted Data
 
-Status: **EXTRACTED** (client facts) plus rules for our server (§8). Source: the decompiled client,
+Status: **EXTRACTED** (client facts) plus rules for our server (§8, checked 2026-12-25, R43). Source: the decompiled client,
 `docs/mobile-client/assetripper/ExportedProject/Assets`. Requirements R9 and R20 (second check against the client, 2026-12-20:
 all tables were correct; recoil, bullet type and fire timing were added).
 
@@ -320,16 +320,16 @@ same formula. The owner's client found the hits.
 
 ## 8. Rules for our game-server
 
-1. **ChooseUpgrade** is accepted only if the class is a child of the current class, the level is
+1. **ChooseClass** is accepted only if the class is a child of the current class, the level is
    ≥ 15 / 30 / 45 for its tier, and it's unlocked on the account (D53). Points are re-applied as in §2.
 2. **Stat formula**: `((base + points × perPoint + 10 × (level − 1) for max health) × (1 + persistent bonus)) × (1 + buff)`.
    One health rule for all classes; the original gave 10 more after a class choice (`client-code-flows.md` §6).
 3. **Fire timing** needs a time accumulator. At 20 ticks/s a reload of 3.5 means a volley every 5.7 ticks.
    Counting whole ticks would change the fire rate of many classes. Our rate is exactly the stat, so a little higher than in the
    original (§7, D87).
-4. **One `Volley` message instead of one message per bullet.** The client has the same barrel data, so owner,
-   origin, aim angle, bullet speed and first bullet id are enough. For an 8-barrel class that's about 11 bytes
-   instead of about 96.
+4. **One `Volley` message instead of one message per bullet.** The client has the same barrel data, so owner, class, level,
+   origin, aim angle, bullet speed and first bullet id are enough: a body of 13 bytes for any number of barrels
+   (`game-protocol.md` §5.3). One message per bullet would be about 96 bytes for an 8-barrel class.
 5. **Load test target**: the worst case is Ultra/Octo Guard with maximum reload and the Agility buff: 36
    bullets/s, about 180 live bullets per tank. 20 such tanks → about 3,600 bullets in one room.
 6. **View distance follows the class FOV**: Sniper ×1.08, Hard Scope ×1.17, Elite Sniper ×1.37 of the normal view
@@ -341,8 +341,9 @@ same formula. The owner's client found the hits.
    classes it leads to, and Double Smash can't hit straight ahead. Changes come after playtests, in `classes.json`.
 9. **A bullet's speed, damage and penetration are fixed when it's fired** (D87). The original took the damage at the moment of the
    hit (§5). The server keeps these three values per bullet.
-10. **Recoil as in the original** (D87): in the tick of a volley the tank's speed changes by the net push of §4, the same code in Java
-    and C#. The client calculates the push from its barrel data, so the message needs no extra field.
+10. **Recoil as in the original** (D87): in the tick of a volley the tank's speed changes by the net push of §4. The client calculates
+    the push from its barrel data, so the message needs no extra field. The server's Java code is the reference; the C# code for
+    the game client is still to be written in the game (the library doesn't simulate, `csharp-client.md` §6).
 11. **Drones** (D89, D90): movement as in §6.1 with the formula of `movement-and-physics.md` §10. A hit counts only when a drone enters
     a target. Speed and damage are the owner's current values; penetration is fixed when the drone appears. The small offset of each
     drone comes from a fixed table per place on the ring, not from a random number, so server and client agree.

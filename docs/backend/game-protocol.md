@@ -1,7 +1,8 @@
 # Game Protocol (WebSocket, binary)
 
-Status: **v1.9** (2026-12-23, R31–R35, D113–D115, D120, D125, D128, D130, D135, D170, D171, D173, D174), protocol version **1**, built
-in `tanio-game` (step 2a) and served by the game-server (step 2b). This is the contract between the game-server and the client: the
+Status: **v1.10** (2026-12-25, R31–R35, R43, D113–D115, D120, D125, D128, D130, D135, D170, D171, D173, D174, D176–D178, D183),
+protocol version **1**, built in `tanio-game` (step 2a) and served by the game-server (step 2b); the C# client library
+(`csharp-client.md`) reads and writes it. This is the contract between the game-server and the client: the
 client team builds against this page. How the server works inside: `realtime-and-rooms.md`. Game rules: `tank-classes.md`,
 `movement-and-physics.md`, `progression.md` §2, the numbers: `game-data.md`. The old SFS2X protocol (`client-protocol.md`) is only a
 reference for game rules.
@@ -122,7 +123,7 @@ Every kind of thing has its own ids, valid inside one room:
   - new bits of the `SelfState` mask above the known ones (fields come in bit order, so an old client stops after its own fields);
   - new `TankUpdate` fields inside the extension of bit 7 (§6.1).
 - Any other change (a field changes its type, meaning or place): **new protocol version**. The server accepts a range of versions
-  (setting `protocol.min-version`, today 1–1), so old and new clients can play together during a release.
+  (setting `tanio.game.protocol.min-version`, today 1–1), so old and new clients can play together during a release.
 - Game data (classes, levels, …) has its own version. The client sends it to `POST /api/v1/play`, and the lobby places it only on a
   game-server with the same version (`lobby.md` §4.1), so the nodes can be updated one after the other. `Welcome.gameDataVersion`
   is checked again; if it differs, the client asks for an update. `GET /api/v1/config` returns the version of the server (D112).

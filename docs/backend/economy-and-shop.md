@@ -1,8 +1,9 @@
 # Economy: Gems, Wallet, Payment, Shop, Equipment, VIP
 
-Status: **DESIGN v1.6**. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82, D97, D100, D101, D103, D104 and D143
-(requirements R7, R12, R15, R16). **In the code**: wallet, ledger, converting and VIP points (§1, §2, §7), payment (§3), shop,
-inventory and loadout (§4, §5). Equipment in battle (§4.1) is built in step 3d (D143, D152).
+Status: **v1.7** (2026-12-25, R43), all built. Implements D29–D32, D36, D38, D54–D56, D58, D77, D80–D82, D97, D100, D101, D103,
+D104 and D143 (requirements R7, R12, R15, R16). **In the code**: wallet, ledger, converting and VIP points (§1, §2, §7), payment
+(§3) with the test gateway (the real payment API comes when it is chosen), shop, inventory and loadout (§4, §5). Equipment in
+battle (§4.1) is built in step 3d (D143, D152).
 Gem flow as a diagram: `progression-diagrams.md` §7. Service: `player-service`, modules `wallet`, `shop` and `payment`, schema
 `tanio_player`. Numbers marked **(default)** are starting values in seed data; they can be changed without code changes.
 
@@ -169,7 +170,8 @@ and nothing is paid. In the code: `ShopService.purchase`.
 | 8 | pay: `purchase`, `wallet`, `wallet_tx`, VIP points (§7) | `SHOP_INSUFFICIENT_FUNDS` |
 | 9 | get: `RewardService.give`, see below | |
 
-**What happens with an item** is only in `RewardService`. The shop and the admin use it, later also quests and reward boxes:
+**What happens with an item** is only in `RewardService`. The shop, the admin, quests and reward boxes (daily login, birthday,
+campaigns, contests, `liveops.md` §3) use it:
 
 | Category | What the player gets |
 |---|---|

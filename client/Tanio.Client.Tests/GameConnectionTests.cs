@@ -378,6 +378,7 @@ namespace Tanio.Client.Tests
             c.Game.PingEveryMs = 0;
             c.Socket.SendGate = new TaskCompletionSource<bool>();
             await c.Connect();
+            await WaitFor(() => c.Socket.Busy, "the send waits at the gate");
             c.Socket.Close(4103, "kicked");
             await c.PollUntilClosed();
             await Task.Delay(20);

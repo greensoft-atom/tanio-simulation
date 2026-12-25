@@ -4,7 +4,7 @@ Status: **DONE** (2026-12-15, requirement R13). What was wrong or missing in the
 solved now, and the tests behind it. The result is `database.md` (rules) and `database-schema.md`
 (all tables). Since
 2026-12-21 the columns are described only in the SQL files (D98).
-Decisions: D66–D73.
+Decisions: D66–D73. The ✔ marks of what was solved later were added on 2026-12-25 (R43).
 
 ## 1. Result
 
@@ -71,7 +71,7 @@ solved in the documents. Some parts became simpler.
 
 | Where | Problem | When |
 |---|---|---|
-| `deploy/nginx/tanio-routes.conf` | `/api/v1/players/{id}/stats` goes to player-service, but ranking-service has the data | Phase 1 |
+| `deploy/nginx/tanio-routes.conf` | `/api/v1/players/{id}/stats` goes to player-service, but ranking-service has the data | ✔ done 2026-12-22 |
 | `env/db.sh` | SQL errors in `reset` and `apply` are hidden | ✔ done |
 | `decisions.md` D10, D11 | pointed to the wrong chapter of `architecture.md` | corrected |
 
@@ -128,7 +128,8 @@ keys, and the same checksum for the 6 tables that were compared. So the fast way
 
 ## 6. Not tested
 
-- No service code exists yet, so the services themselves, the event relay and the jobs are only designed.
+- No service code exists yet, so the services themselves, the event relay and the jobs are only designed. ✔ Built and tested since:
+  the relay and the jobs on 2026-12-21 (`database.md` §12), the services in Phases 1–6 (`architecture.md` §7).
 - The production server (x86_64, RHEL 9, its own disks) and the 25 GB of a full year. The times there will be different.
 - The planning numbers (900 players on average, 4 min per life, 20,000 active players per day) are assumptions. Check
   them after the first public test.

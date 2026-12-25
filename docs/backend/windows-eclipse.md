@@ -1,20 +1,25 @@
 # Develop on Windows with Eclipse 2020-06
 
-Status: **v1** (D83–D86). For the developer who works on a Windows PC **without internet** and deploys to Red Hat 9.
+Status: **v1.1** (2026-12-25, D83–D86, R43). For the developer who works on a Windows PC **without internet** and deploys to Red Hat 9.
 The same code is built on the dev server with `env/build-all.sh`. Both use the same `pom.xml` files.
 
 ## 1. What you need
 
 | What | Version | Comes from |
 |---|---|---|
-| Eclipse IDE for Java (or Enterprise Java) | 2020-06 (4.16) | you. Maven 3.6.3 and Git are already inside |
+| Eclipse IDE for Enterprise Java | 2020-06 (4.16) | the code, `eclipse_mysql/eclipse/` (7-Zip parts: the `.001` file gives a ZIP; unpack it into `C:\`, then `C:\eclipse\eclipse.exe` exists). Maven 3.6.3 and Git are already inside |
 | JDK, 64-bit | 1.8.0_292 | you. It must be a JDK, not a JRE |
-| MySQL Server for Windows | 8.0.28 | you |
-| `tanio-windows-pack.zip` | | made on the dev server by `env/windows-pack.sh`, in `var/windows/` |
+| MySQL Server for Windows | 8.0.28 | the code, `eclipse_mysql/mysql/` (the installer, 7-Zip parts) |
+| `tanio-windows-pack.zip` | about 1.1 GB | made on the dev server by `env/windows-pack.sh`, in `var/windows/` |
+| Git for Windows, 7-Zip | | you |
 
-The ZIP contains all Maven libraries, Lombok and the code.
+The ZIP contains all Maven libraries, Lombok and the code; the code contains the installers of Eclipse and MySQL. The same steps
+as a to-do list with checks, in the order that works on a new PC: `getting-started.md` §4.
 
 ## 2. Once
+
+On a new PC, follow `getting-started.md` §4 instead: Eclipse and MySQL come with the code, so the code comes first there.
+The steps below explain the same things in more words.
 
 1. **Unpack the ZIP** and copy its folder `.m2` into your user folder. Afterwards `C:\Users\<you>\.m2\repository` and
    `C:\Users\<you>\.m2\settings.xml` exist. The settings switch Maven to offline, so it never looks for internet.
@@ -52,9 +57,9 @@ The ZIP contains all Maven libraries, Lombok and the code.
 | try a request | open `http://localhost:8110/swagger-ui.html`: register, then login. Copy the `accessToken` |
 | use the token | open `http://localhost:8120/swagger-ui.html`, click *Authorize*, paste the token, call `GET /api/v1/me` |
 | run the tests | right-click a project → *Run As → JUnit Test*. `CodeRulesTest` in `tanio-common` says if a class breaks the structure rules (`code-guide.md` §3). The `…ApiTest` classes need MySQL. They use their own databases `tanio_test_…`, not your dev data |
-| try the admin endpoints | register an account, for example `admin_1`. In MySQL: `UPDATE tanio_identity.account SET role = 'ADMIN' WHERE username = 'admin_1'`. Log in again and use the new token in the Swagger page, groups *admin* |
+| try the admin endpoints | register an account, for example `admin_1`. In MySQL: `UPDATE tanio_identity.account SET role = 'ADMIN' WHERE username = 'admin_1'`. Log in again and use the new token in the Swagger page: the sections whose names start with `admin:` |
 | try upgrades, gems and the shop | the steps below the table |
-| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences, for example a change file that wasn't applied: `db reset player` or `db reset identity`. On 2026-12-22 also add the four lines of §2, step 6 to `my.ini`. **A new project** (on 2026-12-21: `tanio-test`; on 2026-12-22: `lobby-service`, `ranking-service`, `loadtest`) must be imported once: §2, step 5 again, Eclipse offers only the missing ones |
+| get new code | 1. pull. 2. Select all projects, **Alt+F5** (*Maven → Update Project*), leave *Clean projects* ticked. 3. Run **`1 setup`** again: it only adds new settings. 4. Run **`3 db check all`**. If it shows differences, for example a change file that wasn't applied: `db reset player` or `db reset identity`. On 2026-12-22 also add the four lines of §2, step 6 to `my.ini`. **A new project** (on 2026-12-21: `tanio-test`; on 2026-12-22: `tanio-game`, `game-server`, `lobby-service`, `ranking-service`, `loadtest`) must be imported once: §2, step 5 again, Eclipse offers only the missing ones |
 
 **Try upgrades and gems** (Swagger page of `player-service`):
 
@@ -72,7 +77,8 @@ The ZIP contains all Maven libraries, Lombok and the code.
 
 1. `GET /api/v1/shop/catalog`: all items and offers. `POST /api/v1/shop/purchase` with `{"offerId": …, "currency": "BLUE",
    "expectedPrice": …}`, numbers from the catalog. For example the cannon shape `SHAPE_BLUE` for 300, and mines for 20.
-2. `GET /api/v1/me/inventory` shows both. Wear them: `PUT /api/v1/me/loadout` with `{"cannonShapeId": 2, "slots": [141, null, null, null]}`.
+2. `GET /api/v1/me/inventory` shows both. Wear them: `PUT /api/v1/me/loadout` with
+   `{"cannonShapeId": 2, "slots": [141, null, null, null]}`.
 3. `GET /api/v1/me/tank-classes`: one free choice. `POST /api/v1/me/tank-classes/Hunter/unlock` uses it.
 4. As the admin: `GET /api/v1/admin/player/offers`, then `PUT …/offers/{id}` with another price. The old price is refused from now on.
 
@@ -150,5 +156,5 @@ ones there.
 | Tested on the dev server | Not tested yet |
 |---|---|
 | offline build with only the content of the ZIP and Maven 3.6.3, the version inside Eclipse 2020-06 | Eclipse itself on Windows: import, Lombok, run configurations |
-| `1 setup`, `db reset`, `db check`, both services, register → login → profile | MySQL 8.0.28 for Windows |
-| the fat JARs on Linux | Red Hat 9 itself (Phase 3, D45) |
+| `1 setup`, `db reset`, `db check`, all five services, register → login → profile | MySQL 8.0.28 for Windows |
+| the fat JARs on Linux; the release on RHEL 9 in Docker (`operations.md` §10.2, D194) | a real Red Hat 9 host: SELinux and firewalld (`operations.md` §11) |
