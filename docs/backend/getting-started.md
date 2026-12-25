@@ -471,6 +471,7 @@ select all projects and press **Alt+F5** (*Maven → Update Project*), run `1 se
 | `The method getX() is undefined` | Lombok isn't installed in this Eclipse (§4, step 6) |
 | `No compiler is provided in this environment` | Eclipse uses a JRE: add the JDK in *Installed JREs* (§4, step 8) |
 | `Cannot access central … in offline mode` | a Maven library is missing: is `.m2\repository` in your user folder? Was a library added? Then you need a new ZIP |
+| `1 setup`: `Error: Could not find or load main class io.tanio.common.dev.DevTool` | Eclipse hasn't compiled the projects yet (`DevTool` is in `tanio-common/src/test/java`). Is *Project → Build Automatically* ticked? Does the *Problems* view show red errors (§4, steps 5, 6, 8)? To build at once and see the real error as text: right-click `tanio-backend` → *Run As → Maven build…* → *Goals* `test-compile`, tick *Offline* → *Run*. `BUILD SUCCESS`: run `1 setup` again |
 | `Config data resource … tanio.properties … does not exist` | run `1 setup` (dev server: `env/db.sh setup`) |
 | `tanio.internal-token is missing`, or another setting is missing at the start | run `1 setup` again: it adds new settings and keeps yours |
 | `Access denied for user` | the password in `backend/local/tanio.properties` is wrong; a backslash is written `\\` |
