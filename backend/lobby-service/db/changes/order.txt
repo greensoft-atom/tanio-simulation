@@ -1,0 +1,18 @@
+# The order in which the change files of this folder are applied (database.md §3), oldest first. Files of the same day
+# can't rely on their names: list a new file here, at the end. tanio deploy and the build refuse a file that is missing here.
+2026-12-22_game_switches.sql
+2026-12-22_social_phase3.sql
+2026-12-23_guilds.sql
+2026-12-23_matches.sql
+2026-12-23_treasury.sql
+2026-12-23_guild_commands.sql
+2026-12-23_guild_cards.sql
+2026-12-23_guild_war.sql
+2026-12-23_guild_seasons.sql
+2026-12-23_guild_challenges.sql
+2026-12-23_contests.sql
+2026-12-23_contest_published.sql
+2026-12-23_contest_entry_order.sql
+2026-12-23_tournaments.sql
+2026-12-23_guild_tournament_index.sql
+2026-12-25_room_reserve.sql

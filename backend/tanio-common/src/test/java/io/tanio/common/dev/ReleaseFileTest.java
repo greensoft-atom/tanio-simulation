@@ -91,6 +91,7 @@ class ReleaseFileTest {
             write(db.resolve("seed.sql"), "\n".getBytes(StandardCharsets.UTF_8));
         }
         write(backend.resolve("lobby-service/db/changes/2026-12-23_guilds.sql"), "ALTER TABLE t ADD KEY k (id);\n".getBytes(StandardCharsets.UTF_8));
+        write(backend.resolve("lobby-service/db/changes/order.txt"), "2026-12-23_guilds.sql\n".getBytes(StandardCharsets.UTF_8));
         return backend;
     }
 

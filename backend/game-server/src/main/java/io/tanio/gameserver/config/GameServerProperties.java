@@ -15,6 +15,8 @@ public class GameServerProperties {
     /** Part of the WebSocket path /ws/game/(node) and of the room ids. */
     private int node = 1;
     /** WebSocket and /internal/**. */
+    /** Only this host: nginx passes the players' sockets, the lobby calls /internal/** (D191). */
+    private String bindAddress = "127.0.0.1";
     private int port = 9101;
     private int ioThreads = 2;
     /** Netty's epoll on Linux; false: Java's NIO, as on Windows (load-test.md §5). */

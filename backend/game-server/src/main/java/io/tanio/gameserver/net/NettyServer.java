@@ -44,6 +44,7 @@ public final class NettyServer {
     static final int MAX_HTTP_BODY = 64 * 1024;
     static final int READ_IDLE_SECONDS = 10;
 
+    private final String bindAddress;
     private final int port;
     private final int ioThreads;
     private final boolean nativeTransport;
@@ -55,9 +56,13 @@ public final class NettyServer {
     private EventLoopGroup ioGroup;
     private Channel serverChannel;
 
-    /** @param nativeTransport epoll when the system has it (Linux); false: always NIO */
-    public NettyServer(int port, int ioThreads, boolean nativeTransport, RoomManager rooms, InternalApi api, IoDelay ioDelay,
-            String internalToken) {
+    /**
+     * @param bindAddress     127.0.0.1: only nginx and the services of this host reach the port (D191)
+     * @param nativeTransport epoll when the system has it (Linux); false: always NIO
+     */
+    public NettyServer(String bindAddress, int port, int ioThreads, boolean nativeTransport, RoomManager rooms, InternalApi api,
+            IoDelay ioDelay, String internalToken) {
+        this.bindAddress = bindAddress;
         this.port = port;
         this.ioThreads = ioThreads;
         this.nativeTransport = nativeTransport;
@@ -101,9 +106,9 @@ public final class NettyServer {
                         p.addLast(internal);
                     }
                 });
-        serverChannel = bootstrap.bind(port).sync().channel();
-        log.info("Listening on port {}: WebSocket {} and /internal/**, sockets with {}", port(), webSocketPath, epoll ? "epoll"
-                : nativeTransport ? "NIO (no epoll here: " + Epoll.unavailabilityCause() + ")" : "NIO");
+        serverChannel = bootstrap.bind(bindAddress, port).sync().channel();
+        log.info("Listening on {} port {}: WebSocket {} and /internal/**, sockets with {}", bindAddress, port(), webSocketPath,
+                epoll ? "epoll" : nativeTransport ? "NIO (no epoll here: " + Epoll.unavailabilityCause() + ")" : "NIO");
     }
 
     /** The port in use; with port 0 (tests) the one the system chose. */

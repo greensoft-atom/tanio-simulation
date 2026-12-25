@@ -70,9 +70,10 @@ final class ReleaseFile {
             Path db = backend.resolve(service + "-service").resolve("db");
             files.put("db/" + service + "/schema.sql", text(db.resolve("schema.sql"), 0644));
             files.put("db/" + service + "/seed.sql", text(db.resolve("seed.sql"), 0644));
+            DevTool.orderedChangeFiles(db.resolve("changes")); // a change file missing in order.txt would stop tanio deploy
             addFolder(files, db.resolve("changes"), "db/" + service + "/changes/");
         }
-        files.keySet().stream().filter(name -> name.contains("/changes/")).forEach(changeFiles::add);
+        files.keySet().stream().filter(name -> name.contains("/changes/") && name.endsWith(".sql")).forEach(changeFiles::add);
         files.put("VERSION", new Entry((version + "\n").getBytes(StandardCharsets.US_ASCII), 0644));
         StringBuilder sums = new StringBuilder();
         for (Map.Entry<String, Entry> e : files.entrySet()) {

@@ -65,7 +65,8 @@ class NettyServerTest {
         ResultSpool spool = new ResultSpool(spoolDir, none, JSON, Clock.systemUTC());
         spool.open();
         IoDelay ioDelay = new IoDelay();
-        server = new NettyServer(0, 1, true, rooms, new InternalApi(rooms, spool, JSON, timer, ioDelay::millis, 15), ioDelay, TOKEN);
+        server = new NettyServer(
+                "127.0.0.1", 0, 1, true, rooms, new InternalApi(rooms, spool, JSON, timer, ioDelay::millis, 15), ioDelay, TOKEN);
         server.start();
     }
 

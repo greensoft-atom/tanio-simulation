@@ -15,7 +15,7 @@ Restart=on-failure
 RestartSec=5
 # 143: the JVM ended after SIGTERM, a normal stop
 SuccessExitStatus=143
-TimeoutStopSec=40
+TimeoutStopSec=90
 LimitNOFILE=65536
 
 [Install]

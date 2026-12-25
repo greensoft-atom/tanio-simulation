@@ -11,6 +11,7 @@ spring:
 
 tanio.game:
   node: 1                               # part of the WebSocket path /ws/game/<node> and of the room ids <node>-<number>
+  bind-address: 127.0.0.1               # only this host: nginx passes the sockets, the lobby calls /internal/** (D191)
   port: 9101                            # WebSocket and /internal/**
   io-threads: 2                         # Netty: read, check and decode frames, write packets
   native-transport: true                # Netty's epoll on Linux (less CPU per packet); false or not Linux: Java's NIO

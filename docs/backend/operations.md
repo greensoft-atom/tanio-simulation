@@ -150,10 +150,13 @@ ssl-mode=REQUIRED
    Last: `chown root:tanio` and `chmod 0640` for `tanio.properties`, `tanio.env` and the two `.pem` files.
 
 8. nginx 1.18: `install -d /etc/nginx/tanio`; copy `nginx/upstreams-prod.conf` of the release there once (it names the instances
-   of this host; add the operators' IPs for the admin API and the web page `/admin/`). In `nginx.conf`: `include /etc/nginx/tanio/tanio-common.conf;` and
-   `include /etc/nginx/tanio/upstreams-prod.conf;` inside `http {}`, and `include /etc/nginx/tanio/tanio-routes.conf;` inside the
-   `server {}` with TLS on 443. Copy `systemd/nginx.service.d/tanio.conf` to `/etc/systemd/system/nginx.service.d/`, then
-   `systemctl daemon-reload`. SELinux: `setsebool -P httpd_can_network_connect 1`. firewalld: only 80 and 443.
+   of this host; add the operators' IPs for the admin API and the web page `/admin/`). `nginx/nginx.conf.example` of the release
+   shows the main file (D191): `worker_connections 16384` and `worker_rlimit_nofile 65536` (the package's 1024 would refuse
+   players), `include /etc/nginx/tanio/tanio-common.conf;` and `include /etc/nginx/tanio/upstreams-prod.conf;` inside `http {}`,
+   port 80 only sending to 443, and `include /etc/nginx/tanio/tanio-routes.conf;` inside the `server {}` with TLS 1.2 and 1.3 on
+   443 and the owner's certificate. Copy `systemd/nginx.service.d/tanio.conf` to `/etc/systemd/system/nginx.service.d/`, then
+   `systemctl daemon-reload` and `systemctl enable --now nginx`. SELinux: `setsebool -P httpd_can_network_connect 1`. firewalld:
+   only 80 and 443. The services and the game nodes listen on 127.0.0.1 only.
 9. The first deploy, with the script inside the file:
 
 ```bash
@@ -186,18 +189,22 @@ What deploy does, in this order. When a step fails, it stops there and says what
 |---|---|---|
 | unpack | into `/opt/tanio/releases/<version>`; every file must match `SHA256SUMS` | nothing changed: copy the file again |
 | hand over | the `tanio` of the **new** release does the rest, so its own fixes count already | – |
-| nginx | installs its changed files and reloads (`nginx -t` first) | the old files are back and nothing else changed; the old release runs on. **Don't roll back** (that would go to the release before it) |
-| databases | lists the change files that a database doesn't have yet (table `schema_change`) | – |
+| nginx | installs its changed files and reloads (`nginx -t` first; nginx starts if it doesn't run yet) | the old files are back and nothing else changed; the old release runs on. **Don't roll back** (that would go to the release before it) |
+| databases | lists the change files that a database doesn't have yet (table `schema_change`), in the order of `changes/order.txt` (D191) | a file that isn't listed there, or a listed file that is missing: nothing changed but nginx; fix the release |
 | check | if there are change files: a dump of the last 26 hours must exist (the nightly one is enough) | nothing changed: `sudo tanio backup`, then deploy again |
 | position | writes the binlog position into `/opt/tanio/positions.log` | – |
-| change files | applies them one by one, each noted in `schema_change`; a table change waits at most 30 s for running transactions | nothing switched, the old release runs on. See §9: statements before the error may be applied |
+| change files | applies them one by one, each noted in `schema_change`; a table change waits at most 30 s for running transactions | nothing switched but nginx (its files serve the old release too), the old release runs on. See §9: statements before the error may be applied |
 | units | installs changed units (`daemon-reload`), enables the instances of `tanio.env` | – |
 | switch | `current` → the new release, `previous` → the old one | – |
 | restart | player → ranking → identity → game nodes (each drained first, one after the other) → lobby; each instance must be healthy within 3 minutes before the next one | stops: the instances after it still run the old release. Read the log it names, then `sudo tanio rollback` |
 | clean | removes old releases beyond 5 | – |
 
 - **Why this order**: a service that receives events (player, ranking, lobby) is new before the senders send new fields, so an
-  old receiver never drops a new field and marks the event as done (D145). The lobby goes last: its sockets reconnect once.
+  old receiver never drops a new field and marks the event as done (D145). The lobby goes last: the game nodes read its tickets,
+  and its sockets reconnect once.
+- **A new field one release later** (D191): the lobby is a receiver too (events of identity, player and ranking) and stays old
+  while the nodes drain, and a rollback mixes the releases the other way. So a field that a receiver must understand is sent only
+  from the release after the one that taught the receiver to read it; until then the receiver reads it, and nobody sends it.
 - **Change files only add** (a column, a table, an index) and must work with the old release too: a rollback never undoes them
   (`database.md` §3). Remove a column one release later.
 - A running instance keeps its own release folder, so `current` can move on while it runs.
@@ -245,6 +252,11 @@ Both stay 14 days in `/var/backups/tanio`.
   `sudo mv /var/backups/tanio/binlog /var/backups/tanio/binlog-before-<date>`, `sudo tanio backup`,
   `sudo systemctl restart tanio-binlog`. The nightly backup removes the old folder after 14 days.
 - `isn't on MySQL any more`: the copy was stopped longer than MySQL keeps its binlog (14 days). Then the same steps.
+- A dump that fails or isn't a whole gzip file is removed at once and the command fails (the timer's unit shows it); a `.part`
+  that a killed run left goes after a day (D191).
+- **Off the host** (the owner's job, D191): both stay on the app host and belong to the user `tanio`, so a lost disk or a broken
+  service account could take them with the data. Copy `/var/backups/tanio` every day to another host or storage, pulled by a user
+  that the services can't reach (for example `rsync` from the backup host, read-only), and keep 14 days there too.
 
 ## 8. Restore
 
@@ -274,7 +286,7 @@ than that moment (its name has its time) and the copy reaches it. So a restore n
 **Monthly restore test** (D46): a second MySQL 8.0.28 on any machine, then
 
 ```bash
-sudo tanio restore /var/backups/tanio/dumps/<the newest>.sql.gz --to /root/restore-test.cnf
+sudo tanio restore /var/backups/tanio/dumps/<the newest>.sql.gz --to /var/lib/tanio/restore.cnf
 ```
 
 Compare a few counts with production (`SELECT COUNT(*) FROM tanio_player.player`) and write the time into the table of §10.

@@ -85,8 +85,8 @@ public class GameServerConfig {
 
     @Bean
     NettyServer nettyServer(RoomManager roomManager, InternalApi internalApi, IoDelay ioDelay) {
-        return new NettyServer(properties.getPort(), properties.getIoThreads(), properties.isNativeTransport(), roomManager, internalApi,
-                ioDelay, internalToken);
+        return new NettyServer(properties.getBindAddress(), properties.getPort(), properties.getIoThreads(), properties.isNativeTransport(),
+                roomManager, internalApi, ioDelay, internalToken);
     }
 
     @Bean

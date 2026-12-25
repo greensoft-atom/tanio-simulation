@@ -20,6 +20,7 @@ spring:
       await-termination: true
       await-termination-period: 30s
 server:
+  address: 127.0.0.1                      # only this host: nginx and the other services call it (D191)
   shutdown: graceful
   forward-headers-strategy: native        # the real client IP comes from nginx (X-Forwarded-For)
 

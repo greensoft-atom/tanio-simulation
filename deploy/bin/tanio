@@ -41,7 +41,7 @@ KEEP_RELEASES="${TANIO_KEEP_RELEASES:-5}"
 SYSTEMCTL="${TANIO_SYSTEMCTL:-systemctl}"
 UNITS="${TANIO_UNIT_DIR:-/etc/systemd/system}"
 NGINX_DIR="${TANIO_NGINX_DIR:-/etc/nginx/tanio}"
-NGINX_RELOAD="${TANIO_NGINX_RELOAD:-nginx -t && systemctl reload nginx}"
+NGINX_RELOAD="${TANIO_NGINX_RELOAD:-nginx -t && systemctl reload-or-restart nginx}"   # the first installation: nginx may not run yet
 MYSQL_BIN="${TANIO_MYSQL_BIN:-}"                # folder of mysql, mysqldump, mysqlbinlog; empty: from PATH
 # [client] host, port, user, password (database.md §4): tanio_admin changes tables (only root reads it), tanio_backup reads
 ADMIN_CNF="${TANIO_MYSQL_ADMIN_CNF:-$ETC/mysql-admin.cnf}"
@@ -160,7 +160,9 @@ restart_one() { # service instance minutes
 }
 
 # A deploy restarts the receivers of events first (D145): player, ranking, then identity, the game nodes one after the other,
-# the lobby last. A rollback goes the other way, so no sender of the newer release is left while its receivers are old again.
+# the lobby last (the nodes read its tickets). A rollback goes the other way, so no sender of the newer release is left while its
+# receivers are old again. The lobby also receives events and stays old while the nodes drain, so a new field that a receiver must
+# understand is sent only from the release after the one that taught the receiver to read it (D191, operations.md §4).
 restart_in_order() { # which minutes [reverse]
   local which=$1 minutes=$2 order="player ranking identity game lobby" service i
   [ "${3:-}" = reverse ] && order="lobby game identity ranking player"
@@ -308,17 +310,35 @@ unpack() { # file
   echo "$version"
 }
 
-# The change files of the release that the databases don't have yet (database.md §3), oldest first: "schema file" lines.
+# The change files of a folder in the order of its order.txt (database.md §3): files of one day can't rely on their names. Every
+# .sql file must be listed once, and every listed file must be there.
+ordered_changes() { # changes folder
+  local folder=$1 listed name
+  [ -d "$folder" ] || return 0
+  [ -f "$folder/order.txt" ] || die "$folder/order.txt is missing"
+  listed=$(grep -v '^#' "$folder/order.txt" | tr -d '\r' | grep -v '^[[:space:]]*$' || true)
+  [ -z "$(sort <<< "$listed" | uniq -d)" ] || die "$folder/order.txt lists a file twice"
+  for name in $(find "$folder" -maxdepth 1 -name '*.sql' -printf '%f\n'); do
+    grep -qxF "$name" <<< "$listed" || die "the change file $name isn't in $folder/order.txt"
+  done
+  for name in $listed; do
+    [[ "$name" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]+\.sql$ ]] || die "a change file with a bad name in order.txt: $name"
+    [ -f "$folder/$name" ] || die "$folder/order.txt names $name, which isn't there"
+    echo "$folder/$name"
+  done
+}
+
+# The change files of the release that the databases don't have yet (database.md §3), in their order: "schema file" lines.
 missing_changes() { # release folder
-  local pair service schema file name applied
+  local pair service schema file name applied files
   for pair in $SCHEMAS; do
     service=${pair%%:*}; schema=${pair#*:}
     [ -d "$1/db/$service/changes" ] || continue
     applied=$(mysql_tool "$ADMIN_CNF" mysql -N -B -e "SELECT file_name FROM $schema.schema_change") \
       || die "can't read $schema.schema_change ($ADMIN_CNF)"
-    for file in $(find "$1/db/$service/changes" -maxdepth 1 -name '*.sql' | sort); do
+    files=$(ordered_changes "$1/db/$service/changes")
+    for file in $files; do
       name=$(basename "$file")
-      [[ "$name" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]+\.sql$ ]] || die "a change file with a bad name: $name"
       grep -qxF "$name" <<< "$applied" || echo "$schema $file"
     done
   done
@@ -327,7 +347,7 @@ missing_changes() { # release folder
 # A database that doesn't exist yet is made from schema.sql and seed.sql of the release, and its change files are noted as applied
 # (schema.sql has them already), but only with --new-databases: the first installation (operations.md §3).
 prepare_databases() { # release folder
-  local pair service schema file found
+  local pair service schema file found files
   [ -f "$ADMIN_CNF" ] || die "$ADMIN_CNF is missing: deploy needs it for the change files (operations.md §3)"
   [[ "$(stat -c %a "$ADMIN_CNF")" =~ ^[4-7]00$ ]] \
     || die "$ADMIN_CNF can be read by others: chmod 600 it (the services' user must never get the admin password)"
@@ -337,10 +357,11 @@ prepare_databases() { # release folder
       || die "can't reach MySQL with $ADMIN_CNF (see above)"
     [ -n "$found" ] && continue
     [ "$NEW_DATABASES" = 1 ] || die "the database $schema doesn't exist. The first installation? Then add --new-databases"
+    files=$(ordered_changes "$1/db/$service/changes")
     say "new database $schema"
     mysql_tool "$ADMIN_CNF" mysql -e "CREATE DATABASE $schema CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
     { cat "$1/db/$service/schema.sql" "$1/db/$service/seed.sql"
-      for file in $(find "$1/db/$service/changes" -maxdepth 1 -name '*.sql' 2>/dev/null | sort); do
+      for file in $files; do
         printf "INSERT INTO schema_change (file_name) VALUES ('%s');\n" "$(basename "$file")"
       done
     } | mysql_tool "$ADMIN_CNF" mysql --default-character-set=utf8mb4 "$schema" || die "$schema couldn't be made; drop it before the next try"
@@ -366,7 +387,8 @@ apply_changes() { # release folder
     # a table change waits at most 30 s for running transactions, instead of holding up every query on the table
     { echo "SET SESSION lock_wait_timeout = 30;"; cat "$file"; printf '\nINSERT INTO schema_change (file_name) VALUES (%s);\n' "'$name'"; } \
       | mysql_tool "$ADMIN_CNF" mysql --default-character-set=utf8mb4 "$schema" \
-      || die "$name failed (see above). Nothing was switched; the old release runs on. The files before it are applied and noted;" \
+      || die "$name failed (see above). The old release runs on (only nginx has the new release's files, which serve it too)." \
+        "The files before it are applied and noted;" \
         "the statements of $name before the error stay applied (MySQL can't undo table changes): operations.md §9"
   done <<< "$changes"
 }
@@ -547,8 +569,15 @@ backup() {
   mkdir -p "$dir" "$BACKUPS/binlog"
   file="$dir/tanio-$(date -u +%Y%m%d-%H%M%S).sql.gz"
   say "dump → $file"
-  mysql_tool "$BACKUP_CNF" mysqldump --single-transaction --source-data=2 --quick --routines --triggers --hex-blob --no-tablespaces \
-    --default-character-set=utf8mb4 --databases tanio_identity tanio_player tanio_ranking tanio_social | gzip -1 > "$file.part"
+  # a run that was killed leaves its .part: gone after a day
+  find "$dir" -maxdepth 1 -name 'tanio-*.sql.gz.part' -mmin +1440 -print -delete
+  if ! mysql_tool "$BACKUP_CNF" mysqldump --single-transaction --source-data=2 --quick --routines --triggers --hex-blob \
+      --no-tablespaces --default-character-set=utf8mb4 --databases tanio_identity tanio_player tanio_ranking tanio_social \
+      | gzip -1 > "$file.part"; then
+    rm -f "$file.part"
+    die "the dump failed (see above); no file was kept"
+  fi
+  gzip -t "$file.part" || { rm -f "$file.part"; die "the dump file is broken; no file was kept"; }
   mv "$file.part" "$file"
   say "done: $(du -h "$file" | cut -f1)"
   # older than BACKUP_DAYS: dumps, binlog files that no kept dump needs, and binlog folders of a MySQL before a restore

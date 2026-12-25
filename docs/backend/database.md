@@ -71,9 +71,12 @@ backend/<service>/db/
   seed.sql            ← reference data (level table, catalog, phrases, dev accounts)
   changes/
     2026-12-20_add_hat_to_loadout.sql   ← ALTER statements for databases that already have data
+    order.txt                           ← the order in which tanio deploy applies them; a new file goes at the end
 ```
 
-**Steps**: edit `schema.sql` → write the change file if a database with data must be kept → change the Java side
+**Steps**: edit `schema.sql` → write the change file if a database with data must be kept, and add its name at the end of
+`changes/order.txt` (D191: files of one day can't rely on their names; the release and `tanio deploy` refuse a file that isn't
+listed, and `ChangeOrderTest` finds it in the build) → change the Java side
 (entity → repository → DTO → service) → reset the dev database and start the service. A new table also gets one line in
 `database-schema.md`; columns aren't repeated there.
 

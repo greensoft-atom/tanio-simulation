@@ -1,0 +1,50 @@
+# An example /etc/nginx/nginx.conf for the app host: nginx 1.18 on RHEL 9 (operations.md §3 step 8, D191). Not installed by
+# tanio deploy: compare it with the file of the package and take over these parts. The server name and the certificate are the
+# owner's.
+user nginx;
+worker_processes auto;
+worker_rlimit_nofile 65536;            # the same as LimitNOFILE in systemd/nginx.service.d/tanio.conf
+error_log /var/log/nginx/error.log warn;
+pid /run/nginx.pid;
+include /usr/share/nginx/modules/*.conf;
+
+events {
+    # 2,000 players with two sockets each, and each socket has one to a service or a node too: about 8,000, and one worker
+    # may get most of them. The default of the package (1024) would refuse players.
+    worker_connections 16384;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    sendfile on;
+    keepalive_timeout 65;
+    types_hash_max_size 4096;
+
+    include /etc/nginx/tanio/tanio-common.conf;
+    include /etc/nginx/tanio/upstreams-prod.conf;
+    access_log /var/log/nginx/access.log tanio;
+
+    # Port 80 only sends to 443.
+    server {
+        listen 80;
+        listen [::]:80;
+        server_name _;
+        location / { return 301 https://$host$request_uri; }
+    }
+
+    server {
+        listen 443 ssl;
+        listen [::]:443 ssl;
+        server_name game.example.com;                       # the owner's name
+        ssl_certificate     /etc/pki/tls/certs/tanio.crt;   # the full chain
+        ssl_certificate_key /etc/pki/tls/private/tanio.key; # chmod 600, root
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_prefer_server_ciphers off;
+        ssl_session_cache shared:tanio_tls:10m;
+        ssl_session_timeout 1h;
+        ssl_session_tickets off;
+
+        include /etc/nginx/tanio/tanio-routes.conf;
+    }
+}

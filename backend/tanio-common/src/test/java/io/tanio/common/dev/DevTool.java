@@ -20,6 +20,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
@@ -306,15 +307,48 @@ public final class DevTool {
         return result;
     }
 
-    /** The names of all change files of a service, oldest first (they start with the date). */
+    /** The names of all change files of a service, in the order of their order.txt. */
     private List<String> changeFiles(String service) throws IOException {
-        Path folder = dbFolder(service).resolve("changes");
+        return orderedChangeFiles(dbFolder(service).resolve("changes"));
+    }
+
+    /**
+     * The change files of a folder in the order of its order.txt (database.md §3), as tanio deploy applies them: files of one day can't
+     * rely on their names. Every .sql file is listed once, and every listed file is there.
+     *
+     * @throws IllegalStateException what is wrong
+     */
+    static List<String> orderedChangeFiles(Path folder) throws IOException {
         if (!Files.isDirectory(folder)) {
             return Collections.emptyList();
         }
-        try (Stream<Path> files = Files.list(folder)) {
-            return files.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".sql")).sorted().collect(Collectors.toList());
+        Path order = folder.resolve("order.txt");
+        if (!Files.isRegularFile(order)) {
+            throw new IllegalStateException(order + " is missing");
         }
+        List<String> listed = new ArrayList<>();
+        for (String line : Files.readAllLines(order, StandardCharsets.UTF_8)) {
+            String name = line.trim();
+            if (name.isEmpty() || name.startsWith("#")) {
+                continue;
+            }
+            if (!name.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}_[A-Za-z0-9_-]+\\.sql") || !Files.isRegularFile(folder.resolve(name))) {
+                throw new IllegalStateException(order + " names " + name + ", which isn't a change file there");
+            }
+            if (listed.contains(name)) {
+                throw new IllegalStateException(order + " lists " + name + " twice");
+            }
+            listed.add(name);
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            for (String name : files.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".sql")).sorted()
+                    .collect(Collectors.toList())) {
+                if (!listed.contains(name)) {
+                    throw new IllegalStateException("The change file " + name + " isn't in " + order + ": add it at the end");
+                }
+            }
+        }
+        return listed;
     }
 
     private Path dbFolder(String service) {
