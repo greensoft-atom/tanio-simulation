@@ -59,7 +59,9 @@ namespace Tanio.Client.Lobby
             PingEveryMs = 15000;
             DeadAfterMs = 20000;
             MaxRequestsPerSecond = 15;
+            MaxWaitingMessages = 1000;
             NowMs = () => Watch.ElapsedMilliseconds;
+            DrainCheckMs = 500;
             FrozenAfterMs = 2000;
             TimerEveryMs = 1000;
             RetryDelayMs = DefaultRetryDelay;
@@ -80,8 +82,17 @@ namespace Tanio.Client.Lobby
         /// <summary>More requests in one second fail with LOBBY_TOO_FAST (the lobby closes at 20 messages a second, 4429).</summary>
         public int MaxRequestsPerSecond { get; set; }
 
+        /// <summary>
+        /// So many messages waiting for <see cref="Poll"/> (Android runs on in the background, Unity doesn't): the socket closes,
+        /// and the next connects when the game has taken them; its <c>hello</c> has the state of then.
+        /// </summary>
+        public int MaxWaitingMessages { get; set; }
+
         /// <summary>The time in ms; tests set it.</summary>
         internal Func<long> NowMs { get; set; }
+
+        /// <summary>How often a connection closed for <see cref="MaxWaitingMessages"/> looks whether the game took them (tests).</summary>
+        internal int DrainCheckMs { get; set; }
 
         /// <summary>
         /// A pause of the timers longer than this is a frozen app (iOS stops every thread in the background): that time doesn't
@@ -160,7 +171,9 @@ namespace Tanio.Client.Lobby
             if (handle == null) throw new ArgumentNullException("handle");
             Tick(NowMs());
             int count = 0;
-            while (true)
+            int left;
+            lock (gate) left = queue.Count; // only these: a task's continuation that runs here and queues again waits for the next Poll
+            for (; left > 0; left--)
             {
                 Item item;
                 lock (gate)
@@ -360,6 +373,7 @@ namespace Tanio.Client.Lobby
             public bool Open;
             public bool Ended;
             public bool AccountChanged;
+            public bool NotPolled;
             public int EndStatus;
             public string EndText;
             public int CloseWith = -1;
@@ -540,6 +554,14 @@ namespace Tanio.Client.Lobby
                 {
                     wait = Retry(mine, 0, c.EndText, 0, false); // at once, with the new account's token
                 }
+                else if (c.NotPolled)
+                {
+                    wait = Retry(mine, 0, c.EndText, 0, false);
+                    while (QueueCount() > 0) // the game polls again (the app came back): then the next connect
+                    {
+                        if (!await Wait(DrainCheckMs, stop).ConfigureAwait(false)) return;
+                    }
+                }
                 else
                 {
                     switch (closed)
@@ -550,8 +572,9 @@ namespace Tanio.Client.Lobby
                             if (refreshed < 0) return;
                             if (refreshed == 0) continue; // the refresh failed, and its wait is over
                             break;
-                        case 4403:
+                        case 4403: // banned or deleted: to the login (lobby.md §2)
                             StopFor(LobbyStopReason.LoggedOut, closed, "banned or deleted: " + c.EndText, mine);
+                            api.AccountClosed(c.AccountId);
                             return;
                         case 4409:
                             StopFor(LobbyStopReason.Replaced, closed, "another socket of this account: " + c.EndText, mine);
@@ -567,6 +590,11 @@ namespace Tanio.Client.Lobby
                 }
                 if (!await Wait(wait, stop).ConfigureAwait(false)) return;
             }
+        }
+
+        int QueueCount()
+        {
+            lock (gate) return queue.Count;
         }
 
         /// <summary>The end of an old socket: its Close (after a send that waits, up to 3 s), then abort.</summary>
@@ -597,7 +625,7 @@ namespace Tanio.Client.Lobby
         /// </summary>
         async Task<bool> AfterRefreshFailed(Exception e, CancellationTokenSource mine, bool announce)
         {
-            if (e is OperationCanceledException || mine.IsCancellationRequested) return false;
+            if (mine.IsCancellationRequested) return false; // a cancel that isn't ours is a failure like others
             var refused = e as TanioApiException;
             string code = refused == null ? null : refused.Code;
             if (code == ErrorCodes.AUTH_REFRESH_INVALID || code == ErrorCodes.AUTH_REQUIRED)
@@ -757,6 +785,7 @@ namespace Tanio.Client.Lobby
                 m = new UnknownPush { Type = type, Data = d };
             }
             bool hello = type == "hello"; // by its type: a hello that doesn't fit this client still opens the connection
+            int waiting;
             lock (gate)
             {
                 if (disposed || stopped || c.Ended || conn != c) return;
@@ -766,6 +795,13 @@ namespace Tanio.Client.Lobby
                     failures = 0;
                 }
                 queue.Enqueue(new Item { Message = m });
+                waiting = queue.Count;
+                if (waiting >= MaxWaitingMessages) c.NotPolled = true;
+            }
+            if (waiting >= MaxWaitingMessages)
+            {
+                End(c, 0, "the game didn't poll: " + waiting + " messages wait", 1000);
+                return;
             }
             if (!hello) return;
             SyncToken(c); // a refresh during the connect: the socket learns the new token at once

@@ -314,6 +314,18 @@ def call_method(model, op_id, method, path, op, service):
             raise Fail(where + ': a body that is not a class')
         required.append(t.cs + ' body')
         body_lines.append('if (body == null) throw new ArgumentNullException("body");')
+        # the versions of the app are kept once, in TanioOptions: a body that leaves them out gets them from there
+        props = model.schemas[t.cs][1].get('properties', {}) if t.cs in model.schemas else {}
+        for json_name, empty, want in (('clientVersion', 'null', 'string'), ('gameDataVersion', '0', 'int')):
+            if json_name not in props:
+                continue
+            p = props[json_name]
+            pt = model.type_of(p, where + ' body.' + json_name)
+            cs = pt.cs + ('?' if pt.value and p.get('nullable', False) else '')
+            if cs != want:
+                raise Fail(where + ': body.' + json_name + ' is ' + cs + ', the fill from TanioOptions needs ' + want)
+            prop = pascal(json_name)
+            body_lines.append('if (body.%s == %s) body.%s = api.Options.%s;' % (prop, empty, prop, prop))
         body_lines.append('request.Json(w => body.Write(w));')
     answer = None
     others = [c for c in op.get('responses', {}) if c not in ('200', '201', '204') and not c.startswith(('4', '5'))]

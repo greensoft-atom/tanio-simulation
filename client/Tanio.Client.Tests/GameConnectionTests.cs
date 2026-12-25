@@ -22,7 +22,7 @@ namespace Tanio.Client.Tests
             tests.Add(new TestCase { Name = "game: no packet for 3 s, a broken packet, a text frame end the connection", Run = Dead });
             tests.Add(new TestCase { Name = "game: a game that doesn't poll or a network that takes nothing ends it as lost", Run = Full });
             tests.Add(new TestCase { Name = "game: a handler that throws loses no message; Ping and the round trip", Run = HandlerAndPing });
-            tests.Add(new TestCase { Name = "game: Leave without a close, a failed connect, Dispose", Run = Ends });
+            tests.Add(new TestCase { Name = "game: Leave without a close or after a broken network, Send and Leave, a failed connect, Dispose", Run = Ends });
             tests.Add(new TestCase { Name = "game: the step clock: 20 Hz from real time, at most 2 steps per frame", Run = Clock });
         }
 
@@ -455,6 +455,20 @@ namespace Tanio.Client.Tests
             await a.PollUntilClosed();
             Check.Equal(GameCloseReason.Left, a.Closed.Reason, "left, also without the server's close");
             await WaitFor(() => a.Socket.Aborted, "aborted");
+
+            // ClientLeave through Send is Leave; the library's own messages are refused; a broken network after Leave is Left
+            var l = new Setup();
+            await l.Connect();
+            Check.Throws<ArgumentException>(() => l.Game.Send(new ClientInput()), "Input: SendInput");
+            Check.Throws<ArgumentException>(() => l.Game.Send(new ClientPing()), "Ping: the library's");
+            Check.Throws<ArgumentException>(() => l.Game.Send(new ClientHello { Ticket = "t" }), "Hello: ConnectAsync");
+            Check.True(l.Game.Send(new ClientLeave()), "Leave by Send");
+            Check.True(!l.Game.Leave(), "it was Leave");
+            await l.SentAtLeast(2);
+            l.Socket.Break();
+            await l.PollUntilClosed();
+            Check.Equal(GameCloseReason.Left, l.Closed.Reason, "the player left: not Lost, so the game doesn't take the tank over");
+            Check.True(l.Closed.Text.StartsWith("after Leave: "), "why: " + l.Closed.Text);
 
             var b = new Setup();
             b.Socket.ConnectError = new TanioNetworkException("no connection");

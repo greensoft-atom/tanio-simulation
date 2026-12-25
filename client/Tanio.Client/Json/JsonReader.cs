@@ -412,6 +412,11 @@ namespace Tanio.Client.Json
         /// </summary>
         public static bool TryParse(string value, out DateTime time)
         {
+            if (value == null)
+            {
+                time = default(DateTime);
+                return false;
+            }
             string trimmed = value;
             int dot = value.IndexOf('.');
             if (dot > 0)

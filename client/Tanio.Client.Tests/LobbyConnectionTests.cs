@@ -28,6 +28,7 @@ namespace Tanio.Client.Tests
             tests.Add(new TestCase { Name = "lobby: a frozen app, a Close during a waiting send, a Stop during the connect", Run = Edges });
             tests.Add(new TestCase { Name = "lobby: no hello, a hello that doesn't fit, failed refreshes, AWAY again, another account", Run = Recovery });
             tests.Add(new TestCase { Name = "lobby: the send task pings without Poll; a freeze shifts the timers up to now only", Run = SendTaskTimers });
+            tests.Add(new TestCase { Name = "lobby: a game that doesn't poll: closed at MaxWaitingMessages, again after Poll; Poll ends", Run = Backlog });
         }
 
         sealed class Setup
@@ -339,10 +340,14 @@ namespace Tanio.Client.Tests
             Check.Equal(2, u.SocketCount, "connected again");
 
             var v = new Setup();
+            int loggedOut = 0;
+            v.Api.LoggedOut += () => loggedOut++;
             await v.Open();
             v.Socket(1).Close(4403, "banned");
             await v.Until(() => v.Got.OfType<LobbyStopped>().Any(), "stopped");
             Check.Equal(LobbyStopReason.LoggedOut, v.Got.OfType<LobbyStopped>().Single().Reason, "logged out");
+            await v.Until(() => loggedOut == 1, "LoggedOut of the api");
+            Check.True(!v.Api.IsLoggedIn && v.Store.Load() == null, "the tokens of the banned account are gone");
 
             var w = new Setup();
             await w.Open();
@@ -702,6 +707,49 @@ namespace Tanio.Client.Tests
             int polls = 0;
             await g.Until(() => { g.Ms += 1000; polls++; return g.Got.OfType<LobbyReconnecting>().Any(); }, "no hello");
             Check.True(polls <= 15, "no hello in about 10 s: " + polls + " polls");
+        }
+
+        static async Task Backlog()
+        {
+            // Android runs on in the background, Unity doesn't poll: at MaxWaitingMessages the socket closes, and waits for the game
+            var t = new Setup();
+            t.Lobby.MaxWaitingMessages = 5;
+            t.Lobby.DrainCheckMs = 1;
+            await t.Open();
+            for (int i = 0; i < 6; i++) t.Socket(1).Text(J("{'t':'guild.updated','d':{'guildId':5}}"));
+            for (int i = 0; i < 400 && t.Socket(1).ClosedWith != 1000; i++) await Task.Delay(5);
+            Check.Equal(1000, t.Socket(1).ClosedWith, "closed with 1000, without Poll");
+            await Task.Delay(50);
+            Check.Equal(1, t.SocketCount, "no new socket while the game doesn't poll");
+            await t.Until(() => t.Got.OfType<LobbyReconnecting>().Any(), "polled again");
+            Check.Equal(5, t.Got.OfType<GuildUpdatedPush>().Count(), "the 5 that waited, nothing after the 5th");
+            Check.True(t.Got.OfType<LobbyReconnecting>().Single().Text.Contains("didn't poll"), "why");
+            await t.Open(2);
+
+            // a continuation that runs inside Poll and asks again: the new answer waits for the next Poll, Poll ends
+            var u = new Setup(); // not started: every request is refused, in the queue
+            int tries = 0;
+            Action again = null;
+            again = () =>
+            {
+                if (++tries > 100) return;
+                u.Lobby.ChatQuickAsync(LobbyTo.Party, 1).ContinueWith(done => again(), TaskContinuationOptions.ExecuteSynchronously);
+            };
+            again();
+            u.Lobby.Poll(u.Got.Add);
+            Check.True(tries <= 2, "one more try per Poll: " + tries);
+            u.Lobby.Poll(u.Got.Add);
+            Check.True(tries <= 3, "and one more: " + tries);
+
+            // the refresh before the connect: a transport's own timeout (TaskCanceledException) is retried, not a stop
+            var x = new Setup();
+            x.Now = Start.AddMinutes(29);
+            int calls = 0;
+            x.Http.Handle = r => ++calls <= 3 ? Task.FromException<HttpResponseData>(new TaskCanceledException("the transport's timeout"))
+                : FakeHttp.Json(200, FakeHttp.Tokens("a2", "r2"));
+            await x.Open();
+            Check.True(x.Socket(1).Url.Contains("access_token=a2&"), "connected after the next refresh");
+            Check.Equal(1, x.Got.OfType<LobbyReconnecting>().Count(), "one wait");
         }
 
         static Task HandshakeTexts()

@@ -64,6 +64,7 @@ namespace Tanio.Client.Api
         {
             var request = new ApiRequest("POST", "/api/v1/auth/login", false);
             if (body == null) throw new ArgumentNullException("body");
+            if (body.ClientVersion == null) body.ClientVersion = api.Options.ClientVersion;
             request.Json(w => body.Write(w));
             return api.SendLoginAsync(request, cancel);
         }

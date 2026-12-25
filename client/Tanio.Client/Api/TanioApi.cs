@@ -38,6 +38,11 @@ namespace Tanio.Client.Api
         {
             if (options == null) throw new ArgumentNullException("options");
             if (transport == null) throw new ArgumentNullException("transport");
+            if (!ValidVersion(options.ClientVersion))
+            {
+                // one version for login, refresh, the lobby URL and the game's Hello (16 bytes at most there)
+                throw new ArgumentException("TanioOptions.ClientVersion is needed: 1 to 16 of 0-9 A-Z a-z . _ - (Application.version)");
+            }
             Options = options;
             this.transport = transport;
             this.store = store ?? new MemoryTokenStore();
@@ -90,6 +95,30 @@ namespace Tanio.Client.Api
             lock (gate) tokens = null;
             ClearCache();
             OnMain(SyncStore);
+        }
+
+        /// <summary>The lobby closed with 4403 (banned or deleted): the tokens of that account are gone, and LoggedOut is raised.</summary>
+        internal void AccountClosed(long accountId)
+        {
+            lock (gate)
+            {
+                if (tokens == null || tokens.AccountId != accountId) return; // another login came meanwhile
+                tokens = null;
+            }
+            ClearCache();
+            OnMain(SyncStore);
+            OnMain(() => Raise(LoggedOut));
+        }
+
+        static bool ValidVersion(string version)
+        {
+            if (string.IsNullOrEmpty(version) || version.Length > 16) return false;
+            foreach (char ch in version)
+            {
+                bool ok = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '.' || ch == '_' || ch == '-';
+                if (!ok) return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -172,8 +201,8 @@ namespace Tanio.Client.Api
 
         async Task<HttpResponseData> ExchangeAsync(ApiRequest request, CancellationToken cancel)
         {
-            string token = null;
-            if (request.Auth) token = await TokenForCallAsync(cancel).ConfigureAwait(false);
+            TokenSet used = request.Auth ? await TokenForCallAsync(cancel).ConfigureAwait(false) : null;
+            string token = used == null ? null : used.AccessToken;
             // The kept answer of a GET is taken now: a 304 means this one, also if the cache is cleared meanwhile
             string key = request.Method == "GET" ? request.PathAndQuery : null;
             HttpResponseData kept = null;
@@ -186,6 +215,7 @@ namespace Tanio.Client.Api
             if (request.Auth && answer.Status == 401 && CodeOf(answer) == ErrorCodes.AUTH_REQUIRED)
             {
                 TokenSet fresh = await RefreshFromAsync(token, cancel).ConfigureAwait(false);
+                if (fresh.AccountId != used.AccountId) throw AccountChanged(); // never again with another player's token
                 answer = await RawAsync(request, fresh.AccessToken, etag, cancel).ConfigureAwait(false);
             }
             if (answer.Status == 304 && kept != null) return kept;
@@ -204,20 +234,21 @@ namespace Tanio.Client.Api
             return answer;
         }
 
-        async Task<string> TokenForCallAsync(CancellationToken cancel)
+        /// <summary>The tokens for a call: of the account logged in when the call began.</summary>
+        async Task<TokenSet> TokenForCallAsync(CancellationToken cancel)
         {
             TokenSet now;
             lock (gate) now = tokens == null ? null : tokens.Copy();
             if (now == null) throw new TanioApiException(401, ErrorCodes.AUTH_REQUIRED, "nobody is logged in", null, null);
-            if (now.AccessExpiresAt - Clock() > Options.RefreshBefore) return now.AccessToken;
+            if (now.AccessExpiresAt - Clock() > Options.RefreshBefore) return now;
+            TokenSet fresh;
             try
             {
-                TokenSet fresh = await RefreshFromAsync(now.AccessToken, cancel).ConfigureAwait(false);
-                return fresh.AccessToken;
+                fresh = await RefreshFromAsync(now.AccessToken, cancel).ConfigureAwait(false);
             }
             catch (TanioNetworkException)
             {
-                return now.AccessToken; // the old one may still work; a 401 refreshes again
+                return now; // the old one may still work; a 401 refreshes again
             }
             catch (TanioApiException e)
             {
@@ -226,8 +257,15 @@ namespace Tanio.Client.Api
                 {
                     throw;
                 }
-                return now.AccessToken;
+                return now;
             }
+            if (fresh.AccountId != now.AccountId) throw AccountChanged();
+            return fresh;
+        }
+
+        static TanioApiException AccountChanged()
+        {
+            return new TanioApiException(401, ErrorCodes.AUTH_REQUIRED, "another account logged in during the call", null, null);
         }
 
         async Task<HttpResponseData> RawAsync(ApiRequest request, string token, string etag, CancellationToken cancel)
@@ -254,13 +292,15 @@ namespace Tanio.Client.Api
             {
                 throw;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException e)
             {
-                throw;
+                if (cancel.IsCancellationRequested) throw;
+                // not cancelled by the caller: a transport's own timeout (HttpClient throws TaskCanceledException)
+                throw new TanioNetworkException("no answer from " + Shown(http.Url) + " (timeout)", e);
             }
             catch (Exception e)
             {
-                throw new TanioNetworkException("no answer from " + http.Url + ": " + e.Message, e);
+                throw new TanioNetworkException("no answer from " + Shown(http.Url) + ": " + e.Message, e);
             }
         }
 
@@ -428,6 +468,13 @@ namespace Tanio.Client.Api
             }
         }
 
+        /// <summary>A URL for an error text: without its query.</summary>
+        static string Shown(string url)
+        {
+            int q = url.IndexOf('?');
+            return q < 0 ? url : url.Substring(0, q) + "?…";
+        }
+
         static string CodeOf(HttpResponseData answer)
         {
             return TanioApiException.FromAnswer(answer.Status, answer.Body, null).Code;
@@ -563,7 +610,10 @@ namespace Tanio.Client.Api
         }
     }
 
-    /// <summary>Where the library writes what goes wrong outside of a call (Unity: set it to Debug.LogWarning).</summary>
+    /// <summary>
+    /// Where the library writes what goes wrong outside of a call (Unity: set it to Debug.LogWarning). Called on any thread,
+    /// also on the sockets' own: no UI in it.
+    /// </summary>
     public static class TanioLog
     {
         public static Action<string> Warn = message => { };

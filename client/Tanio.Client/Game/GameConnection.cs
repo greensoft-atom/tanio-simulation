@@ -239,7 +239,7 @@ namespace Tanio.Client.Game
         public int SendInput(sbyte moveX, sbyte moveZ, ushort aim, byte buttons)
         {
             int number = seq;
-            if (!Send(new ClientInput { Seq = (ushort)number, LastTick = lastTick, MoveX = moveX, MoveZ = moveZ, Aim = aim, Buttons = buttons }))
+            if (!SendNow(new ClientInput { Seq = (ushort)number, LastTick = lastTick, MoveX = moveX, MoveZ = moveZ, Aim = aim, Buttons = buttons }))
             {
                 return -1;
             }
@@ -255,11 +255,23 @@ namespace Tanio.Client.Game
 
         /// <summary>
         /// Sends a command (ClientAddStat, ClientChooseClass, ClientRespawn, ClientUseItem, ClientQuickChat, …). False if the
-        /// connection has ended. The server drops what isn't allowed now; SelfState tells the real state.
+        /// connection has ended. The server drops what isn't allowed now; SelfState tells the real state. ClientLeave is
+        /// <see cref="Leave"/>; Hello, Input and Ping are the library's own and throw ArgumentException.
         /// </summary>
         public bool Send(ClientMessage message)
         {
             if (message == null) throw new ArgumentNullException("message");
+            if (message is ClientLeave) return Leave();
+            if (message is ClientHello || message is ClientInput || message is ClientPing)
+            {
+                throw new ArgumentException(message.GetType().Name + " is sent by the library: ConnectAsync sends Hello, SendInput the "
+                    + "input, and the ping goes by itself");
+            }
+            return SendNow(message);
+        }
+
+        bool SendNow(ClientMessage message)
+        {
             lock (gate)
             {
                 if (!connected || closed != null || disposed) return false;
@@ -288,7 +300,7 @@ namespace Tanio.Client.Game
                 leaveSent = true;
                 leaveAtMs = NowMs();
             }
-            return Send(new ClientLeave());
+            return SendNow(new ClientLeave());
         }
 
         /// <summary>
@@ -305,7 +317,7 @@ namespace Tanio.Client.Game
                 before = lastResyncMs;
                 lastResyncMs = now; // taken here, so two threads can't both send
             }
-            if (Send(new ClientResync())) return true;
+            if (SendNow(new ClientResync())) return true;
             lock (gate)
             {
                 if (lastResyncMs == now) lastResyncMs = before; // not sent: the 5 s aren't used up
@@ -360,7 +372,7 @@ namespace Tanio.Client.Game
             else if (PingEveryMs > 0 && welcomed && now - lastPingMs >= PingEveryMs)
             {
                 lastPingMs = now;
-                Send(new ClientPing { ClientTime = unchecked((uint)now) });
+                SendNow(new ClientPing { ClientTime = unchecked((uint)now) });
             }
         }
 
@@ -591,6 +603,12 @@ namespace Tanio.Client.Game
         void EndLocked(GameClosed end)
         {
             if (closed != null) return;
+            if (end.Reason == GameCloseReason.Lost && leaveSent)
+            {
+                // the player left: a broken network after Leave isn't a reason to take the tank over again (Lost says that)
+                end.Reason = GameCloseReason.Left;
+                end.Text = "after Leave: " + end.Text;
+            }
             if (end.Reason != GameCloseReason.Refused && end.Reason != GameCloseReason.Kicked)
             {
                 // the message came, the close didn't (yet): the message says more than "lost"

@@ -42,7 +42,8 @@ namespace Tanio.Client.Unity
                 done.TrySetCanceled(cancel);
                 return;
             }
-            UnityWebRequest www;
+            UnityWebRequest www = null;
+            UnityWebRequestAsyncOperation operation;
             try
             {
                 www = new UnityWebRequest(request.Url, request.Method);
@@ -58,19 +59,25 @@ namespace Tanio.Client.Unity
                     www.SetRequestHeader(header.Key, header.Value);
                 }
                 www.timeout = request.TimeoutSeconds;
+                www.useHttpContinue = false; // no wait for "100 Continue" before a body
+                operation = www.SendWebRequest();
             }
             catch (Exception e)
             {
+                if (www != null) www.Dispose();
                 done.TrySetException(new TanioNetworkException("the request can't be made: " + e.Message, e));
                 return;
             }
             CancellationTokenRegistration registration = default(CancellationTokenRegistration);
             if (cancel.CanBeCanceled)
             {
-                registration = cancel.Register(() => main.Post(_ => Abort(www), null));
+                registration = cancel.Register(() =>
+                {
+                    done.TrySetCanceled(cancel); // the caller stops waiting at once, also while the main thread is paused
+                    main.Post(_ => Abort(www), null);
+                });
             }
-            UnityWebRequestAsyncOperation operation = www.SendWebRequest();
-            operation.completed += _ =>
+            operation.completed += _ => // at once if it is done already (AsyncOperation.completed)
             {
                 registration.Dispose();
                 Finish(www, request, cancel, done);

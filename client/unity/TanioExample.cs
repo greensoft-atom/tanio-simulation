@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Tanio.Client.Api;
 using Tanio.Client.Game;
@@ -30,6 +31,7 @@ namespace Tanio.Client.Unity
         LobbyConnection lobby;
         GameConnection game;
         readonly StepClock clock = new StepClock();
+        readonly CancellationTokenSource life = new CancellationTokenSource(); // cancelled in OnDestroy
         Action<LobbyMessage> onLobby;
         Action<ServerMessage> onGame;
         float leaveAt;
@@ -48,25 +50,35 @@ namespace Tanio.Client.Unity
 
         async void Start()
         {
+            // OnDestroy may come during any await (Play mode ends, a scene loads): the token ends the calls, and nothing is
+            // made after it, else a lobby that nobody polls or disposes would take over the account's socket (4409)
+            CancellationToken gone = life.Token;
             try
             {
-                ClientConfig config = await api.Config.ConfigAsync();
+                ClientConfig config = await api.Config.ConfigAsync(gone);
                 Debug.Log("Tanio: the server's game data " + config.GameDataVersion + ", this app's " + GameDataVersion);
                 if (!api.IsLoggedIn)
                 {
-                    await api.Auth.LoginAsync(new LoginRequest { Username = Username, Password = Password, ClientVersion = Application.version });
+                    var login = new LoginRequest { Username = Username, Password = Password, ClientVersion = Application.version };
+                    await api.Auth.LoginAsync(login, gone);
                 }
-                MyProfile me = await api.Me.MeAsync();
+                MyProfile me = await api.Me.MeAsync(gone);
                 Debug.Log("Tanio: logged in as " + me.Nickname + ", level " + me.Level);
 
+                gone.ThrowIfCancellationRequested(); // a call that ended just before OnDestroy
                 lobby = new LobbyConnection(api);
                 lobby.Start();
 
-                PlayAnswer ticket = await api.Play.PlayAsync(new PlayRequest { Mode = Mode, GameDataVersion = GameDataVersion });
-                game = new GameConnection(api.Options);
-                await game.ConnectAsync(ticket.WsPath, ticket.Ticket);
+                PlayAnswer ticket = await api.Play.PlayAsync(new PlayRequest { Mode = Mode, GameDataVersion = GameDataVersion }, gone);
+                gone.ThrowIfCancellationRequested();
+                game = new GameConnection(api.Options); // before the connect, so OnDestroy disposes it; Poll may run meanwhile
+                await game.ConnectAsync(ticket.WsPath, ticket.Ticket, gone);
                 clock.Reset();
                 leaveAt = Time.time + PlaySeconds;
+            }
+            catch (Exception) when (gone.IsCancellationRequested)
+            {
+                // destroyed meanwhile: OnDestroy disposed what was made
             }
             catch (TanioApiException e)
             {
@@ -83,6 +95,7 @@ namespace Tanio.Client.Unity
             if (lobby != null) lobby.Poll(onLobby);
             if (game == null) return;
             game.Poll(onGame);
+            if (game == null) return; // OnGame disposed it at GameClosed
             int steps = clock.Advance(Time.unscaledDeltaTime);
             for (int i = 0; i < steps; i++)
             {
@@ -127,8 +140,9 @@ namespace Tanio.Client.Unity
 
         void OnApplicationPause(bool paused)
         {
-            // AWAY for the friends while the app is in the background (lobby.md §7)
-            if (lobby != null && lobby.IsOpen) Observe(lobby.PresenceSetAsync(paused ? PresenceStatus.Away : PresenceStatus.Online));
+            // AWAY for the friends while the app is in the background (lobby.md §7). Also while the lobby reconnects: the status
+            // is kept and sent again after the next hello
+            if (lobby != null) Observe(lobby.PresenceSetAsync(paused ? PresenceStatus.Away : PresenceStatus.Online));
         }
 
         static async void Observe(Task task)
@@ -136,6 +150,10 @@ namespace Tanio.Client.Unity
             try
             {
                 await task;
+            }
+            catch (TanioNetworkException)
+            {
+                // not connected now: the status goes with the next connection
             }
             catch (Exception e)
             {
@@ -146,6 +164,7 @@ namespace Tanio.Client.Unity
         void OnDestroy()
         {
             // in the Editor, sockets live on after Play mode ends
+            life.Cancel();
             if (game != null) game.Dispose();
             if (lobby != null) lobby.Dispose();
         }

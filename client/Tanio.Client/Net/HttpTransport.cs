@@ -31,8 +31,9 @@ namespace Tanio.Client.Net
 
     /// <summary>
     /// Sends HTTP requests: <c>UnityWebRequestTransport</c> in the game (client/unity), <c>HttpClientTransport</c> in the tests.
-    /// Returns every answer that came, whatever its status. No answer (no network, a timeout, a cancel) throws
-    /// <see cref="TanioNetworkException"/>. May be called on any thread: a transport that needs the main thread moves the call there.
+    /// Returns every answer that came, whatever its status. No answer (no network, a timeout) throws
+    /// <see cref="TanioNetworkException"/>; a cancel by the token throws OperationCanceledException. May be called on any thread: a
+    /// transport that needs the main thread moves the call there.
     /// </summary>
     public interface IHttpTransport
     {

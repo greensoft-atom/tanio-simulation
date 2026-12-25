@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Tanio.Client.Api;
+using Tanio.Client.Json;
 using Tanio.Client.Net;
 
 namespace Tanio.Client.Tests
@@ -25,7 +26,7 @@ namespace Tanio.Client.Tests
             tests.Add(new TestCase { Name = "rest: a GET with an ETag sends If-None-Match and a 304 gives the kept answer", Run = ETags });
             tests.Add(new TestCase { Name = "rest: Idempotency-Key, path parts and the query are sent right", Run = Requests });
             tests.Add(new TestCase { Name = "rest: logout forgets the tokens, also when the session is gone", Run = Logout });
-            tests.Add(new TestCase { Name = "rest: a login during a refresh is not overwritten by the refresh", Run = LoginDuringRefresh });
+            tests.Add(new TestCase { Name = "rest: a login during a refresh is not overwritten, the call of the old account isn't sent", Run = LoginDuringRefresh });
             tests.Add(new TestCase { Name = "rest: deleting the account forgets the tokens only when it worked", Run = DeleteAccount });
             tests.Add(new TestCase { Name = "rest: a 304 gives the kept answer also if the cache was cleared meanwhile", Run = ETagCacheCleared });
             tests.Add(new TestCase { Name = "rest: a refresh answered by nginx (502) is sent again with the same token", Run = RefreshNginxError });
@@ -33,6 +34,7 @@ namespace Tanio.Client.Tests
             tests.Add(new TestCase { Name = "rest: a logout during a refresh: the waiting call fails, nothing is saved", Run = LogoutDuringRefresh });
             tests.Add(new TestCase { Name = "rest: a new login doesn't wait for the refresh of the old session", Run = NewLoginOwnRefresh });
             tests.Add(new TestCase { Name = "rest: the store gets the tokens of now on the main thread, in any order", Run = MainThreadStore });
+            tests.Add(new TestCase { Name = "rest: the app's version is needed and checked, the bodies get it; a transport's timeout", Run = Versions });
         }
 
         sealed class Setup
@@ -287,9 +289,43 @@ namespace Tanio.Client.Tests
             await WaitFor(() => t.Http.Count("/auth/refresh") == 1, "the refresh");
             await t.Api.Auth.LoginAsync(new LoginRequest { Username = "other", Password = "secret-123", ClientVersion = "1" });
             refreshAnswer.SetResult(new HttpResponseData { Status = 200, Body = FakeHttp.Tokens("a2", "r2").Replace('\'', '"') });
-            await call;
+            TanioApiException other = await Check.ThrowsAsync<TanioApiException>(() => call, "a call of 42 isn't sent as 77");
+            Check.Equal(ErrorCodes.AUTH_REQUIRED, other.Code, "its code");
+            Check.Equal(1, t.Http.Count("/api/v1/me"), "sent once, as 42 (its 401 began the refresh), not again as 77");
             Check.Equal(77L, t.Api.AccountId, "the new login stays");
             Check.Equal("s1", t.Store.Load().RefreshToken, "and is saved");
+        }
+
+        static async Task Versions()
+        {
+            Func<string, TanioApi> make = v => new TanioApi(new TanioOptions { BaseUrl = "https://game.test", ClientVersion = v }, new FakeHttp(), null);
+            Check.Throws<ArgumentException>(() => make(null), "no version");
+            Check.Throws<ArgumentException>(() => make(""), "empty");
+            Check.Throws<ArgumentException>(() => make("1.2 beta"), "a space");
+            Check.Throws<ArgumentException>(() => make(new string('1', 17)), "17 characters (the game's Hello takes 16)");
+            Check.True(make("2.10.3-rc_1").Options.ClientVersion == "2.10.3-rc_1", "0-9 A-Z a-z . _ -");
+
+            var t = new Setup(false);
+            t.Http.Handle = r => r.Url.EndsWith("/auth/login") ? FakeHttp.Json(200, FakeHttp.Tokens("a1", "r1"))
+                : FakeHttp.Json(200, "{'wsPath':'/ws/game/1','ticket':'t'}");
+            await t.Api.Auth.LoginAsync(new LoginRequest { Username = "hero", Password = "secret-123" });
+            Check.True(t.Http.Requests[0].Body.Contains("\"clientVersion\":\"1.2.3\""), "the version of the options: " + t.Http.Requests[0].Body);
+            await t.Api.Auth.LoginAsync(new LoginRequest { Username = "hero", Password = "secret-123", ClientVersion = "9.9" });
+            Check.True(t.Http.Requests[1].Body.Contains("\"clientVersion\":\"9.9\""), "a version of the game's own stays");
+            await t.Api.Play.PlayAsync(new PlayRequest { Mode = "FFA" });
+            Check.True(t.Http.Requests[2].Body.Contains("\"gameDataVersion\":7"), "the game data version of the options: " + t.Http.Requests[2].Body);
+
+            // a transport whose own timeout throws TaskCanceledException (as HttpClient does): no answer, not a cancel
+            var u = new Setup();
+            u.Http.Handle = r => { throw new TaskCanceledException("the transport's timeout"); };
+            TanioNetworkException lost = await Check.ThrowsAsync<TanioNetworkException>(() => u.Api.Me.MeAsync(), "a timeout");
+            Check.True(lost.Message.Contains("(timeout)"), "why: " + lost.Message);
+            using (var cancel = new CancellationTokenSource())
+            {
+                cancel.Cancel();
+                await Check.ThrowsAsync<OperationCanceledException>(() => u.Api.Me.MeAsync(cancel.Token), "a cancel of the caller stays one");
+            }
+            Check.True(!JsonTime.TryParse(null, out DateTime none) && none == default(DateTime), "no time in null");
         }
 
         static HttpResponseData TokensAnswer(string access, string refresh, long expiresIn = 1800, long account = 42)

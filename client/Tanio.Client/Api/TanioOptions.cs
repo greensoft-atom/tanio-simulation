@@ -8,12 +8,16 @@ namespace Tanio.Client.Api
         /// <summary>nginx, for example https://game.example.com: every REST path and both sockets are under it.</summary>
         public string BaseUrl = "";
 
-        /// <summary>The version of this app, as in the store (sent at login and refresh; the server knows the lowest one).</summary>
-        public string ClientVersion = "1.0.0";
+        /// <summary>
+        /// The version of this app, as in the store (Unity: Application.version): needed, 1 to 16 of 0-9 A-Z a-z . _ -. Sent at
+        /// login (when LoginRequest.ClientVersion is null) and refresh, in the lobby URL and in the game's Hello; the server
+        /// knows the lowest one it takes.
+        /// </summary>
+        public string ClientVersion;
 
         /// <summary>
-        /// The version of the game data built into this app: for /play, the lobby socket and the check of Welcome
-        /// (game-protocol.md §3.6). Not the server's: GET /config says whether an update is needed.
+        /// The version of the game data built into this app: for /play (when PlayRequest.GameDataVersion is 0), the lobby socket
+        /// and the check of Welcome (game-protocol.md §3.6). Not the server's: GET /config says whether an update is needed.
         /// </summary>
         public int GameDataVersion;
 

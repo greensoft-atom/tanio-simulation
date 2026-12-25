@@ -38,9 +38,12 @@ namespace Tanio.Client.Unity
                 };
                 return string.IsNullOrEmpty(tokens.RefreshToken) ? null : tokens;
             }
-            catch (JsonException)
+            catch (Exception e)
             {
-                return null; // broken: a new login
+                // broken, or of another version: a new login, never an app that can't start
+                Debug.LogWarning("Tanio: the stored tokens can't be read, a new login is needed: " + e.Message);
+                PlayerPrefs.DeleteKey(key);
+                return null;
             }
         }
 

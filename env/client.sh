@@ -29,6 +29,7 @@ case "${1:-}" in
         python3 tools/gen_api.py --check
         "$dotnet" build Tanio.Unity.Check -c Release --nologo -v q
         "$dotnet" build Tanio.Client -c Release -o "$root/client/dist" --nologo -v q
+        rm -f "$root/client/dist/Tanio.Client.deps.json" # for dotnet, not for Unity
         mkdir -p "$root/client/dist/unity"
         cp unity/*.cs "$root/client/dist/unity/"
         ls -l "$root/client/dist" "$root/client/dist/unity" ;;

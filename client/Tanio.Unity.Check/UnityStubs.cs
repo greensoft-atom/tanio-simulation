@@ -102,6 +102,7 @@ namespace UnityEngine.Networking
         public DownloadHandler downloadHandler { get { throw new NotImplementedException(); } set { } }
         public UploadHandler uploadHandler { get { throw new NotImplementedException(); } set { } }
         public int timeout { get { throw new NotImplementedException(); } set { } }
+        public bool useHttpContinue { get { throw new NotImplementedException(); } set { } }
         public long responseCode { get { throw new NotImplementedException(); } }
         public bool isNetworkError { get { throw new NotImplementedException(); } }
         public bool isHttpError { get { throw new NotImplementedException(); } }

@@ -1,8 +1,8 @@
 # The C# client library (Phase 7)
 
-Status: **v1.1** (2026-12-25, R39–R42, D195; the sockets D196). The library that a Unity client uses to talk to the servers:
-every REST call, the lobby socket and the game socket. The contracts it follows are `http-api.md`, `lobby.md` and
-`game-protocol.md`; this page says how the library is built and used. Steps and their state: §9.
+Status: **v1.2** (2026-12-25, R39–R42, D195; the sockets D196; the last review D197). The library that a Unity client uses
+to talk to the servers: every REST call, the lobby socket and the game socket. The contracts it follows are `http-api.md`,
+`lobby.md` and `game-protocol.md`; this page says how the library is built and used. Steps and their state: §9.
 
 ## 1. Target and rules
 
@@ -14,7 +14,7 @@ every REST call, the lobby socket and the game socket. The contracts it follows 
 | JSON | **our own small reader and writer**, and **generated code** that reads and writes each type field by field | no reflection: IL2CPP strips unused code and has no JIT, which breaks reflection-based JSON (Newtonsoft needs an AOT build and `link.xml`); `JsonUtility` can't read maps, nulls or free JSON. Generated code is fast and has no hidden rules |
 | Sockets | **our own small wrapper of `System.Net.WebSockets.ClientWebSocket`** behind the interface `IWebSocket` (R41) | built into Unity 2019 on Android and iOS. The Unity library NativeWebSocket (2.0.8) uses the same class on phones; what it adds is WebGL, which this game doesn't build. Our wrapper gives what the protocols need and NativeWebSocket doesn't: a connect timeout, the close reason, the error of a failed send, a bounded queue, and tests on the dev server against the real servers. If WebGL is ever wanted, NativeWebSocket fits behind `IWebSocket` with a small adapter (D195) |
 | HTTP | `IHttpTransport`: **`UnityWebRequest` in the game** (R42), `HttpClient` in the tests | `UnityWebRequest` is Unity's own HTTP API and uses the phone's own network stack (its certificates and proxies, IPv6-only networks on iOS); it also keeps `System.Net.Http` out of the IL2CPP build. It works only on the main thread, so the transport moves each call there itself: the library may call it from any thread (after an `await`, a refresh or a retry). The dev server has no Unity: there the same client runs with `HttpClient` |
-| Threads | the sockets run on background tasks; **game code and Unity are only called on the main thread** | Unity objects (`PlayerPrefs`, `UnityWebRequest`) may only be touched there. The library keeps the main thread's `SynchronizationContext` when it is made (so make it on the main thread, in `Awake` or `Start`: made elsewhere it has none, and `PlayerPrefs` would be called from other threads) and calls the token store and its events there. Socket messages wait in a queue until the game calls `Poll()` in `Update`; REST calls are `async` and continue on the main thread after `await` |
+| Threads | the sockets run on background tasks; **game code and Unity are only called on the main thread** | Unity objects (`PlayerPrefs`, `UnityWebRequest`) may only be touched there. The library keeps the main thread's `SynchronizationContext` when it is made (so make it on the main thread, in `Awake` or `Start`: made elsewhere it has none, and `PlayerPrefs` would be called from other threads) and calls the token store and its events there. Socket messages wait in a queue until the game calls `Poll()` in `Update`; REST calls are `async` and continue on the main thread after `await`. Only `TanioLog.Warn` is called on any thread (also the sockets'): `Debug.LogWarning` in it, no UI |
 | Names | C# names (`PascalCase`) for the JSON names of the server (`camelCase`), the messages with the names of `game-protocol.md` | the client team can search the server docs for any name |
 
 ## 2. Layout (`client/` in the repository)
@@ -40,6 +40,8 @@ SDK: it compiles the `.cs` files itself.
 - `JsonWriter`: writes compact JSON, strings escaped by RFC 8259; doubles with the invariant culture (a Korean or German phone
   never writes `1,5`).
 - `JsonValue`: a small tree for the fields that are free JSON (`JsonNode` in Java: item names and attributes, quest rewards).
+- `JsonReader`, `JsonWriter` and `JsonException` have the names of Newtonsoft.Json's: a file that uses both namespaces needs an
+  alias (`using TJson = Tanio.Client.Json;`).
 - Times are `DateTime` in UTC, read and written as ISO-8601 with `Z` (a fraction of up to 9 digits is read: Java writes
   nanoseconds, .NET keeps 7); a date without a time (a birthday) is a `string`.
 - A field of free JSON is never C# `null`: it is `JsonValue.Null` when it is missing or null, so `item.Name["en"]` can't throw.
@@ -58,28 +60,31 @@ SDK: it compiles the `.cs` files itself.
 
 ```csharp
 // GameDataVersion: the version of the game data built into this app, not the server's (game-protocol.md §3.6)
+// ClientVersion is needed (1 to 16 of 0-9 A-Z a-z . _ -), else the constructor throws: Application.version
 var api = new TanioApi(new TanioOptions { BaseUrl = "https://game.example.com", ClientVersion = "1.0.3", GameDataVersion = 7 },
                        new UnityWebRequestTransport(), tokenStore);
 ClientConfig config = await api.Config.ConfigAsync();        // first: minClientVersion, maintenance; "update needed" if
                                                              // config.GameDataVersion > the app's
-LoginTokens t = await api.Auth.LoginAsync(new LoginRequest { Username = name, Password = password, ClientVersion = "1.0.3" });
+LoginTokens t = await api.Auth.LoginAsync(new LoginRequest { Username = name, Password = password }); // the version: Options
 MyProfile me = await api.Me.MeAsync();                       // creates the player at the first call (http-api.md)
-PlayAnswer ticket = await api.Play.PlayAsync(new PlayRequest { Mode = "FFA", GameDataVersion = api.Options.GameDataVersion });
+PlayAnswer ticket = await api.Play.PlayAsync(new PlayRequest { Mode = "FFA" });   // GameDataVersion 0: that of the Options
 ```
 
 The calls are grouped by the Java controller and named by its method (`api.Quest.ClaimAsync(id, key)` is `QuestController.claim`),
-the same in Swagger. The base URL is nginx: the game doesn't need to know which service answers.
+the same in Swagger. The base URL is nginx: the game doesn't need to know which service answers. The versions of the app are kept
+once, in `TanioOptions`: a body with `clientVersion` null or `gameDataVersion` 0 gets them from there (the generator writes that).
 
 | Rule (`http-api.md`) | How the library does it |
 |---|---|
 | `Authorization: Bearer` | on every call that the OpenAPI doesn't mark public (`security: []`: register, login, refresh, config, news) |
-| Tokens | every answer of the type `LoginTokens` (login, refresh) goes to `ITokenStore` at once, with the time it ends; logout and `AUTH_REFRESH_INVALID` clear it. Each change posts one write of the tokens *of that moment* to the main thread, so the store ends with the last tokens whatever the order of the posts. The Unity store must call `PlayerPrefs.Save()` at once: a token works only once, and an app killed after a refresh would start with the old one |
+| Tokens | every answer of the type `LoginTokens` (login, refresh) is kept at once, with the time it ends, and goes to `ITokenStore` on the main thread at its next turn (in the same frame for an answer on the main thread); logout, `AUTH_REFRESH_INVALID` and the lobby's 4403 clear it. Each change posts one write of the tokens *of that moment*, so the store ends with the last tokens whatever the order of the posts. The Unity store must call `PlayerPrefs.Save()` at once: a token works only once, and an app killed after a refresh would start with the old one. An app that the OS suspends during a refresh gets its answer only when it resumes; if it is killed then, the next start has the old refresh token, which the server takes for 60 s more (rule 4), else a new login |
+| One account per call | a call is sent only with the tokens of the account that was logged in when it began: if another account logs in meanwhile (during its refresh, or after its 401), it throws `AUTH_REQUIRED` and isn't sent again, so a purchase of one player is never paid by another |
 | Refresh (rules 1–5 of "refresh token") | **one** refresh at a time: calls that get 401 `AUTH_REQUIRED` together wait for the same refresh and are sent again once. A call made less than 2 minutes before the token ends refreshes first. No answer, or an answer of nginx and not of the service (502, 504: the service may have rotated the token already): the same refresh token again, twice, within 60 s. A refresh belongs to the tokens it started from: a call after a new login doesn't wait for the old session's refresh, and after a logout the waiting calls throw `AUTH_REQUIRED` and nothing is saved. `AUTH_REFRESH_INVALID`: the event `LoggedOut`, the game shows the login. `CLIENT_TOO_OLD` or `MAINTENANCE`: the call that waited throws that code, the event `UpdateNeeded` or `Maintenance` comes, and the tokens stay (the server keeps the old one too). Anything else (no network, 5xx, an answer that isn't JSON): the call throws, the player stays logged in |
 | Errors | every answer that isn't 2xx throws `TanioApiException` with `HttpStatus`, `Code` (`ErrorCodes.SHOP_INSUFFICIENT_FUNDS`, …), `Message`, `RequestId`, `Details` (`JsonValue`, for example the `accountIds` of the lobby's `PARTY_NOT_READY`). An answer that isn't our JSON (nginx's own pages for 404, 413, 429, 502, 504) gets `Code = "HTTP_<status>"` (`ErrorCodes.Http(502)`); an answer of 2xx that isn't the JSON expected, `ErrorCodes.BAD_ANSWER`. No network or no answer in time: `TanioNetworkException`. The game switches on `Code` |
 | `Idempotency-Key` | a parameter of the 7 calls that declare it. The game makes it with `IdempotencyKey.New()` **when the button is pressed** and passes the same key again when it retries after a lost answer (the library can't know which call is a retry) |
 | `ETag` | every GET answer with an `ETag` is kept with its URL; the next GET of that URL sends `If-None-Match`, and a 304 returns the answer kept when it was sent. So the game simply calls the catalog, the rules or the news again |
 | Logout, deleting the account | logout forgets the tokens, also when the server says that the session is gone. Deleting the account forgets them only when the server deleted it: any refusal (a wrong password, a session ended elsewhere) is thrown, so the player never thinks that an account is gone when it isn't |
-| Times out | 15 s per request; a call that needs a refresh first can take up to that refresh (three tries) plus its own request. A `CancellationToken` on every method: a cancelled call stops waiting at once, also for a refresh, which goes on (its tokens must be kept, rule 1) |
+| Times out | 15 s per request; a call that needs a refresh first can take up to that refresh (three tries) plus its own request. A `CancellationToken` on every method: a cancelled call stops waiting at once (`OperationCanceledException`), also for a refresh, which goes on (its tokens must be kept, rule 1). A transport's own timeout that throws `TaskCanceledException` (as `HttpClient` does) is no answer: `TanioNetworkException` |
 
 Never wait with `.Result` or `.Wait()` on the main thread: the HTTP transport needs that thread, so the game would hang.
 
@@ -135,7 +140,11 @@ void OnLobby(LobbyMessage m) {                     // onLobby = OnLobby once: a 
   PARTY_NOT_READY), or `TanioNetworkException` when the lobby isn't connected or the connection ended first.
 - **One queue, in order.** Pushes, `LobbyReconnecting`, `LobbyStopped` and the ends of the requests' tasks wait in one queue, and
   `Poll` hands them out in the order they came. So the game sees `match.found` before the `ok` of `party.play` that came after it
-  (`lobby.md` §10). The tasks may be awaited anywhere; they end inside `Poll`.
+  (`lobby.md` §10). The tasks may be awaited anywhere; they end inside `Poll`. A `Poll` hands out only what waited when it
+  began: a continuation that runs in it and asks again gets its answer at the next `Poll`, so `Poll` always ends.
+- **A game that doesn't poll** (Android keeps the app running in the background, Unity's `Update` doesn't run): at
+  `MaxWaitingMessages` (1,000) waiting the socket closes (1000), and the next one connects when the game has taken them; its
+  `hello` has the state of then. So the memory stays small.
 - **Every push is a class ending in `Push`** with typed properties: `HelloPush`, `PresencePush`, `FriendRequestPush`,
   `FriendAddedPush`, `FriendRemovedPush`, `FriendRequestGonePush`, `ChatQuickPush`, `EmotePush`, `PartyInvitedPush`, `PartyPush`,
   `PartyGonePush`, `MatchFoundPush`, `SquadPush`, `SquadGonePush`, `SquadClosedPush`, `SquadFailedPush`, `GuildUpdatedPush`,
@@ -159,7 +168,8 @@ void OnLobby(LobbyMessage m) {                     // onLobby = OnLobby once: a 
 - **AWAY is kept**: the lobby makes every new socket ONLINE (`lobby.md` §4), so after each `hello` the library sends the last
   `PresenceSetAsync(Away)` again by itself. Like `auth`, its answer isn't handed out; a refusal goes to `TanioLog.Warn`.
 - Close codes (`lobby.md` §2): 4401 `LobbyReconnecting` at once, a refresh, then the connect (a failed refresh waits as below,
-  without a second `LobbyReconnecting`); 4403 `LoggedOut`, stop; 4409 `Replaced`, stop (another phone took
+  without a second `LobbyReconnecting`); 4403 (banned or deleted) `LoggedOut`, stop, and the tokens of that account are
+  forgotten with the event `LoggedOut` of the api; 4409 `Replaced`, stop (another phone took
   over: `Start()` again if the player wants it here); 4410 after a minute; the others after 2–5 s, then longer up to a minute,
   until a `hello` resets the count. 4400 and 1009 are a bug of the client and go to `TanioLog.Warn` too. CLIENT_TOO_OLD at a
   refresh stops with `UpdateNeeded`; a logout (`ForgetTokens`, `Auth.LogoutAsync`) stops with `LoggedOut`.
@@ -184,6 +194,7 @@ await game.ConnectAsync(ticket.WsPath, ticket.Ticket); // wss URL from the base 
 var clock = new StepClock();                          // 20 Hz, at most 2 steps per frame (game-protocol.md §8.2)
 void Update() {                                       // Poll may start while ConnectAsync still waits: nothing is sent then
     game.Poll(onGame);                                // onGame = OnGameMessage once (no new delegate per frame); Welcome first
+    if (game == null) return;                         // if OnGameMessage disposed it at GameClosed
     int steps = clock.Advance(Time.unscaledDeltaTime);
     for (int i = 0; i < steps; i++) {
         int seq = game.SendInput(stickX, stickZ, aimDegrees, fire);  // the library counts seq and lastTick; −1: not sent
@@ -217,8 +228,11 @@ game.Send(new ClientChooseClass { ClassId = 2 });     // commands; game.Leave() 
   the first frame.
 - `GameClosed` (the library's own message, type 0) comes through `Poll` after every message before it, once: `Refused` with its
   `RefusedCode`, `Kicked` with its `KickReason` (from the message, or from the close status 4000 + code / 4100 + reason when the
-  message was lost), `Left` (after `Leave`: the close 1000, or 3 s without it), `Lost` (no connection, a broken one, a close
-  without a code of ours) and `ProtocolError`. After `Lost` the tank stays 30 s in the room: `/play` again takes it over.
+  message was lost), `Left` (after `Leave`: the close 1000, 3 s without it, or a broken network), `Lost` (no connection, a
+  broken one, a close without a code of ours) and `ProtocolError`. After `Lost` the tank stays 30 s in the room: `/play` again
+  takes it over.
+- `Send` is for the commands; `Send(new ClientLeave())` is `Leave()`. Hello, Input and Ping are the library's own (`ConnectAsync`,
+  `SendInput`, the timer) and throw `ArgumentException` in `Send`, since one sent by hand would break `seq` or the round trip.
 - A server's Close stops the sending, and the send task answers it with `CloseOutputAsync` (one send at a time, as
   `ClientWebSocket` requires).
 - A dead connection: no packet for 3 s (the server sends 20 per second) → `Lost`. More than 200 packets waiting (the game didn't
@@ -236,9 +250,9 @@ game.Send(new ClientChooseClass { ClassId = 2 });     // commands; game.Leave() 
 
 | File in `client/unity/` | What |
 |---|---|
-| `UnityWebRequestTransport.cs` | the game's `IHttpTransport`: one `UnityWebRequest` per call on the main thread (a call from another thread is posted there), `timeout` 15 s, always a `DownloadHandlerBuffer` (also for DELETE, so error bodies arrive); every answer with its status, body and headers goes back to the client; only no answer (`isNetworkError`: Unity 2019 has it, not yet `result`) throws `TanioNetworkException`, a cancel aborts the request. Make it on the main thread |
-| `PlayerPrefsTokenStore.cs` | `ITokenStore` in `PlayerPrefs` as JSON, with `Save()` after every change (a phone may kill the app any time). PlayerPrefs aren't encrypted: a stronger store (Keychain, Android Keystore) is another `ITokenStore` with a plugin |
-| `TanioExample.cs` | config → login → me → the lobby socket → `/play` → the game socket → an input every step → `Leave` after 20 s; presence AWAY in the background; the handlers made once; `Dispose` in `OnDestroy`, because in the Editor sockets live on after Play mode ends |
+| `UnityWebRequestTransport.cs` | the game's `IHttpTransport`: one `UnityWebRequest` per call on the main thread (a call from another thread is posted there), `timeout` 15 s, no wait for `100 Continue`, always a `DownloadHandlerBuffer` (also for DELETE, so error bodies arrive); every answer with its status, body and headers goes back to the client; only no answer (`isNetworkError`: Unity 2019 has it, not yet `result`) throws `TanioNetworkException`. A cancel ends the wait at once, also while the main thread is paused, and aborts the request. Make it on the main thread |
+| `PlayerPrefsTokenStore.cs` | `ITokenStore` in `PlayerPrefs` as JSON, with `Save()` after every change (a phone may kill the app any time). Data it can't read (broken, or of another version) is deleted: a new login, never an app that can't start. PlayerPrefs aren't encrypted: a stronger store (Keychain, Android Keystore) is another `ITokenStore` with a plugin |
+| `TanioExample.cs` | config → login → me → the lobby socket → `/play` → the game socket → an input every step → `Leave` after 20 s; presence AWAY in the background, also while the lobby reconnects (the status is kept); the handlers made once; `OnDestroy` cancels the calls of `Start` that still wait, so nothing is made after it, and disposes both sockets, because in the Editor sockets live on after Play mode ends |
 
 Copy `client/Tanio.Client/` (without `bin/` and `obj/`) and `client/unity/` into `Assets/Plugins/Tanio/`. Or use what
 `env/client.sh pack` puts into `client/dist/`: `Tanio.Client.dll` (.NET Standard 2.0, with its `.pdb` and `.xml`) and `unity/*.cs`.
@@ -255,8 +269,8 @@ iOS ATS); `PATCH /social/guild` (old Android HTTP stacks didn't know `PATCH`); t
 | Protocol vectors | every game message reads and writes the bytes of `protocol-vectors.json`, the two whole packets too; broken packets add nothing; long items, 5-byte varints, a failed write that leaves nothing, a broken count that takes no memory, NaN and infinity in the units |
 | JSON | the reader and writer: escapes, Unicode (Korean names), numbers above 2³¹, nulls, unknown fields, broken JSON |
 | Generated types | each type reads an example and writes the same JSON, also with nulls in its properties, lists and maps; the generated files match `client/api/` |
-| REST client (fake transport) | the token rules: one refresh for many 401s, the new pair stored, a lost refresh answer, a 502 of nginx at a refresh, `AUTH_REFRESH_INVALID`, `CLIENT_TOO_OLD` during a refresh, a login or a logout during a refresh, a cancelled call during a refresh, the store written on a main thread in any order; errors, also not JSON; ETag, also after the cache was cleared; `Idempotency-Key`; no token on public calls; logout and deleting the account |
-| Sockets (fake socket: a connect that waits, one send at a time, the buffer reused as `SystemWebSocket` does) | lobby: the URL, `rid` and answers, every push and notify kind as its class, unknown types, kinds and fields, the order of answers and pushes, the close codes, 4401 and a refused handshake with one refresh, a refused refresh, `auth` after a refresh, ping and the dead socket, a late answer, a frozen app, the limits, Stop, Start again, Dispose; no `hello`, a `hello` that doesn't fit, a failed refresh after 4401 and after a refused handshake, AWAY sent again, another account, pings from the send task without `Poll`, a freeze that moves the timers up to now only, the old socket after Stop and Start; game: polls during the connect, Hello first, the deltas of `TankUpdate`, the SelfState merge, `Resync`, the close statuses and the Close after a waiting send, the 3 s timer and a frozen app, the step clock |
+| REST client (fake transport) | the token rules: one refresh for many 401s, the new pair stored, a lost refresh answer, a 502 of nginx at a refresh, `AUTH_REFRESH_INVALID`, `CLIENT_TOO_OLD` during a refresh, a login or a logout during a refresh, a cancelled call during a refresh, the store written on a main thread in any order, no call sent with another account's token, the app's version needed and put into the bodies, a transport's own timeout; errors, also not JSON; ETag, also after the cache was cleared; `Idempotency-Key`; no token on public calls; logout and deleting the account |
+| Sockets (fake socket: a connect that waits, one send at a time, the buffer reused as `SystemWebSocket` does) | lobby: the URL, `rid` and answers, every push and notify kind as its class, unknown types, kinds and fields, the order of answers and pushes, the close codes, 4401 and a refused handshake with one refresh, a refused refresh, `auth` after a refresh, ping and the dead socket, a late answer, a frozen app, the limits, Stop, Start again, Dispose; no `hello`, a `hello` that doesn't fit, a failed refresh after 4401 and after a refused handshake, AWAY sent again, another account, pings from the send task without `Poll`, a freeze that moves the timers up to now only, the old socket after Stop and Start, `MaxWaitingMessages`, a `Poll` that ends, 4403 forgets the tokens, a transport's timeout at the refresh; game: polls during the connect, Hello first, the deltas of `TankUpdate`, the SelfState merge, `Resync`, the close statuses and the Close after a waiting send, the 3 s timer and a frozen app, `Send` of the library's messages, a broken network after `Leave`, the step clock |
 | Unity files | compile against stubs of the Unity API on the dev server; the owner runs `TanioExample` once in Unity on a phone (the `UnityWebRequest` transport can't run without Unity) |
 | Live (`--live http://127.0.0.1:8080`, through the dev nginx) | register, login, refresh, config, me, shop catalog with ETag, a purchase with a repeated `Idempotency-Key`; the lobby socket (hello, a friend request and its pushes, a party, a quick chat to it, `match.found` before the leader's `ok`, `auth` after a refresh, ping and pong, 4409 to the first phone, a refused token refreshed; every field of every push known); `/play`, the game socket (Welcome, ticks, input moves the tank, a used ticket, `Leave` with 1000) |
 
@@ -269,6 +283,6 @@ iOS ATS); `PATCH /social/guild` (old Android HTTP stacks didn't know `PATCH`); t
 | 7c ✔ | the game protocol: all messages, the packet reader and writer | every vector passes |
 | 7d ✔ | the game connection and the step clock | the live game test plays a tank through nginx |
 | 7e ✔ | the lobby socket | the live lobby test passes |
-| 7f | the Unity files, the pack, the example; a last review | the Unity files compile against stubs of the Unity API; the docs are complete |
+| 7f ✔ | the Unity files, the pack, the example; a last review | the Unity files compile against stubs of the Unity API; the docs are complete |
 
 Each step as before (R33): an independent review, tests, docs, a commit, the Windows bundle.

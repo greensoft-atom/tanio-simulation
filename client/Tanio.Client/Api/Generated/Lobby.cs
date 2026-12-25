@@ -480,6 +480,7 @@ namespace Tanio.Client.Api
         {
             var request = new ApiRequest("POST", "/api/v1/play", true);
             if (body == null) throw new ArgumentNullException("body");
+            if (body.GameDataVersion == 0) body.GameDataVersion = api.Options.GameDataVersion;
             request.Json(w => body.Write(w));
             return api.SendAsync(request, r => PlayAnswer.Read(r), cancel);
         }

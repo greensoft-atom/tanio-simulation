@@ -78,8 +78,8 @@ the owner's launch steps in [operations.md](docs/backend/operations.md) §11); �
 | 6b ✔ | a review of the whole system, each finding fixed or answered: identity and player, ranking and game-server (part 1), the lobby, the contests and the admin page (part 2), operations, scripts and nginx (part 3), then a review of those fixes (D189–D191, D193) |
 | 6c ✔ | the data kept and cleaned: a keep time for every growing table, the nightly guild purge, at most 1,000 rows per statement; the launch checklist ([database.md](docs/backend/database.md) §7, [operations.md](docs/backend/operations.md) §11; D192) |
 
-Phase 7, the C# client library for Unity 2019, is designed (2026-12-25; D195; [csharp-client.md](docs/backend/csharp-client.md);
-steps in `docs/backend/architecture.md` §7); ✔ = built:
+Phase 7, the C# client library for Unity 2019, is built (2026-12-25; D195–D197; [csharp-client.md](docs/backend/csharp-client.md);
+steps in `docs/backend/architecture.md` §7); ✔ = built. Left for the owner: run `TanioExample` once in Unity on a phone (§7):
 
 | Step | What |
 |---|---|
@@ -88,7 +88,7 @@ steps in `docs/backend/architecture.md` §7); ✔ = built:
 | 7c ✔ | the game protocol: every message, the packet reader and writer, tested against the protocol vectors |
 | 7d ✔ | the game connection and the step clock |
 | 7e ✔ | the lobby socket |
-| 7f | the Unity files and the example |
+| 7f ✔ | the Unity files and the example; a last review of the whole library (D197) |
 
 ## Dev quick start on the dev server (fully offline)
 
