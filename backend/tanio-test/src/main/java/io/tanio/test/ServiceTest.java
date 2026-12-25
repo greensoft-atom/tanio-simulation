@@ -29,7 +29,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * has a class ApiTest that extends it. Events aren't sent by themselves here (tanio.events.every), a test does it by hand.
  */
 @NeedsMySql
-@SpringBootTest(properties = {"spring.main.banner-mode=off", "tanio.internal-token=test-token", "tanio.events.every=1h"})
+@SpringBootTest(properties = {"spring.main.banner-mode=off", "tanio.internal-token=test-token", "tanio.events.every=1h",
+        "springdoc.api-docs.enabled=true"})
 @Import(ServiceTest.Config.class)
 @AutoConfigureMockMvc
 public abstract class ServiceTest {

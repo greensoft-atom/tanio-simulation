@@ -1,0 +1,553 @@
+{
+  "components" : {
+    "schemas" : {
+      "AccountDetailsLogin" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "clientVersion" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "ip" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "result" : {
+            "enum" : [
+              "OK",
+              "BAD_PASSWORD",
+              "UNKNOWN_USER",
+              "LOCKED",
+              "BANNED",
+              "MAINTENANCE"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "LoginResult"
+          }
+        },
+        "type" : "object"
+      },
+      "AccountDetailsSession" : {
+        "properties" : {
+          "clientVersion" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "device" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "ip" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "lastUsedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ChangePasswordRequest" : {
+        "properties" : {
+          "newPassword" : {
+            "example" : "new-secret-123",
+            "maxLength" : 64,
+            "minLength" : 8,
+            "type" : "string"
+          },
+          "oldPassword" : {
+            "example" : "secret-123",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "newPassword",
+          "oldPassword"
+        ],
+        "type" : "object"
+      },
+      "ClientConfig" : {
+        "properties" : {
+          "gameDataVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "maintenance" : {
+            "type" : "boolean"
+          },
+          "minClientVersion" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "serverTime" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DeleteAccountRequest" : {
+        "properties" : {
+          "password" : {
+            "description" : "The password again, so a phone that somebody else picks up isn't enough",
+            "example" : "secret-123",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "password"
+        ],
+        "type" : "object"
+      },
+      "LoginRequest" : {
+        "properties" : {
+          "clientVersion" : {
+            "example" : "1.0.0",
+            "pattern" : "[0-9A-Za-z._-]{1,20}",
+            "type" : "string"
+          },
+          "deviceInfo" : {
+            "example" : "Pixel 8",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "nullable" : true,
+            "type" : "string"
+          },
+          "password" : {
+            "example" : "secret-123",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "username" : {
+            "example" : "tank_hero",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "clientVersion",
+          "password",
+          "username"
+        ],
+        "type" : "object"
+      },
+      "LoginTokens" : {
+        "properties" : {
+          "accessToken" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "accountId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "expiresIn" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "refreshToken" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MyDevices" : {
+        "properties" : {
+          "currentSessionId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "sessions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountDetailsSession"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseAccountDetailsLogin" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountDetailsLogin"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RefreshRequest" : {
+        "properties" : {
+          "clientVersion" : {
+            "description" : "Send it after an update of the game. Empty = the version of the login",
+            "example" : "1.0.1",
+            "nullable" : true,
+            "pattern" : "[0-9A-Za-z._-]{1,20}",
+            "type" : "string"
+          },
+          "refreshToken" : {
+            "example" : "17.Xl0…",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "refreshToken"
+        ],
+        "type" : "object"
+      },
+      "RegisterRequest" : {
+        "properties" : {
+          "password" : {
+            "example" : "secret-123",
+            "maxLength" : 64,
+            "minLength" : 8,
+            "type" : "string"
+          },
+          "username" : {
+            "example" : "tank_hero",
+            "pattern" : "[a-z0-9_]{4,20}",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "password",
+          "username"
+        ],
+        "type" : "object"
+      },
+      "RegisterResponse" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "securitySchemes" : {
+      "accessToken" : {
+        "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  },
+  "info" : {
+    "title" : "identity-service",
+    "version" : "v1"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/api/v1/auth/account/delete" : {
+      "post" : {
+        "operationId" : "Auth.deleteAccount",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Delete my account, at once and for ever. Gems, items and the name are lost",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/login" : {
+      "post" : {
+        "operationId" : "Auth.login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoginTokens"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ ],
+        "summary" : "Log in. Send the access token with every other request: Authorization: Bearer <accessToken>",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/login-history" : {
+      "get" : {
+        "operationId" : "Auth.loginHistory",
+        "parameters" : [
+          {
+            "description" : "How many rows: 1 to 100, normally 50",
+            "in" : "query",
+            "name" : "limit",
+            "schema" : {
+              "format" : "int32",
+              "type" : "integer"
+            }
+          },
+          {
+            "description" : "The nextCursor of the page before. Leave it out for the newest rows",
+            "in" : "query",
+            "name" : "cursor",
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseAccountDetailsLogin"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My logins of the last 90 days, newest first, also the ones with a wrong password",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/logout" : {
+      "post" : {
+        "operationId" : "Auth.logout",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Log out on this device. Then forget both tokens",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/password" : {
+      "post" : {
+        "operationId" : "Auth.changePassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Change the own password. All other devices are logged out",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh" : {
+      "post" : {
+        "operationId" : "Auth.refresh",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoginTokens"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ ],
+        "summary" : "Get a new access token before the old one ends. Every refresh token works once: store the new one",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/register" : {
+      "post" : {
+        "operationId" : "Auth.register",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RegisterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "security" : [ ],
+        "summary" : "Create an account. Then log in with the same username and password.",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions" : {
+      "get" : {
+        "operationId" : "Auth.sessions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyDevices"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The devices where I'm logged in. currentSessionId is this device",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions/{sessionId}" : {
+      "delete" : {
+        "operationId" : "Auth.endSession",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "sessionId",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Log out one of my devices, for example a lost phone",
+        "tags" : [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/config" : {
+      "get" : {
+        "operationId" : "Config.config",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClientConfig"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ ],
+        "summary" : "Ask this first, before the login: lowest client version, maintenance, version of the game rules",
+        "tags" : [
+          "config-controller"
+        ]
+      }
+    }
+  },
+  "security" : [
+    {
+      "accessToken" : [ ]
+    }
+  ]
+}

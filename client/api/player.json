@@ -1,0 +1,2268 @@
+{
+  "components" : {
+    "schemas" : {
+      "Birthday" : {
+        "properties" : {
+          "day" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "BirthdayRequest" : {
+        "properties" : {
+          "day" : {
+            "example" : 21,
+            "format" : "int32",
+            "maximum" : 31,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "month" : {
+            "example" : 7,
+            "format" : "int32",
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "day",
+          "month"
+        ],
+        "type" : "object"
+      },
+      "BoxInfo" : {
+        "properties" : {
+          "availableFrom" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "claimedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "name" : {
+            "additionalProperties" : {
+              "nullable" : true,
+              "type" : "string"
+            },
+            "nullable" : true,
+            "type" : "object"
+          },
+          "reward" : {
+            "$ref" : "#/components/schemas/Reward"
+          },
+          "source" : {
+            "enum" : [
+              "DAILY_LOGIN",
+              "BIRTHDAY",
+              "CAMPAIGN",
+              "CONTEST",
+              "ADMIN"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "BoxSource"
+          },
+          "sourceRef" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CalendarInfo" : {
+        "properties" : {
+          "claimedToday" : {
+            "type" : "boolean"
+          },
+          "days" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Reward"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "loginDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "nextDay" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "CannonInfo" : {
+        "properties" : {
+          "features" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FeatureInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "freeFeaturePoints" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "grade" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stars" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "CatalogInfo" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ItemInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "offers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OfferInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ClaimResult" : {
+        "properties" : {
+          "boxId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "level" : {
+            "$ref" : "#/components/schemas/LevelInfo"
+          },
+          "received" : {
+            "$ref" : "#/components/schemas/Received"
+          },
+          "wallet" : {
+            "$ref" : "#/components/schemas/WalletInfo"
+          }
+        },
+        "type" : "object"
+      },
+      "ConvertRequest" : {
+        "properties" : {
+          "expectedBlue" : {
+            "description" : "What the player saw: redAmount x bluePerRed",
+            "example" : 500,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "redAmount" : {
+            "example" : 50,
+            "format" : "int64",
+            "maximum" : 1000000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "expectedBlue",
+          "redAmount"
+        ],
+        "type" : "object"
+      },
+      "FeatureInfo" : {
+        "properties" : {
+          "bonusPct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "feature" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "next" : {
+            "$ref" : "#/components/schemas/FeatureInfoNextLevel"
+          }
+        },
+        "type" : "object"
+      },
+      "FeatureInfoNextLevel" : {
+        "properties" : {
+          "bonusPct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "priceBlue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "priceRed" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "requiredGrade" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GameRules" : {
+        "properties" : {
+          "arenaGem" : {
+            "$ref" : "#/components/schemas/GameRulesArenaGem"
+          },
+          "features" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GameRulesFeature"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "levels" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GameRulesLevel"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "tankClasses" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GameRulesTankClass"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "GameRulesArenaGem" : {
+        "properties" : {
+          "bluePerGem" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "dailyCapBlue" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GameRulesFeature" : {
+        "properties" : {
+          "bonusPct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "feature" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "priceBlue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "priceRed" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "requiredGrade" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GameRulesLevel" : {
+        "properties" : {
+          "classChoices" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "expToNext" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "featurePoints" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "giftBlue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "giftRed" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "grade" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GameRulesTankClass" : {
+        "properties" : {
+          "free" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "name" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "parent" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tier" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildInfo" : {
+        "properties" : {
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tag" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "InventoryInfo" : {
+        "properties" : {
+          "expBoxesLeftToday" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OwnedItem"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "limitedOffersBought" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "nullable" : true,
+              "type" : "integer"
+            },
+            "nullable" : true,
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "ItemInfo" : {
+        "properties" : {
+          "attributes" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "category" : {
+            "enum" : [
+              "EXP_BOX",
+              "CANNON_SHAPE",
+              "AVATAR",
+              "SKIN",
+              "EQUIPMENT",
+              "PACKAGE",
+              "TANK_CLASS"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "ItemCategory"
+          },
+          "code" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "name" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "requiredLevel" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "JsonNode" : {
+        "description" : "Any JSON value"
+      },
+      "LevelInfo" : {
+        "properties" : {
+          "exp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expToNext" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "freeClassChoices" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "freeFeaturePoints" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "grade" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "LoadoutInfo" : {
+        "properties" : {
+          "avatarId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "cannonShapeId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "skinId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "slots" : {
+            "items" : {
+              "format" : "int64",
+              "nullable" : true,
+              "type" : "integer"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "LoadoutRequest" : {
+        "properties" : {
+          "avatarId" : {
+            "example" : 12,
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "cannonShapeId" : {
+            "example" : 2,
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "skinId" : {
+            "example" : 62,
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "slots" : {
+            "description" : "Equipment. Always 4, null = empty",
+            "example" : [
+              141,
+              143,
+              null,
+              null
+            ],
+            "items" : {
+              "description" : "Equipment. Always 4, null = empty",
+              "format" : "int64",
+              "nullable" : true,
+              "type" : "integer"
+            },
+            "maxItems" : 4,
+            "minItems" : 4,
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "slots"
+        ],
+        "type" : "object"
+      },
+      "MyProfile" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "birthday" : {
+            "$ref" : "#/components/schemas/Birthday"
+          },
+          "cannon" : {
+            "$ref" : "#/components/schemas/MyProfileCannon"
+          },
+          "exp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expToNext" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "freeClassChoices" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "freeFeaturePoints" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "grade" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "loadout" : {
+            "$ref" : "#/components/schemas/LoadoutInfo"
+          },
+          "nextNicknameChange" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "nickname" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tag" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "vipLevel" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wallet" : {
+            "$ref" : "#/components/schemas/WalletInfo"
+          }
+        },
+        "type" : "object"
+      },
+      "MyProfileCannon" : {
+        "properties" : {
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stars" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "NameInfo" : {
+        "properties" : {
+          "nextNicknameChange" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "nickname" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tag" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "NewsItem" : {
+        "properties" : {
+          "body" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "category" : {
+            "enum" : [
+              "NOTICE",
+              "EVENT",
+              "UPDATE",
+              "MAINTENANCE"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "NewsCategory"
+          },
+          "id" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "imageUrl" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "pinned" : {
+            "type" : "boolean"
+          },
+          "publishAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "title" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "NewsList" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NewsItem"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "NicknameRequest" : {
+        "properties" : {
+          "nickname" : {
+            "example" : "TankHero",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "nickname"
+        ],
+        "type" : "object"
+      },
+      "OfferInfo" : {
+        "properties" : {
+          "discountPct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "endsAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "itemId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "limitPerAccount" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "priceBlue" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "priceRed" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sort" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "OrderInfo" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "amountMinor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "currency" : {
+            "enum" : [
+              "BLUE",
+              "RED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "Currency"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "gems" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "paidAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "paymentTxId" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "productId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "realCurrency" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "reversedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [
+              "CREATED",
+              "PAID",
+              "FAILED",
+              "EXPIRED",
+              "REVIEW",
+              "REVERSED",
+              "REFUSED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "OrderStatus"
+          },
+          "statusNote" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "OrderRequest" : {
+        "properties" : {
+          "productId" : {
+            "example" : 1,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "productId"
+        ],
+        "type" : "object"
+      },
+      "OrderResult" : {
+        "properties" : {
+          "order" : {
+            "$ref" : "#/components/schemas/OrderInfo"
+          },
+          "wallet" : {
+            "$ref" : "#/components/schemas/WalletInfo"
+          }
+        },
+        "type" : "object"
+      },
+      "OrderStarted" : {
+        "properties" : {
+          "order" : {
+            "$ref" : "#/components/schemas/OrderInfo"
+          },
+          "paymentUrl" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "OwnedItem" : {
+        "properties" : {
+          "itemId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseWalletEntry" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/WalletEntry"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PlayerCard" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "cannon" : {
+            "$ref" : "#/components/schemas/MyProfileCannon"
+          },
+          "grade" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildInfo"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "look" : {
+            "$ref" : "#/components/schemas/PlayerCardLook"
+          },
+          "nickname" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tag" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "vipLevel" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PlayerCardLook" : {
+        "properties" : {
+          "avatarId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "cannonShapeId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "skinId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ProductInfo" : {
+        "properties" : {
+          "amountMinor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "code" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "currency" : {
+            "enum" : [
+              "BLUE",
+              "RED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "Currency"
+          },
+          "gems" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "realCurrency" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ProductList" : {
+        "properties" : {
+          "available" : {
+            "type" : "boolean"
+          },
+          "products" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProductInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "PurchaseRequest" : {
+        "properties" : {
+          "currency" : {
+            "enum" : [
+              "BLUE",
+              "RED"
+            ],
+            "type" : "string",
+            "x-tanio-enum" : "Currency"
+          },
+          "expectedPrice" : {
+            "description" : "The price that the player saw",
+            "example" : 20,
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "offerId" : {
+            "example" : 140,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "currency",
+          "expectedPrice",
+          "offerId"
+        ],
+        "type" : "object"
+      },
+      "PurchaseResult" : {
+        "properties" : {
+          "level" : {
+            "$ref" : "#/components/schemas/LevelInfo"
+          },
+          "purchaseId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "received" : {
+            "$ref" : "#/components/schemas/Received"
+          },
+          "vipLevel" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wallet" : {
+            "$ref" : "#/components/schemas/WalletInfo"
+          }
+        },
+        "type" : "object"
+      },
+      "QuestClaimResult" : {
+        "properties" : {
+          "level" : {
+            "$ref" : "#/components/schemas/LevelInfo"
+          },
+          "questId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "received" : {
+            "$ref" : "#/components/schemas/Received"
+          },
+          "wallet" : {
+            "$ref" : "#/components/schemas/WalletInfo"
+          }
+        },
+        "type" : "object"
+      },
+      "QuestView" : {
+        "properties" : {
+          "claimedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "code" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [
+              "DAILY",
+              "OVERALL"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "QuestKind"
+          },
+          "mode" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "objective" : {
+            "enum" : [
+              "KILL_PLAYERS",
+              "DESTROY_SHAPES",
+              "PLAY_MINUTES",
+              "EARN_SCORE",
+              "COLLECT_GEMS",
+              "USE_EQUIPMENT",
+              "REACH_BATTLE_LEVEL",
+              "REACH_PLAYER_LEVEL",
+              "LOGIN_DAYS",
+              "PLAY_MATCHES",
+              "WIN_MATCHES",
+              "PLAY_GUILD_MATCHES",
+              "GUILD_WINS"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "QuestObjective"
+          },
+          "progress" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "questId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "reward" : {
+            "$ref" : "#/components/schemas/Reward"
+          },
+          "target" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "title" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "QuestsInfo" : {
+        "properties" : {
+          "daily" : {
+            "items" : {
+              "$ref" : "#/components/schemas/QuestView"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "day" : {
+            "format" : "date",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "overall" : {
+            "items" : {
+              "$ref" : "#/components/schemas/QuestView"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "resetsAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Received" : {
+        "properties" : {
+          "blue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "exp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReceivedItem"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "red" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tankClasses" : {
+            "items" : {
+              "nullable" : true,
+              "type" : "string"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ReceivedItem" : {
+        "properties" : {
+          "itemId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "owned" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "Reward" : {
+        "properties" : {
+          "blue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "exp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RewardItem"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "red" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RewardItem" : {
+        "properties" : {
+          "code" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "qty" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RewardsInfo" : {
+        "properties" : {
+          "boxes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BoxInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "calendar" : {
+            "$ref" : "#/components/schemas/CalendarInfo"
+          }
+        },
+        "type" : "object"
+      },
+      "TankClassesInfo" : {
+        "properties" : {
+          "available" : {
+            "items" : {
+              "nullable" : true,
+              "type" : "string"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "freeChoices" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "unlocked" : {
+            "items" : {
+              "nullable" : true,
+              "type" : "string"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "UpgradeFeatureRequest" : {
+        "properties" : {
+          "currency" : {
+            "enum" : [
+              "BLUE",
+              "RED"
+            ],
+            "type" : "string",
+            "x-tanio-enum" : "Currency"
+          },
+          "expectedPrice" : {
+            "description" : "The price that the player saw",
+            "example" : 100,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "currency",
+          "expectedPrice"
+        ],
+        "type" : "object"
+      },
+      "UpgradeResult" : {
+        "properties" : {
+          "cannon" : {
+            "$ref" : "#/components/schemas/CannonInfo"
+          },
+          "vipLevel" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "wallet" : {
+            "$ref" : "#/components/schemas/WalletInfo"
+          }
+        },
+        "type" : "object"
+      },
+      "WalletEntry" : {
+        "properties" : {
+          "balanceAfter" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "currency" : {
+            "enum" : [
+              "BLUE",
+              "RED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "Currency"
+          },
+          "delta" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "reason" : {
+            "enum" : [
+              "PAYMENT",
+              "PAYMENT_REVERSAL",
+              "PURCHASE",
+              "CONVERT",
+              "FEATURE_UPGRADE",
+              "MATCH_PICKUP",
+              "QUEST",
+              "REWARD",
+              "LEVEL_REWARD",
+              "GUILD_PAYOUT",
+              "GUILD_CREATE",
+              "ADMIN"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "WalletReason"
+          },
+          "refId" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "WalletInfo" : {
+        "properties" : {
+          "blue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "red" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "WalletResponse" : {
+        "properties" : {
+          "blue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bluePerRed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "red" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "securitySchemes" : {
+      "accessToken" : {
+        "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  },
+  "info" : {
+    "title" : "player-service",
+    "version" : "v1"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/api/v1/me" : {
+      "get" : {
+        "operationId" : "Me.me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyProfile"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My profile: name, level, cannon, gems and loadout",
+        "tags" : [
+          "me-controller"
+        ]
+      }
+    },
+    "/api/v1/me/birthday" : {
+      "put" : {
+        "operationId" : "Name.birthday",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BirthdayRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Birthday"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The birthday, month and day. It can be set only once",
+        "tags" : [
+          "name-controller"
+        ]
+      }
+    },
+    "/api/v1/me/features" : {
+      "get" : {
+        "operationId" : "Cannon.features",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CannonInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My 8 cannon features: level, bonus, and what the next level needs. 0 Max Health, 1 Health Regen, 2 Body Damage, 3 Bullet Speed, 4 Bullet Damage, 5 Reload, 6 Movement Speed, 7 Penetration",
+        "tags" : [
+          "cannon"
+        ]
+      }
+    },
+    "/api/v1/me/features/{feature}/upgrade" : {
+      "post" : {
+        "operationId" : "Cannon.upgrade",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "feature",
+            "required" : true,
+            "schema" : {
+              "format" : "int32",
+              "type" : "integer"
+            }
+          },
+          {
+            "in" : "header",
+            "name" : "Idempotency-Key",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpgradeFeatureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UpgradeResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Raise one feature by one level. Costs one feature point and gems",
+        "tags" : [
+          "cannon"
+        ]
+      }
+    },
+    "/api/v1/me/inventory" : {
+      "get" : {
+        "operationId" : "Inventory.inventory",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InventoryInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My items. The names and pictures are in the shop catalog",
+        "tags" : [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/me/loadout" : {
+      "put" : {
+        "operationId" : "Inventory.loadout",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoadoutRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoadoutInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Change what I wear and take into battle. Always send everything: what is missing becomes the standard look or an empty slot",
+        "tags" : [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/me/nickname" : {
+      "put" : {
+        "operationId" : "Name.nickname",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NicknameRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NameInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A new nickname: 2-16 letters, digits or _. The first change at once, then every 30 days",
+        "tags" : [
+          "name-controller"
+        ]
+      }
+    },
+    "/api/v1/me/quests" : {
+      "get" : {
+        "operationId" : "Quest.list",
+        "parameters" : [
+          {
+            "in" : "query",
+            "name" : "lang",
+            "required" : false,
+            "schema" : {
+              "default" : "en",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuestsInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Today's daily quests (also claimed ones) and the open overall quests. The first call of a game day draws the daily set. target and progress are in minutes for PLAY_MINUTES. lang: en or ko (English if a text is missing)",
+        "tags" : [
+          "quests"
+        ]
+      }
+    },
+    "/api/v1/me/quests/{id}/claim" : {
+      "post" : {
+        "operationId" : "Quest.claim",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          },
+          {
+            "in" : "header",
+            "name" : "Idempotency-Key",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuestClaimResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Claim a completed quest, with an Idempotency-Key: a repeat gets the first answer. 409 QUEST_NOT_DONE, QUEST_CLAIMED; 404 QUEST_NOT_FOUND if it isn't one of today's quests or an open overall quest",
+        "tags" : [
+          "quests"
+        ]
+      }
+    },
+    "/api/v1/me/rewards" : {
+      "get" : {
+        "operationId" : "Reward.open",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RewardsInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My open reward boxes, newest first, and the login calendar. Call it after each login and when a game day starts: it makes the boxes that are due (daily gift, birthday, campaigns)",
+        "tags" : [
+          "rewards"
+        ]
+      }
+    },
+    "/api/v1/me/rewards/{id}/claim" : {
+      "post" : {
+        "operationId" : "Reward.claim",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          },
+          {
+            "in" : "header",
+            "name" : "Idempotency-Key",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClaimResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Claim one box, with an Idempotency-Key: a repeat gets the first answer. 409 REWARD_CLAIMED if it was claimed before, REWARD_EXPIRED if it is too late",
+        "tags" : [
+          "rewards"
+        ]
+      }
+    },
+    "/api/v1/me/tank-classes" : {
+      "get" : {
+        "operationId" : "TankClass.tankClasses",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TankClassesInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My tank classes: unlocked, available now, free choices",
+        "tags" : [
+          "tank classes"
+        ]
+      }
+    },
+    "/api/v1/me/tank-classes/{classId}/unlock" : {
+      "post" : {
+        "operationId" : "TankClass.unlock",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "classId",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "header",
+            "name" : "Idempotency-Key",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TankClassesInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Unlock a class with a free choice. With gems: buy its offer in the shop",
+        "tags" : [
+          "tank classes"
+        ]
+      }
+    },
+    "/api/v1/me/wallet" : {
+      "get" : {
+        "operationId" : "Wallet.wallet",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WalletResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My gems",
+        "tags" : [
+          "wallet"
+        ]
+      }
+    },
+    "/api/v1/me/wallet/convert" : {
+      "post" : {
+        "operationId" : "Wallet.convert",
+        "parameters" : [
+          {
+            "in" : "header",
+            "name" : "Idempotency-Key",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConvertRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WalletInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Turn red gems into blue ones. The answer has the new balances",
+        "tags" : [
+          "wallet"
+        ]
+      }
+    },
+    "/api/v1/me/wallet/history" : {
+      "get" : {
+        "operationId" : "Wallet.history",
+        "parameters" : [
+          {
+            "description" : "How many rows: 1 to 100, normally 50",
+            "in" : "query",
+            "name" : "limit",
+            "schema" : {
+              "format" : "int32",
+              "type" : "integer"
+            }
+          },
+          {
+            "description" : "The nextCursor of the page before. Leave it out for the newest rows",
+            "in" : "query",
+            "name" : "cursor",
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseWalletEntry"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My gem history, newest first",
+        "tags" : [
+          "wallet"
+        ]
+      }
+    },
+    "/api/v1/news" : {
+      "get" : {
+        "operationId" : "News.list",
+        "parameters" : [
+          {
+            "in" : "query",
+            "name" : "lang",
+            "required" : false,
+            "schema" : {
+              "default" : "en",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NewsList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ ],
+        "summary" : "The news that is visible now, pinned first, then the newest; at most 50, without the body. lang: en or ko (English if a text is missing). With the header If-None-Match: 304 if nothing changed",
+        "tags" : [
+          "news"
+        ]
+      }
+    },
+    "/api/v1/news/{id}" : {
+      "get" : {
+        "operationId" : "News.one",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "lang",
+            "required" : false,
+            "schema" : {
+              "default" : "en",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NewsItem"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ ],
+        "summary" : "One news item with its body",
+        "tags" : [
+          "news"
+        ]
+      }
+    },
+    "/api/v1/payments/orders" : {
+      "post" : {
+        "operationId" : "Payment.order",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderStarted"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Order a gem pack. Open paymentUrl; nothing is paid before that",
+        "tags" : [
+          "payment"
+        ]
+      }
+    },
+    "/api/v1/payments/orders/{orderId}/confirm" : {
+      "post" : {
+        "operationId" : "Payment.confirm",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "orderId",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Back from the payment page: is it paid? Can be called again; gems are never given twice",
+        "tags" : [
+          "payment"
+        ]
+      }
+    },
+    "/api/v1/payments/products" : {
+      "get" : {
+        "operationId" : "Payment.products",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The gem packs. available = false: buying is switched off at the moment",
+        "tags" : [
+          "payment"
+        ]
+      }
+    },
+    "/api/v1/players/{accountId}" : {
+      "get" : {
+        "operationId" : "PlayerCard.card",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "accountId",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlayerCard"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The public card of a player: name, level, cannon, VIP level, look. The id is the account id",
+        "tags" : [
+          "player-card-controller"
+        ]
+      }
+    },
+    "/api/v1/progression/rules" : {
+      "get" : {
+        "operationId" : "Rules.rules",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GameRules"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Levels, cannon features, tank classes, arena gems. With the header If-None-Match: 304 if nothing changed",
+        "tags" : [
+          "rules-controller"
+        ]
+      }
+    },
+    "/api/v1/shop/catalog" : {
+      "get" : {
+        "operationId" : "Shop.catalog",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CatalogInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "All items, and the offers that are on sale now. With the header If-None-Match: 304 if nothing changed",
+        "tags" : [
+          "shop"
+        ]
+      }
+    },
+    "/api/v1/shop/purchase" : {
+      "post" : {
+        "operationId" : "Shop.purchase",
+        "parameters" : [
+          {
+            "in" : "header",
+            "name" : "Idempotency-Key",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PurchaseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Buy an offer. Exp boxes and packages are opened at once",
+        "tags" : [
+          "shop"
+        ]
+      }
+    }
+  },
+  "security" : [
+    {
+      "accessToken" : [ ]
+    }
+  ]
+}

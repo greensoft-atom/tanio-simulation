@@ -1,0 +1,498 @@
+{
+  "components" : {
+    "schemas" : {
+      "BoardPage" : {
+        "properties" : {
+          "board" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BoardPageEntry"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "me" : {
+            "$ref" : "#/components/schemas/BoardPageMe"
+          },
+          "mode" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "period" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "periodKey" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "BoardPageEntry" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "avatar" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "guildTag" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "nickname" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "rank" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tag" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "value" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "BoardPageMe" : {
+        "properties" : {
+          "rank" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "value" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "LifeInfo" : {
+        "properties" : {
+          "activeSeconds" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "botKills" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "endReason" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "endedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "gems" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kills" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lifeId" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "maxLevel" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "mode" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "score" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shapes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MatchInfo" : {
+        "properties" : {
+          "counted" : {
+            "type" : "boolean"
+          },
+          "endReason" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "endedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "kills" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "matchId" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "mode" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "outcome" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "qualified" : {
+            "type" : "boolean"
+          },
+          "score" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "seconds" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "team" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "winner" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseLifeInfo" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LifeInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseMatchInfo" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MatchInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "StatsInfo" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "modes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StatsInfoModeStats"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/StatsInfoModeStats"
+          }
+        },
+        "type" : "object"
+      },
+      "StatsInfoModeStats" : {
+        "properties" : {
+          "bestScore" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "deaths" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "games" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kills" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "mode" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "playSeconds" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "wins" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "securitySchemes" : {
+      "accessToken" : {
+        "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  },
+  "info" : {
+    "title" : "ranking-service",
+    "version" : "v1"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/api/v1/leaderboards/{board}" : {
+      "get" : {
+        "operationId" : "Leaderboard.board",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "board",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "mode",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "period",
+            "required" : false,
+            "schema" : {
+              "default" : "week",
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "limit",
+            "required" : false,
+            "schema" : {
+              "default" : 50,
+              "format" : "int32",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BoardPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A board: score (best life) or kills (sum) per mode and period, or level. The top and my rank",
+        "tags" : [
+          "leaderboards"
+        ]
+      }
+    },
+    "/api/v1/me/match-results" : {
+      "get" : {
+        "operationId" : "MatchResult.mine",
+        "parameters" : [
+          {
+            "description" : "How many rows: 1 to 100, normally 50",
+            "in" : "query",
+            "name" : "limit",
+            "schema" : {
+              "format" : "int32",
+              "type" : "integer"
+            }
+          },
+          {
+            "description" : "The nextCursor of the page before. Leave it out for the newest rows",
+            "in" : "query",
+            "name" : "cursor",
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseMatchInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My matches of the last 35 days (Domination), newest first: outcome, qualified, score. Next page: ?cursor=",
+        "tags" : [
+          "statistics"
+        ]
+      }
+    },
+    "/api/v1/me/matches" : {
+      "get" : {
+        "operationId" : "Match.mine",
+        "parameters" : [
+          {
+            "description" : "How many rows: 1 to 100, normally 50",
+            "in" : "query",
+            "name" : "limit",
+            "schema" : {
+              "format" : "int32",
+              "type" : "integer"
+            }
+          },
+          {
+            "description" : "The nextCursor of the page before. Leave it out for the newest rows",
+            "in" : "query",
+            "name" : "cursor",
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseLifeInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My lives of the last 35 days, newest first. The next page: ?cursor=(nextCursor)",
+        "tags" : [
+          "statistics"
+        ]
+      }
+    },
+    "/api/v1/me/stats" : {
+      "get" : {
+        "operationId" : "Stats.mine",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatsInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My totals per mode: lives, kills (without bots), deaths, best score, seconds played",
+        "tags" : [
+          "statistics"
+        ]
+      }
+    },
+    "/api/v1/players/{id}/stats" : {
+      "get" : {
+        "operationId" : "Stats.of",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatsInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The totals of another player. 404 for a deleted account",
+        "tags" : [
+          "statistics"
+        ]
+      }
+    }
+  },
+  "security" : [
+    {
+      "accessToken" : [ ]
+    }
+  ]
+}

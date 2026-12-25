@@ -549,3 +549,45 @@ the rehearsal of `build-and-offline.md` §6 runs: a RHEL 9 container (UBI 9 with
 Install, releases, rollback and restart under load, backup, restore and a reboot all work (`operations.md` §10.2). It found and
 fixed the CPU weight of the game nodes, two faults of `tanio` and the rights of the restore user (D194). Two JVM crashes on aarch64
 are open: on an aarch64 production host a newer 8u build is needed (`open-questions.md` §2 row 1).
+
+## R39 · 2026-12-25: a C# client library
+
+After the RHEL 9 rehearsal:
+
+```text
+okay, so done? Then I want you help me to write some client side c# code scripts for all ws messaging and api calls, what do you think?
+```
+
+Answer: yes, as Phase 7: one C# library for every REST call, the lobby socket and the game socket, generated from the services'
+OpenAPI where it can be, and tested against the protocol vectors and the running dev servers (`csharp-client.md`, D195). The
+.NET SDK for building and testing it on the dev server is in `tools/dotnet` (outside git, like the JDK; Unity doesn't need it).
+
+## R40 · 2026-12-25: Unity 2019 and .NET 4.x
+
+```text
+assume that we use Unity 2019 and about .NET 4.5
+```
+
+Answer: the library targets .NET Standard 2.0 with C# 7.3, which Unity 2019 runs in both of its API levels (.NET 4.x and
+.NET Standard 2.0), with Mono and IL2CPP. No packages and no reflection, so IL2CPP needs no `link.xml` (`csharp-client.md` §1).
+
+## R41 · 2026-12-25: NativeWebSocket?
+
+```text
+What about using NativeWebSocket for ws library for Unity c# client?
+```
+
+Answer: not as the default. On Android and iOS NativeWebSocket (2.0.8) is a thin layer over the same `ClientWebSocket` that the
+library uses; what it adds is WebGL. It keeps 4xxx close codes, but it doesn't give the close reason, a send error or a connect
+timeout, and its queue has no limit. So the library has its own small wrapper behind `IWebSocket`; NativeWebSocket can be put
+behind the same interface with a small adapter if a WebGL build is ever wanted (`csharp-client.md` §1).
+
+## R42 · 2026-12-25: UnityWebRequest?
+
+```text
+for http call, what about using UnityWebRequest?
+```
+
+Answer: yes, for the game. It uses the phone's own network stack, needs no extra code in the build and is Unity's own API. It
+works only on the main thread, so the transport moves each call there. The tests on the dev server, where there is no Unity, use
+`HttpClient` behind the same `IHttpTransport` (`csharp-client.md` §1, §7).

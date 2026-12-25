@@ -1,0 +1,2862 @@
+{
+  "components" : {
+    "schemas" : {
+      "AccountRequest" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "accountId"
+        ],
+        "type" : "object"
+      },
+      "CardInfo" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "avatar" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "vipLevel" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "Catalog" : {
+        "properties" : {
+          "commands" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CatalogCommand"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "emotes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CatalogEmote"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "phrases" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CatalogPhrase"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "version" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CatalogCommand" : {
+        "properties" : {
+          "code" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "needsPing" : {
+            "type" : "boolean"
+          },
+          "text" : {
+            "additionalProperties" : {
+              "nullable" : true,
+              "type" : "string"
+            },
+            "nullable" : true,
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "CatalogEmote" : {
+        "properties" : {
+          "code" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sprite" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CatalogPhrase" : {
+        "properties" : {
+          "code" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "text" : {
+            "additionalProperties" : {
+              "nullable" : true,
+              "type" : "string"
+            },
+            "nullable" : true,
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "ChallengeInfo" : {
+        "properties" : {
+          "challengeId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "from" : {
+            "$ref" : "#/components/schemas/GuildBadge"
+          },
+          "guildMatchId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "playersPerSide" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ruleSet" : {
+            "enum" : [
+              "KILLS",
+              "DOMINATION",
+              "CLASH"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "RuleSet"
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "statPolicy" : {
+            "enum" : [
+              "NORMAL",
+              "EQUAL"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "StatPolicy"
+          },
+          "status" : {
+            "enum" : [
+              "OPEN",
+              "AGREED",
+              "ACCEPTED",
+              "DECLINED",
+              "CANCELLED",
+              "EXPIRED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildChallengeStatus"
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/GuildBadge"
+          }
+        },
+        "type" : "object"
+      },
+      "ChallengeRequest" : {
+        "properties" : {
+          "guildId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "playersPerSide" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ruleSet" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "statPolicy" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "guildId",
+          "playersPerSide"
+        ],
+        "type" : "object"
+      },
+      "ContestStanding" : {
+        "properties" : {
+          "box" : {
+            "type" : "boolean"
+          },
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildBadge"
+          },
+          "paidAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "place" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "points" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rankedWars" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "tier" : {
+            "enum" : [
+              "BRONZE",
+              "SILVER",
+              "GOLD",
+              "PLATINUM",
+              "DIAMOND"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildTier"
+          },
+          "treasuryBlue" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ContestView" : {
+        "properties" : {
+          "bracket" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TournamentsSlotInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "contest" : {
+            "$ref" : "#/components/schemas/ContestViewsContestCard"
+          },
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TournamentsEntryInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "myEntry" : {
+            "$ref" : "#/components/schemas/TournamentsEntryInfo"
+          },
+          "myGuild" : {
+            "$ref" : "#/components/schemas/ContestViewsMyGuild"
+          },
+          "myPoints" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "prizes" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "rules" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "standings" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContestStanding"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ContestViewsContestCard" : {
+        "properties" : {
+          "contestId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "endsAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "maxGuilds" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "minGuildLevel" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "additionalProperties" : {
+              "nullable" : true,
+              "type" : "string"
+            },
+            "nullable" : true,
+            "type" : "object"
+          },
+          "registrationClosesAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "registrationOpensAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "seasonKey" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "statPolicy" : {
+            "enum" : [
+              "NORMAL",
+              "EQUAL"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "StatPolicy"
+          },
+          "status" : {
+            "enum" : [
+              "DRAFT",
+              "REGISTRATION",
+              "RUNNING",
+              "CLOSING",
+              "FINISHED",
+              "CANCELLED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "ContestStatus"
+          },
+          "type" : {
+            "enum" : [
+              "SEASON",
+              "POINTS",
+              "TOURNAMENT"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "ContestType"
+          }
+        },
+        "type" : "object"
+      },
+      "ContestViewsContestList" : {
+        "properties" : {
+          "coming" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContestViewsContestCard"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "ended" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContestViewsContestCard"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "running" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContestViewsContestCard"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ContestViewsMyGuild" : {
+        "properties" : {
+          "box" : {
+            "type" : "boolean"
+          },
+          "guildId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paidAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "place" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "points" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rankedWars" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "tier" : {
+            "enum" : [
+              "BRONZE",
+              "SILVER",
+              "GOLD",
+              "PLATINUM",
+              "DIAMOND"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildTier"
+          },
+          "treasuryBlue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "warsNeeded" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "DistributeRequest" : {
+        "properties" : {
+          "allocations" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DistributeRequestPart"
+            },
+            "maxItems" : 50,
+            "minItems" : 1,
+            "type" : "array"
+          },
+          "phraseId" : {
+            "description" : "A predefined phrase of the catalog (no free text between players); empty = none",
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "allocations"
+        ],
+        "type" : "object"
+      },
+      "DistributeRequestPart" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "amount" : {
+            "description" : "Blue gems",
+            "example" : 100,
+            "format" : "int64",
+            "maximum" : 1000000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "accountId",
+          "amount"
+        ],
+        "type" : "object"
+      },
+      "FriendRequestInfo" : {
+        "properties" : {
+          "card" : {
+            "$ref" : "#/components/schemas/CardInfo"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "FriendRequests" : {
+        "properties" : {
+          "incoming" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FriendRequestInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "outgoing" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FriendRequestInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildBadge" : {
+        "properties" : {
+          "guildId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tag" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildBoard" : {
+        "properties" : {
+          "board" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuildBoardsEntry"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "periodKey" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "readAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildBoardsEntry" : {
+        "properties" : {
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildBadge"
+          },
+          "rank" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rankedWars" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tier" : {
+            "enum" : [
+              "BRONZE",
+              "SILVER",
+              "GOLD",
+              "PLATINUM",
+              "DIAMOND"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildTier"
+          },
+          "value" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildCard" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "guildId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "joinPolicy" : {
+            "enum" : [
+              "OPEN",
+              "REQUEST",
+              "CLOSED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "JoinPolicy"
+          },
+          "leader" : {
+            "$ref" : "#/components/schemas/CardInfo"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "memberCap" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "members" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "minLevelToJoin" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tag" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildMatchInfo" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "deadlineAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "endReason" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "endedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "guildMatchId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kind" : {
+            "enum" : [
+              "RANKED",
+              "CHALLENGE",
+              "CLASH",
+              "CONTEST"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildMatchKind"
+          },
+          "matchId" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "node" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "paid" : {
+            "type" : "boolean"
+          },
+          "players" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuildMatchInfoPlayerInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "playersPerSide" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rated" : {
+            "type" : "boolean"
+          },
+          "roomId" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "ruleSet" : {
+            "enum" : [
+              "KILLS",
+              "DOMINATION",
+              "CLASH"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "RuleSet"
+          },
+          "sides" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuildMatchInfoSideInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "statPolicy" : {
+            "enum" : [
+              "NORMAL",
+              "EQUAL"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "StatPolicy"
+          },
+          "status" : {
+            "enum" : [
+              "CREATED",
+              "RESERVED",
+              "FINISHED",
+              "VOID"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildMatchStatus"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildMatchInfoPlayerInfo" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kills" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "played" : {
+            "type" : "boolean"
+          },
+          "seconds" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "team" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildMatchInfoSideInfo" : {
+        "properties" : {
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildBadge"
+          },
+          "place" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "ratingAfter" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "ratingBefore" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "score" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "team" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "treasuryReward" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildRatingsStanding" : {
+        "properties" : {
+          "rankedWars" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rating" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tier" : {
+            "enum" : [
+              "BRONZE",
+              "SILVER",
+              "GOLD",
+              "PLATINUM",
+              "DIAMOND"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildTier"
+          }
+        },
+        "type" : "object"
+      },
+      "GuildSettingsRequest" : {
+        "properties" : {
+          "joinPolicy" : {
+            "description" : "OPEN, REQUEST or CLOSED",
+            "enum" : [
+              "OPEN",
+              "REQUEST",
+              "CLOSED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "JoinPolicy"
+          },
+          "minLevelToJoin" : {
+            "description" : "the lowest player level for a request or an OPEN join; invites don't need it",
+            "example" : 10,
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1,
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "JoinAnswer" : {
+        "properties" : {
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildCard"
+          },
+          "joined" : {
+            "type" : "boolean"
+          },
+          "requestId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "JsonNode" : {
+        "description" : "Any JSON value"
+      },
+      "MyGuild" : {
+        "properties" : {
+          "exp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expToNext" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildCard"
+          },
+          "invites" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MyGuildInvite"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "members" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MyGuildMember"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "myRole" : {
+            "enum" : [
+              "LEADER",
+              "VICE",
+              "MEMBER"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildRole"
+          },
+          "requests" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MyGuildRequest"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "status" : {
+            "enum" : [
+              "CREATING",
+              "ACTIVE",
+              "DISBANDED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildStatus"
+          },
+          "war" : {
+            "$ref" : "#/components/schemas/GuildRatingsStanding"
+          }
+        },
+        "type" : "object"
+      },
+      "MyGuildInvite" : {
+        "properties" : {
+          "card" : {
+            "$ref" : "#/components/schemas/CardInfo"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "inviteId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invitedBy" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "MyGuildMember" : {
+        "properties" : {
+          "card" : {
+            "$ref" : "#/components/schemas/CardInfo"
+          },
+          "joinedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "presence" : {
+            "nullable" : true,
+            "type" : "object"
+          },
+          "role" : {
+            "enum" : [
+              "LEADER",
+              "VICE",
+              "MEMBER"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "GuildRole"
+          }
+        },
+        "type" : "object"
+      },
+      "MyGuildRequest" : {
+        "properties" : {
+          "card" : {
+            "$ref" : "#/components/schemas/CardInfo"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "MyInvites" : {
+        "properties" : {
+          "invites" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MyInvitesInvite"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "requests" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MyInvitesRequest"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "MyInvitesInvite" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildCard"
+          },
+          "inviteId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invitedBy" : {
+            "$ref" : "#/components/schemas/CardInfo"
+          }
+        },
+        "type" : "object"
+      },
+      "MyInvitesRequest" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildCard"
+          },
+          "requestId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "NewFriendRequest" : {
+        "properties" : {
+          "accountId" : {
+            "description" : "instead of nickname and tag",
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "nickname" : {
+            "example" : "Tank48213",
+            "maxLength" : 32,
+            "minLength" : 1,
+            "nullable" : true,
+            "type" : "string"
+          },
+          "tag" : {
+            "example" : 42,
+            "format" : "int32",
+            "maximum" : 9999,
+            "minimum" : 0,
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "NewGuildRequest" : {
+        "properties" : {
+          "joinPolicy" : {
+            "description" : "OPEN, REQUEST (the default) or CLOSED",
+            "enum" : [
+              "OPEN",
+              "REQUEST",
+              "CLOSED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "JoinPolicy"
+          },
+          "name" : {
+            "example" : "Tank Lords",
+            "type" : "string"
+          },
+          "tag" : {
+            "example" : "TL",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "name",
+          "tag"
+        ],
+        "type" : "object"
+      },
+      "PageResponseGuildMatchInfo" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GuildMatchInfo"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseTreasuryInfoEntry" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TreasuryInfoEntry"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PayoutAnswer" : {
+        "properties" : {
+          "blue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "payouts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayoutAnswerPayout"
+            },
+            "nullable" : true,
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "PayoutAnswerPayout" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "payoutId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PlayAnswer" : {
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "mode" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "ticket" : {
+            "nullable" : true,
+            "type" : "string"
+          },
+          "wsPath" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PlayRequest" : {
+        "properties" : {
+          "friendId" : {
+            "example" : 1042,
+            "format" : "int64",
+            "minimum" : 1,
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "gameDataVersion" : {
+            "example" : 1,
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "mode" : {
+            "example" : "FFA",
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "gameDataVersion",
+          "mode"
+        ],
+        "type" : "object"
+      },
+      "RequestAnswer" : {
+        "properties" : {
+          "friend" : {
+            "$ref" : "#/components/schemas/CardInfo"
+          },
+          "request" : {
+            "$ref" : "#/components/schemas/FriendRequestInfo"
+          },
+          "result" : {
+            "enum" : [
+              "SENT",
+              "FRIENDS"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "RequestAnswerResult"
+          }
+        },
+        "type" : "object"
+      },
+      "RoleRequest" : {
+        "properties" : {
+          "role" : {
+            "description" : "VICE or MEMBER",
+            "enum" : [
+              "LEADER",
+              "VICE",
+              "MEMBER"
+            ],
+            "type" : "string",
+            "x-tanio-enum" : "GuildRole"
+          }
+        },
+        "required" : [
+          "role"
+        ],
+        "type" : "object"
+      },
+      "TournamentControllerEntryRequest" : {
+        "properties" : {
+          "accountIds" : {
+            "description" : "playersPerSide to playersPerSide + 3 members of the guild for guild.treasury-member-hours (24 h); any of them may play; the first playersPerSide are the starters",
+            "example" : [
+              1001,
+              1002,
+              1003,
+              1004,
+              1005,
+              1006
+            ],
+            "items" : {
+              "description" : "playersPerSide to playersPerSide + 3 members of the guild for guild.treasury-member-hours (24 h); any of them may play; the first playersPerSide are the starters",
+              "format" : "int64",
+              "nullable" : true,
+              "type" : "integer"
+            },
+            "maxItems" : 13,
+            "minItems" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "accountIds"
+        ],
+        "type" : "object"
+      },
+      "TournamentsEntryInfo" : {
+        "properties" : {
+          "guild" : {
+            "$ref" : "#/components/schemas/GuildBadge"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "registeredAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "roster" : {
+            "items" : {
+              "format" : "int64",
+              "nullable" : true,
+              "type" : "integer"
+            },
+            "nullable" : true,
+            "type" : "array"
+          },
+          "seed" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [
+              "REGISTERED",
+              "CHECKED_IN",
+              "ACTIVE",
+              "OUT"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "ContestEntryStatus"
+          },
+          "waiting" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "TournamentsSlotInfo" : {
+        "properties" : {
+          "decidedAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "guildA" : {
+            "$ref" : "#/components/schemas/GuildBadge"
+          },
+          "guildB" : {
+            "$ref" : "#/components/schemas/GuildBadge"
+          },
+          "round" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "slot" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startsAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [
+              "WAITING",
+              "DUE",
+              "PLAYING",
+              "DECIDED"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "BracketStatus"
+          },
+          "winnerGuildId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "winsA" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "winsB" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "TreasuryInfo" : {
+        "properties" : {
+          "blue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dailyCap" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "guildId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "history" : {
+            "$ref" : "#/components/schemas/PageResponseTreasuryInfoEntry"
+          },
+          "todayIncome" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "TreasuryInfoEntry" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "balanceAfter" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "nullable" : true,
+            "type" : "string"
+          },
+          "delta" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "phraseId" : {
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          },
+          "reason" : {
+            "enum" : [
+              "MATCH",
+              "GUILD_MATCH",
+              "CONTEST",
+              "PAYOUT",
+              "ADMIN",
+              "DISBAND"
+            ],
+            "nullable" : true,
+            "type" : "string",
+            "x-tanio-enum" : "TreasuryReason"
+          },
+          "refId" : {
+            "nullable" : true,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      }
+    },
+    "securitySchemes" : {
+      "accessToken" : {
+        "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  },
+  "info" : {
+    "title" : "lobby-service",
+    "version" : "v1"
+  },
+  "openapi" : "3.0.1",
+  "paths" : {
+    "/api/v1/play" : {
+      "post" : {
+        "operationId" : "Play.play",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlayRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlayAnswer"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A seat in a game and the ticket for it, valid 30 s. Then open wsPath and send Hello with the ticket. With friendId: a seat in the room where that friend plays this mode now",
+        "tags" : [
+          "play-controller"
+        ]
+      }
+    },
+    "/api/v1/social/blocks" : {
+      "get" : {
+        "operationId" : "Friend.blocks",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CardInfo"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The players I blocked, newest first",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    },
+    "/api/v1/social/blocks/{accountId}" : {
+      "delete" : {
+        "operationId" : "Friend.unblock",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "accountId",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Lift a block",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      },
+      "put" : {
+        "operationId" : "Friend.block",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "accountId",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Block a player: ends the friendship and the requests; no presence, chat or invites between us. At most 500",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    },
+    "/api/v1/social/catalog" : {
+      "get" : {
+        "operationId" : "Catalog.catalog",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Catalog"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The quick-chat phrases (en, ko) and emotes that are switched on, with their version as the ETag",
+        "tags" : [
+          "catalog-controller"
+        ]
+      }
+    },
+    "/api/v1/social/contests" : {
+      "get" : {
+        "operationId" : "Contest.list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContestViewsContestList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The contests that run (also while their prizes are paid), that come, and the last 10 that ended",
+        "tags" : [
+          "social: guild contests"
+        ]
+      }
+    },
+    "/api/v1/social/contests/{id}" : {
+      "get" : {
+        "operationId" : "Contest.view",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContestView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One contest: rules, prizes, the first 100 (a running season: the order now, read again after 30 s, with the prize each place would get; from the close: the places) and my guild with its place or the ranked wars it still needs",
+        "tags" : [
+          "social: guild contests"
+        ]
+      }
+    },
+    "/api/v1/social/friend-requests" : {
+      "get" : {
+        "operationId" : "Friend.requests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FriendRequests"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My open requests, received and sent, newest first. They are open 30 days",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      },
+      "post" : {
+        "operationId" : "Friend.request",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NewFriendRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RequestAnswer"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Ask for a friendship by nickname and tag, or by account id. If the other one asked already: friends at once",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    },
+    "/api/v1/social/friend-requests/{id}" : {
+      "delete" : {
+        "operationId" : "Friend.cancel",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The sender takes the request back",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    },
+    "/api/v1/social/friend-requests/{id}/accept" : {
+      "post" : {
+        "operationId" : "Friend.accept",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CardInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The receiver accepts: both are friends and get friend.added",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    },
+    "/api/v1/social/friend-requests/{id}/decline" : {
+      "post" : {
+        "operationId" : "Friend.decline",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The receiver declines. The sender isn't told why; the request is gone for both",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    },
+    "/api/v1/social/friends" : {
+      "get" : {
+        "operationId" : "Friend.friends",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CardInfo"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My friends with their cards, by name. Presence comes over the lobby socket (hello, presence)",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    },
+    "/api/v1/social/friends/{accountId}" : {
+      "delete" : {
+        "operationId" : "Friend.remove",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "accountId",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Remove a friend; both sides get friend.removed. Removing someone who isn't a friend changes nothing",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    },
+    "/api/v1/social/guild" : {
+      "delete" : {
+        "operationId" : "Guild.disband",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The leader disbands the guild when no other member is left. Name and tag are free again",
+        "tags" : [
+          "social: guilds"
+        ]
+      },
+      "get" : {
+        "operationId" : "Guild.mine",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyGuild"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My guild: members with roles and presence; open requests and invites for the leader and the vices",
+        "tags" : [
+          "social: guilds"
+        ]
+      },
+      "patch" : {
+        "operationId" : "Guild.settings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GuildSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GuildCard"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The leader changes the join policy or the lowest level",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild-boards" : {
+      "get" : {
+        "operationId" : "GuildWar.board",
+        "parameters" : [
+          {
+            "in" : "query",
+            "name" : "board",
+            "required" : false,
+            "schema" : {
+              "default" : "rating",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GuildBoard"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A guild board, the top 100 with their tiers, read again after 30 s: rating (Elo of the rated wars in this season), week or season-points (guild points of this game week or season)",
+        "tags" : [
+          "social: guild war"
+        ]
+      }
+    },
+    "/api/v1/social/guild-invites" : {
+      "get" : {
+        "operationId" : "Guild.invites",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyInvites"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My open invites and my open join requests, newest first",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild-invites/{id}/accept" : {
+      "post" : {
+        "operationId" : "Guild.acceptInvite",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GuildCard"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Accept an invite: a member at once (the level and the join policy don't matter)",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild-invites/{id}/decline" : {
+      "post" : {
+        "operationId" : "Guild.declineInvite",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Decline an invite",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild-join-requests/{id}" : {
+      "delete" : {
+        "operationId" : "Guild.cancelRequest",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Take my request back",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/challenges" : {
+      "get" : {
+        "operationId" : "GuildWar.challenges",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ChallengeInfo"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The pending challenges that my guild sent or got (OPEN, or AGREED at a time), oldest first",
+        "tags" : [
+          "social: guild war"
+        ]
+      },
+      "post" : {
+        "operationId" : "GuildWar.challenge",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChallengeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChallengeInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Leader or vice: challenge another guild to a friendly match, 5 v 5 or 10 v 10, KILLS (default) or DOMINATION, NORMAL (default) or EQUAL stats; for now (open 10 min) or startsAt a full minute 15 min to 7 days ahead (the minute of now + 15 min counts; answered within 24 h, before its time). At most 5 pending, one to the same guild. Its leader and vices get notify GUILD_CHALLENGE",
+        "tags" : [
+          "social: guild war"
+        ]
+      }
+    },
+    "/api/v1/social/guild/challenges/{id}/agree" : {
+      "post" : {
+        "operationId" : "GuildWar.agree",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChallengeInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Leader or vice of the challenged guild: yes to a challenge at a time (AGREED). The leaders and vices of who challenged get notify GUILD_CHALLENGE_AGREED; from 5 min before the time to 10 min after it the opener of the challenged guild's squad starts it with squad.accept",
+        "tags" : [
+          "social: guild war"
+        ]
+      }
+    },
+    "/api/v1/social/guild/challenges/{id}/cancel" : {
+      "post" : {
+        "operationId" : "GuildWar.cancel",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChallengeInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Leader or vice: who challenged takes back an open challenge, or either guild calls off an agreed one before its time. The other guild's leaders and vices get notify GUILD_CHALLENGE_CANCELLED (after the reminder every member of both guilds)",
+        "tags" : [
+          "social: guild war"
+        ]
+      }
+    },
+    "/api/v1/social/guild/challenges/{id}/decline" : {
+      "post" : {
+        "operationId" : "GuildWar.decline",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChallengeInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Leader or vice of the challenged guild: no to an open challenge. Who challenged gets notify GUILD_CHALLENGE_DECLINED",
+        "tags" : [
+          "social: guild war"
+        ]
+      }
+    },
+    "/api/v1/social/guild/claim" : {
+      "post" : {
+        "operationId" : "Guild.claim",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Take the lead after 14 days without the leader: a vice; without vices, a member",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/contests/{id}/check-in" : {
+      "post" : {
+        "operationId" : "Tournament.checkIn",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentsEntryInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "My guild is present: from 20 to 5 minutes before the start. From then on until it is out it can't queue, challenge or accept a challenge",
+        "tags" : [
+          "social: guild contests"
+        ]
+      }
+    },
+    "/api/v1/social/guild/contests/{id}/entry" : {
+      "delete" : {
+        "operationId" : "Tournament.withdraw",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "My guild leaves the tournament, until 5 minutes before the start",
+        "tags" : [
+          "social: guild contests"
+        ]
+      },
+      "put" : {
+        "operationId" : "Tournament.register",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TournamentControllerEntryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TournamentsEntryInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Register my guild's roster, or change it, until registration closes; beyond maxGuilds it waits, in the order of registration",
+        "tags" : [
+          "social: guild contests"
+        ]
+      }
+    },
+    "/api/v1/social/guild/invites" : {
+      "post" : {
+        "operationId" : "Guild.invite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The leader or a vice invites a player without a guild; it gets notify GUILD_INVITE. Open 7 days",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/invites/{id}" : {
+      "delete" : {
+        "operationId" : "Guild.cancelInvite",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The leader or a vice takes an invite back",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/join-requests/{id}/accept" : {
+      "post" : {
+        "operationId" : "Guild.accept",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The leader or a vice lets the player in; it gets notify GUILD_ACCEPTED",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/join-requests/{id}/reject" : {
+      "post" : {
+        "operationId" : "Guild.reject",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The leader or a vice rejects a request",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/leave" : {
+      "post" : {
+        "operationId" : "Guild.leave",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Leave: 24 h before another guild. The leader gives the lead away first; a leader alone disbands the guild",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/matches" : {
+      "get" : {
+        "operationId" : "GuildWar.matches",
+        "parameters" : [
+          {
+            "description" : "How many rows: 1 to 100, normally 50",
+            "in" : "query",
+            "name" : "limit",
+            "schema" : {
+              "format" : "int32",
+              "type" : "integer"
+            }
+          },
+          {
+            "description" : "The nextCursor of the page before. Leave it out for the newest rows",
+            "in" : "query",
+            "name" : "cursor",
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseGuildMatchInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Any member: the guild matches of my guild, newest first, with their sides and results",
+        "tags" : [
+          "social: guild war"
+        ]
+      }
+    },
+    "/api/v1/social/guild/members/{id}/kick" : {
+      "post" : {
+        "operationId" : "Guild.kick",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Kick: the leader anybody, a vice only members. 24 h before another guild; notify GUILD_KICKED",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/members/{id}/role" : {
+      "post" : {
+        "operationId" : "Guild.role",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RoleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The leader makes a member a vice (at most 2) or a vice a member",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/transfer" : {
+      "post" : {
+        "operationId" : "Guild.transfer",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "The leader gives the lead to a member and becomes a vice (a member if there are 2 vices)",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/treasury" : {
+      "get" : {
+        "operationId" : "Guild.treasury",
+        "parameters" : [
+          {
+            "description" : "How many rows: 1 to 100, normally 50",
+            "in" : "query",
+            "name" : "limit",
+            "schema" : {
+              "format" : "int32",
+              "type" : "integer"
+            }
+          },
+          {
+            "description" : "The nextCursor of the page before. Leave it out for the newest rows",
+            "in" : "query",
+            "name" : "cursor",
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TreasuryInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The treasury of my guild: blue gems, today's income from matches and the ledger, newest first",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guild/treasury/distribute" : {
+      "post" : {
+        "operationId" : "Guild.distribute",
+        "parameters" : [
+          {
+            "in" : "header",
+            "name" : "Idempotency-Key",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DistributeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayoutAnswer"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The leader pays members from the treasury, within the daily limit per player (guild.md §3)",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guilds" : {
+      "get" : {
+        "operationId" : "Guild.search",
+        "parameters" : [
+          {
+            "in" : "query",
+            "name" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/GuildCard"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Find active guilds: name or tag starting with the query (2 or more characters), or the biggest. At most 20",
+        "tags" : [
+          "social: guilds"
+        ]
+      },
+      "post" : {
+        "operationId" : "Guild.create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NewGuildRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyGuild"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Create a guild: level 10 and 500 blue gems. Status CREATING if the gems couldn't be settled yet",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guilds/{id}" : {
+      "get" : {
+        "operationId" : "Guild.card",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GuildCard"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The card of an active guild",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/guilds/{id}/join-requests" : {
+      "post" : {
+        "operationId" : "Guild.join",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "int64",
+              "type" : "integer"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JoinAnswer"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Join: OPEN at once; REQUEST opens a request (7 days, at most 5 open); CLOSED only by invite",
+        "tags" : [
+          "social: guilds"
+        ]
+      }
+    },
+    "/api/v1/social/players/search" : {
+      "get" : {
+        "operationId" : "Friend.search",
+        "parameters" : [
+          {
+            "in" : "query",
+            "name" : "q",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CardInfo"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Find players: Name#0042 exactly, or at least 3 first letters of a nickname. At most 20",
+        "tags" : [
+          "social: friends, requests, blocks, search"
+        ]
+      }
+    }
+  },
+  "security" : [
+    {
+      "accessToken" : [ ]
+    }
+  ]
+}

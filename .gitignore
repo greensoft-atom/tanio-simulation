@@ -42,3 +42,8 @@ __pycache__/
 .factorypath
 .settings/
 .metadata/
+
+# The C# client: build output of the .NET SDK (docs/backend/csharp-client.md)
+/client/**/bin/
+/client/**/obj/
+/client/dist/

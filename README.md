@@ -78,6 +78,18 @@ the owner's launch steps in [operations.md](docs/backend/operations.md) §11); �
 | 6b ✔ | a review of the whole system, each finding fixed or answered: identity and player, ranking and game-server (part 1), the lobby, the contests and the admin page (part 2), operations, scripts and nginx (part 3), then a review of those fixes (D189–D191, D193) |
 | 6c ✔ | the data kept and cleaned: a keep time for every growing table, the nightly guild purge, at most 1,000 rows per statement; the launch checklist ([database.md](docs/backend/database.md) §7, [operations.md](docs/backend/operations.md) §11; D192) |
 
+Phase 7, the C# client library for Unity 2019, is designed (2026-12-25; D195; [csharp-client.md](docs/backend/csharp-client.md);
+steps in `docs/backend/architecture.md` §7); ✔ = built:
+
+| Step | What |
+|---|---|
+| 7a ✔ | the design: .NET Standard 2.0, no packages, generated REST types, `UnityWebRequest` in the game, our own socket wrapper |
+| 7b ✔ | JSON and the REST client with every call |
+| 7c | the game protocol |
+| 7d | the game connection |
+| 7e | the lobby socket |
+| 7f | the Unity files and the example |
+
 ## Dev quick start on the dev server (fully offline)
 
 ```bash
