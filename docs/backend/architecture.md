@@ -264,9 +264,9 @@ In every phase, the admin endpoints are built together with their feature (`admi
    |---|---|---|
    | 7a ✔ | the design (D195); the .NET SDK in `tools/dotnet` | the design is recorded |
    | 7b ✔ | JSON; the REST client; `nullable` in the services' OpenAPI and its export test; the generator; all calls | the REST tests and the live REST test pass |
-   | 7c | the game protocol: all messages, the packet reader and writer | every protocol vector passes |
-   | 7d | the game connection and the step clock | the live test plays a tank through nginx |
-   | 7e | the lobby socket | the live lobby test passes |
+   | 7c ✔ | the game protocol: all messages, the packet reader and writer | every protocol vector passes |
+   | 7d ✔ | the game connection and the step clock | the live test plays a tank through nginx |
+   | 7e ✔ | the lobby socket | the live lobby test passes |
    | 7f | the Unity files, the pack, the example; a last review | the Unity files compile against stubs; the docs are complete |
 
 Client work (separate team, from Phase 1): new HTTP + WS layers, server-driven gameplay, lobby UI.

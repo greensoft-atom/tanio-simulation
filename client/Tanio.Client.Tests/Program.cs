@@ -1,4 +1,5 @@
 using System;
+using Tanio.Client.Api;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -23,6 +24,7 @@ namespace Tanio.Client.Tests
 
         public static int Main(string[] args)
         {
+            TanioLog.Warn = m => Console.WriteLine("  warn: " + m);
             string live = null;
             string only = null;
             for (int i = 0; i < args.Length; i++)
@@ -34,7 +36,12 @@ namespace Tanio.Client.Tests
             JsonTests.Add(tests);
             GeneratedTypesTests.Add(tests);
             ApiClientTests.Add(tests);
+            ProtocolVectorTests.Add(tests);
+            GameConnectionTests.Add(tests);
+            LobbyConnectionTests.Add(tests);
             if (live != null) LiveRestTests.Add(tests, live);
+            if (live != null) LiveGameTests.Add(tests, live);
+            if (live != null) LiveLobbyTests.Add(tests, live);
 
             int failed = 0, passed = 0;
             var all = Stopwatch.StartNew();

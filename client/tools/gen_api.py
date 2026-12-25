@@ -475,6 +475,7 @@ STATUS = {'BAD_REQUEST': 400, 'UNAUTHORIZED': 401, 'FORBIDDEN': 403, 'NOT_FOUND'
 
 CLIENT_CODES = [
     ('BAD_ANSWER', 'The answer was not the JSON that this client expected (a newer or broken server).'),
+    ('LOBBY_TOO_FAST', 'More lobby requests in one second than LobbyConnection.MaxRequestsPerSecond: the lobby would close at 20 (4429).'),
 ]
 
 

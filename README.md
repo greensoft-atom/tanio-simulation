@@ -85,9 +85,9 @@ steps in `docs/backend/architecture.md` §7); ✔ = built:
 |---|---|
 | 7a ✔ | the design: .NET Standard 2.0, no packages, generated REST types, `UnityWebRequest` in the game, our own socket wrapper |
 | 7b ✔ | JSON and the REST client with every call |
-| 7c | the game protocol |
-| 7d | the game connection |
-| 7e | the lobby socket |
+| 7c ✔ | the game protocol: every message, the packet reader and writer, tested against the protocol vectors |
+| 7d ✔ | the game connection and the step clock |
+| 7e ✔ | the lobby socket |
 | 7f | the Unity files and the example |
 
 ## Dev quick start on the dev server (fully offline)

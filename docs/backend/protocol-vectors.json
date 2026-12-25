@@ -60,6 +60,7 @@
     {"name":"SelfVolley","type":"0x54","fields":{"seq":258,"firstBulletId":500,"x":800,"z":-208,"aim":16384,"speed":5888},"hex":"54 0C 02 01 F4 01 20 03 30 FF 00 40 00 17"},
     {"name":"TankEnter","type":"0x58","fields":{"tanks":[{"id":9,"x":1280,"z":-640,"aim":64,"classId":9,"level":15,"health":255,"flags":1},{"id":12,"x":-11552,"z":12736,"aim":200,"classId":13,"level":70,"health":1,"flags":2}]},"hex":"58 17 02 0A 09 00 05 80 FD 40 09 0F FF 01 0A 0C E0 D2 C0 31 C8 0D 46 01 02"},
     {"name":"TankUpdate","type":"0x59","fields":{"tanks":[{"id":9,"dx":12,"dz":-5,"aim":66,"level":16,"mask":21},{"id":12,"x":-9600,"z":12176,"health":128,"flags":0,"mask":74}]},"hex":"59 0F 02 09 15 0C FB 42 10 0C 4A 80 DA 90 2F 80 00"},
+    {"name":"TankUpdate every field","type":"0x59","fields":{"tanks":[{"id":5,"x":-1312,"z":2128,"aim":200,"health":77,"level":31,"classId":14,"flags":6,"mask":126},{"id":6,"dx":-3,"dz":7,"aim":17,"health":250,"level":45,"classId":22,"flags":5,"mask":125}]},"hex":"59 15 02 05 7E E0 FA 50 08 C8 4D 1F 0E 06 06 7D FD 07 11 FA 2D 16 05"},
     {"name":"TankLeave","type":"0x5A","fields":{"ids":[9,12]},"hex":"5A 03 02 09 0C"},
     {"name":"Drones","type":"0x5B","fields":{"tankId":12,"alive":5,"speed":2560,"places":[{"dx":36,"dz":0},{"dx":-18,"dz":31}]},"hex":"5B 0A 0C 05 00 00 0A 02 24 00 EE 1F"},
     {"name":"Drones change","type":"0x5B","fields":{"tankId":12,"alive":4,"speed":2560,"places":[]},"hex":"5B 06 0C 04 00 00 0A 00"},

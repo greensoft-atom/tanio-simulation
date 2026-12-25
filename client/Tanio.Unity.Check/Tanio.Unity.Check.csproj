@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiles client/unity/*.cs against stubs of the Unity 2019.4 API (UnityStubs.cs), as Unity would: C# 7.3, .NET Standard 2.0.
+       Only a check on the dev server: Unity uses its own UnityEngine, never these stubs (csharp-client.md §7). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Tanio.Unity.Check</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="UnityStubs.cs" />
+    <Compile Include="../unity/*.cs" />
+    <ProjectReference Include="../Tanio.Client/Tanio.Client.csproj" />
+  </ItemGroup>
+</Project>

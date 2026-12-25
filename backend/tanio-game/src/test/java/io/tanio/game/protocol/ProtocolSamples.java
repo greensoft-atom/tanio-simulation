@@ -198,6 +198,10 @@ final class ProtocolSamples {
         samples.put("TankUpdate", new TankUpdate(asList(
                 new TankChange(9, 12, -5, null, null, 66, null, 16, null, null),
                 new TankChange(12, null, null, Values.pos(-150), Values.pos(190.25), null, 128, null, null, 0))));
+        // every field once, all values different: so the order of the fields is fixed by the bytes (bits 1-6, then 0 and 2-6)
+        samples.put("TankUpdate every field", new TankUpdate(asList(
+                new TankChange(5, null, null, Values.pos(-20.5), Values.pos(33.25), 200, 77, 31, 14, 6),
+                new TankChange(6, -3, 7, null, null, 17, 250, 45, 22, 5))));
         samples.put("TankLeave", new TankLeave(asList(9, 12)));
         samples.put("Drones", new Drones(12, 0b101, Values.speed16(10), asList(
                 new DronePlace(Values.droneOffset(9), 0), new DronePlace(Values.droneOffset(-4.5), Values.droneOffset(7.79)))));

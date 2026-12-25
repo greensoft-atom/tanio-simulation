@@ -27,12 +27,17 @@ namespace Tanio.Client.Json
         readonly bool[] first = new bool[MaxDepth + 1];
         int at;
         int depth;
+        string lastName;
+        int valueAt = -1;
 
         public JsonReader(string text)
         {
             if (text == null) throw new ArgumentNullException("text");
             this.text = text;
         }
+
+        /// <summary>Tests: hears the name of every property that is skipped, a field this client doesn't know.</summary>
+        internal Action<string> SkippedProperty { get; set; }
 
         /// <summary>Reads one whole text with <paramref name="read"/>; text after the value is an error.</summary>
         public static T Parse<T>(string text, Func<JsonReader, T> read)
@@ -101,6 +106,9 @@ namespace Tanio.Client.Json
             name = ReadStringToken();
             SkipSpace();
             Expect(':');
+            SkipSpace();
+            lastName = name;
+            valueAt = at;
             return true;
         }
 
@@ -251,6 +259,16 @@ namespace Tanio.Client.Json
         /// <summary>Reads over the next value, whatever it is.</summary>
         public void Skip()
         {
+            if (SkippedProperty != null)
+            {
+                SkipSpace();
+                if (at == valueAt) SkippedProperty(lastName);
+            }
+            SkipValue();
+        }
+
+        void SkipValue()
+        {
             switch (Peek())
             {
                 case JsonKind.Null: Word("null"); break;
@@ -259,12 +277,12 @@ namespace Tanio.Client.Json
                 case JsonKind.String: ReadStringToken(); break;
                 case JsonKind.Array:
                     BeginArray();
-                    while (NextItem()) Skip();
+                    while (NextItem()) SkipValue();
                     break;
                 case JsonKind.Object:
                     BeginObject();
                     string name;
-                    while (NextProperty(out name)) Skip();
+                    while (NextProperty(out name)) SkipValue();
                     break;
             }
         }

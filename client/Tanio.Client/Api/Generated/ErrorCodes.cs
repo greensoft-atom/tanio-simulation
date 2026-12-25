@@ -341,6 +341,8 @@ namespace Tanio.Client.Api
 
         /// <summary>The answer was not the JSON that this client expected (a newer or broken server).</summary>
         public const string BAD_ANSWER = "BAD_ANSWER";
+        /// <summary>More lobby requests in one second than LobbyConnection.MaxRequestsPerSecond: the lobby would close at 20 (4429).</summary>
+        public const string LOBBY_TOO_FAST = "LOBBY_TOO_FAST";
 
         /// <summary>The code of an answer that isn't our JSON, as nginx's own 502 page: HTTP_502.</summary>
         public static string Http(int status)
