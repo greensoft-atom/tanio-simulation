@@ -190,7 +190,7 @@ this list is the short way, with checks.
   ✘ `Access denied for user`: the password is wrong. A backslash in it must be written twice: `\\`.
 - [ ] **12. The databases.** Run `2 db reset all`.
   ✔ Four lines: `tanio_identity: created with 9 tables`, and the same for `tanio_player` (34), `tanio_ranking` (13) and
-  `tanio_social` (38).
+  `tanio_social` (38). They come one by one, as each database is done; this can take a few minutes, so wait for all four.
 - [ ] **13. Check them.** Run `3 db check all`. ✔ Four lines that end with `: OK, the same as schema.sql`.
 
 `backend\local\` stays on your PC and never goes into Git: it holds your password and your login keys.
