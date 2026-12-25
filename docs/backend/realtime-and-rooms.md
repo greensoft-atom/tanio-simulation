@@ -338,7 +338,9 @@ result, so exp and gems are never lost (`client-code-flows.md` §12, rule 3).
   the time.
 - If the game-server is killed, the files are still there and are sent at the next start. Only lives that were running at that moment
   are lost; that's why deploys drain (§4).
-- A line that can't be read (the process stopped in the middle of writing) is skipped with an ERROR log.
+- A line that can't be read (the process stopped in the middle of writing: broken JSON or broken UTF-8) is skipped with an ERROR
+  log; the other lines of the file are sent (step 6b). While old files are sent (ranking was down), the new results are written to
+  disk after each file, so a catch-up of hours keeps nothing only in memory.
 - If a file can't be written (disk full), its results stay in memory and are written first in the next second (D128).
 - The status (§11) shows the files waiting and the age of the oldest one. Older than 5 minutes → an ERROR in the log every minute.
 - A refused result is a bug, for example a new mode that ranking doesn't know yet. It's never deleted: after the fix, the admin moves

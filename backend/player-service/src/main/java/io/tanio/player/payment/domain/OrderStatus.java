@@ -14,7 +14,7 @@ public enum OrderStatus {
     REVIEW,
     /** The money went back to the player, and the gems were taken back. */
     REVERSED,
-    /** An admin closed an order in REVIEW without gems. */
+    /** Closed without gems: an admin refused an order in REVIEW, or the money went back before any gems were given. */
     REFUSED;
 
     /** A payment that arrives for an order in this status gives the gems. Also late: the player has paid. */

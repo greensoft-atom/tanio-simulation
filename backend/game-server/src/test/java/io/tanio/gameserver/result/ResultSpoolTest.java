@@ -8,7 +8,9 @@ import io.tanio.game.result.LifeIds;
 import io.tanio.game.result.LifeResult;
 import io.tanio.gameserver.config.GameJson;
 import io.tanio.gameserver.room.TestClock;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -125,6 +127,68 @@ class ResultSpoolTest {
         assertThat(spoolFiles()).isEmpty();
     }
 
+    /** A write cut in the middle of a Korean nickname (step 6b): only that line is skipped, not the whole node's results. */
+    @Test
+    void aLineThatIsNotUtf8IsSkippedAndTheRestIsSent() throws IOException {
+        List<LifeResult> good = results(2);
+        byte[] korean = "{\"lifeId\":\"x\",\"nickname\":\"탱크".getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.write(JSON.writeValueAsBytes(good.get(0)));
+        bytes.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        bytes.write(korean, 0, korean.length - 1);
+        bytes.write('\n');
+        bytes.write(JSON.writeValueAsBytes(good.get(1)));
+        Files.write(dir.resolve("results-20261222T095900.000Z-000.jsonl"), bytes.toByteArray());
+        ResultSpool spool = spool();
+
+        spool.runOnce();
+
+        assertThat(ranking.lifeIds).containsExactlyElementsOf(ids(good));
+        assertThat(spoolFiles()).isEmpty();
+        assertThat(ResultSpool.lines("a\n\nb\n".getBytes(StandardCharsets.UTF_8))).hasSize(3);
+    }
+
+    /** A catch-up of many files (step 6b): the results of lives that end meanwhile are on disk after each file. */
+    @Test
+    void whileOldFilesAreSentTheNewResultsGoToDiskAfterEachFile() throws IOException {
+        ResultSpool spool = spool();
+        List<LifeResult> old = results(3);
+        for (LifeResult r : old) {
+            spool.add(r);
+            spool.flush();
+        }
+        LifeResult late = results(1).get(0);
+        List<Boolean> lateOnDisk = new ArrayList<>();
+        ranking.onSend = () -> {
+            if (ranking.calls == 1) {
+                spool.add(late);
+            } else {
+                lateOnDisk.add(onDisk(late));
+            }
+        };
+
+        spool.runOnce();
+
+        assertThat(lateOnDisk).as("while the 2nd and 3rd old files are sent").containsExactly(true, true);
+        assertThat(ranking.lifeIds).containsExactlyElementsOf(ids(old));
+        spool.runOnce();
+        assertThat(ranking.lifeIds).hasSize(4).contains(late.getLifeId().toString());
+        assertThat(spoolFiles()).isEmpty();
+    }
+
+    private boolean onDisk(LifeResult result) {
+        try {
+            for (Path file : spoolFiles()) {
+                if (new String(Files.readAllBytes(file), StandardCharsets.UTF_8).contains(result.getLifeId().toString())) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     @Test
     void aTmpFileOfAStoppedProcessIsSentAfterTheStart() throws IOException {
         List<LifeResult> left = results(2);
@@ -228,6 +292,8 @@ class ResultSpoolTest {
         /** The next calls that refuse the whole body (like 400 or 413). */
         int rejectCalls;
         int calls;
+        /** Runs at each call, after it was counted. */
+        Runnable onSend = () -> { };
         final List<String> lifeIds = new ArrayList<>();
         final List<Integer> sizes = new ArrayList<>();
         final Set<String> refuse = new HashSet<>();
@@ -235,6 +301,7 @@ class ResultSpoolTest {
         @Override
         public Answer send(byte[] body) throws IOException, RejectedException {
             calls++;
+            onSend.run();
             if (down) {
                 throw new IOException("connection refused");
             }

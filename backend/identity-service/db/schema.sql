@@ -33,7 +33,7 @@ CREATE TABLE auth_session (
   rotated_at      DATETIME(3) NOT NULL,
   expires_at      DATETIME(3) NOT NULL,                    -- 30 days after the last use
   revoked_at      DATETIME(3) NULL,
-  revoke_reason   VARCHAR(24) COLLATE ascii_bin NULL,      -- LOGOUT, PASSWORD, BAN, REUSE, ADMIN, USER (ended in the list of devices)
+  revoke_reason   VARCHAR(24) COLLATE ascii_bin NULL,      -- LOGOUT, PASSWORD, BAN, REUSE, ADMIN, USER (ended in the list of devices), TOO_MANY
   client_version  VARCHAR(20) COLLATE ascii_bin NOT NULL,
   device          VARCHAR(100) NULL,
   ip              VARCHAR(45) COLLATE ascii_bin NOT NULL,

@@ -30,3 +30,4 @@ tanio.auth:
   max-failed-logins: 10         # then the account is locked for lock-time
   max-failed-logins-per-ip: 50  # many phones can share one IP, so this is higher
   lock-time: 15m
+  max-sessions: 20              # devices per account; a new login ends the oldest one

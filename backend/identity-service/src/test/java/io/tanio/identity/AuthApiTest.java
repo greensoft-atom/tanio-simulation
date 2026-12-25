@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.tanio.test.Answer;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -21,6 +23,50 @@ class AuthApiTest extends ApiTest {
                 .isEqualTo("AUTH_USERNAME_TAKEN");
         assertThat(login(user.getName(), "wrong-password").errorCode()).isEqualTo("AUTH_WRONG_LOGIN");
         assertThat(login("no_such_user", PASSWORD).errorCode()).isEqualTo("AUTH_WRONG_LOGIN");
+    }
+
+    @Test
+    void theNameIsReadInLowerCaseAndOtherLettersAreAWrongLogin() throws Exception {
+        User user = newUser();
+        assertThat(login(user.getName().toUpperCase(Locale.ROOT), PASSWORD).getStatus()).isEqualTo(200);
+        assertThat(login("t\u00e4nk_hero", PASSWORD).errorCode()).as("not an error of MySQL").isEqualTo("AUTH_WRONG_LOGIN");
+        assertThat(login("~" + user.getId(), PASSWORD).errorCode()).as("the name of a deleted account").isEqualTo("AUTH_WRONG_LOGIN");
+        Instant before = clock.instant().minusSeconds(5);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM login_history"
+                + " WHERE account_id IS NULL AND result = 'UNKNOWN_USER' AND created_at >= ?", Integer.class, before))
+                .as("both count for the limit of the IP").isGreaterThanOrEqualTo(2);
+    }
+
+    @Test
+    void aLockedAccountIsntCheckedAndItsTriesCountForTheIp() throws Exception {
+        clock.goForward(Duration.ofMinutes(16)); // the wrong logins of the other tests are over
+        try {
+            User user = newUser();
+            for (int i = 0; i < 10; i++) {
+                assertThat(login(user.getName(), "wrong-" + i).errorCode()).isEqualTo("AUTH_WRONG_LOGIN");
+            }
+            for (int i = 0; i < 40; i++) {
+                assertThat(login(user.getName(), PASSWORD).errorCode()).isEqualTo("AUTH_LOCKED");
+            }
+            assertThat(register("ip_" + user.getId()).getStatus()).isEqualTo(201);
+            assertThat(login("ip_" + user.getId(), PASSWORD).errorCode()).as("the 51st try from this IP")
+                    .isEqualTo("AUTH_TOO_MANY_ATTEMPTS");
+        } finally {
+            clock.goForward(Duration.ofMinutes(16));
+        }
+    }
+
+    @Test
+    void aNewLoginEndsTheOldestOfTwentyDevices() throws Exception {
+        User first = newUser();
+        for (int i = 0; i < 19; i++) {
+            login(first.getId(), first.getName());
+        }
+        assertThat(revokeReasons(first)).containsOnlyNulls().hasSize(20);
+        User last = login(first.getId(), first.getName());
+        assertThat(revokeReasons(first)).containsOnlyOnce("TOO_MANY").hasSize(21);
+        assertThat(refresh(first.getRefreshToken()).errorCode()).as("the oldest one").isEqualTo("AUTH_REFRESH_INVALID");
+        assertThat(refresh(last.getRefreshToken()).getStatus()).isEqualTo(200);
     }
 
     /** Somebody changes the table and forgets the Java class: that's not "username taken", and the log says what it is. */

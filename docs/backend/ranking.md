@@ -208,7 +208,7 @@ transaction, the player locked first:
 | Player | `GET /api/v1/me/stats` · `GET /api/v1/players/{id}/stats` | §4 |
 | Player | `GET /api/v1/me/matches?cursor=&limit=` | own lives of the last 35 days, newest first: mode, start, end, score, kills, bot kills, shapes, gems, active seconds, highest level, reason. The cursor is the end of the last life on the page (ms); two lives of one account don't end in the same ms (D134). Without the empty final lives of matches |
 | Player | `GET /api/v1/me/match-results?cursor=&limit=` | own matches of the last 35 days, newest first (§11) |
-| Admin | `GET /api/v1/admin/ranking/players/{id}/results?cursor=` | the lives with node, room, killer, match id, the items used and arrival time; empty final lives too |
+| Admin | `GET /api/v1/admin/ranking/players/{id}/results?cursor=` | the lives with node, room, killer, match id, the items used and arrival time; empty final lives too. An empty final life ends in the same ms as the life before it (a tank killed in the last tick, a player who left during a fight), so at a page boundary one of the two can be missing; the match (`/matches/{matchId}`) shows every player (step 6b) |
 | Admin | `GET /api/v1/admin/ranking/players/{id}/match-results?cursor=` | the player's matches, as the player sees them |
 | Admin | `GET /api/v1/admin/ranking/matches/{matchId}` | one match: node, room, start, end, reason, winner, counted, arrival, and every player (team, guild, won, qualified, score, kills, seconds; in a Guild Clash its side's place and points). 400 `VALIDATION_FAILED` for a broken id, 404 `MATCH_NOT_FOUND` |
 | Admin | `POST /api/v1/admin/ranking/players/{id}/clear-boards` | `{reason}`: deletes the player's board entries of all periods |

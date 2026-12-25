@@ -72,7 +72,7 @@ booked in one transaction: lock the player, read the order, change it, gems and 
 | `FAILED` | the payment API says it failed. A later payment still counts | no |
 | `EXPIRED` | nothing came within 30 min. A later payment still counts | no |
 | `REVIEW` | paid, but another amount or currency than the price. An admin decides (`administration.md` §4.3) | no |
-| `REFUSED` | an admin closed a `REVIEW` order. The money goes back in the payment system | no |
+| `REFUSED` | an admin closed a `REVIEW` order (the money goes back in the payment system), or a refund came before any gems | no |
 | `REVERSED` | refunded: the money went back, and the gems were taken back | taken back |
 
 **What a message of the payment API changes** (the outcome is stored with the message in `payment_event`):
@@ -85,8 +85,9 @@ booked in one transaction: lock the player, read the order, change it, gems and 
 | PAID with another payment id | `PAID`, `REVIEW`, `REFUSED`, `REVERSED` | `PAID_TWICE`: nothing. An admin pays the second payment back |
 | PAID with a payment id that paid another order | `CREATED`, `FAILED`, `EXPIRED` | `TX_ID_USED`: nothing |
 | FAILED | `CREATED` · other | `FAILED` · `IGNORED` |
-| REFUNDED of the payment that paid it | `PAID` · `REVERSED` | `REVERSED`: gems taken back · `ALREADY_DONE` |
-| REFUNDED of another payment, or of an order without gems | any | `IGNORED` |
+| REFUNDED of the payment that paid it | `PAID` · `REVERSED`, `REFUSED` | `REVERSED`: gems taken back · `ALREADY_DONE` |
+| REFUNDED before any gems | `CREATED`, `FAILED`, `EXPIRED`; `REVIEW` of this payment | `CLOSED_BY_REFUND`: order `REFUSED` for good (D189) |
+| REFUNDED of another payment | `PAID`, `REVIEW`, `REFUSED`, `REVERSED` | `IGNORED` |
 | anything | there's no such order | `UNKNOWN_ORDER`, stored without an order |
 
 `PAID_TWICE`, `TX_ID_USED` and `UNKNOWN_ORDER` are errors in the log and are counted by the nightly check (`database.md` §11).

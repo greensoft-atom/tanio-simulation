@@ -52,6 +52,9 @@ class AdminApiTest extends ApiTest {
         assertThat(get("/admin/identity/accounts?username=" + first.getName(), admin.getAccessToken()).text("items.0.username")).startsWith(first.getName());
         assertThat(get("/admin/identity/accounts?username=u%25r", admin.getAccessToken()).getBody().get("items")).as("% is no wildcard").isEmpty();
         assertThat(get("/admin/identity/accounts?username=userx", admin.getAccessToken()).getBody().get("items")).as("_ is no wildcard").isEmpty();
+        Answer other = get("/admin/identity/accounts?username=t%C3%A4nk", admin.getAccessToken());
+        assertThat(other.getStatus()).as("not an error of MySQL").isEqualTo(200);
+        assertThat(other.getBody().get("items")).isEmpty();
         assertThat(get("/admin/identity/accounts?status=NOTHING", admin.getAccessToken()).errorCode()).isEqualTo("VALIDATION_FAILED");
         assertThat(get("/admin/identity/accounts/999999999", admin.getAccessToken()).errorCode()).isEqualTo("ACCOUNT_NOT_FOUND");
         assertThat(get(account(first), admin.getAccessToken()).getBody().toString()).doesNotContain("$2a$").contains("\"result\":\"OK\"");
@@ -100,6 +103,23 @@ class AdminApiTest extends ApiTest {
         assertThat(accounts.endExpiredBans()).isEqualTo(1);
         assertThat(login(player.getName(), PASSWORD).getStatus()).isEqualTo(200);
         assertThat(get(account(player), login(admin.getId(), admin.getName()).getAccessToken()).getBody().at("/bans/0/liftedBy").isNull()).isTrue();
+    }
+
+    @Test
+    void aBannedPlayerCantChangeThePasswordButCanDeleteTheAccount() throws Exception {
+        User admin = newAdmin();
+        User player = newUser();
+        String until = clock.instant().plus(Duration.ofHours(2)).toString();
+        String ban = "{'reason': 'ticket 1235', 'until': '" + until + "'}";
+        assertThat(post(account(player) + "/ban", admin.getAccessToken(), ban).getStatus()).isEqualTo(200);
+        String change = "{'oldPassword': '" + PASSWORD + "', 'newPassword': 'new-secret-1'}";
+        assertThat(post("/auth/password", player.getAccessToken(), change).errorCode()).isEqualTo("AUTH_BANNED");
+        assertThat(post("/auth/account/delete", player.getAccessToken(), "{'password': '" + PASSWORD + "'}").getStatus()).isEqualTo(204);
+        clock.goForward(Duration.ofHours(2));
+        accounts.endExpiredBans();
+        assertThat(db.queryForObject("SELECT status FROM account WHERE id = ?", String.class, player.getId())).isEqualTo("DELETED");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM ban WHERE account_id = ? AND lifted_at IS NULL", Integer.class, player.getId()))
+                .as("so the job doesn't find it every time").isZero();
     }
 
     @Test

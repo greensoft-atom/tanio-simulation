@@ -230,6 +230,8 @@ class ShopApiTest extends ApiTest {
         assertThat(wallet(account)).isEqualTo("[500, 40]");
         assertThat(player("exp", account)).isEqualTo(600);
         assertThat(player("vip_points", account)).as("only what was spent").isEqualTo(600);
+        assertThat(db.queryForObject("SELECT exp_boxes FROM player_daily WHERE account_id = ?", Integer.class, account))
+                .as("the box inside counts for the daily limit").isEqualTo(1);
         db.update("UPDATE wallet SET balance = 100 WHERE account_id = ?", account);
         assertThat(post(account, "/shop/purchase", body(offer, "RED", 60)).errorCode()).as("the skin is owned").isEqualTo("SHOP_ALREADY_OWNED");
         assertThat(wallet(account)).isEqualTo("[100, 100]");

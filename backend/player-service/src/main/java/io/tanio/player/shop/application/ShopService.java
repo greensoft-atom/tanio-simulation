@@ -75,8 +75,11 @@ public class ShopService {
             throw refused("SHOP_LIMIT_REACHED", "This offer can be bought only " + limit + " times");
         }
         rewards.check(player, contents);
-        if (item.getCategory() == ItemCategory.EXP_BOX) {
-            expBoxes.buy(player, offer.getQuantity());
+        int boxes = contents.getItems().stream() // also the exp boxes inside a package count for the daily limit
+                .filter(it -> all.find(it.getCode()).filter(i -> i.getCategory() == ItemCategory.EXP_BOX).isPresent())
+                .mapToInt(Reward.Item::getQty).sum();
+        if (boxes > 0) {
+            expBoxes.buy(player, boxes);
         }
         Long price = offer.priceIn(currency);
         if (price == null) {

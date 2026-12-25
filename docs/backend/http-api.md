@@ -24,7 +24,8 @@ service (`services.md` §2). Every service is Spring Boot + Spring MVC (D25).
   409 `SHOP_PRICE_CHANGED` and nothing is paid. Then load the page again.
 - Integers for currency. ISO-8601 UTC times. Cursor pagination (`limit`, `cursor`).
 - Unity 2019 can use either `JsonUtility` or Newtonsoft JSON. Payloads avoid top-level arrays.
-- Rate limits: nginx `limit_req` per IP (stricter on `/auth/**`) and per account in services.
+- Rate limits: nginx `limit_req` per IP (stricter on `/auth/**`). Per account in the services only where it matters: the lock after
+  wrong passwords, 20 devices, 5 open orders, the chat (`lobby.md`).
 - An OpenAPI/Swagger UI per service on dev (springdoc) is the contract for the client team.
 
 ## Implemented so far
@@ -66,7 +67,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `NICKNAME_FULL`, `BIRTHDAY_ALREADY_SET` | 409 | 10,000 players have this name already · the birthday can be set only once |
 | `PAYMENT_BAD_SIGNATURE` | 401 | only the payment callback: wrong signature, or the timestamp is more than 5 min away |
 | `AUTH_LOCKED` | 423 | 10 wrong passwords within 15 min; locked for 15 min |
-| `AUTH_TOO_MANY_ATTEMPTS` | 429 | 50 wrong logins from one IP within 15 min |
+| `AUTH_TOO_MANY_ATTEMPTS` | 429 | 50 wrong logins from one IP within 15 min; a try on a locked account counts too |
 | `FEATURE_NOT_FOUND` | 404 | the features are 0–7 |
 | `FEATURE_MAX_LEVEL` | 409 | this feature has level 10 already |
 | `FEATURE_GRADE_TOO_LOW` | 409 | the next level opens at a higher grade |
@@ -190,10 +191,10 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | Method & path | Purpose |
 |---|---|
 | `POST /auth/register` | `{username, password}`. Username: 4–20 characters `[a-z0-9_]`, unique. Password: 8–64 characters and at most 72 bytes in UTF-8 (BCrypt ignores the rest; a Korean character has 3 bytes). Stored as BCrypt (cost 10). Answer 201 `{accountId}`; then log in. The nickname is chosen later with `PUT /me/nickname` |
-| `POST /auth/login` | `{username, password, clientVersion, deviceInfo}` → `{accessToken, refreshToken, expiresIn, accountId}`; records `login_history`; locks the account for 15 min after 10 failures within 15 min. An IP is blocked after 50 failures, because many phones can share one IP |
+| `POST /auth/login` | `{username, password, clientVersion, deviceInfo}` → `{accessToken, refreshToken, expiresIn, accountId}`; records `login_history`; locks the account for 15 min after 10 failures within 15 min. An IP is blocked after 50 failures, because many phones can share one IP. The username is read in lower case; another name than `[a-z0-9_]{4,20}` is a wrong login. A locked account answers `AUTH_LOCKED` without checking the password. At most 20 devices: a new login ends the oldest one |
 | `POST /auth/refresh` | `{refreshToken, clientVersion?}` → new pair, the same answer as login. Send `clientVersion` after an update of the game. Rules for the client below |
 | `POST /auth/logout` | revoke the current session → 204. Then the client forgets both tokens |
-| `POST /auth/password` | `{oldPassword, newPassword}` → 204; revokes the other sessions |
+| `POST /auth/password` | `{oldPassword, newPassword}` → 204; revokes the other sessions. Not while banned (`AUTH_BANNED`) |
 | `GET /auth/sessions` | `{currentSessionId, sessions: [{id, device, clientVersion, ip, createdAt, lastUsedAt}]}`: the devices where the player is logged in |
 | `DELETE /auth/sessions/{sid}` | log out one device, for example a lost phone → 204 |
 | `GET /auth/login-history?cursor=&limit=` | the own logins of 90 days, newest first: `{items: [{at, result, ip, clientVersion}], nextCursor}`. Also the wrong passwords |

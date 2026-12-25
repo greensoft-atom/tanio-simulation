@@ -12,6 +12,8 @@ public enum PaymentOutcome {
     FAILED,
     /** Order REVERSED, gems taken back. */
     REVERSED,
+    /** Order REFUSED: the money went back before any gems were given. A later "paid" of this payment gives nothing. */
+    CLOSED_BY_REFUND,
     /** The message doesn't fit the status of the order, for example "failed" for a paid order. Nothing changed. */
     IGNORED,
     /** An admin must look: there's no such order. */

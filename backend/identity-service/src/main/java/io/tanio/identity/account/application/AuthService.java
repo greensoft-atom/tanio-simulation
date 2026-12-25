@@ -14,6 +14,8 @@ import io.tanio.identity.config.AuthProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,7 +28,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class AuthService {
 
-    private static final EnumSet<LoginResult> WRONG_LOGIN = EnumSet.of(LoginResult.BAD_PASSWORD, LoginResult.UNKNOWN_USER);
+    /** Count for the limit per IP. A try on a locked account counts too, so a locked account isn't a free target. */
+    private static final EnumSet<LoginResult> WRONG_LOGIN =
+            EnumSet.of(LoginResult.BAD_PASSWORD, LoginResult.UNKNOWN_USER, LoginResult.LOCKED);
+    /** What a username can be (RegisterRequest). Anything else isn't asked in the database: a name with other letters fails there. */
+    private static final Pattern USERNAME = Pattern.compile("[a-z0-9_]{4,20}");
 
     private final AccountRepository accounts;
     private final LoginHistoryRepository history;
@@ -85,9 +91,12 @@ public class AuthService {
                 >= properties.getMaxFailedLoginsPerIp()) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AUTH_TOO_MANY_ATTEMPTS", "Too many wrong logins. Try again later");
         }
-        Account account = accounts.findByUsername(username).orElse(null);
-        // An unknown name takes as long as a wrong password, so nobody can find out which names exist.
-        boolean passwordOk = passwords.matches(password, account == null ? hashForUnknownUser : account.getPasswordHash());
+        String name = username.toLowerCase(Locale.ROOT); // a phone may write the first letter big
+        Account account = USERNAME.matcher(name).matches() ? accounts.findByUsername(name).orElse(null) : null;
+        // An unknown name takes as long as a wrong password, so nobody can find out which names exist. A locked account
+        // says so anyway, so its password isn't checked: no slow BCrypt for an account that can't log in now.
+        boolean locked = account != null && account.isLocked(now);
+        boolean passwordOk = !locked && passwords.matches(password, account == null ? hashForUnknownUser : account.getPasswordHash());
 
         LoginRecorder.Outcome outcome = transactions.run(
                 () -> recorder.record(account == null ? null : account.getId(), passwordOk, client, now));
@@ -108,7 +117,9 @@ public class AuthService {
 
     /** All other devices are logged out, this one stays logged in. */
     public void changePassword(Long accountId, Long sessionId, String oldPassword, String newPassword) {
-        String stored = accounts.findById(accountId).orElseThrow(IllegalStateException::new).getPasswordHash();
+        Account account = accounts.findById(accountId).orElseThrow(IllegalStateException::new);
+        checkResult(OwnAccountChanges.Result.of(account, clock.instant())); // again under the lock; here it saves the BCrypt
+        String stored = account.getPasswordHash();
         String newHash = passwords.matches(oldPassword, stored) ? passwords.encode(newPassword) : null;
         checkResult(transactions.run(() -> ownChanges.changePassword(accountId, sessionId, stored, newHash, clock.instant())));
     }
@@ -118,6 +129,9 @@ public class AuthService {
         Account account = accounts.findById(accountId).orElseThrow(IllegalStateException::new);
         if (account.isAdmin()) {
             throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_IS_ADMIN", "An admin account can only be changed on the server");
+        }
+        if (account.isLocked(clock.instant())) {
+            throw locked(); // again under the lock; here it saves the BCrypt
         }
         String stored = account.getPasswordHash();
         boolean passwordOk = passwords.matches(password, stored);
@@ -132,6 +146,9 @@ public class AuthService {
     private static void checkResult(OwnAccountChanges.Result result) {
         if (result == OwnAccountChanges.Result.LOCKED) {
             throw locked();
+        }
+        if (result == OwnAccountChanges.Result.BANNED) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_BANNED", "This account is banned");
         }
         if (result == OwnAccountChanges.Result.WRONG_PASSWORD) {
             throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_WRONG_PASSWORD", "The password is wrong");

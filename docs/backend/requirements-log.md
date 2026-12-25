@@ -524,3 +524,13 @@ Answer: all three, as one Phase 6 "launch readiness" (D187): 6a the room reserve
 whole system with its fixes, 6c the data kept and cleaned, and a launch checklist. Result: the assistant designs and builds
 Phase 6 in the way of R33 (its own decisions, a review of each step, tests, docs, commit and push) and asks only for what needs
 the owner.
+
+## R37 · 2026-12-25: go on by yourself
+
+Sent during step 6b, while the reviews of the whole system ran:
+
+```text
+go on all phases by your self
+```
+
+Answer: yes, as in R33, R35 and R36. Result: no change to the plan; the assistant goes on with 6b and 6c without waiting.

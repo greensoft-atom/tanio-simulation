@@ -373,6 +373,15 @@ public final class RoomManager {
         accountRooms.remove(accountId, room);
     }
 
+    /**
+     * A new tank of the account in the room: the index names the room again, as the end of the account's old tank in the same tick
+     * (its 30 s ran out) may have taken the entry of this join away. False: a newer Hello for another room has the account now.
+     */
+    boolean accountJoined(long accountId, Room room) {
+        Room now = accountRooms.putIfAbsent(accountId, room);
+        return now == null || now == room;
+    }
+
     void roomClosed(Room room) {
         rooms.remove(room.id(), room);
         accountRooms.values().removeIf(r -> r == room);

@@ -113,6 +113,14 @@ public class PaymentOrder {
         statusNote = shorten(note);
     }
 
+    /** The money went back before any gems were given: closed without gems, and a later "paid" of this payment changes nothing. */
+    public void closeByRefund(String txId, String note) {
+        require(status.canBePaid() || status == OrderStatus.REVIEW, "be closed by a refund");
+        status = OrderStatus.REFUSED;
+        paymentTxId = txId;
+        statusNote = shorten(note);
+    }
+
     public boolean isOver(Instant now) {
         return !now.isBefore(expiresAt);
     }

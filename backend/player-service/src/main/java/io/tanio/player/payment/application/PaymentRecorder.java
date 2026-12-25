@@ -124,17 +124,27 @@ class PaymentRecorder {
         return PaymentOutcome.FAILED;
     }
 
-    /** Only the payment that paid the order takes the gems back. If it was paid twice, the second payment may go back alone. */
+    /**
+     * Only the payment that paid the order takes the gems back. If it was paid twice, the second payment may go back alone.
+     * A refund that comes before any gems (the order is open, or in REVIEW) closes the order for good, so a late "paid"
+     * of this payment or an admin's accept can't give gems for money that went back.
+     */
     private PaymentOutcome refunded(Locked locked, PaymentResult result) {
         PaymentOrder order = locked.order;
-        if (!result.getPaymentTxId().equals(order.getPaymentTxId())) {
+        String txId = result.getPaymentTxId();
+        OrderStatus status = order.getStatus();
+        if (status.canBePaid() || status == OrderStatus.REVIEW && txId.equals(order.getPaymentTxId())) {
+            if (status.canBePaid() && orders.existsByPaymentTxId(txId)) {
+                return PaymentOutcome.TX_ID_USED;
+            }
+            order.closeByRefund(txId, "The payment API says: refunded before any gems were given");
+            return PaymentOutcome.CLOSED_BY_REFUND;
+        }
+        if (!txId.equals(order.getPaymentTxId())) {
             return PaymentOutcome.IGNORED;
         }
-        if (order.getStatus() == OrderStatus.REVERSED) {
-            return PaymentOutcome.ALREADY_DONE;
-        }
-        if (order.getStatus() != OrderStatus.PAID) {
-            return PaymentOutcome.IGNORED; // REVIEW or REFUSED: no gems were given
+        if (status == OrderStatus.REVERSED || status == OrderStatus.REFUSED) {
+            return PaymentOutcome.ALREADY_DONE; // REFUSED: no gems were given, the money goes back
         }
         order.reverse(clock.instant());
         wallets.takeBack(locked.player, order.getCurrency(), order.getGems(), WalletReason.PAYMENT_REVERSAL, order.getId().toString());

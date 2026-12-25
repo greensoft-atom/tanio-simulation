@@ -127,6 +127,7 @@ public class BoardService {
             return cached.getEntries();
         }
         List<BoardPage.Entry> list = entries(LEVEL.equals(board) ? cards.topLevels(MAX_LIMIT) : entries.top(board, mode, key, MAX_LIMIT));
+        cache.values().removeIf(old -> !now.isBefore(old.getUntil())); // the periods that are over go: a new day key comes every day
         cache.put(cacheKey, new Top(list, now.plus(CACHE_TIME)));
         return list;
     }

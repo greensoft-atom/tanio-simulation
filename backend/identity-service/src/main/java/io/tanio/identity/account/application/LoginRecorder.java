@@ -8,9 +8,11 @@ import io.tanio.identity.account.domain.ClientInfo;
 import io.tanio.identity.account.domain.LoginHistory;
 import io.tanio.identity.account.domain.LoginHistoryRepository;
 import io.tanio.identity.account.domain.LoginResult;
+import io.tanio.identity.account.domain.RevokeReason;
 import io.tanio.identity.account.domain.Role;
 import io.tanio.identity.config.AuthProperties;
 import java.time.Instant;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.Value;
@@ -60,6 +62,8 @@ class LoginRecorder {
         String secret = RefreshToken.newSecret();
         AuthSession session = sessions.save(AuthSession.start(
                 accountId, RefreshToken.hash(secret), client, now, properties.getRefreshTokenTime()));
+        List<AuthSession> active = sessions.findActive(accountId, now); // newest first, under the lock of the account
+        active.stream().skip(properties.getMaxSessions()).forEach(old -> old.revoke(RevokeReason.TOO_MANY, now));
         return new Outcome(result, accountId, account.getRole(), session.getId(), secret);
     }
 

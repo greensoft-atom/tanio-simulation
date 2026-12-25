@@ -186,6 +186,26 @@ class PaymentApiTest extends ApiTest {
     }
 
     @Test
+    void aRefundBeforeAnyGemsClosesTheOrderForGood() throws Exception {
+        long account = newPlayer(1, 0, 0);
+        long open = newOrder(account, 1);
+        String early = "tx-early-" + open;
+        assertThat(paymentCallback(paymentMessage(open, early, "REFUNDED", 199)).text("outcome")).isEqualTo("CLOSED_BY_REFUND");
+        assertThat(paymentCallback(paid(open, early, 199)).text("outcome")).as("a late 'paid' of the same payment")
+                .isEqualTo("ALREADY_DONE");
+        assertThat(paymentCallback(paymentMessage(open, early, "REFUNDED", 199)).text("outcome")).isEqualTo("ALREADY_DONE");
+        Answer closed = confirm(account, open);
+        assertThat(closed.text("order.status")).isEqualTo("REFUSED");
+        assertThat(closed.text("order.statusNote")).isEqualTo("The payment API says: refunded before any gems were given");
+
+        long review = newOrder(account, 1);
+        assertThat(paymentCallback(paid(review, "tx-" + review, 99)).text("outcome")).isEqualTo("WRONG_AMOUNT");
+        assertThat(paymentCallback(paymentMessage(review, "tx-" + review, "REFUNDED", 99)).text("outcome")).isEqualTo("CLOSED_BY_REFUND");
+        assertThat(confirm(account, review).text("order.status")).as("so an admin can't accept it any more").isEqualTo("REFUSED");
+        assertThat(wallet(account)).isEqualTo("[0, 0]");
+    }
+
+    @Test
     void anOrderIsPaidOnce() throws Exception {
         clock.goForward(Duration.ofMinutes(3)); // so the job also asks about the orders of the other tests
         for (int round = 0; round < 5; round++) {

@@ -17,6 +17,9 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -35,6 +38,8 @@ public class AccountService {
     private static final String PASSWORD_CHARACTERS = "abcdefghijkmnpqrstuvwxyz23456789";
     private static final int PASSWORD_LENGTH = 12;
     private static final Long NO_SESSION = 0L;
+    /** The letters of a username, and ~ of a deleted account (Account.delete). */
+    private static final Pattern SEARCHABLE = Pattern.compile("[a-z0-9_~]*");
 
     private final AccountRepository accounts;
     private final AuthSessionRepository sessions;
@@ -49,7 +54,12 @@ public class AccountService {
 
     /** @param username the beginning of the name, or null; status may be null too */
     public PageResponse<AccountInfo> search(String username, AccountStatus status, PageQuery page) {
-        String name = LikePattern.startingWith(username == null ? null : username.toLowerCase());
+        String typed = username == null ? null : username.toLowerCase(Locale.ROOT);
+        if (typed != null && !SEARCHABLE.matcher(typed).matches()) {
+            // No such name, and other letters would fail in MySQL against the ascii_bin column
+            return page.answer(Collections.<Account>emptyList(), AccountInfo::of, Account::getId);
+        }
+        String name = LikePattern.startingWith(typed);
         return page.answer(accounts.search(name, status, page.beforeId(), page.rows()), AccountInfo::of, Account::getId);
     }
 
@@ -122,7 +132,11 @@ public class AccountService {
         Account account = accounts.lockById(accountId).orElseThrow(AccountService::notFound);
         // Read again after the lock: an admin may have lifted the ban or made a new one in the meantime.
         Ban ban = bans.findFirstByAccountIdAndLiftedAtIsNullOrderByIdDesc(accountId).orElse(null);
-        if (!account.isBanned() || ban == null || !ban.isExpired(now)) {
+        if (ban == null || !ban.isExpired(now)) {
+            return false;
+        }
+        if (!account.isBanned()) {
+            ban.lift(null, now); // the player deleted the account while banned: close the ban, so the job doesn't find it again
             return false;
         }
         account.unban();

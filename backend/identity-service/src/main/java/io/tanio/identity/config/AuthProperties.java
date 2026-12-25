@@ -19,4 +19,6 @@ public class AuthProperties {
     private int maxFailedLogins;
     private int maxFailedLoginsPerIp;
     private Duration lockTime;
+    /** Logged in on more devices: the oldest one ends. So one account can't fill the table. */
+    private int maxSessions = 20;
 }

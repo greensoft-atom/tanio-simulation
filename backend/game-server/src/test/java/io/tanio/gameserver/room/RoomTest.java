@@ -454,6 +454,31 @@ class RoomTest {
         assertThat(c2.closeStatus).isEqualTo(-1);
     }
 
+    /**
+     * The end of the account's old tank in the tick of its new Hello (its 30 s ran out) takes the index entry that the Hello set
+     * (step 6b): the new tank sets it again, so a kick finds it; with a newer Hello for another room it leaves at once (DUPLICATE).
+     */
+    @Test
+    void aNewTankNamesItsRoomAgainWhenTheOldTankTookTheEntryAway() {
+        Room room = kit.newRoom(42L, 43L);
+        assertThat(kit.hello(new FakeConnection("new"), kit.ticket(42, room).build()).isTaken()).isTrue();
+        kit.manager.accountLeft(42, room); // as the end of the old tank does in the same tick
+        assertThat(kit.manager.roomOf(42)).isNull();
+        kit.ticks(1);
+        assertThat(kit.tankOf(room, 42)).isNotNull();
+        assertThat(kit.manager.roomOf(42)).as("one tank per account: the index knows it").isSameAs(room);
+
+        Room other = kit.newRoom(43L);
+        FakeConnection late = new FakeConnection("late");
+        assertThat(kit.hello(late, kit.ticket(43, room).build()).isTaken()).isTrue();
+        kit.manager.accountLeft(43, room);
+        assertThat(kit.manager.accountJoined(43, other)).as("a newer Hello for another room").isTrue();
+        kit.ticks(1);
+        assertThat(kit.tankOf(room, 43)).as("the older one keeps no tank").isNull();
+        assertThat(late.closeStatus).isEqualTo(Codes.Kick.DUPLICATE.closeStatus());
+        assertThat(kit.manager.roomOf(43)).isSameAs(other);
+    }
+
     // ---------------------------------------------------------------- the end of a room
 
     @Test

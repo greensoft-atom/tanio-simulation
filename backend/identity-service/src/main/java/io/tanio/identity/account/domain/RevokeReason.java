@@ -12,5 +12,7 @@ public enum RevokeReason {
     /** An admin logged the player out. */
     ADMIN,
     /** The player ended it from another device, or from this one in the list of devices. */
-    USER
+    USER,
+    /** A new login, and the account was logged in on too many devices (tanio.auth.max-sessions): the oldest one ends. */
+    TOO_MANY
 }

@@ -261,7 +261,7 @@ CREATE TABLE payment_order (
   currency      VARCHAR(4) COLLATE ascii_bin NOT NULL,   -- copied
   amount_minor  BIGINT NOT NULL,                         -- copied
   real_currency VARCHAR(3) COLLATE ascii_bin NOT NULL,   -- copied
-  status        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- CREATED, PAID, FAILED, EXPIRED, REVERSED, REVIEW (wrong amount: nothing credited, an admin looks), REFUSED
+  status        VARCHAR(16) COLLATE ascii_bin NOT NULL,  -- CREATED, PAID, FAILED, EXPIRED, REVERSED, REVIEW (wrong amount: nothing credited, an admin looks), REFUSED (no gems: an admin, or a refund before any gems)
   payment_tx_id VARCHAR(100) COLLATE ascii_bin NULL,     -- id from the payment API
   status_note   VARCHAR(255) NULL,
   created_at    DATETIME(3) NOT NULL,

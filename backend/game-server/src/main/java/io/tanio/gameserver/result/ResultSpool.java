@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -22,6 +24,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -191,6 +194,10 @@ public final class ResultSpool {
 
     // ---------------------------------------------------------------- 2 send
 
+    /**
+     * The files in their order. After each one the new results go to disk, so a long catch-up (ranking was down for hours) never
+     * keeps the results of the lives that end meanwhile only in memory.
+     */
     private void sendAll(List<Path> files) throws IOException {
         for (Path file : files) {
             if (!Files.exists(file)) {
@@ -202,6 +209,7 @@ public final class ResultSpool {
                 return;
             }
             backoffMs = 0;
+            writeNew();
         }
     }
 
@@ -210,8 +218,16 @@ public final class ResultSpool {
         List<String> lines = new ArrayList<>();
         List<String> lifeIds = new ArrayList<>();
         int lineNumber = 0;
-        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+        for (byte[] raw : lines(Files.readAllBytes(file))) {
             lineNumber++;
+            String line;
+            try {
+                line = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(raw)).toString();
+            } catch (CharacterCodingException e) {
+                log.error("Spool: line {} of {} isn't UTF-8 (a write cut off by a crash?) and is skipped", lineNumber, file.getFileName());
+                continue;
+            }
             if (line.trim().isEmpty()) {
                 continue;
             }
@@ -248,6 +264,22 @@ public final class ResultSpool {
         }
         Files.delete(file);
         return true;
+    }
+
+    /** The lines of a file as bytes, without the line ends: each is decoded alone, so one bad line costs only itself. */
+    static List<byte[]> lines(byte[] bytes) {
+        List<byte[]> lines = new ArrayList<>();
+        int start = 0;
+        for (int i = 0; i <= bytes.length; i++) {
+            if (i == bytes.length || bytes[i] == '\n') {
+                int end = i > start && bytes[i - 1] == '\r' ? i - 1 : i;
+                if (i < bytes.length || end > start) {
+                    lines.add(Arrays.copyOfRange(bytes, start, end));
+                }
+                start = i + 1;
+            }
+        }
+        return lines;
     }
 
     private void keepRefused(Path file, List<String> lines, List<String> lifeIds, ResultSender.Answer answer) throws IOException {

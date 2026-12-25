@@ -971,6 +971,7 @@ public final class Room {
             refuse(connection, Codes.Refuse.ROOM_CLOSED, "no seat in this room");
             return;
         }
+        boolean ours = manager.accountJoined(account, this);
         Tank tank = new Tank(tankId, profile(ticket));
         tank.team = team;
         giveItems(tank, ticket.getItems());
@@ -983,6 +984,9 @@ public final class Room {
         departed.remove(account);
         byTank[tankId] = p;
         log.info("Room {}: account {} joined as tank {} ({})", id, account, tankId, connection.describe());
+        if (!ours) { // one tank per account (D115): a newer Hello for another room has the account, as a moveAway would say
+            handleMoveAway(account);
+        }
     }
 
     /** A join whose hold ran out: the team with the fewest humans and held seats that has a seat left, or −1. */
