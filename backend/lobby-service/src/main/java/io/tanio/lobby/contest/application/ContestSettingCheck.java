@@ -9,7 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * contest.enabled 0 or 1; contest.close-after-minutes 0 to 1,440; contest.season-min-wars 1 to 1,000. The lobby's season.first-day
+ * contest.enabled 0 or 1; contest.close-after-minutes 0 to 1,440; contest.season-min-wars 1 to 1,000; contest.room-reserve-minutes 0
+ * to 60. The lobby's season.first-day
  * is fixed once the lobby made a season contest: its key and its days are those of the old calendar (also a cancelled one keeps
  * its key, so its season would get none).
  */
@@ -36,6 +37,8 @@ class ContestSettingCheck implements SettingCheck {
                 return value >= 0 && value <= 1_440 ? null : name + " must be 0 to 1440 minutes";
             case ContestSettings.SEASON_MIN_WARS:
                 return value >= 1 && value <= 1_000 ? null : name + " must be 1 to 1000";
+            case ContestSettings.ROOM_RESERVE:
+                return value >= 0 && value <= 60 ? null : name + " must be 0 to 60 minutes";
             default:
                 return null;
         }

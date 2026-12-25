@@ -282,7 +282,7 @@ Example: "Domination weekend: most kills by guild members, Friday to Sunday".
 | Start | in the squad tick: both squads full and ready start the guild match (`CONTEST`, the contest's rule set, stat policy and size; never rated, no treasury); from 2 min after the slot was due, both with 60 % ready. A start that fails (no room) tries again. 3 min after it was due (or after the lobby's start, if later): a side with 60 % ready wins without a match; none: both are out and the next opponent gets a bye; ready but still no room: the better seed advances |
 | Result | the winner advances; a draw goes to the better seed (instead of "the higher total score": a draw in `KILLS` has equal kills). `VOID`, `DRAIN` or `TIMEOUT`: the better seed advances; an admin may decide a slot or play it again (`replay`: due in 3 min). A guild that is gone loses its slot. A win gives 30 guild points (week and season) and 2 × guild exp as a war |
 | The end | places 1, 2, 3 (both semi-final losers), 5 (the quarter-final losers), …; prizes; a box for the roster players who played; the news post |
-| Not built | the room reserve for tournaments (the matcher holding rooms free) |
+| Room reserve | from 10 min before a game is due the lobby keeps a room free for it on the nodes that play Guild War; the other modes and the guild queues wait (step 6a, D188, below) |
 
 **As built (step 5f part 1, D186)**: up to the bracket.
 
@@ -315,7 +315,16 @@ themselves"), so a player who is away doesn't hold a place.
 | The end | when the final is decided: the places by the round of the loss, 2^(rounds − round) + 1 (a semi-final loser 3rd, a quarter-final loser 5th, …), the winner 1st; both finalists 2nd if the final had no winner. A guild that is gone has no place (`OUT`). A prize row per placed guild (§6, the box to the players who played a finished game for it), `CLOSING`, every guild free; the engine pays and finishes it, and the post `contest-<id>-end` names places 1 to 3 with their ties |
 | Players | `GET /social/contests/{id}` of a `CLOSING` or `FINISHED` tournament: `standings` are the places, `myGuild` has its place and prize |
 | Admin | `POST /contests/{id}/bracket/{round}/{slot}/decide {winnerGuildId, reason}`: a slot that isn't decided and has both guilds (`CONTEST_SLOT_WAITING`) is decided for one of them (also the final, at once); its open game is `VOID`. `…/replay {reason}`: a slot that has begun (due, playing, decided, or a final between its games; else `CONTEST_SLOT_NOT_BEGUN`) plays again from game 1, due in 3 min, its open game `VOID`, its winner out of the next slot, both guilds in the tournament again; only while the next slot waits for its first game (`CONTEST_SLOT_NEXT_BEGUN`), not for a bye (`CONTEST_SLOT_BYE`). Both answer the bracket; the admin page has both on the tournament. The cancel of a running tournament ends its open games (`VOID`, `ADMIN`): they pay nothing |
-| Not built | the room reserve for tournaments (the matcher holding rooms free) |
+
+**As built (step 6a, D188)**: the room reserve, chosen by the assistant (R33, R36).
+
+| Part | As built |
+|---|---|
+| Count | the engine's last step in every run (every 30 s): the slots of `RUNNING` tournaments that are `WAITING` or `DUE` and due within `contest.room-reserve-minutes` (10; 0 = no reserve), also a slot that waits for the winner of a game that plays (the room of a guild match closes at its end, and another mode could take its place), plus the first round of a tournament in `REGISTRATION` that starts by then (its checked-in guilds, at most `max_guilds`, minus half its bracket: the top seeds get a bye). Nothing while `mode.GUILD_WAR.enabled` is 0: no tournament game starts then |
+| Hold | in the lobby's memory (`RoomReserve`); a count holds 2 min, so a stopped engine or a lobby restart holds nothing back for long (`tanio.lobby.contests-every` must stay well below it: 30 s); the log says each change |
+| Free rooms | on the nodes that are up, open, play `GUILD_WAR`, have a worker at or below 40 ms and their I/O at most 200 ms behind: `maxRooms` minus the rooms in the status minus the rooms this lobby opened in the last 3 s that the status doesn't list yet; per game data version, as a room opens only for its version, so during a release each version keeps the reserve. A node that doesn't say its `maxRooms` (older than D135) means no known limit: nothing is held back |
+| Holding back | while the free rooms of the client's version are no more than the reserve: `/play` and `party.play` of the open modes use rooms with seats and new rooms on nodes without Guild War, else `PLAY_NO_ROOM` ("The free rooms are kept for a tournament now"); the ranked war and clash queues start only as many groups as there are free rooms above the reserve (of the version with the fewest), the other squads keep their time in the queue, and a start that the reserve held back meanwhile goes back to its queue; a challenge that starts gets `PLAY_NO_ROOM` before its match is stored. Tournament games take the held rooms. Joining a friend's room and back into an own room are never held back. Many players who ask in the same second may each open one room before the status shows it, so the free rooms can fall a little below the reserve for a moment; a tournament start then tries again 20 s later |
+| Admin | `GET /admin/lobby/online` has `roomReserve {rooms, until, freeRooms, holdingBack}` (`freeRooms` 2147483647: a node without a known limit); `PUT /admin/lobby/settings/contest.room-reserve-minutes` (0–60, change file `2026-12-25_room_reserve.sql`) |
 
 ## 6. Rewards
 
@@ -403,7 +412,7 @@ CREATED → RESERVED (room held) → PLAYING → FINISHED
 | The game-server crashes during a match | no result ever arrives. The lobby sees the restarted node in its status poll, waits 2 min for a spooled result, then sets VOID. No rating or rewards. Tournament matches are replayed at once (Phase 5 design, D186: the better seed advances, an admin may replay) |
 | The result is late (ranking was down) | it's spooled and arrives later. After 10 min past the match deadline the match is VOID; a later result doesn't change rating, treasury or bracket, but players keep their personal rewards |
 | The lobby restarts | queues and open squads are lost and reopened by the leader. Running matches go on, and scheduled matches and brackets continue from MySQL |
-| No room capacity at tournament time | avoided: the matcher stops opening new rooms in other modes when the free rooms equal the number of scheduled matches in the next 10 min (not in Phase 5, D186: a start without a room tries again) |
+| No room capacity at tournament time | avoided: the other modes open no new room on the Guild War nodes while their free rooms are no more than the tournament games due in the next 10 min (step 6a, D188); a start without a room tries again (D186) |
 
 A contest prize has a unique key `(contest_id, guild_id)`, so it's paid once.
 

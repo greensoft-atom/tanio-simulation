@@ -95,6 +95,32 @@ class SquadBookTest {
         assertThat(SquadBook.allowedGap(Duration.ofMinutes(2))).isEqualTo(Long.MAX_VALUE);
     }
 
+    /**
+     * The room reserve for tournament games (D188): the queues start only as many groups as there are rooms above it; the others wait
+     * and keep their time, and a start that the reserve held back goes back to the queue.
+     */
+    @Test
+    void theQueuesStartOnlyAsManyGroupsAsTheRoomReserveLeavesAndKeepTheirWait() {
+        queued(1, 1000, T0);
+        queued(2, 1400, T0);
+        queued(3, 1000, T0);
+        queued(4, 1400, T0);
+        queued(5, CLASH, 1000, T0);
+        queued(6, CLASH, 1000, T0);
+        queued(7, CLASH, 1000, T0);
+        for (int s = 0; s <= 200; s += 50) {
+            assertThat(book.tick(T0.plusSeconds(s), online, guildOf, OPEN, 0).getGroups()).as("no room at %d s", s).isEmpty();
+        }
+        assertThat(book.of(100).getState()).as("still queued").isEqualTo("QUEUED");
+        List<SquadBook.Group> one = book.tick(T0.plusSeconds(201), online, guildOf, OPEN, 1).getGroups();
+        assertThat(one).as("one room: the longest wait first, any gap after 2 min").hasSize(1);
+        assertThat(squads(book.failed(one.get(0), Collections.<Long>emptySet(), true))).as("held back: back to the queue")
+                .containsExactlyInAnyOrder("1:QUEUED:[100, 101, 102, 103, 104]:[100, 101, 102, 103, 104]",
+                        "2:QUEUED:[200, 201, 202, 203, 204]:[200, 201, 202, 203, 204]");
+        assertThat(groups(T0.plusSeconds(202))).as("the wait counted on; the clash of 3 after 60 s")
+                .containsExactlyInAnyOrder("1-2", "3-4", "5-6-7");
+    }
+
     @Test
     void aFailedStartSendsBackAQueuedSquadUnlessOneOfItsMembersCantPlay() {
         queued(1, 1000, T0);

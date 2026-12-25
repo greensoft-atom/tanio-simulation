@@ -7,6 +7,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -50,6 +51,23 @@ class RecentHolds {
                 for (Instant at : e.getValue()) {
                     if (now.isBefore(at.plus(KEEP))) {
                         count++;
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
+    /** The rooms of the node with a reservation of the last 3 s that its status doesn't list yet: rooms it just opened. */
+    synchronized int newRooms(int node, Set<String> listed, Instant now) {
+        int count = 0;
+        String prefix = node + "/";
+        for (Map.Entry<String, Deque<Instant>> e : holds.entrySet()) {
+            if (e.getKey().startsWith(prefix) && !listed.contains(e.getKey().substring(prefix.length()))) {
+                for (Instant at : e.getValue()) {
+                    if (now.isBefore(at.plus(KEEP))) {
+                        count++;
+                        break;
                     }
                 }
             }

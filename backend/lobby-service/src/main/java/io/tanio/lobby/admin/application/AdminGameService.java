@@ -11,6 +11,7 @@ import io.tanio.lobby.game.application.KickResult;
 import io.tanio.lobby.game.application.NodeStatus;
 import io.tanio.lobby.game.application.NodeView;
 import io.tanio.lobby.game.application.Place;
+import io.tanio.lobby.play.application.PlayService;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -22,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-/** administration.md §4.5: game-servers, players online, players per minute, kick. */
+/** administration.md §4.5: game-servers, players online with the room reserve (D188), players per minute, kick. */
 @Service
 @RequiredArgsConstructor
 public class AdminGameService {
@@ -30,6 +31,7 @@ public class AdminGameService {
     static final int MAX_CCU_DAYS = 31;
 
     private final GameNodes nodes;
+    private final PlayService play;
     private final CcuHistory ccu;
     private final AdminAudit audit;
     private final Transactions transactions;
@@ -52,7 +54,7 @@ public class AdminGameService {
             byNode.add(new OnlineInfo.NodeCount(id, view.isUp(), perNode.getOrDefault(id, 0),
                     view.isUp() && status != null ? status.getBots() : 0, view.isUp() && status != null ? status.getRooms().size() : 0));
         }
-        return new OnlineInfo(inGame.size(), waiting, byMode, byNode);
+        return new OnlineInfo(inGame.size(), waiting, byMode, byNode, play.reserveState());
     }
 
     public PlayerPlaceInfo place(long accountId) {

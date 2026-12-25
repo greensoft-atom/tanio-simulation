@@ -212,7 +212,11 @@ public class SquadService {
         book.socketClosed(accountId, now);
     }
 
-    /** Every second: the leavers, the end of the queue hours, and the groups of the queues, whose start goes to the start thread. */
+    /**
+     * Every second: the leavers, the end of the queue hours, and the groups of the queues, whose start goes to the start thread. While
+     * rooms are held for tournament games (D188) the queues start only as many groups as there are free rooms above them; tournament
+     * games still start.
+     */
     void tick(Instant now) {
         Set<Mode> open = EnumSet.noneOf(Mode.class);
         if (settings.isQueueOpen(now)) {
@@ -222,10 +226,11 @@ public class SquadService {
                 }
             }
         }
+        int queueRooms = play.reserveState().roomsForOthers(); // D188: the rooms above the reserve for tournament games
         SquadBook.Tick tick = book.tick(now, sockets::isOnline, account -> {
             GuildDirectory.Membership m = directory.of(account);
             return m == null ? 0 : m.getGuildId();
-        }, open);
+        }, open, queueRooms);
         push(tick.getOutcome());
         for (SquadBook.Group group : tick.getGroups()) {
             submit(group, null);
@@ -380,6 +385,11 @@ public class SquadService {
                 public boolean opened(long guildMatchId, GameNode node, String roomId) {
                     return matches.reserved(guildMatchId, node.getId(), roomId);
                 }
+
+                @Override
+                public boolean tournamentGame() {
+                    return game != null;
+                }
             });
         } catch (RuntimeException e) {
             if (stored[0] != 0) {
@@ -434,7 +444,8 @@ public class SquadService {
             message = "The guild match can't be started now. Try again in a few seconds";
         }
         log.info("Guild match: squads {} can't start: {} {}", squadIds(group), code, message);
-        SquadBook.Outcome back = book.failed(group, new HashSet<>(notReady), !notReady.isEmpty());
+        boolean held = "PLAY_NO_ROOM".equals(code) && play.reserveState().isHoldingBack(); // D188: they wait in their queue
+        SquadBook.Outcome back = book.failed(group, new HashSet<>(notReady), !notReady.isEmpty() || held);
         for (SquadBook.Snapshot squad : group.getSquads()) { // the reason, then the squads
             List<Long> own = new ArrayList<>(notReady);
             own.retainAll(squad.getMembers());

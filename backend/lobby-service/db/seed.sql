@@ -29,6 +29,7 @@ INSERT INTO setting (name, value, updated_at) VALUES
   ('contest.enabled',                '0',  NOW(3)),  -- 1: the lobby makes the season contest; running contests go on either way (D184)
   ('contest.close-after-minutes',    '30', NOW(3)),  -- a season closes at the latest so long after its end, open guild matches or not
   ('contest.season-min-wars',        '10', NOW(3)),  -- ranked wars in the season that a guild needs to be placed
+  ('contest.room-reserve-minutes',   '10', NOW(3)),  -- rooms are kept free for the tournament games due so far ahead; 0: none (D188)
   ('season.first-day', '"2026-12-21"', NOW(3));  -- a Monday, the value of ranking-service (D182): the admin page sets both
 
 -- 20 guild levels: exp to the next level = 1000 x level, member limit 20 + 2 per level (at most 50),

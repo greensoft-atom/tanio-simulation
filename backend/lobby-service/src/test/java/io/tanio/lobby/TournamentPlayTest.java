@@ -12,6 +12,7 @@ import io.tanio.game.ticket.TicketCodec;
 import io.tanio.lobby.game.application.GameNode;
 import io.tanio.lobby.game.application.InGameDirectory;
 import io.tanio.lobby.game.application.NodeApi;
+import io.tanio.lobby.game.application.RoomReserve;
 import io.tanio.lobby.guild.application.GuildMatches;
 import io.tanio.lobby.guild.application.GuildWarNotReady;
 import io.tanio.lobby.live.application.SquadBook;
@@ -59,6 +60,8 @@ class TournamentPlayTest extends TournamentTestBase {
     SquadService squads;
     @Autowired
     SquadBook book;
+    @Autowired
+    RoomReserve reserve;
 
     /** Guild War is on; only node 2 plays it. */
     @BeforeEach
@@ -376,6 +379,11 @@ class TournamentPlayTest extends TournamentTestBase {
                 public boolean opened(long guildMatchId, GameNode node, String roomId) {
                     return matches.reserved(guildMatchId, node.getId(), roomId);
                 }
+
+                @Override
+                public boolean tournamentGame() {
+                    return true;
+                }
             });
         } catch (ApiException e) {
             if (stored[0] != 0) {
@@ -383,6 +391,84 @@ class TournamentPlayTest extends TournamentTestBase {
             }
             throw e;
         }
+    }
+
+    /**
+     * The room reserve (D188, step 6a): 10 min before the start the checked-in guilds count, then the slots due without a room; FFA
+     * opens no new room on the Guild War node while its free rooms are no more than the reserve, the tournament games take them, and
+     * the reserve ends with the games that got their rooms, with the setting at 0, and 2 min after the engine's last count.
+     */
+    @Test
+    void theRoomReserveKeepsRoomsFreeForTheGamesOfARoundAndEndsWithThem() throws Exception {
+        List<Team> t = teams(4);
+        Instant starts = startsIn();
+        setting("contest.enabled", 1);
+        long id = tournament(clock.instant(), starts);
+        for (int i = 0; i < t.size(); i++) {
+            assertThat(register(t.get(i), id, t.get(i).members).getStatus()).isEqualTo(200);
+            ratings(t.get(i), 1600 - 100 * i);
+        }
+        at(starts.minus(Duration.ofMinutes(15)));
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).as("the start is 15 min away").isZero();
+        for (Team team : t) {
+            assertThat(checkIn(team, id).getStatus()).isEqualTo(200);
+        }
+        nodes.node(1).maxRooms = 1;
+        nodes.node(1).room("1-1", 18, 0, 10);
+        nodes.node(2).maxRooms = 3;
+        nodes.node(2).room("2-1", 18, 0, 10);
+        nodes.node(2).room("2-2", 18, 0, 10);
+        poll();
+
+        at(starts.minus(Duration.ofMinutes(10)));
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).as("4 checked in: 2 games").isEqualTo(2);
+        Answer online = get(ADMIN, "/admin/lobby/online");
+        assertThat(online.at("roomReserve.rooms").asInt()).isEqualTo(2);
+        assertThat(online.at("roomReserve.freeRooms").asInt()).as("3 rooms, 2 open").isEqualTo(1);
+        assertThat(online.at("roomReserve.holdingBack").asBoolean()).isTrue();
+        Answer held = play(player());
+        assertThat(held.errorCode()).as(held.getBody().toString()).isEqualTo("PLAY_NO_ROOM");
+        assertThat(held.text("error.message")).contains("tournament");
+
+        nodes.node(2).rooms.removeIf(r -> r.getId().equals("2-2")); // an FFA room closed: 2 free for 2 games
+        poll();
+        at(starts.minus(Duration.ofMinutes(5)));
+        assertThat(engine.run()).contains("seated 1");
+        at(starts.minus(Duration.ofMinutes(3)));
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).as("both slots due").isEqualTo(2);
+        assertThat(play.reserveState().isHoldingBack()).isTrue();
+        assertThat(start(id, 1, 0, 1, t.get(0), t.get(3)).getNode().getId()).as("a tournament game takes a held room").isEqualTo(2);
+        poll();
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).as("one game has its room").isEqualTo(1);
+        assertThat(start(id, 1, 1, 1, t.get(1), t.get(2)).getNode().getId()).isEqualTo(2);
+        poll();
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).as("the final is due in 23 min").isZero();
+        assertThat(play.reserveState().isHoldingBack()).isFalse();
+        at(starts.plus(Duration.ofMinutes(10)));
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).as("the final while its guilds play: their rooms close at the end").isEqualTo(1);
+        setting("mode.GUILD_WAR.enabled", 0);
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).as("Guild War switched off: no game starts").isZero();
+        setting("mode.GUILD_WAR.enabled", 1);
+
+        setting("contest.room-reserve-minutes", 0);
+        reserve.hold(5, clock.instant());
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).as("switched off").isZero();
+        setting("contest.room-reserve-minutes", 10);
+        reserve.hold(5, clock.instant());
+        clock.goForward(RoomReserve.KEEP);
+        assertThat(reserve.rooms(clock.instant())).as("no count for 2 min: it ends").isZero();
+
+        assertThat(cancel(id).getStatus()).isEqualTo(200);
+        engine.run();
+        assertThat(reserve.rooms(clock.instant())).isZero();
     }
 
     private static List<GuildMatches.Side> sides(Team a, Team b) {

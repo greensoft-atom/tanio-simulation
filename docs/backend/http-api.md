@@ -102,7 +102,7 @@ Everything else in this file is the plan. The exact fields are on the Swagger pa
 | `PLAY_MODE_CLOSED` | 409 | `POST /play`: an admin switched this mode off, or a guild mode: played only in guild matches (D174); a starter of an open guild match gets a ticket back into its room (D175) |
 | `PLAY_GUILD_MATCH_OVER` | 409 | `POST /play` of a guild mode: the room of your guild match takes nobody any more (its end screen, or it is gone) |
 | `PLAY_TOO_OFTEN` | 429 | `POST /play`: at most one call per 2 s |
-| `PLAY_NO_ROOM` | 503 | `POST /play`: no game-server takes players at the moment. Try again in a few seconds |
+| `PLAY_NO_ROOM` | 503 | `POST /play`: no game-server takes players at the moment, also while the free rooms are kept for a tournament (D188). Try again in a few seconds |
 | `PLAY_UNAVAILABLE` | 503 | `POST /play`: a service that the lobby needs doesn't answer (also the node of your guild match). Try again in a few seconds |
 | `PLAY_FRIEND_NOT_IN_GAME` | 409 | `POST /play` with `friendId` (Phase 3): the friend plays no game of this mode now, or isn't your friend (a block ends a friendship) |
 | `PLAY_FRIEND_ROOM_FULL` | 503 | `POST /play` with `friendId` (Phase 3): the friend's room has no seat, or its game-server is down or stopping |

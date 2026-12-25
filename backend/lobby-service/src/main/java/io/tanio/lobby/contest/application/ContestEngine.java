@@ -59,6 +59,8 @@ import org.springframework.stereotype.Service;
  * <li>prize rows, at most 200 a run, one transaction each: the treasury income (reason CONTEST), a box event per player who took
  *     part, notify CONTEST_PRIZE to the guild's members; a guild that is gone gets nothing; paid_at in both cases</li>
  * <li>a CLOSING contest without unpaid rows: FINISHED, with the news post of its places 1 to 3</li>
+ * <li>the room reserve: the rooms that the tournament games due within contest.room-reserve-minutes need, kept free by the room
+ *     choice ({@link TournamentReserve}, D188)</li>
  * </ol>
  */
 @Slf4j
@@ -80,6 +82,7 @@ public class ContestEngine {
     private final GuildsForContests guilds;
     private final Tournaments tournaments;
     private final TournamentRunner runner;
+    private final TournamentReserve reserve;
     private final GuildTreasury treasury;
     private final ContestSettings settings;
     private final Seasons seasons;
@@ -113,6 +116,7 @@ public class ContestEngine {
         step("the close", () -> count(done, "closed", closeDue(now)));
         step("the prizes", () -> count(done, "paid", pay(now)));
         step("the end", () -> count(done, "finished", finish(now)));
+        step("the room reserve", () -> reserve.count(now)); // not a change: RoomReserve logs it
         return done.isEmpty() ? "nothing to do" : String.join(", ", done);
     }
 

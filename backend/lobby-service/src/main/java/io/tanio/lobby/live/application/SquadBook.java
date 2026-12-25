@@ -261,7 +261,16 @@ public class SquadBook {
      * @param guildOf    the guild of an account now, 0 without one
      * @param openQueues the queues that are open: without the mode (switched off, or the hours are over) its squads form again
      */
-    synchronized Tick tick(Instant now, LongPredicate online, LongUnaryOperator guildOf, Set<Mode> openQueues) {
+    Tick tick(Instant now, LongPredicate online, LongUnaryOperator guildOf, Set<Mode> openQueues) {
+        return tick(now, online, guildOf, openQueues, Integer.MAX_VALUE);
+    }
+
+    /**
+     * @param queueRooms the rooms the queues may open now: the room reserve for tournament games (D188) leaves them only the free
+     *                   rooms above it. At most so many groups of the queues start; the other squads wait on with their time in the
+     *                   queue
+     */
+    synchronized Tick tick(Instant now, LongPredicate online, LongUnaryOperator guildOf, Set<Mode> openQueues, int queueRooms) {
         Outcome outcome = new Outcome();
         for (Squad squad : new ArrayList<>(squads.values())) {
             if (squad.game != null && squad.state == State.FORMING && !now.isBefore(squad.game.fewerFrom.plus(TOURNAMENT_LIMIT))) {
@@ -308,10 +317,10 @@ public class SquadBook {
         }
         List<Group> groups = new ArrayList<>();
         if (openQueues.contains(Mode.GUILD_WAR)) {
-            matchWars(queued(Mode.GUILD_WAR), now, groups);
+            matchWars(queued(Mode.GUILD_WAR), now, groups, queueRooms);
         }
         if (openQueues.contains(Mode.GUILD_CLASH)) {
-            matchClashes(queued(Mode.GUILD_CLASH), now, groups);
+            matchClashes(queued(Mode.GUILD_CLASH), now, groups, queueRooms);
         }
         matchTournamentGames(now, groups);
         return new Tick(outcome, groups);
@@ -353,8 +362,8 @@ public class SquadBook {
         return queued;
     }
 
-    private void matchWars(List<Squad> queued, Instant now, List<Group> groups) {
-        for (int i = 0; i < queued.size(); i++) {
+    private void matchWars(List<Squad> queued, Instant now, List<Group> groups, int rooms) {
+        for (int i = 0; i < queued.size() && groups.size() < rooms; i++) {
             Squad first = queued.get(i);
             if (first.state != State.QUEUED) {
                 continue;
@@ -371,13 +380,13 @@ public class SquadBook {
     }
 
     /** Groups of 4 in the order of their wait; the 3 that are left start when the first of them has waited long enough. */
-    private void matchClashes(List<Squad> queued, Instant now, List<Group> groups) {
+    private void matchClashes(List<Squad> queued, Instant now, List<Group> groups, int rooms) {
         int next = 0;
-        while (queued.size() - next >= CLASH_SQUADS) {
+        while (queued.size() - next >= CLASH_SQUADS && groups.size() < rooms) {
             groups.add(starting(Mode.GUILD_CLASH, queued.subList(next, next + CLASH_SQUADS), now));
             next += CLASH_SQUADS;
         }
-        if (queued.size() - next == CLASH_SQUADS - 1
+        if (queued.size() - next == CLASH_SQUADS - 1 && groups.size() < rooms
                 && !now.isBefore(queued.get(next).queuedAt.plus(CLASH_OF_THREE_AFTER))) {
             groups.add(starting(Mode.GUILD_CLASH, queued.subList(next, queued.size()), now));
         }

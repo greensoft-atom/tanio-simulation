@@ -205,7 +205,7 @@ Phase 2 builds the first rows with ✔ and the switches (step 2d, D131); Phase 3
 
 | Method and path | What it does |
 |---|---|
-| `GET /online` ✔ | players with a tank, of them `waiting` (the connection is lost); per mode; per node: up, players, bots, rooms |
+| `GET /online` ✔ | players with a tank, of them `waiting` (the connection is lost); per mode; per node: up, players, bots, rooms; `roomReserve` (step 6a, D188): the rooms held for tournament games, until when, the free rooms of the Guild War nodes, and `holdingBack` (other modes open no new room there, the guild queues pair nobody) |
 | `GET /rooms` ✔ | every game-server: address, WebSocket path, up, failed polls, last answer, and its last status as it came: rooms (mode, humans, bots, seats held, average level, tick time; in 2 Teams `teams`: humans, bots and seats held per team), workers, spool, switches, `playable`. A node that is down shows its last status |
 | `GET /ccu?days=7` ✔ | players online per node and minute, from `ccu_history`, oldest first; `days` 1–31 |
 | `GET /players/{id}` ✔ | where the player is: `inGame` (node, room, mode, connected, since) or `joining` (a ticket of the last 40 s) |

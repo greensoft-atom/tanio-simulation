@@ -510,3 +510,17 @@ Answer: step 3d (equipment in battle) was done and pushed; the assistant had end
 didn't continue on its own. Result: the assistant goes on with steps 3e (guilds) and 3f (release) and then the later phases of
 `architecture.md` §7 without waiting, as agreed in R33. It still asks only for what needs the owner, such as the OK to use Docker
 for the RHEL 9 rehearsal in 3f.
+
+## R36 · 2026-12-25: go ahead with all phases after Phase 5
+
+Asked after Phase 5 was done, when the assistant offered three things to do next (the room reserve for tournaments, a design
+for a new Phase 6, a review of the whole system before launch):
+
+```text
+please go ahead with all phases
+```
+
+Answer: all three, as one Phase 6 "launch readiness" (D187): 6a the room reserve for tournaments (D188), 6b a review of the
+whole system with its fixes, 6c the data kept and cleaned, and a launch checklist. Result: the assistant designs and builds
+Phase 6 in the way of R33 (its own decisions, a review of each step, tests, docs, commit and push) and asks only for what needs
+the owner.

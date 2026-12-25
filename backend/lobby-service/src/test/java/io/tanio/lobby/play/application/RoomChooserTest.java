@@ -38,7 +38,7 @@ class RoomChooserTest {
         holds.add(2, "2-9", NOW.minusSeconds(1));
         holds.add(2, "2-9", NOW.minusSeconds(1));
         assertThat(targets(choose(Arrays.asList(one, two), 10))).as("17 + 1 is full; node 1 has 18 players, node 2 has 2").containsExactly("2/new", "1/new");
-        assertThat(targets(RoomChooser.choose(Arrays.asList(one, two), "FFA", CAP, 0, 1, 1, 10, holds, NOW.plusSeconds(2))))
+        assertThat(targets(RoomChooser.choose(Arrays.asList(one, two), "FFA", CAP, 0, 1, 1, 10, holds, NOW.plusSeconds(2), 0)))
                 .as("after 3 s").containsExactly("1/1-1", "2/new", "1/new");
     }
 
@@ -86,9 +86,9 @@ class RoomChooserTest {
                 Collections.singletonList(new NodeStatus.WorkerRow(1, 2, 0, 2.0)), switches());
         NodeView node = new NodeView(new GameNode(1, "http://node-1"), true, 0, NOW, status, null);
 
-        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS2", CAP, 9, 4, 1, 10, holds, NOW)))
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS2", CAP, 9, 4, 1, 10, holds, NOW, 0)))
                 .as("14 + 4 fits the room, but no team of 1-1 has 4 seats below 9").containsExactly("1/1-2", "1/new");
-        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS2", CAP, 9, 1, 1, 10, holds, NOW)))
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS2", CAP, 9, 1, 1, 10, holds, NOW, 0)))
                 .containsExactly("1/1-1", "1/1-2", "1/new");
     }
 
@@ -101,16 +101,58 @@ class RoomChooserTest {
                 Arrays.asList(even, purpleHasTwo), Collections.singletonList(new NodeStatus.WorkerRow(1, 2, 0, 2.0)), switches());
         NodeView node = new NodeView(new GameNode(1, "http://node-1"), true, 0, NOW, status, null);
 
-        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 2, 1, 10, holds, NOW)))
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 2, 1, 10, holds, NOW, 0)))
                 .as("16 + 2 fits 1-1, but every team there would have 6").containsExactly("1/1-2", "1/new");
-        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 3, 1, 10, holds, NOW)))
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 3, 1, 10, holds, NOW, 0)))
                 .as("1-1: no team has 3 seats below 5; 1-2: 18 + 3 is above 20").containsExactly("1/new");
-        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 1, 1, 10, holds, NOW)))
+        assertThat(targets(RoomChooser.choose(Collections.singletonList(node), "TEAMS4", 20, 5, 1, 1, 10, holds, NOW, 0)))
                 .as("one seat fits both rooms").containsExactlyInAnyOrder("1/1-1", "1/1-2", "1/new");
     }
 
+    /** The room reserve (D188): while the Guild War nodes have no more free rooms than it, only a tournament game opens one there. */
+    @Test
+    void theRoomReserveKeepsTheLastFreeRoomsOfTheGuildWarNodesForTournamentGames() {
+        NodeView war = guildWarNode(1, 4, room("1-1", 18, 0, 10), room("1-2", 5, 0, 10));
+        NodeView ffaOnly = node(2, 72);
+        List<NodeView> both = Arrays.asList(war, ffaOnly);
+        assertThat(RoomChooser.freeGuildRooms(both, holds, NOW, 1)).as("4 rooms, 2 open; node 2 doesn't play Guild War").isEqualTo(2);
+
+        RoomChooser.Choice held = RoomChooser.choose(both, "FFA", CAP, 0, 1, 1, 10, holds, NOW, 2);
+        assertThat(targets(held)).as("the rooms with seats stay; a node without Guild War opens rooms").containsExactly("1/1-2", "2/new");
+        assertThat(held.isHeldBack()).isTrue();
+        RoomChooser.Choice free = RoomChooser.choose(both, "FFA", CAP, 0, 1, 1, 10, holds, NOW, 1);
+        assertThat(targets(free)).as("2 free, 1 held").containsExactly("1/1-2", "2/new", "1/new");
+        assertThat(free.isHeldBack()).isFalse();
+        RoomChooser.Choice game = RoomChooser.choose(Collections.singletonList(war), "GUILD_WAR", 10, 0, 10, 1, 0, holds, NOW, 0);
+        assertThat(targets(game)).as("a tournament game takes a held room").containsExactly("1/new");
+
+        holds.add(1, "1-3", NOW.minusSeconds(1));
+        assertThat(RoomChooser.freeGuildRooms(both, holds, NOW, 1)).as("a room opened a second ago, not in the status yet").isEqualTo(1);
+        assertThat(targets(RoomChooser.choose(both, "FFA", CAP, 0, 1, 1, 10, holds, NOW, 1))).containsExactly("1/1-2", "2/new");
+        holds.add(1, "1-2", NOW.minusSeconds(1));
+        assertThat(RoomChooser.freeGuildRooms(both, holds, NOW, 1)).as("a seat in a listed room is no new room").isEqualTo(1);
+        assertThat(RoomChooser.freeGuildRooms(both, holds, NOW.plusSeconds(3), 1)).as("after 3 s the status shows it").isEqualTo(2);
+
+        NodeView older = guildWarNode(3, 0);
+        assertThat(RoomChooser.freeGuildRooms(Arrays.asList(war, older), holds, NOW.plusSeconds(3), 1))
+                .as("a node that doesn't say its limit: no limit known").isEqualTo(Integer.MAX_VALUE);
+        NodeView draining = new NodeView(war.getNode(), true, 0, NOW, new NodeStatus(1, "DRAINING", 1, 23, 0, 4, 0,
+                war.getStatus().getPlayable(), war.getStatus().getRooms(), war.getStatus().getWorkers(), switches()), null);
+        assertThat(RoomChooser.freeGuildRooms(Collections.singletonList(draining), holds, NOW.plusSeconds(3), null))
+                .as("a draining node opens no room for anybody").isZero();
+
+        NodeStatus newer = new NodeStatus(4, "OPEN", 2, 18, 0, 1, 0, Arrays.asList("FFA", "GUILD_WAR"),
+                Collections.singletonList(room("4-1", 18, 0, 10)), war.getStatus().getWorkers(), switches());
+        List<NodeView> release = Arrays.asList(war, new NodeView(new GameNode(4, "http://node-4"), true, 0, NOW, newer, null));
+        assertThat(RoomChooser.freeGuildRooms(release, holds, NOW.plusSeconds(3), 1)).as("version 1: node 1").isEqualTo(2);
+        assertThat(RoomChooser.freeGuildRooms(release, holds, NOW.plusSeconds(3), 2)).as("version 2: node 4 is full").isZero();
+        assertThat(RoomChooser.freeGuildRooms(release, holds, NOW.plusSeconds(3), null)).as("the fewest of both").isZero();
+        assertThat(RoomChooser.choose(release, "FFA", CAP, 0, 1, 1, 10, holds, NOW.plusSeconds(3), 1).isHeldBack())
+                .as("version 1 has its reserve").isFalse();
+    }
+
     private RoomChooser.Choice choose(List<NodeView> nodes, int level) {
-        return RoomChooser.choose(nodes, "FFA", CAP, 0, 1, 1, level, holds, NOW);
+        return RoomChooser.choose(nodes, "FFA", CAP, 0, 1, 1, level, holds, NOW, 0);
     }
 
     private static List<String> targets(RoomChooser.Choice choice) {
@@ -136,6 +178,12 @@ class RoomChooserTest {
             NodeStatus.RoomRow... rooms) {
         NodeStatus status = new NodeStatus(id, state, version, sum(rooms), 0, maxRooms, ioDelayMs, Collections.singletonList("FFA"),
                 Arrays.asList(rooms), Collections.singletonList(new NodeStatus.WorkerRow(1, rooms.length, 0, workerMs)), switches());
+        return new NodeView(new GameNode(id, "http://node-" + id), true, 0, NOW, status, null);
+    }
+
+    private static NodeView guildWarNode(int id, int maxRooms, NodeStatus.RoomRow... rooms) {
+        NodeStatus status = new NodeStatus(id, "OPEN", 1, sum(rooms), 0, maxRooms, 0, Arrays.asList("FFA", "GUILD_WAR"),
+                Arrays.asList(rooms), Collections.singletonList(new NodeStatus.WorkerRow(1, rooms.length, 0, 2.0)), switches());
         return new NodeView(new GameNode(id, "http://node-" + id), true, 0, NOW, status, null);
     }
 

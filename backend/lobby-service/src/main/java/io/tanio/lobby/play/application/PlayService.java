@@ -16,6 +16,7 @@ import io.tanio.lobby.game.application.GameSwitchSettings;
 import io.tanio.lobby.game.application.NodeApi;
 import io.tanio.lobby.game.application.NodeView;
 import io.tanio.lobby.game.application.Place;
+import io.tanio.lobby.game.application.RoomReserve;
 import io.tanio.lobby.guild.application.GuildDirectory;
 import io.tanio.lobby.guild.application.GuildMatches;
 import io.tanio.lobby.social.application.FriendService;
@@ -72,6 +73,7 @@ public class PlayService {
     private final FriendService friends;
     private final GuildDirectory guilds;
     private final GuildMatches guildMatches;
+    private final RoomReserve reserve;
     private final Clock clock;
 
     /** What {@link #playGuildMatch} asks of its caller: to save the guild match, and to mark its room open. */
@@ -82,6 +84,26 @@ public class PlayService {
 
         /** Its room is open: false if the match ended meanwhile (an admin), and then nobody gets a ticket. */
         boolean opened(long guildMatchId, GameNode node, String roomId);
+
+        /** A tournament game may take a room of the room reserve (D188); every other guild match leaves them free. */
+        default boolean tournamentGame() {
+            return false;
+        }
+    }
+
+    /** The room reserve for tournament games now (D188): the rooms held, the free rooms of the Guild War nodes, held back or not. */
+    @Value
+    public static class ReserveState {
+        int rooms;
+        Instant until;
+        int freeRooms;
+        /** Other modes open no new room on the Guild War nodes now, and the guild queues pair nobody. */
+        boolean holdingBack;
+
+        /** The new rooms that others than tournament games may open on the Guild War nodes now: all without a reserve. */
+        public int roomsForOthers() {
+            return rooms == 0 ? Integer.MAX_VALUE : Math.max(0, freeRooms - rooms);
+        }
     }
 
     /** The room of a new guild match, and the answer of each starter. */
@@ -94,7 +116,9 @@ public class PlayService {
     }
 
     public PlayService(GameNodes nodes, GameSwitchSettings switches, BattleProfiles profiles, PlayLimiter limiter, RecentHolds holds,
-            GameData gameData, TicketCodec tickets, FriendService friends, GuildDirectory guilds, GuildMatches guildMatches, Clock clock) {
+            GameData gameData, TicketCodec tickets, FriendService friends, GuildDirectory guilds, GuildMatches guildMatches,
+            RoomReserve reserve, Clock clock) {
+        this.reserve = reserve;
         this.friends = friends;
         this.guilds = guilds;
         this.guildMatches = guildMatches;
@@ -165,7 +189,7 @@ public class PlayService {
             if (!notReady.isEmpty()) {
                 throw new PartyNotReady(distinct(notReady));
             }
-            targets(mode, version, 0, members.size()); // no seat anywhere: the answer comes without asking player-service
+            targets(mode, version, 0, members.size(), false); // no seat anywhere: the answer comes without asking player-service
             List<BattleProfile> party = new ArrayList<>();
             for (Long member : members) {
                 try {
@@ -226,7 +250,7 @@ public class PlayService {
                 throw new PartyNotReady(distinct(notReady));
             }
             List<RoomChooser.Target> targets = new ArrayList<>();
-            for (RoomChooser.Target target : targets(mode, version, 0, starters.size())) {
+            for (RoomChooser.Target target : targets(mode, version, 0, starters.size(), store.tournamentGame())) {
                 if (target.getRoomId() == null) {
                     targets.add(target); // a guild match never shares a room
                 }
@@ -385,7 +409,7 @@ public class PlayService {
             bonuses.add(checkedBonus(profile));
             levels += profile.getLevel();
         }
-        List<RoomChooser.Target> targets = targets(mode, gameDataVersion, levels / party.size(), party.size());
+        List<RoomChooser.Target> targets = targets(mode, gameDataVersion, levels / party.size(), party.size(), false);
         for (int i = 0; i < targets.size() && i < MAX_TRIES; i++) {
             RoomChooser.Target target = targets.get(i);
             checkSameParty.run();
@@ -485,7 +509,7 @@ public class PlayService {
             throw banned();
         }
         if (!nodes.place(accountId).isPresent()) {
-            targets(mode, gameDataVersion, 0, 1); // throws when there is no seat for anybody: the level only orders the rooms
+            targets(mode, gameDataVersion, 0, 1, false); // throws when there is no seat for anybody: the level only orders the rooms
         }
         BattleProfile profile = profiles.get(accountId);
         Stats bonus = checkedBonus(profile);
@@ -494,7 +518,7 @@ public class PlayService {
         if (back != null) {
             return back;
         }
-        List<RoomChooser.Target> targets = targets(mode, gameDataVersion, profile.getLevel(), 1);
+        List<RoomChooser.Target> targets = targets(mode, gameDataVersion, profile.getLevel(), 1, false);
         for (int i = 0; i < targets.size() && i < MAX_TRIES; i++) {
             RoomChooser.Target target = targets.get(i);
             NodeApi.Reservation seat = nodes.reserve(target.getNode(), mode.name(), target.getRoomId(), accountId);
@@ -509,17 +533,19 @@ public class PlayService {
     }
 
     /**
-     * The rooms to try for a new player, best first: rooms with a free seat, then new rooms on nodes that may open one.
+     * The rooms to try for a new player, best first: rooms with a free seat, then new rooms on nodes that may open one; new rooms on
+     * the Guild War nodes only while they have more free rooms than the room reserve, or for a tournament game (D188).
      *
      * @throws ApiException PLAY_MODE_CLOSED, PLAY_NO_ROOM (no node answers, or no seat anywhere), PLAY_GAME_DATA_MISMATCH
      */
-    private List<RoomChooser.Target> targets(Mode mode, int gameDataVersion, int level, int seats) {
+    private List<RoomChooser.Target> targets(Mode mode, int gameDataVersion, int level, int seats, boolean tournamentGame) {
         if (!switches.isOpen(mode) || !gameData.modes().contains(mode)) {
             throw new ApiException(HttpStatus.CONFLICT, "PLAY_MODE_CLOSED", "The mode " + mode + " is closed now");
         }
         ModeRules rules = gameData.mode(mode);
         RoomChooser.Choice choice = RoomChooser.choose(nodes.nodes(), mode.name(), Math.min(rules.getSoftCap(), rules.getSeats()),
-                rules.hasTeams() ? rules.getTeams().getSoftCapPerTeam() : 0, seats, gameDataVersion, level, holds, clock.instant());
+                rules.hasTeams() ? rules.getTeams().getSoftCapPerTeam() : 0, seats, gameDataVersion, level, holds, clock.instant(),
+                tournamentGame ? 0 : reserve.rooms(clock.instant()));
         if (choice.getProblem() == RoomChooser.Problem.NO_NODE) {
             throw noRoom("No game-server answers at the moment");
         }
@@ -528,9 +554,23 @@ public class PlayService {
                     "No game-server has game data version " + gameDataVersion + ": update the game, or try again in a few minutes");
         }
         if (choice.getTargets().isEmpty()) {
-            throw noRoom("No room has a free seat at the moment");
+            throw noRoom(choice.isHeldBack() ? "The free rooms are kept for a tournament now" : "No room has a free seat at the moment");
         }
         return choice.getTargets();
+    }
+
+    /**
+     * The room reserve now (D188), for the guild queues and the admin; it logs when holding back starts and ends. The free rooms are
+     * those of the game data version that has the fewest (during a release the nodes have two).
+     */
+    public ReserveState reserveState() {
+        Instant now = clock.instant();
+        RoomReserve.Hold hold = reserve.current();
+        int rooms = hold.getUntil().isAfter(now) ? hold.getRooms() : 0;
+        int free = RoomChooser.freeGuildRooms(nodes.nodes(), holds, now, null);
+        boolean holding = rooms > 0 && free <= rooms;
+        reserve.holding(holding, free, now);
+        return new ReserveState(rooms, rooms > 0 ? hold.getUntil() : null, free, holding);
     }
 
     /**

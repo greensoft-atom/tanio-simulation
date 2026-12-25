@@ -15,6 +15,9 @@ public interface ContestEntryRepository extends JpaRepository<ContestEntry, Cont
 
     long countByContestId(long contestId);
 
+    /** A tournament before its seating: the checked-in entries, for the room reserve (D188). */
+    long countByContestIdAndStatus(long contestId, ContestEntryStatus status);
+
     /** A cancelled tournament: every entry is out. */
     @Modifying
     @Query("update ContestEntry e set e.status = io.tanio.lobby.contest.domain.ContestEntryStatus.OUT where e.contestId = :contestId")

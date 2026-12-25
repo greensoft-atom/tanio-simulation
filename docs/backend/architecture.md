@@ -240,5 +240,22 @@ In every phase, the admin endpoints are built together with their feature (`admi
    | Points events | a result counts within 2 s of its arrival; the standings p99 ≤ 50 ms |
    | Tournaments | a match starts within 2 s after both squads are full and ready in its time (the squad tick); 16 matches of one round at once |
 
+6. **Launch readiness** (designed 2026-12-25, D187, R36): three steps, each with its tests and admin part. No new game feature:
+   the last part of the Phase 5 design, a review of everything built, and what the launch needs.
+
+   | Step | What | Admin part | Done when |
+   |---|---|---|---|
+   | 6a ✔ | the room reserve for tournaments (`guild-battles.md` §5.3, D188): the engine counts the rooms the tournaments need in the next 10 min, and the room choice of the other modes keeps that many free | the reserve and the free rooms in `GET /admin/lobby/online`; `contest.room-reserve-minutes` (0 = off) | a round of 16 games finds its 16 rooms on nodes that the other modes had filled; the other modes use the rooms that have seats. Done 2026-12-25 (D188) |
+   | 6b | a review of the whole system (D187): independent reviews by area (identity and player, ranking and game-server, the lobby's play, live and guild modules, the contests and the admin page, operations and nginx), each finding checked, then fixed or answered | what the reviews find missing | every confirmed bug is fixed with a test; the answered findings are in `decisions.md` |
+   | 6c | the data kept and cleaned, the launch checklist (D187): every table that grows has its keep time and a job that deletes in batches; the owner's steps for the launch in order in `operations.md` | the jobs in `GET /admin/*/jobs` | no table grows without a limit; the checklist names every setting, change file and switch of Phases 1–6 |
+
+   **Targets of Phase 6** (D187), in addition to those of Phases 2–5:
+
+   | Measure | Target |
+   |---|---|
+   | Room reserve | the games of a tournament round start in their minute although the other modes filled every node before; a lobby restart or a stopped engine lets the reserve end within 2 min |
+   | Review | no confirmed bug left open |
+   | Data | every growing table has a keep time and a cleanup of at most 1,000 rows per statement |
+
 Client work (separate team, from Phase 1): new HTTP + WS layers, server-driven gameplay, lobby UI.
 The OpenAPI spec (springdoc) and the realtime protocol spec are the contracts.
