@@ -17,7 +17,7 @@ what each phone gets, reads the game-servers' status, and at the end checks ever
 | GC pauses p99 ≤ 20 ms, heap after a full collection ≤ 1 GB | GC log of each game-server (`-Xloggc`) | the stops of the collections: p99 and max; the heap after any collection, max (at least the live data, so ≤ 1 GB there means ≤ 1 GB after a full one) |
 | No result missing or twice, also with a drain | lives started seen by the test players, per account, against `life_result` | the end of the run |
 | No ERROR, no protocol error | the logs of all services (`ERROR` lines); messages the test players can't read; closes they didn't ask for | the end of the run |
-| Not D119: packets come on time | how much later each packet comes than the best one of its connection (`Lateness`: arrival time − tick × 50 ms), p99 ≤ 100 ms | the gaps can't show a delay that stays: 5 s late packets still come 50 ms apart (§5.2) |
+| Not D119: packets come on time | how much later each packet comes than the best one of its connection (`Lateness`: arrival time − tick × 50 ms), p99 ≤ 100 ms. A room more than 2 ticks behind skips the ticks (it pauses). After a jump of more than 2 ticks: packets back on the time before it waited in a queue and count; 5 packets on one time after coming down mean a pause, and that time is "on time" (D194) | the gaps can't show a delay that stays: 5 s late packets still come 50 ms apart (§5.2) |
 | Not D119: the test program keeps up | the time between two `Input`s of a test player, p99 ≤ 75 ms | if it is slower, the run says more about the test program than about the servers |
 
 Also written down for the capacity plan: CPU of every process (from `/proc`), players online, rooms per node, bots.
@@ -181,7 +181,7 @@ before the public test measures again with these settings (§5.4).
 | Setting (systemd units of Phase 3) | Value | Why |
 |---|---|---|
 | Threads of a game-server | 2 I/O + 2 workers (the defaults) | after a drain a node can have 72 × 18 = 1,296 players; one I/O thread was up to 8 s behind with 1,300 (run A2) |
-| CPU priority | `CPUWeight=400` for the game-server units and nginx, the default 100 for the services | a burst of the services can't take the cores from the rooms (run A) |
+| CPU priority | `CPUWeight=400` for the game-server units and nginx, the default 100 for the services; each node directly in `system.slice` (`Slice=`), else the weight counts only between the two nodes (D194) | a burst of the services can't take the cores from the rooms (run A) |
 | CPU pinning | none at first. If the run on the production host shows a room tick p99 over 5 ms: node 1 on cores 0–1, node 2 on 2–3 (`CPUAffinity`), each with 1 I/O thread + 1 worker, nginx and the services on the other 4. The same run then checks the one worker: p99 ≤ 25 ms | runs E and E2: room tick 3.25 ms on 2 cores, but the one worker of E2 had 18–30 ms with 1,000 players, near the target |
 | JVM of a game-server | `-Xms2g -Xmx2g -XX:+UseG1GC -XX:MaxGCPauseMillis=10`, GC log | heap after a collection at most 161 MB; pauses p99 13 ms |
 | The host | cores of its own: a physical server, or a virtual machine with dedicated cores; `mpstat 1` shows `%steal` 0 | the dev server lost up to 100 ms of every core at whole minutes (§5.2) |

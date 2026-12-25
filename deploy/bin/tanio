@@ -153,8 +153,12 @@ drain_and_wait() { # node minutes: no new players, wait until nobody plays or th
 restart_one() { # service instance minutes
   local unit
   unit=$(unit_of "$1" "$2")
-  [ "$1" = game ] && drain_and_wait "$2" "$3"
-  say "restart $unit"
+  if $SYSTEMCTL is-active --quiet "$unit"; then
+    [ "$1" = game ] && drain_and_wait "$2" "$3"
+    say "restart $unit"
+  else
+    say "start $unit (it doesn't run: nothing to drain)"   # the first deploy, or it was stopped
+  fi
   $SYSTEMCTL restart "$unit"
   wait_healthy "$1" "$2"
 }
@@ -571,7 +575,11 @@ restart() {
 # mysql comes from there, so as root a changed file could run commands with root's rights (the client's "\!").
 as_tanio() { # command [arguments]
   if [ -z "$ROOT" ] && [ "$(id -u)" = 0 ]; then
-    exec runuser -u tanio -- "$(readlink -f "$0")" "$@"
+    # from a folder that tanio may not read (root's or an admin's home) find and cd would fail: start in / then
+    local self
+    self=$(readlink -f "$0") # before a cd: $0 may be relative
+    runuser -u tanio -- test -r . -a -x . 2>/dev/null || cd /
+    exec runuser -u tanio -- "$self" "$@"
   fi
 }
 
@@ -713,8 +721,9 @@ restore() {
     TZ=UTC "${MYSQL_BIN:+$MYSQL_BIN/}mysqlbinlog" --disable-log-bin --skip-gtids --start-position="$start_pos" \
       ${until:+--stop-datetime="$until"} ${until_pos:+--stop-position="$until_pos"} "${files[@]}" \
       | target --default-character-set=utf8mb4 \
-      || die "the binlog replay stopped (see above). An account statement (CREATE or ALTER USER, GRANT)? Create that user on a new," \
-        "empty MySQL first and restore again (operations.md §8)"
+      || die "the binlog replay stopped (see above). At a GRANT or ALTER USER: that user must exist (operations.md §8 step 4)," \
+        "and the user of --to needs every right WITH GRANT OPTION, as root has. At CREATE USER of a user that exists: on a new," \
+        "empty MySQL create the users of §3 without that one. Then restore again (operations.md §8)"
   else
     say "only the dump: no binlog replay (--dump-only)"
   fi

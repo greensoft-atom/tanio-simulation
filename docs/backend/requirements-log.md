@@ -534,3 +534,18 @@ go on all phases by your self
 ```
 
 Answer: yes, as in R33, R35 and R36. Result: no change to the plan; the assistant goes on with 6b and 6c without waiting.
+
+## R38 · 2026-12-25: Docker for the RHEL 9 rehearsal
+
+After Phase 6, to the question whether Docker may be used on the dev server for the RHEL 9 rehearsal:
+
+```text
+yes, you can use docker for RHEL 9 rehearsal
+```
+
+Answer: the open question 2 is answered. Result: Docker Engine (the Ubuntu package `docker.io`) is installed on the dev server, and
+the rehearsal of `build-and-offline.md` §6 runs: a RHEL 9 container (UBI 9 with systemd) as the app host, as root with the user
+`tanio`, nginx 1.18 built there from source, and the release deployed with `tanio deploy`. Docker stays on the dev server only (D10).
+Install, releases, rollback and restart under load, backup, restore and a reboot all work (`operations.md` §10.2). It found and
+fixed the CPU weight of the game nodes, two faults of `tanio` and the rights of the restore user (D194). Two JVM crashes on aarch64
+are open: on an aarch64 production host a newer 8u build is needed (`open-questions.md` §2 row 1).

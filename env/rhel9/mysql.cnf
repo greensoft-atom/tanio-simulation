@@ -1,0 +1,21 @@
+# The MySQL host of the RHEL 9 rehearsal: database.md §9 and operations.md §3, with a small buffer pool for the dev server.
+[mysqld]
+character-set-server       = utf8mb4
+collation-server           = utf8mb4_0900_ai_ci
+default-time-zone          = '+00:00'
+transaction-isolation      = READ-COMMITTED
+max_connections            = 200
+innodb_buffer_pool_size    = 512M
+innodb_flush_log_at_trx_commit = 1
+sync_binlog                = 1
+innodb_lock_wait_timeout   = 5
+innodb_rollback_on_timeout = ON
+innodb_print_all_deadlocks = ON
+local_infile               = OFF
+mysqlx                     = OFF
+server-id                  = 1
+log-bin                    = binlog
+binlog_expire_logs_seconds = 1209600
+slow_query_log             = ON
+long_query_time            = 0.2
+require_secure_transport   = ON

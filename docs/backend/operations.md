@@ -1,7 +1,6 @@
 # Operations: release, deploy, backups, restore
 
-Status: built in step 3f (D145, D157). Rehearsed on the dev server with user units (§10); the RHEL 9 rehearsal waits for the
-owner's OK for Docker (`open-questions.md` §2).
+Status: built in step 3f (D145, D157). Rehearsed on the dev server with user units and on RHEL 9 in Docker (§10, D194).
 
 One command does the work on the app host: **`tanio`** (`deploy/bin/tanio` in the repository, `bin/tanio` in every release).
 
@@ -102,7 +101,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON tanio_identity.* TO 'tanio_identity'@'<a
 **On the app host** (RHEL 9):
 
 1. The user: `useradd --system --home-dir /var/lib/tanio --shell /sbin/nologin tanio`.
-2. JDK 8u292 (for example in `/opt/jdk8u292`) and the MySQL 8.0.28 client tools (`mysql`, `mysqldump`, `mysqlbinlog`).
+2. JDK 8u292 (for example in `/opt/jdk8u292`) and the MySQL client tools (`mysql`, `mysqldump`, `mysqlbinlog`): the 8.0.28 ones,
+   or RHEL 9's package `mysql` (8.0.46 in the rehearsal of §10, with a server 8.0.28: backup, binlog copy and restore work).
+   `tanio` also needs `python3` and `curl`; both are in a RHEL 9 base install (`dnf install python3 curl-minimal` if not).
 3. Folders: `install -d -o tanio -g tanio -m 0750 /var/lib/tanio /var/log/tanio` and
    `install -d -o tanio -g tanio -m 0700 /var/backups/tanio`; `install -d -o root -g tanio -m 0750 /etc/tanio`.
 4. `/etc/tanio/tanio.env`, for example (bash reads it and systemd too: a value with spaces in double quotes):
@@ -156,8 +157,10 @@ ssl-mode=REQUIRED
    players), `include /etc/nginx/tanio/tanio-common.conf;` and `include /etc/nginx/tanio/upstreams-prod.conf;` inside `http {}`,
    port 80 only sending to 443, and `include /etc/nginx/tanio/tanio-routes.conf;` inside the `server {}` with TLS 1.2 and 1.3 on
    443 and the owner's certificate. Copy `systemd/nginx.service.d/tanio.conf` to `/etc/systemd/system/nginx.service.d/`, then
-   `systemctl daemon-reload` and `systemctl enable --now nginx`. SELinux: `setsebool -P httpd_can_network_connect 1`. firewalld:
-   only 80 and 443. The services and the game nodes listen on 127.0.0.1 only.
+   `systemctl daemon-reload` and `systemctl enable nginx` (**not** `--now`: `tanio-common.conf` and `tanio-routes.conf` come with
+   the first deploy of step 9, which then starts nginx). SELinux: `setsebool -P httpd_can_network_connect 1`. firewalld:
+   only 80 and 443. The services and the game nodes listen on 127.0.0.1 only. nginx 1.18 built from source on RHEL 9 needs
+   `--with-cc-opt=-Wno-deprecated-declarations`: OpenSSL 3 marks functions as old that 1.18 still uses (`env/rhel9/Dockerfile`).
 9. The first deploy, with the script inside the file:
 
 ```bash
@@ -278,7 +281,7 @@ than that moment (its name has its time) and the copy reaches it. So a restore n
 
 | Option | Meaning |
 |---|---|
-| `--to <cnf>` | a `[client]` file with a user that may create databases and set global variables, for example `root` of the new MySQL. The user `tanio` must read it: `install -m 0600 -o tanio /dev/null /var/lib/tanio/restore.cnf`, fill it, remove it afterwards |
+| `--to <cnf>` | a `[client]` file with a user that has every right `WITH GRANT OPTION`, for example `root` of the new MySQL: it creates the databases, sets global variables and replays the GRANTs of the binlog. The user `tanio` must read it: `install -m 0600 -o tanio /dev/null /var/lib/tanio/restore.cnf`, fill it, remove it afterwards |
 | `--until "YYYY-MM-DD HH:MM:SS"` | replay the binlog up to this moment, **UTC** |
 | `--until-position binlog.000042:18301266` | up to this position, for example the line of `/opt/tanio/positions.log` before a release's change files |
 | `--dump-only` | only the dump, no binlog (when the copy is lost) |
@@ -290,7 +293,7 @@ than that moment (its name has its time) and the copy reaches it. So a restore n
 sudo tanio restore /var/backups/tanio/dumps/<the newest>.sql.gz --to /var/lib/tanio/restore.cnf
 ```
 
-Compare a few counts with production (`SELECT COUNT(*) FROM tanio_player.player`) and write the time into the table of §10.
+Compare a few counts with production (`SELECT COUNT(*) FROM tanio_player.player`) and write the time into the table of §10.3.
 
 **After an accident** (for example a table dropped at 14:05:30 UTC):
 
@@ -302,7 +305,8 @@ Compare a few counts with production (`SELECT COUNT(*) FROM tanio_player.player`
 4. Create the users of §3 on it **first** (the dump has only the four databases, no users; the binlog may change a user's
    password, which needs the user).
 5. `sudo tanio restore <dump before the accident> --to <cnf of the new MySQL> --until "2027-01-05 14:05:29"`. If the replay stops
-   at an account statement (`CREATE USER` of a user that exists now), fix that user on a new empty MySQL and restore again.
+   at an account statement, the message says what to do: a `GRANT` or `ALTER USER` needs the user (step 4) and a `--to` user
+   `WITH GRANT OPTION`; a `CREATE USER` of a user that exists needs a new empty MySQL with the users but that one.
 6. Point `tanio.db.host` and the two cnf files at the new MySQL if it is another host. Move the old binlog copies aside and make
    a new dump (§7), then `sudo systemctl start tanio.target`. Waiting results and events are delivered; duplicates are skipped
    (`database.md` §6).
@@ -329,11 +333,14 @@ accident included.
 | `/admin/` gives 404 | the browser's IP isn't in `$tanio_admin_ip` of `upstreams-prod.conf` (behind a proxy: the IP nginx sees) |
 | `/admin/` gives 403 | `ls -lZ /opt/tanio/current/admin`: every file must be readable by others; SELinux: `restorecon -R /opt/tanio` (nginx reads `usr_t`) |
 | the page stays empty | an old browser (it needs JavaScript modules): a current Chrome, Edge or Firefox |
+| a node or service `Failed with result 'core-dump'` in the journal (the JVM crashed) | systemd starts it again after 5 s; the lives that ran on a node lose their results. Keep `/var/lib/tanio/<service>-<n>/hs_err_pid*.log` and `coredumpctl list` for the developers. Twice: tell them at once (the rehearsal on aarch64 saw it twice, D194) |
 | disk almost full | `/var/log/tanio` (heap dumps in `/var/lib/tanio/<service>-<n>/*.hprof` can be removed after the developers have them), then the backups |
 
-## 10. The rehearsal on the dev server
+## 10. The rehearsals on the dev server
 
-Without Docker (open question 2), the dev server rehearses the same script and units as **user units**: `TANIO_ROOT` puts every
+### 10.1 With user units (2026-12-23)
+
+Without Docker, the dev server rehearses the same script and units as **user units**: `TANIO_ROOT` puts every
 folder below `var/rehearsal`, `TANIO_SYSTEMCTL="systemctl --user"` replaces `systemctl`, and the units lose `User=` and `Group=`.
 A second MySQL 8.0.28 on port 3307 with the binlog on plays the MySQL host; a third one on 3308 is the restore target.
 
@@ -368,12 +375,49 @@ tries didn't show it again; its GC log was overwritten (fixed now). If it comes 
 During restarts on the 4-core dev server the tick p99 of a room rose to 18 ms (target 5 ms), because starting JVMs took the CPU;
 the production host has 8 cores and `CPUWeight=400` for the game nodes, which user units don't have.
 
-Not rehearsed here: RHEL 9 itself, root and the user `tanio`, SELinux, firewalld, nginx 1.18 reloads, `CPUWeight`. That is the
-RHEL 9 rehearsal in Docker (`build-and-offline.md` §6), after the owner's OK.
+Not rehearsed here: RHEL 9 itself, root and the user `tanio`, nginx 1.18 reloads, `CPUWeight`. That is §10.2.
+
+### 10.2 RHEL 9 in Docker (2026-12-25, D194)
+
+`env/rhel9-rehearsal.sh` (`build-and-offline.md` §6): an app host on RHEL 9.9 (UBI 9 with systemd) as root with the user
+`tanio`, a MySQL 8.0.28 host with the settings of §3 and an empty MySQL to restore into. `env/rhel9/app-host-install.sh` does §3
+on the app host: 2 identity, 2 player, 2 ranking, 1 lobby, 2 game nodes, `TANIO_DRAIN_MINUTES=1`, small heaps. The load test ran
+on the app host with the WebSocket through nginx and TLS.
+
+| Test | Result |
+|---|---|
+| first install of 0.9.0 with `--new-databases` | 4 databases, 9 units, all 9 instances healthy in 1 min 45 s; nginx started by the deploy |
+| release 1.0.0: a change file and new nginx files | the position noted, the file applied, nginx reloaded, the nodes drained, the new `tanio` took over: 1 min 36 s |
+| rollback to 0.9.0, then release 1.0.1 (new units), then `tanio restart`, each under load (120 players) | 4 min each; 524 lives, 524 results. The only player errors: `SERVER_STOP` at the end of each drain and 6 refused `/play` while the one lobby restarted |
+| 150 players, 4 min | every target met but the delay: one pause of a room, which the test then counted as a delay (fixed, D194); without nginx the same |
+| a real pause: game node 1 stopped for 0.5 s (SIGSTOP) | the old test program 402 ms delay p99 for the rest of the run, the new one 4 ms; the pause shows in the gap (max 522 ms) |
+| `CPUWeight` | 400 in the cgroup of each node and of nginx, but the nodes sat in their own slice of weight 100: fixed (D194) |
+| backup as root from `/root` | 308 KB in 1 s; the binlog copy level with MySQL |
+| an accident (all wallets 0, `life_result` dropped), restore of a dump 38 min older with `--until` | 17 s; all 94 tables equal to the second before (checksum and rows), every definition equal, the index of the change file replayed |
+| the app host moved to the restored MySQL (§8, step 6) | users first, `tanio.db.host` and the two cnf files, the old binlog copy moved aside, a new dump: all healthy; 60 players, every target met. That MySQL had the image's defaults (the services set READ COMMITTED themselves); after the review the restore target gets the settings of §3, and a replayed `GRANT` works |
+| restore into a MySQL with data | refused |
+| reboot of the app host | nginx, every instance, the binlog copy and the backup timer start by themselves; the nodes end their lives with `DRAIN` |
+| nginx error log after the TLS runs | no `crit` lines (OpenSSL 3 with nginx 1.18) |
+
+What it found and fixed (D194): the CPU weight of the nodes; the first deploy tried to drain nodes that didn't run yet; `tanio
+backup` as root from a folder `tanio` can't read; the restore user needs `WITH GRANT OPTION`; step 8 of §3 (`enable`, not
+`--now`), the nginx build flag and the tools of step 2; the load test counted a pause of a room as a lasting delay.
+
+**Open**: twice, a game node's JVM crashed (SIGSEGV in a room worker, JDK 8u292 on aarch64), 3 and 24 minutes after its start,
+with 50 to 120 players. The bad addresses are heap addresses × 8, with the heap in 32-bit compressed-oops mode: a fault of the
+JVM, not of Java code. systemd started it again in 6 s, the players were back within 10 s; the lives on it lost their results,
+as for any crash. It never happened in the native dev runs. Production is assumed x86_64; on an aarch64 host use a newer 8u
+build. The two reports are in `var/rhel9/crashes/` of the dev server. During the
+restarts on the 4 shared cores the tick p99 of a room rose to 12–31 ms for a few windows (once 163 ms, when a whole node moved).
+
+Not testable in a container: SELinux and firewalld (§3 step 8). They are checked once on the production host (§11).
+
+### 10.3 The monthly restore tests (§8)
 
 | Monthly restore test | Dump size | Time | Who |
 |---|---|---|---|
 | 2026-12-23 (rehearsal) | 66 KB | 8 s | assistant |
+| 2026-12-25 (RHEL 9 rehearsal; plus 38 min of binlog) | 22 KB | 17 s | assistant |
 
 ## 11. Launch checklist (step 6c, D192)
 
@@ -382,7 +426,7 @@ The owner's steps from an empty production host to the first players, in this or
 | # | Step | Where |
 |---|---|---|
 | 1 | The facts only the owner has: `uname -m` and `nginx -V` of the production host; the country of most players, its time zone in `tanio.game-day.zone` of every service (never changed after the first game day) and the currencies; the real payment API (until it is built: `tanio.payment.gateway=none`) | `open-questions.md` §2, `liveops.md` §1 |
-| 2 | The RHEL 9 rehearsal (needs the OK for Docker on the dev server), or the same steps once on the production host before it opens | §10 |
+| 2 | The RHEL 9 rehearsal is done on the dev server (D194). On the production host before it opens: `getenforce`, nginx reaches the services (`httpd_can_network_connect`), firewalld lets only 80 and 443 in | §3 step 8, §10.2 |
 | 3 | The first installation: the MySQL host, the app host, nginx from `nginx/nginx.conf.example` (the certificate, the server name) with the admin IPs in `upstreams-prod.conf`, `tanio deploy … --new-databases`. A new database is made from `schema.sql` and `seed.sql`, so no change file is needed; change files are only for databases made before the release that brought them (`tanio deploy` applies them in the order of `order.txt`, §4). A lobby database from before step 4f also needs `POST /admin/lobby/guilds/send-cards` once (D173) | §3, §4 |
 | 4 | The first admin: register the account with the client (or `POST /api/v1/auth/register`), then `role = 'ADMIN'` by SQL; log in again | `administration.md` §3 |
 | 5 | A backup and a restore into a scratch database, once: `sudo tanio backup`, then `tanio restore` as in §8 to a test name. The copy of the backups to another host, pulled from there by another user | §7, §8 |

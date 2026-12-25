@@ -12,7 +12,7 @@ earlier proposal.
 | Q1 | What does the shop sell? | Exp boxes, cannon shapes, avatars, equipment, packages | D31 |
 | Q2 | Currency and real money? | Blue and red gems, our own payment API | D29, D30 |
 | Q3 | How strong are persistent upgrades in combat? | At most +25 % per stat, all bonuses together; similar player levels are matched first | D44 |
-| Q4 | Docker as a RHEL 9 test environment? | Yes, as a rehearsal in Phase 3: UBI 9 + official MySQL 8.0.28 image. Not installed yet | D45 |
+| Q4 | Docker as a RHEL 9 test environment? | Yes, as a rehearsal on the dev server only: UBI 9 + the official MySQL 8.0.28 image. Done 2026-12-25 (`operations.md` §10.2) | D45, D194 |
 | Q5 | Production machines? | 1 app host (8 cores, 16 GB) + 1 MySQL host (4 cores, 16 GB); nightly backup; no replica in v1 | D46 |
 | Q6 | Which modes first? Bots? Seasons? | FFA + 2 Teams first; **bots on in rooms with few players**, marked as bots; 4-week seasons | D47 |
 | Q7 | Several game titles? | No, one title | D48 |
@@ -52,8 +52,8 @@ These are facts, not design choices. None of them stops the work now; the last c
 
 | # | What | Assumed until then | Needed before |
 |---|---|---|---|
-| 1 | Output of `uname -m` and `nginx -V` on the production server | x86_64, standard modules + `ssl` | the first deployment (Phase 3) |
-| 2 | OK to install Docker Engine on the dev server (system-wide) | not installed; the rehearsal without Docker (user units) is done (`operations.md` §10) | the RHEL 9 rehearsal: RHEL 9 itself, root and the user `tanio`, nginx 1.18 reloads |
+| 1 | Output of `uname -m` and `nginx -V` on the production server | x86_64, standard modules + `ssl`. If aarch64: a newer 8u build than 8u292 (two JVM crashes in the rehearsal on aarch64, D194) | the first deployment (Phase 3) |
+| 2 | OK to install Docker Engine on the dev server (system-wide) | **answered (R38)**: yes, installed; the RHEL 9 rehearsal is done (`operations.md` §10.2, D194) | — |
 | 3 | Documentation of the real payment API | our contract (D56) with the dev stub | selling gems. In production nobody can buy gems until this is connected |
 | 4 | Country of most players, and the currencies to sell in | UTC, USD | launch |
 | 5 | Who makes new art: more cannon shapes, team bases, bot and VIP icons | recolours of the existing models | Phase 3 (bases), later for the rest |

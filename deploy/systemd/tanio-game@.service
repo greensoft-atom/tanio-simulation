@@ -17,7 +17,9 @@ RestartSec=5
 SuccessExitStatus=143
 TimeoutStopSec=20
 LimitNOFILE=65536
-# game nodes and nginx get more CPU than the web services when the host is busy (D135)
+# game nodes and nginx get more CPU than the web services when the host is busy (D135). A weight counts only against the
+# units beside it: without Slice= systemd puts the nodes into their own slice, which weighs 100 like one service (D194)
+Slice=system.slice
 CPUWeight=400
 
 [Install]

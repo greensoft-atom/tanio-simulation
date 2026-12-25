@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /** The parts of the load test that need no server: percentiles, GC logs, process names, options. */
@@ -62,6 +63,75 @@ class PartsTest {
         assertThat(lateness.packet(start + 50 * ms * 3 + 3_020 * ms, 103)).as("still 3 s late").isEqualTo(3_000);
         assertThat(lateness.packet(start + 50 * ms * 4 + 5 * ms, 104)).as("earlier than the best: the new best").isZero();
         assertThat(lateness.packet(start + 50 * ms * 5 + 20 * ms, 105)).isEqualTo(15);
+    }
+
+    /** Packet of {@code tick} that comes {@code lateMs} after the time of the first one (tick 100 at 7 s). */
+    private static long arrival(int tick, long lateMs) {
+        return TimeUnit.MILLISECONDS.toNanos(7_000 + 50L * (tick - 100) + lateMs);
+    }
+
+    @Test
+    void aRoomThatSkippedTicksIsOnTimeAgainAfterFivePackets() {
+        Lateness lateness = new Lateness();
+        assertThat(lateness.packet(arrival(100, 0), 100)).isZero();
+        assertThat(lateness.packet(arrival(101, 10), 101)).as("10 ms late").isEqualTo(10);
+        // RoomWorker.loop: the round of tick 102 stalls 300 ms and sends it 300 ms late; the worker skips 5 ticks and runs the
+        // next round at once (tick 103, 251 ms after its time); from tick 104 on every tick comes 250 ms after its time
+        assertThat(lateness.packet(arrival(102, 300), 102)).isEqualTo(300);
+        assertThat(lateness.packet(arrival(103, 251), 103)).isEqualTo(251);
+        for (int tick = 104; tick < 104 + Lateness.STEADY_PACKETS - 1; tick++) {
+            assertThat(lateness.packet(arrival(tick, 250), tick)).as("not decided yet").isEqualTo(250);
+        }
+        int tick = 104 + Lateness.STEADY_PACKETS - 1;
+        assertThat(lateness.packet(arrival(tick, 250), tick)).as("the fifth on the new time: a pause").isZero();
+        assertThat(lateness.packet(arrival(tick + 1, 260), tick + 1)).as("10 ms late, as before the pause").isEqualTo(10);
+        assertThat(lateness.packet(arrival(tick + 2, 3_250), tick + 2)).as("a real wait after it").isEqualTo(3_000);
+    }
+
+    @Test
+    void aRoomThatCatchesUpWithoutSkippingWasLate() {
+        Lateness lateness = new Lateness();
+        assertThat(lateness.packet(arrival(100, 0), 100)).isZero();
+        // a stall of 120 ms is less than 2 ticks behind: RoomWorker runs the missed rounds at once and is back on time
+        assertThat(lateness.packet(arrival(101, 120), 101)).isEqualTo(120);
+        assertThat(lateness.packet(arrival(102, 71), 102)).isEqualTo(71);
+        assertThat(lateness.packet(arrival(103, 22), 103)).isEqualTo(22);
+        for (int tick = 104; tick < 104 + 2 * Lateness.STEADY_PACKETS; tick++) {
+            assertThat(lateness.packet(arrival(tick, 0), tick)).isZero();
+        }
+    }
+
+    @Test
+    void aQueueThatEmptiesSlowlyIsADelay() {
+        Lateness lateness = new Lateness();
+        assertThat(lateness.packet(arrival(100, 0), 100)).isZero();
+        // the I/O thread stopped for 1 s, then sends a little faster than the room makes ticks: 10 ms less late each time
+        for (int i = 0; i < 100; i++) {
+            assertThat(lateness.packet(arrival(101 + i, 1_000 - 10 * i), 101 + i)).as("packet %d of the queue", i)
+                    .isEqualTo(1_000 - 10 * i);
+        }
+        assertThat(lateness.packet(arrival(201, 30), 201)).as("the best stayed the old one").isEqualTo(30);
+    }
+
+    @Test
+    void packetsThatCatchUpAfterAJumpWaitedInAQueue() {
+        Lateness lateness = new Lateness();
+        long ms = 1_000_000;
+        long start = 7_000 * ms;
+        assertThat(lateness.packet(start, 100)).isZero();
+        // the I/O thread stopped for 1 s: ticks 101 to 120 waited, then come 1 ms apart and catch up
+        long resumed = start + 1_050 * ms;
+        assertThat(lateness.packet(resumed, 101)).isEqualTo(1_000);
+        for (int tick = 102; tick <= 120; tick++) {
+            assertThat(lateness.packet(resumed + (tick - 101) * ms, tick)).as("waited in the queue")
+                    .isEqualTo(1_050 + (tick - 101) - 50 * (tick - 100));
+        }
+        assertThat(lateness.packet(start + 1_070 * ms, 121)).as("just after the queue").isEqualTo(20);
+        for (int tick = 122; tick < 122 + 2 * Lateness.STEADY_PACKETS; tick++) {
+            assertThat(lateness.packet(start + 50 * ms * (tick - 100), tick)).as("on time again").isZero();
+        }
+        int tick = 122 + 2 * Lateness.STEADY_PACKETS;
+        assertThat(lateness.packet(start + 50 * ms * (tick - 100) + 40 * ms, tick)).as("the best stayed the old one").isEqualTo(40);
     }
 
     @Test

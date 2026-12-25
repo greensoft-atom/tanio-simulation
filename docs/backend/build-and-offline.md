@@ -124,28 +124,30 @@ plugins, or non-converging dependency versions.
 4. Rollback: `sudo tanio rollback` points the symlink back and restarts in the same order. Schema changes must work with both
    versions (add first, remove one release later), so a change file is never undone.
 
-## 6. RHEL 9 rehearsal in Docker (D45; waits for the owner's OK)
+## 6. RHEL 9 rehearsal in Docker (D45, D194) ✔
 
-Done already without Docker (step 3f): the same script and units as user units on the dev server, with a second MySQL as the MySQL
-host: deploy, change files, rollback under load, backup, binlog copy and restore (`operations.md` §10). The Docker rehearsal adds
-what that can't test: RHEL 9 itself, root and the user `tanio`, nginx 1.18 reloads, `CPUWeight`.
+It rehearses the **real deployment** on the dev server (results: `operations.md` §10.2): RHEL 9 userland, root and the user
+`tanio`, the systemd units, nginx 1.18 built from source without `stream`, JDK 8u292, MySQL 8.0.28, the release and `tanio`,
+two instances of each service, backup and restore. Docker is **not** used for production (D10), and daily development stays
+native, because that's faster. Docker Engine is the Ubuntu package `docker.io`, installed with the owner's OK (R38).
 
-Purpose: rehearse the **real deployment** (RHEL 9 userland, systemd units, nginx 1.18 without
-`stream`, JDK 8u292, MySQL 8.0.28, release and deploy scripts, multi-instance topology, failure
-drills) on the dev server. Docker is **not** used for production deployment (D10), and daily development stays native,
-because that's faster and already works.
+| Container (network `tanio-rh`, 172.31.250.0/24) | What |
+|---|---|
+| `tanio-rh-app`, .10 | the app host: image `tanio-rhel9-app:1` from `env/rhel9/Dockerfile` (UBI 9 init with systemd; nginx 1.18.0 built with RHEL's paths and `env/rhel9/nginx.service`; JDK 8u292 in `/opt/jdk8u292`; RHEL's `mysql` client). Ports 80 and 443 are `127.0.0.1:18080` and `127.0.0.1:18443` of the dev server |
+| `tanio-rh-mysql`, .20 | the MySQL host: `mysql:8.0.28-oracle` with `env/rhel9/mysql.cnf` (`database.md` §9, the binlog, TLS required) |
+| `tanio-rh-restore`, .30 | an empty MySQL 8.0.28 to restore into |
 
-```
-docker compose (dev server only)
-  rhel9-app   : UBI 9 init image with systemd; JDK 8u292; nginx 1.18 built from source
-                without the stream module (same as production); tanio services as systemd units from a dist/ release
-  mysql       : MySQL 8.0.28 (official mysql:8.0.28-oracle image)
-```
+| Command | What it does |
+|---|---|
+| `env/rhel9-rehearsal.sh up` | makes what isn't there yet: the image, the network, the containers, and on a new MySQL the users of `operations.md` §3 (passwords in `var/rhel9/secrets`, never in a command line) |
+| `env/rhel9-rehearsal.sh install tanio-0.9.0` | `operations.md` §3 on the app host with that release from `var/rhel9/releases` (`env/rhel9/app-host-install.sh`) |
+| `env/rhel9-rehearsal.sh new-target` | a new, empty MySQL to restore into |
+| `env/rhel9-rehearsal.sh shell` | a root shell on the app host; there `tanio deploy /root/rehearsal/releases/<file>` and the rest of `operations.md` |
+| `env/rhel9-rehearsal.sh down` | removes the containers with their data and the network; the images stay |
+| `env/rhel9-rehearsal.sh save` | the three images as files in `tools/docker/` (690 MB); on a dev server without the internet: `gunzip -c <file> \| sudo docker load` |
 
-- **When**: as soon as the owner says OK; the release scripts are ready.
-- **Not installed yet**: Docker Engine is a system-wide install on the dev server (package + daemon). It's installed only after the
-  owner says OK (`open-questions.md` §2).
-- **CPU**: production is assumed to be x86_64, this server is arm64. The rehearsal tests scripts, units and configuration, which are the
-  same on both. Our JARs run on both; the JDK, nginx and MySQL are the production server's own.
-- **Limits**: SELinux and firewalld behaviour can't be tested in containers. Images are
-  saved with `docker save` under `tools/` for offline use.
+- Plain `docker run`, no compose: three containers don't need it, and it is one package less.
+- **CPU**: production is assumed to be x86_64, this server is arm64, so the JDK is the aarch64 build of 8u292. Scripts, units and
+  configuration are the same on both; the JDK, nginx and MySQL are the production server's own. The two JVM crashes of
+  the rehearsal were on aarch64 (`operations.md` §10.2).
+- **Limits**: SELinux and firewalld can't be tested in containers; they are checked on the production host (`operations.md` §11).

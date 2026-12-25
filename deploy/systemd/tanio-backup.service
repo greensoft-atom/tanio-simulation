@@ -10,5 +10,6 @@ User=tanio
 Group=tanio
 EnvironmentFile=-/etc/tanio/tanio.env
 ExecStart=/opt/tanio/current/bin/tanio backup
-Nice=10
+# less CPU than a service when the host is busy; Nice= would count only inside this unit's own cgroup (D194)
+CPUWeight=25
 IOSchedulingClass=idle

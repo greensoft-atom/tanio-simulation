@@ -421,7 +421,7 @@ MySQL must never be reachable from the internet: the MySQL 8.0 line gets no secu
 - The binlog is copied continuously instead of every 5 min, so a lost MySQL host costs seconds of data, not minutes.
 - **Never restore a single schema** into a running system. To repair one table, restore everything on another machine
   and copy the rows by hand.
-- Restore test every month (`operations.md` §8). Write the needed time into the table of `operations.md` §10.
+- Restore test every month (`operations.md` §8). Write the needed time into the table of `operations.md` §10.3.
 
 **After an accident** (for example a dropped table at 14:05), the steps of `operations.md` §8:
 
