@@ -144,6 +144,7 @@ ones there.
 | `No compiler is provided in this environment` | Eclipse uses a JRE. Add the JDK in *Installed JREs* |
 | `Cannot access central … in offline mode` | a library is missing. Is `.m2\repository` in the right folder? Was a new library added? Then make the ZIP again |
 | `Could not find or load main class io.tanio.common.dev.DevTool` | Eclipse hasn't compiled the projects: *Project → Build Automatically* must be ticked, and the *Problems* view must have no red errors. Build at once with *Run As → Maven build…* on `tanio-backend`, goals `test-compile`, *Offline* (`getting-started.md` §12) |
+| `Missing artifact io.tanio:tanio-game:jar:1.0.0-SNAPSHOT` (or another `io.tanio` project) | that project isn't imported: §2, step 5 again and tick the projects that aren't greyed out; then Alt+F5 on all projects. Never *Maven install* |
 | `Config data resource … tanio.properties … does not exist` | run `1 setup` |
 | `tanio.internal-token is missing` | run `1 setup` again. It adds the new setting and keeps the others |
 | `Receiver player doesn't take events` | `player-service` isn't running. No problem: the events wait, and are sent when it's back |
