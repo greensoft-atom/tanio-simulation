@@ -82,7 +82,7 @@ What is still open: §14.
 | `client/` | the C# library for Unity, its tests and the Unity files |
 | `deploy/` | what goes to production: the `tanio` command, systemd units, nginx files, the admin web page |
 | `env/` | scripts for the dev server |
-| `eclipse_mysql/` | the installers of Eclipse 2020-06 and MySQL 8.0.28 for Windows (7-Zip parts), for the PC without internet |
+| `eclipse_mysql/` | the installers of Eclipse 2020-06 and MySQL 8.0.28 for Windows (7-Zip parts), and in `local_m2/.m2` the Maven libraries, for the PC without internet |
 | `docs/backend/` | all docs, this one too |
 | `docs/mobile-client/` | the decompiled original client: only to read |
 | not in Git | `tools/` (JDK, Maven, MySQL, nginx, .NET), `.m2repo/` (Maven libraries), `var/` (data, logs), `backend/local/` (your settings and keys), `backend/dist/` (built JARs) |

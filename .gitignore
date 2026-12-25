@@ -47,3 +47,6 @@ __pycache__/
 /client/**/bin/
 /client/**/obj/
 /client/dist/
+
+# The Windows Maven folder is kept whole in Git, JARs too: nothing in it is ignored (R44)
+!/eclipse_mysql/local_m2/.m2/**

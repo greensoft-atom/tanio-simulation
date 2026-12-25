@@ -602,3 +602,16 @@ Answer: a new page, `getting-started.md`: the project in five minutes, the words
 server, the Unity client, admin and operator), to-do lists with what you should see, the first changes, the rules, how work goes
 from the offline PC back to the dev server, problems and which doc answers what. Every doc was checked against the code by four
 independent readers; what was out of date is corrected (D198).
+
+## R44 · 2026-12-26: keep the whole Windows Maven folder in Git
+
+```text
+added windows local m2 repo folder, don't ignore it. we need it to keep in this repo
+yes, I wan to keep all files in eclipse_mysql/local_m2/.m2, please do not ignore them completely
+do not think complex, just do what I asked, please do not ignore any files in that folder
+I've pushed that local_m2 from another machine
+```
+
+Answer: `.gitignore` now ends with `!/eclipse_mysql/local_m2/.m2/**`, so nothing in that folder is ignored. The owner's push had
+no JARs (the rule `*.jar` skipped them); the same 535 JARs were added from the dev server, each one checked against its `.sha1`
+file (D199).
